@@ -52,3 +52,24 @@ it('probes the same server before writing an explicit mode, including YAML merge
   await configFileApi.saveConfigYaml('port: 1122\n');
   expect(client.getAtConnection).toHaveBeenCalledTimes(2);
 });
+
+it('shares the capability probe for window rules and correlation IDs', async () => {
+  vi.clearAllMocks();
+  const content =
+    'usage-correlation-id-mode: masked\noauth-settings:\n  codex: [{name: source, alias: public, max-context-length: 8192}]\n';
+  client.getAtConnection.mockResolvedValueOnce({ 'usage-correlation-id-mode': 'masked' });
+  await expect(configFileApi.saveConfigYaml(content)).rejects.toThrow('windows_upgrade');
+  expect(client.putAtConnection).not.toHaveBeenCalled();
+  client.getAtConnection.mockResolvedValueOnce({
+    'usage-correlation-id-mode': 'masked',
+    'oauth-settings-supported': true,
+  });
+  await configFileApi.saveConfigYaml(content);
+  expect(client.getAtConnection).toHaveBeenCalledTimes(2);
+  expect(client.putAtConnection).toHaveBeenCalledWith(
+    client.captureConnection(),
+    '/config.yaml',
+    content,
+    expect.anything()
+  );
+});

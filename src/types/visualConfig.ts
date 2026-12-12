@@ -87,6 +87,7 @@ export type VisualConfigFieldPath =
   | 'codexStateOverride'
   | 'codexResponseGuard'
   | 'nonRetryableErrors'
+  | 'oauthSettings'
   | 'oauthRequestScopedErrors'
   | 'authModelExclusions'
   | 'disabledImageGenerationToolError.statusCode'
@@ -118,6 +119,7 @@ export type VisualConfigValidationErrorCode =
   | 'port_range'
   | 'management_access_path'
   | 'http_status_range'
+  | 'oauth_settings'
   | 'non_negative_integer'
   | 'positive_integer'
   | 'http_status_code'
@@ -474,6 +476,7 @@ export type VisualConfigValues = {
   errorResponseRewrites: ErrorResponseRewriteVisualEntry[];
   responseModelRewrite: ResponseModelRewriteConfig;
   nonRetryableErrors: NonRetryableErrorVisualEntry[];
+  oauthSettings: import('@/utils/oauthSettings').OAuthWindowRule[];
   oauthRequestScopedErrors: OAuthRequestScopedErrors;
   authModelExclusions: AuthModelExclusionVisualEntry[];
   disabledImageGenerationToolFallback: boolean;
@@ -635,6 +638,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   fixedErrorCooldowns: [],
   errorResponseRewrites: [],
   responseModelRewrite: DEFAULT_RESPONSE_MODEL_REWRITE,
+  oauthSettings: [],
   oauthRequestScopedErrors: {},
   nonRetryableErrors: [
     {

@@ -60,6 +60,7 @@ import { ConfigFocusContext } from '@/components/config/configFocus';
 import { useSettingsDisclosure } from '@/components/config/useSettingsDisclosure';
 import { ConfigHelp } from '@/components/config/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from '@/components/config/ConfigTable';
+import { OAuthSettingsEditor } from '@/components/config/OAuthSettingsEditor';
 import { OAuthRequestScopedErrorsEditor } from '@/components/config/OAuthRequestScopedErrorsEditor';
 import { CodexLiveMediaEditor } from '@/components/config/CodexLiveMediaEditor';
 import { matchConfigSearch, normalizeConfigSearchQuery } from '@/components/config/configSearch';
@@ -1099,6 +1100,7 @@ export function VisualConfigEditor({
   const admissionOptions = useAdmissionOptions();
   const admissionSupported = admissionOptions?.admission === true;
   const codexIdentitySupported = useCodexIdentitySupport();
+  const oauthSettingsSupported = useConfigStore((state) => state.config?.raw?.['oauth-settings-supported'] === true);
   const usageIdsSupported = useConfigStore(
     (state) => typeof state.config?.raw?.['usage-correlation-id-mode'] === 'string'
   );
@@ -1778,7 +1780,7 @@ export function VisualConfigEditor({
     () => ({
       'global-basics': countErrors(['port', 'rmAccessPath']),
       'global-interface': 0,
-      'global-credentials': authModelExclusionsErrorCount,
+      'global-credentials': authModelExclusionsErrorCount + countErrors(['oauthSettings']),
       'global-network':
         countErrors([
           'requestRetry',
@@ -3515,6 +3517,23 @@ export function VisualConfigEditor({
                   </SettingsDisclosure>
                 </PageGroup>
                 <PageGroup active={activePageId === 'global-credentials'}>
+                  {oauthSettingsSupported && (
+                    <SettingsDisclosure
+                      id="config-oauth-settings"
+                      title={t('oauth_model_alias.windows_title')}
+                      description={t('oauth_model_alias.windows_hint')}
+                      focusTarget={focusTarget}
+                      dirty={hasDirtyConfigField(dirtyFields, ['oauthSettings'])}
+                      errorCount={validationErrors?.oauthSettings ? 1 : 0}
+                      summary={t('config_management.settings_center.rules_summary', { count: values.oauthSettings.length })}
+                    >
+                      <OAuthSettingsEditor
+                        value={values.oauthSettings}
+                        disabled={disabled}
+                        onChange={(oauthSettings) => onChange({ oauthSettings })}
+                      />
+                    </SettingsDisclosure>
+                  )}
                   <SettingsDisclosure
                     id="config-auth-model-exclusions"
                     title={t('config_management.visual.sections.auth.auth_model_exclusions')}

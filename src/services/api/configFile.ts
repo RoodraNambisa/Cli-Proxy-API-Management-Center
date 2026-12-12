@@ -46,12 +46,16 @@ export const configFileApi = {
     const merged = parseDocument(content, { merge: true }).toJS();
     const imageScopeRules = merged?.['auth-model-exclusions'];
     const idMode = merged?.['usage-correlation-id-mode'];
-    const idConnection = idMode !== undefined ? profileConnectionAtStart : undefined;
-    if (idConnection) {
+    const needsWindows = merged?.['oauth-settings'] !== undefined;
+    const settingsConnection = idMode !== undefined || needsWindows ? profileConnectionAtStart : undefined;
+    if (settingsConnection) {
       const config = await apiClient.getAtConnection<Record<string, unknown>>(
-        idConnection, '/config', { signal: options.signal }
+        settingsConnection, '/config', { signal: options.signal }
       );
-      if (typeof config['usage-correlation-id-mode'] !== 'string') {
+      if (needsWindows && config['oauth-settings-supported'] !== true) {
+        throw new Error(i18n.t('oauth_model_alias.windows_upgrade'));
+      }
+      if (idMode !== undefined && typeof config['usage-correlation-id-mode'] !== 'string') {
         throw new Error(i18n.t('config_management.visual.sections.system.usage_id_upgrade'));
       }
     }
@@ -177,7 +181,7 @@ export const configFileApi = {
     const needsRegion = Boolean(
       needsManualRegion || root?.['proxy-ip'] || root?.codex?.['time-context']?.enabled === true
     );
-    const saveConnection = options.connection ?? idConnection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? spilloverConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
+    const saveConnection = options.connection ?? settingsConnection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? spilloverConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
     if (needsRegion) {
       const caps = await apiClient.getAtConnection<{ capabilities?: Record<string, boolean> }>(
         saveConnection!,

@@ -1,3 +1,4 @@
+import { readOAuthSettings, serializeOAuthSettings, validOAuthWindow } from '@/utils/oauthSettings';
 import { readImageRefillRetries, readImageReturnPartial } from '@/features/chatgptWeb/imageRefill';
 import { readImageAggregationConcurrency } from '@/features/chatgptWeb/imageAggregation';
 import { readImageUsageMode, readImageUsageModelProfiles, imageUsageProfilesInvalid } from '@/features/chatgptWeb/imageUsageProfiles';
@@ -1661,6 +1662,7 @@ export function getVisualConfigValidationErrors(
 
   return {
     port: getPortError(values.port),
+    oauthSettings: values.oauthSettings.every(validOAuthWindow) ? undefined : 'oauth_settings',
     rmAccessPath: getManagementAccessPathError(values.rmAccessPath),
     logsMaxTotalSizeMb: getNonNegativeIntegerError(values.logsMaxTotalSizeMb),
     logsRetentionDays: getNonNegativeIntegerError(values.logsRetentionDays),
@@ -2971,6 +2973,9 @@ function getNextDirtyFields(
       areNonRetryableErrorsEqual(nextValues.nonRetryableErrors, baselineValues.nonRetryableErrors)
     );
   }
+  if (Object.prototype.hasOwnProperty.call(patch, 'oauthSettings')) {
+    updateDirty('oauthSettings', JSON.stringify(nextValues.oauthSettings) === JSON.stringify(baselineValues.oauthSettings));
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'oauthRequestScopedErrors')) {
     updateDirty(
       'oauthRequestScopedErrors',
@@ -3948,6 +3953,7 @@ export function useVisualConfig() {
           : Object.prototype.hasOwnProperty.call(parsed, 'nonRetryableErrors')
             ? parseNonRetryableErrors(parsed.nonRetryableErrors)
             : DEFAULT_VISUAL_VALUES.nonRetryableErrors.map((rule) => ({ ...rule })),
+        oauthSettings: readOAuthSettings(readMergedYamlField(document, ['oauth-settings'])),
         oauthRequestScopedErrors,
         authModelExclusions: parseAuthModelExclusions(
           readMergedYamlField(document, ['auth-model-exclusions', 'authModelExclusions'])
@@ -4645,6 +4651,10 @@ export function useVisualConfig() {
         }
         if (docHas(doc, ['auth-model-exclusions']) || values.authModelExclusions.length > 0) {
           writeAuthModelExclusionsYaml(doc, serializeAuthModelExclusionsForYaml(values.authModelExclusions), values.authModelExclusions.map(rule => rule.sourceIndex));
+        }
+        if (state.dirtyFields.has('oauthSettings')) {
+          detachErrorRuleAliases(doc, doc.getIn(['oauth-settings'], true));
+          doc.setIn(['oauth-settings'], serializeOAuthSettings(values.oauthSettings));
         }
         if (JSON.stringify(values.oauthRequestScopedErrors) !== JSON.stringify(baselineValues.oauthRequestScopedErrors)) {
           // An explicit empty map also shadows rules inherited through a YAML merge.
