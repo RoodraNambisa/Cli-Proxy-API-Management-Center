@@ -1,62 +1,36 @@
 import { proxyIPApi } from '@/services/api/proxyIp';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
 import { ConfigWriteVersion, isConfigConflict } from '@/services/api/configVersion';
-import { Suspense, lazy, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  useConfigPanels,
+  saveChangedPanels,
+  type PanelSaveResult,
+} from '@/features/config/useConfigPanels';
 import { ConfigDraftGuard } from '@/features/config/ConfigDraftGuard';
 import { resolveConfigSection } from '@/components/config/configCatalog';
 import { useNavigate, useLocation } from 'react-router-dom';
-import type { ReactCodeMirrorRef } from '@uiw/react-codemirror';
 import { parse as parseYaml, parseDocument } from 'yaml';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import {
-  IconCheck,
-  IconChevronDown,
-  IconChevronUp,
-  IconRefreshCw,
-  IconSearch,
-} from '@/components/ui/icons';
+import { ConfigSourceWorkspace } from '@/features/config/ConfigSourceWorkspace';
+import { IconCheck, IconRefreshCw } from '@/components/ui/icons';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
-import {
-  RequestBodyAuditCard,
-  type RequestBodyAuditCardHandle,
-} from '@/components/config/RequestBodyAuditCard';
-import {
-  RequestBodyReleaseCard,
-  type RequestBodyReleaseCardHandle,
-} from '@/components/config/RequestBodyReleaseCard';
-import {
-  ChatGptWebAccountInfoPanel,
-  type ChatGptWebAccountInfoPanelHandle,
-} from '@/features/chatgptWeb/components/ChatGptWebAccountInfoPanel';
-import {
-  ChatGptWebImportPanel,
-  type ChatGptWebImportPanelHandle,
-} from '@/features/chatgptWeb/components/ChatGptWebImportPanel';
-import {
-  ChatGptWebSentinelPanel,
-  type ChatGptWebSentinelPanelHandle,
-} from '@/features/chatgptWeb/components/ChatGptWebSentinelPanel';
-import {
-  ChatGptWebLoginProxyPanel,
-  type ChatGptWebLoginProxyPanelHandle,
-} from '@/features/chatgptWeb/components/ChatGptWebLoginProxyPanel';
-import {
-  ChatGptWebBrowserRegionPanel,
-  type ChatGptWebBrowserRegionPanelHandle,
-} from '@/features/chatgptWeb/components/ChatGptWebBrowserRegionPanel';
-import {
-  ChatGptWebUsageCachePanel,
-  type ChatGptWebUsageCachePanelHandle,
-} from '@/features/chatgptWeb/components/ChatGptWebUsageCachePanel';
+import { RequestBodyAuditCard } from '@/components/config/RequestBodyAuditCard';
+import { RequestBodyReleaseCard } from '@/components/config/RequestBodyReleaseCard';
+import { ChatGptWebAccountInfoPanel } from '@/features/chatgptWeb/components/ChatGptWebAccountInfoPanel';
+import { ChatGptWebImportPanel } from '@/features/chatgptWeb/components/ChatGptWebImportPanel';
+import { ChatGptWebSentinelPanel } from '@/features/chatgptWeb/components/ChatGptWebSentinelPanel';
+import { ChatGptWebLoginProxyPanel } from '@/features/chatgptWeb/components/ChatGptWebLoginProxyPanel';
+import { ChatGptWebBrowserRegionPanel } from '@/features/chatgptWeb/components/ChatGptWebBrowserRegionPanel';
+import { ChatGptWebUsageCachePanel } from '@/features/chatgptWeb/components/ChatGptWebUsageCachePanel';
 import { DiffModal } from '@/components/config/DiffModal';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { readVisualDocument } from '@/features/config/document/read';
 import { getNextDirtyFields } from '@/features/config/document/dirty';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
-import { useNotificationStore, useAuthStore, useThemeStore, useConfigStore } from '@/stores';
+import { useNotificationStore, useAuthStore, useConfigStore } from '@/stores';
 import { startupMutationsBlocked, useStartupStatusStore } from '@/stores/useStartupStatusStore';
 import { configFileApi } from '@/services/api/configFile';
 import { apiKeysApi } from '@/services/api/apiKeys';
@@ -71,33 +45,6 @@ type ConfigDraft = {
   preview?: string;
   edit?: string;
 };
-type ConfigSidecarPanelId =
-  | 'request-body-release'
-  | 'request-body-audit'
-  | 'config-chatgpt-web-import'
-  | 'config-chatgpt-web-account-info'
-  | 'config-chatgpt-web-login-proxy'
-  | 'config-chatgpt-web-browser-region'
-  | 'config-chatgpt-web-sentinel'
-  | 'config-chatgpt-web-usage-cache';
-
-type ConfigSidecarDirtySnapshot = {
-  release: boolean;
-  audit: boolean;
-  importSettings: boolean;
-  accountInfo: boolean;
-  loginProxy: boolean;
-  browserRegion: boolean;
-  sentinel: boolean;
-  usageCache: boolean;
-};
-
-type ConfigSidecarSaveResult = {
-  succeeded: ConfigSidecarPanelId[];
-  failed: ConfigSidecarPanelId[];
-};
-
-const LazyConfigSourceEditor = lazy(() => import('@/components/config/ConfigSourceEditor'));
 
 function readCommercialModeFromYaml(yamlContent: string): boolean {
   try {
@@ -136,7 +83,6 @@ export function ConfigPage() {
       state.connectionGeneration ?? 0,
     ])
   );
-  const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
   const startup = useStartupStatusStore((state) => state.snapshot);
   const isMobile = useMediaQuery('(max-width: 768px)');
 
@@ -172,22 +118,8 @@ export function ConfigPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [requestBodyReleaseDirty, setRequestBodyReleaseDirty] = useState(false);
-  const [requestBodyAuditDirty, setRequestBodyAuditDirty] = useState(false);
-  const [chatGptWebImportDirty, setChatGptWebImportDirty] = useState(false);
-  const [chatGptWebAccountInfoDirty, setChatGptWebAccountInfoDirty] = useState(false);
-  const [chatGptWebLoginProxyDirty, setChatGptWebLoginProxyDirty] = useState(false);
-  const [chatGptWebBrowserRegionDirty, setChatGptWebBrowserRegionDirty] = useState(false);
-  const [chatGptWebSentinelDirty, setChatGptWebSentinelDirty] = useState(false);
-  const [chatGptWebUsageCacheDirty, setChatGptWebUsageCacheDirty] = useState(false);
-  const [requestBodyReleaseErrorCount, setRequestBodyReleaseErrorCount] = useState(0);
-  const [requestBodyAuditErrorCount, setRequestBodyAuditErrorCount] = useState(0);
-  const [chatGptWebImportErrorCount, setChatGptWebImportErrorCount] = useState(0);
-  const [chatGptWebAccountInfoErrorCount, setChatGptWebAccountInfoErrorCount] = useState(0);
-  const [chatGptWebLoginProxyErrorCount, setChatGptWebLoginProxyErrorCount] = useState(0);
-  const [chatGptWebBrowserRegionErrorCount, setChatGptWebBrowserRegionErrorCount] = useState(0);
-  const [chatGptWebSentinelErrorCount, setChatGptWebSentinelErrorCount] = useState(0);
-  const [chatGptWebUsageCacheErrorCount, setChatGptWebUsageCacheErrorCount] = useState(0);
+  const panels = useConfigPanels();
+  const { bindings, changed, reload } = panels;
   const [diffModalOpen, setDiffModalOpen] = useState(false);
   const [serverYaml, setServerYaml] = useState('');
   const [mergedYaml, setMergedYaml] = useState('');
@@ -204,21 +136,6 @@ export function ConfigPage() {
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<{ current: number; total: number }>({
-    current: 0,
-    total: 0,
-  });
-  const [lastSearchedQuery, setLastSearchedQuery] = useState('');
-  const editorRef = useRef<ReactCodeMirrorRef | null>(null);
-  const requestBodyReleaseRef = useRef<RequestBodyReleaseCardHandle | null>(null);
-  const requestBodyAuditRef = useRef<RequestBodyAuditCardHandle | null>(null);
-  const chatGptWebImportRef = useRef<ChatGptWebImportPanelHandle | null>(null);
-  const chatGptWebAccountInfoRef = useRef<ChatGptWebAccountInfoPanelHandle | null>(null);
-  const chatGptWebLoginProxyRef = useRef<ChatGptWebLoginProxyPanelHandle | null>(null);
-  const chatGptWebBrowserRegionRef = useRef<ChatGptWebBrowserRegionPanelHandle | null>(null);
-  const chatGptWebSentinelRef = useRef<ChatGptWebSentinelPanelHandle | null>(null);
-  const chatGptWebUsageCacheRef = useRef<ChatGptWebUsageCachePanelHandle | null>(null);
-
   const startupWriteBlocked = startupMutationsBlocked(startup);
   const disableControls =
     connectionStatus !== 'connected' ||
@@ -227,16 +144,7 @@ export function ConfigPage() {
   const hasSourceDraft = draft.base !== draft.saved;
   const yamlDirty =
     draft.edit !== undefined ? draft.edit !== draft.saved : hasSourceDraft || visualDirty;
-  const isDirty =
-    yamlDirty ||
-    requestBodyReleaseDirty ||
-    requestBodyAuditDirty ||
-    chatGptWebImportDirty ||
-    chatGptWebAccountInfoDirty ||
-    chatGptWebLoginProxyDirty ||
-    chatGptWebBrowserRegionDirty ||
-    chatGptWebSentinelDirty ||
-    chatGptWebUsageCacheDirty;
+  const isDirty = yamlDirty || changed.length > 0;
   const hasVisualModeError = activeTab === 'visual' && !!visualParseError;
   const hasVisualValidationErrors =
     activeTab === 'visual' &&
@@ -370,80 +278,17 @@ export function ConfigPage() {
     ]
   );
 
-  const validateDirtySidecars = useCallback(() => {
-    const releaseValid =
-      !requestBodyReleaseDirty || requestBodyReleaseRef.current?.validate() !== false;
-    const auditValid = !requestBodyAuditDirty || requestBodyAuditRef.current?.validate() !== false;
-    const importValid = !chatGptWebImportDirty || chatGptWebImportRef.current?.validate() !== false;
-    const accountInfoValid =
-      !chatGptWebAccountInfoDirty || chatGptWebAccountInfoRef.current?.validate() !== false;
-    const loginProxyValid =
-      !chatGptWebLoginProxyDirty || chatGptWebLoginProxyRef.current?.validate() !== false;
-    const browserRegionValid =
-      !chatGptWebBrowserRegionDirty || chatGptWebBrowserRegionRef.current?.validate() !== false;
-    const sentinelValid =
-      !chatGptWebSentinelDirty || chatGptWebSentinelRef.current?.validate() !== false;
-    const usageCacheValid =
-      !chatGptWebUsageCacheDirty || chatGptWebUsageCacheRef.current?.validate() !== false;
-    if (
-      releaseValid &&
-      auditValid &&
-      importValid &&
-      accountInfoValid &&
-      loginProxyValid &&
-      browserRegionValid &&
-      sentinelValid &&
-      usageCacheValid
-    )
-      return true;
+  const validateDirtySidecars = () => {
+    const invalid = changed.filter(({ ref }) => ref.current?.validate() !== true);
+    if (!invalid.length) return true;
     if (!handleTabChange('visual')) return false;
-    const invalidSection = !releaseValid
-      ? 'request-body-release'
-      : !auditValid
-        ? 'request-body-audit'
-        : !importValid
-          ? 'config-chatgpt-web-import'
-          : !accountInfoValid
-            ? 'config-chatgpt-web-account-info'
-            : !loginProxyValid
-              ? 'config-chatgpt-web-login-proxy'
-              : !browserRegionValid
-                ? 'config-chatgpt-web-browser-region'
-                : !sentinelValid
-                  ? 'config-chatgpt-web-sentinel'
-                  : 'config-chatgpt-web-usage-cache';
-    navigate(`/config?section=${invalidSection}`, { replace: true });
+    navigate('/config?section=' + invalid[0].id, { replace: true });
     showNotification(t('config_management.settings_center.sidecar_validation_failed'), 'error');
     return false;
-  }, [
-    chatGptWebAccountInfoDirty,
-    chatGptWebImportDirty,
-    chatGptWebLoginProxyDirty,
-    chatGptWebBrowserRegionDirty,
-    chatGptWebSentinelDirty,
-    chatGptWebUsageCacheDirty,
-    navigate,
-    requestBodyAuditDirty,
-    requestBodyReleaseDirty,
-    handleTabChange,
-    showNotification,
-    t,
-  ]);
+  };
 
   const refreshSavedSnapshots = useCallback(
-    async (
-      version: ConfigWriteVersion | undefined,
-      {
-        reloadRelease = false,
-        reloadAudit = false,
-        reloadImport = false,
-        reloadAccountInfo = false,
-        reloadLoginProxy = false,
-        reloadBrowserRegion = false,
-        reloadSentinel = false,
-        reloadUsageCache = false,
-      } = {}
-    ) => {
+    async (version: ConfigWriteVersion | undefined, reloadUnedited = false) => {
       const key = connectionGenerationKey;
       if (key !== currentConnectionKey.current) return false;
       const connection = apiClient.captureConnection();
@@ -453,30 +298,7 @@ export function ConfigPage() {
       try {
         const [latestContent] = await Promise.all([
           readConfigDocument(connection, controller.signal),
-          reloadRelease
-            ? (requestBodyReleaseRef.current?.reload() ?? Promise.resolve())
-            : Promise.resolve(),
-          reloadAudit
-            ? (requestBodyAuditRef.current?.reload() ?? Promise.resolve())
-            : Promise.resolve(),
-          reloadImport
-            ? (chatGptWebImportRef.current?.reload() ?? Promise.resolve())
-            : Promise.resolve(),
-          reloadAccountInfo
-            ? (chatGptWebAccountInfoRef.current?.reload() ?? Promise.resolve())
-            : Promise.resolve(),
-          reloadLoginProxy
-            ? (chatGptWebLoginProxyRef.current?.reload() ?? Promise.resolve())
-            : Promise.resolve(),
-          reloadBrowserRegion
-            ? (chatGptWebBrowserRegionRef.current?.reload() ?? Promise.resolve())
-            : Promise.resolve(),
-          reloadSentinel
-            ? (chatGptWebSentinelRef.current?.reload() ?? Promise.resolve())
-            : Promise.resolve(),
-          reloadUsageCache
-            ? (chatGptWebUsageCacheRef.current?.reload() ?? Promise.resolve())
-            : Promise.resolve(),
+          reloadUnedited ? reload(changed) : undefined,
         ]);
         if (controller.signal.aborted || key !== currentConnectionKey.current) return false;
         if (version && !version.matchesSnapshot(latestContent.tag)) {
@@ -501,7 +323,7 @@ export function ConfigPage() {
         return false;
       }
     },
-    [connectionGenerationKey, applyYamlSnapshot, showNotification, t]
+    [connectionGenerationKey, applyYamlSnapshot, showNotification, t, changed, reload]
   );
 
   const refreshSharedConfig = useCallback(async () => {
@@ -523,93 +345,20 @@ export function ConfigPage() {
   }, [showNotification, t]);
 
   const saveDirtySidecars = useCallback(
-    async (
-      snapshot: ConfigSidecarDirtySnapshot,
-      version?: ConfigWriteVersion
-    ): Promise<ConfigSidecarSaveResult> => {
-      const savePanel = async (
-        panel: { save: (version?: ConfigWriteVersion) => Promise<boolean> } | null
-      ) => {
-        if (!panel) return false;
-        const saved = version ? await panel.save(version) : await panel.save();
-        if (version?.conflict) throw Object.assign(new Error('config_changed'), { status: 412 });
-        return saved;
-      };
-      const results: Array<{ id: ConfigSidecarPanelId; success: boolean }> = [];
-      if (snapshot.release) {
-        const panel = requestBodyReleaseRef.current;
-        results.push({
-          id: 'request-body-release',
-          success: await savePanel(panel),
-        });
-      }
-      if (snapshot.audit) {
-        const panel = requestBodyAuditRef.current;
-        results.push({
-          id: 'request-body-audit',
-          success: await savePanel(panel),
-        });
-      }
-      if (snapshot.importSettings) {
-        const panel = chatGptWebImportRef.current;
-        results.push({
-          id: 'config-chatgpt-web-import',
-          success: await savePanel(panel),
-        });
-      }
-      if (snapshot.accountInfo) {
-        const panel = chatGptWebAccountInfoRef.current;
-        results.push({
-          id: 'config-chatgpt-web-account-info',
-          success: await savePanel(panel),
-        });
-      }
-      if (snapshot.loginProxy) {
-        const panel = chatGptWebLoginProxyRef.current;
-        results.push({
-          id: 'config-chatgpt-web-login-proxy',
-          success: await savePanel(panel),
-        });
-      }
-      if (snapshot.browserRegion) {
-        const panel = chatGptWebBrowserRegionRef.current;
-        results.push({
-          id: 'config-chatgpt-web-browser-region',
-          success: await savePanel(panel),
-        });
-      }
-      if (snapshot.sentinel) {
-        const panel = chatGptWebSentinelRef.current;
-        results.push({
-          id: 'config-chatgpt-web-sentinel',
-          success: await savePanel(panel),
-        });
-      }
-      if (snapshot.usageCache) {
-        const panel = chatGptWebUsageCacheRef.current;
-        results.push({
-          id: 'config-chatgpt-web-usage-cache',
-          success: await savePanel(panel),
-        });
-      }
-
-      const failedResult = results.find((result) => !result.success);
-      if (failedResult) {
+    async (version: ConfigWriteVersion | undefined, signal: AbortSignal) => {
+      const result = await saveChangedPanels(changed, version, signal);
+      if (result.failed.length) {
         setActiveTab('visual');
         localStorage.setItem('config-management:tab', 'visual');
-        navigate(`/config?section=${failedResult.id}`, { replace: true });
+        navigate('/config?section=' + result.failed[0], { replace: true });
       }
-
-      return {
-        succeeded: results.filter((result) => result.success).map((result) => result.id),
-        failed: results.filter((result) => !result.success).map((result) => result.id),
-      };
+      return result;
     },
-    [navigate]
+    [changed, navigate]
   );
 
   const showSidecarSaveSummary = useCallback(
-    (result: ConfigSidecarSaveResult, yamlSaved: boolean) => {
+    (result: PanelSaveResult, yamlSaved: boolean) => {
       if (result.failed.length === 0) return;
       if (yamlSaved) {
         showNotification(t('config_management.settings_center.partial_save'), 'warning');
@@ -621,8 +370,8 @@ export function ConfigPage() {
   );
 
   const saveSidecarsWithoutYaml = useCallback(
-    async (snapshot: ConfigSidecarDirtySnapshot, version?: ConfigWriteVersion) => {
-      const result = await saveDirtySidecars(snapshot, version);
+    async (version: ConfigWriteVersion | undefined, signal: AbortSignal) => {
+      const result = await saveDirtySidecars(version, signal);
       if (result.succeeded.length > 0) {
         await refreshSavedSnapshots(version);
       }
@@ -647,16 +396,6 @@ export function ConfigPage() {
       return;
     }
     if (!validateDirtySidecars()) return;
-    const sidecarSnapshot: ConfigSidecarDirtySnapshot = {
-      release: requestBodyReleaseDirty,
-      audit: requestBodyAuditDirty,
-      importSettings: chatGptWebImportDirty,
-      accountInfo: chatGptWebAccountInfoDirty,
-      loginProxy: chatGptWebLoginProxyDirty,
-      browserRegion: chatGptWebBrowserRegionDirty,
-      sentinel: chatGptWebSentinelDirty,
-      usageCache: chatGptWebUsageCacheDirty,
-    };
     setSaving(true);
     try {
       const previousCommercialMode = readCommercialModeFromYaml(serverYaml);
@@ -677,18 +416,9 @@ export function ConfigPage() {
       setDiffModalOpen(false);
       applyYamlSnapshot(mergedYaml);
 
-      const sidecarResult = await saveDirtySidecars(sidecarSnapshot, version);
+      const sidecarResult = await saveDirtySidecars(version, controller.signal);
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      await refreshSavedSnapshots(version, {
-        reloadRelease: !sidecarSnapshot.release,
-        reloadAudit: !sidecarSnapshot.audit,
-        reloadImport: !sidecarSnapshot.importSettings,
-        reloadAccountInfo: !sidecarSnapshot.accountInfo,
-        reloadLoginProxy: !sidecarSnapshot.loginProxy,
-        reloadBrowserRegion: !sidecarSnapshot.browserRegion,
-        reloadSentinel: !sidecarSnapshot.sentinel,
-        reloadUsageCache: !sidecarSnapshot.usageCache,
-      });
+      await refreshSavedSnapshots(version, true);
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       await refreshSharedConfig();
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
@@ -731,30 +461,10 @@ export function ConfigPage() {
       ? new ConfigWriteVersion(connection, loadedTag.current, controller.signal)
       : undefined;
 
-    if (
-      !yamlDirty &&
-      (requestBodyReleaseDirty ||
-        requestBodyAuditDirty ||
-        chatGptWebImportDirty ||
-        chatGptWebAccountInfoDirty ||
-        chatGptWebLoginProxyDirty ||
-        chatGptWebBrowserRegionDirty ||
-        chatGptWebSentinelDirty ||
-        chatGptWebUsageCacheDirty)
-    ) {
-      const sidecarSnapshot: ConfigSidecarDirtySnapshot = {
-        release: requestBodyReleaseDirty,
-        audit: requestBodyAuditDirty,
-        importSettings: chatGptWebImportDirty,
-        accountInfo: chatGptWebAccountInfoDirty,
-        loginProxy: chatGptWebLoginProxyDirty,
-        browserRegion: chatGptWebBrowserRegionDirty,
-        sentinel: chatGptWebSentinelDirty,
-        usageCache: chatGptWebUsageCacheDirty,
-      };
+    if (!yamlDirty && changed.length > 0) {
       setSaving(true);
       try {
-        await saveSidecarsWithoutYaml(sidecarSnapshot, version);
+        await saveSidecarsWithoutYaml(version, controller.signal);
       } catch (err) {
         if (controller.signal.aborted || key !== currentConnectionKey.current) return;
         if (isConfigConflict(err)) reportConflict();
@@ -853,29 +563,8 @@ export function ConfigPage() {
 
       if (diffOriginal === nextMergedYaml) {
         applyYamlSnapshot(latestServerYaml);
-        if (
-          requestBodyReleaseDirty ||
-          requestBodyAuditDirty ||
-          chatGptWebImportDirty ||
-          chatGptWebAccountInfoDirty ||
-          chatGptWebLoginProxyDirty ||
-          chatGptWebBrowserRegionDirty ||
-          chatGptWebSentinelDirty ||
-          chatGptWebUsageCacheDirty
-        ) {
-          await saveSidecarsWithoutYaml(
-            {
-              release: requestBodyReleaseDirty,
-              audit: requestBodyAuditDirty,
-              importSettings: chatGptWebImportDirty,
-              accountInfo: chatGptWebAccountInfoDirty,
-              loginProxy: chatGptWebLoginProxyDirty,
-              browserRegion: chatGptWebBrowserRegionDirty,
-              sentinel: chatGptWebSentinelDirty,
-              usageCache: chatGptWebUsageCacheDirty,
-            },
-            version
-          );
+        if (changed.length > 0) {
+          await saveSidecarsWithoutYaml(version, controller.signal);
           return;
         }
         showNotification(t('config_management.diff.no_changes'), 'info');
@@ -901,111 +590,6 @@ export function ConfigPage() {
       if (key === currentConnectionKey.current) setSaving(false);
     }
   };
-
-  // Search functionality
-  const performSearch = useCallback((query: string, direction: 'next' | 'prev' = 'next') => {
-    if (!query || !editorRef.current?.view) return;
-
-    const view = editorRef.current.view;
-    const doc = view.state.doc.toString();
-    const matches: number[] = [];
-    const lowerQuery = query.toLowerCase();
-    const lowerDoc = doc.toLowerCase();
-
-    let pos = 0;
-    while (pos < lowerDoc.length) {
-      const index = lowerDoc.indexOf(lowerQuery, pos);
-      if (index === -1) break;
-      matches.push(index);
-      pos = index + 1;
-    }
-
-    if (matches.length === 0) {
-      setSearchResults({ current: 0, total: 0 });
-      return;
-    }
-
-    // Find current match based on cursor position
-    const selection = view.state.selection.main;
-    const cursorPos = direction === 'prev' ? selection.from : selection.to;
-    let currentIndex = 0;
-
-    if (direction === 'next') {
-      // Find next match after cursor
-      for (let i = 0; i < matches.length; i++) {
-        if (matches[i] > cursorPos) {
-          currentIndex = i;
-          break;
-        }
-        // If no match after cursor, wrap to first
-        if (i === matches.length - 1) {
-          currentIndex = 0;
-        }
-      }
-    } else {
-      // Find previous match before cursor
-      for (let i = matches.length - 1; i >= 0; i--) {
-        if (matches[i] < cursorPos) {
-          currentIndex = i;
-          break;
-        }
-        // If no match before cursor, wrap to last
-        if (i === 0) {
-          currentIndex = matches.length - 1;
-        }
-      }
-    }
-
-    const matchPos = matches[currentIndex];
-    setSearchResults({ current: currentIndex + 1, total: matches.length });
-
-    // Scroll to and select the match
-    view.dispatch({
-      selection: { anchor: matchPos, head: matchPos + query.length },
-      scrollIntoView: true,
-    });
-    view.focus();
-  }, []);
-
-  const handleSearchChange = useCallback((value: string) => {
-    setSearchQuery(value);
-    // Do not auto-search on each keystroke. Clear previous results when query changes.
-    if (!value) {
-      setSearchResults({ current: 0, total: 0 });
-      setLastSearchedQuery('');
-    } else {
-      setSearchResults({ current: 0, total: 0 });
-    }
-  }, []);
-
-  const executeSearch = useCallback(
-    (direction: 'next' | 'prev' = 'next') => {
-      if (!searchQuery) return;
-      setLastSearchedQuery(searchQuery);
-      performSearch(searchQuery, direction);
-    },
-    [searchQuery, performSearch]
-  );
-
-  const handleSearchKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        executeSearch(e.shiftKey ? 'prev' : 'next');
-      }
-    },
-    [executeSearch]
-  );
-
-  const handlePrevMatch = useCallback(() => {
-    if (!lastSearchedQuery) return;
-    performSearch(lastSearchedQuery, 'prev');
-  }, [lastSearchedQuery, performSearch]);
-
-  const handleNextMatch = useCallback(() => {
-    if (!lastSearchedQuery) return;
-    performSearch(lastSearchedQuery, 'next');
-  }, [lastSearchedQuery, performSearch]);
 
   // Status text
   const statusText = (() => {
@@ -1035,43 +619,24 @@ export function ConfigPage() {
     return '';
   })();
 
-  const handleReload = useCallback(() => {
+  const handleReload = () => {
+    const refresh = async () => {
+      if (currentConnectionKey.current !== connectionGenerationKey) return;
+      await Promise.all([loadConfig(), reload()]);
+    };
     if (!isDirty) {
-      void Promise.all([
-        loadConfig(),
-        requestBodyReleaseRef.current?.reload(),
-        requestBodyAuditRef.current?.reload(),
-        chatGptWebImportRef.current?.reload(),
-        chatGptWebAccountInfoRef.current?.reload(),
-        chatGptWebLoginProxyRef.current?.reload(),
-        chatGptWebBrowserRegionRef.current?.reload(),
-        chatGptWebSentinelRef.current?.reload(),
-        chatGptWebUsageCacheRef.current?.reload(),
-      ]);
+      void refresh();
       return;
     }
-
     showConfirmation({
       title: t('common.unsaved_changes_title'),
       message: t('config_management.reload_confirm_message'),
       confirmText: t('config_management.reload'),
       cancelText: t('common.cancel'),
       variant: 'danger',
-      onConfirm: async () => {
-        await Promise.all([
-          loadConfig(),
-          requestBodyReleaseRef.current?.reload(),
-          requestBodyAuditRef.current?.reload(),
-          chatGptWebImportRef.current?.reload(),
-          chatGptWebAccountInfoRef.current?.reload(),
-          chatGptWebLoginProxyRef.current?.reload(),
-          chatGptWebBrowserRegionRef.current?.reload(),
-          chatGptWebSentinelRef.current?.reload(),
-          chatGptWebUsageCacheRef.current?.reload(),
-        ]);
-      },
+      onConfirm: refresh,
     });
-  }, [isDirty, loadConfig, showConfirmation, t]);
+  };
 
   const blocked = versionConflict || error || hasVisualModeError || hasVisualValidationErrors;
   const saveDisabled =
@@ -1165,92 +730,66 @@ export function ConfigPage() {
               hasPayloadValidationErrors={visualHasPayloadValidationErrors}
               disabled={disableControls || loading || saving || diffModalOpen}
               dirtyFields={visualDirtyFields}
-              requestBodyDirty={requestBodyReleaseDirty || requestBodyAuditDirty}
-              requestBodyErrorCount={requestBodyReleaseErrorCount + requestBodyAuditErrorCount}
-              chatGptWebSentinelDirty={
-                chatGptWebImportDirty ||
-                chatGptWebAccountInfoDirty ||
-                chatGptWebLoginProxyDirty ||
-                chatGptWebBrowserRegionDirty ||
-                chatGptWebSentinelDirty ||
-                chatGptWebUsageCacheDirty
-              }
-              chatGptWebSentinelErrorCount={
-                (chatGptWebImportDirty ? chatGptWebImportErrorCount : 0) +
-                (chatGptWebAccountInfoDirty ? chatGptWebAccountInfoErrorCount : 0) +
-                (chatGptWebLoginProxyDirty ? chatGptWebLoginProxyErrorCount : 0) +
-                (chatGptWebBrowserRegionDirty ? chatGptWebBrowserRegionErrorCount : 0) +
-                (chatGptWebSentinelDirty ? chatGptWebSentinelErrorCount : 0) +
-                (chatGptWebUsageCacheDirty ? chatGptWebUsageCacheErrorCount : 0)
-              }
+              requestBodyDirty={panels.request.dirty}
+              requestBodyErrorCount={panels.request.errors}
+              chatGptWebSentinelDirty={panels.web.dirty}
+              chatGptWebSentinelErrorCount={panels.web.errors}
               chatGptWebConnectionGenerationKey={connectionGenerationKey}
               renderRequestBodyPanels={({ focusTarget }) => (
                 <>
                   <RequestBodyReleaseCard
                     key={'Release-' + connectionGenerationKey}
                     active={requestBodyActive}
-                    ref={requestBodyReleaseRef}
+                    {...bindings.release}
                     disabled={disableControls}
                     externalSaving={saving}
                     embedded
                     focusTarget={focusTarget}
-                    onDirtyChange={setRequestBodyReleaseDirty}
-                    onErrorCountChange={setRequestBodyReleaseErrorCount}
                   />
                   <RequestBodyAuditCard
                     key={'Audit-' + connectionGenerationKey}
                     active={requestBodyActive}
-                    ref={requestBodyAuditRef}
+                    {...bindings.audit}
                     disabled={disableControls}
                     externalSaving={saving}
                     embedded
                     focusTarget={focusTarget}
-                    onDirtyChange={setRequestBodyAuditDirty}
-                    onErrorCountChange={setRequestBodyAuditErrorCount}
                   />
                 </>
               )}
               renderChatGptWebSentinel={({ active, focusTarget }) => (
                 <>
                   <ChatGptWebImportPanel
-                    ref={chatGptWebImportRef}
+                    {...bindings.importSettings}
                     active={active && activeTab === 'visual' && isCurrentLayer}
                     disabled={disableControls}
                     connectionGenerationKey={connectionGenerationKey}
                     externalSaving={saving}
                     focusTarget={focusTarget}
-                    onDirtyChange={setChatGptWebImportDirty}
-                    onErrorCountChange={setChatGptWebImportErrorCount}
                   />
                   <ChatGptWebAccountInfoPanel
-                    ref={chatGptWebAccountInfoRef}
+                    {...bindings.accountInfo}
                     active={active && activeTab === 'visual' && isCurrentLayer}
                     disabled={disableControls}
                     connectionGenerationKey={connectionGenerationKey}
                     externalSaving={saving}
                     focusTarget={focusTarget}
-                    onDirtyChange={setChatGptWebAccountInfoDirty}
-                    onErrorCountChange={setChatGptWebAccountInfoErrorCount}
                   />
                   <ChatGptWebLoginProxyPanel
-                    ref={chatGptWebLoginProxyRef}
+                    {...bindings.loginProxy}
                     active={active && activeTab === 'visual' && isCurrentLayer}
                     disabled={disableControls}
                     connectionGenerationKey={connectionGenerationKey}
                     externalSaving={saving}
                     focusTarget={focusTarget}
-                    onDirtyChange={setChatGptWebLoginProxyDirty}
-                    onErrorCountChange={setChatGptWebLoginProxyErrorCount}
                   />
                   <ChatGptWebBrowserRegionPanel
-                    ref={chatGptWebBrowserRegionRef}
-                    active={active}
+                    {...bindings.browserRegion}
+                    active={active && activeTab === 'visual' && isCurrentLayer}
                     disabled={disableControls}
                     connectionGenerationKey={connectionGenerationKey}
                     externalSaving={saving}
                     focusTarget={focusTarget}
-                    onDirtyChange={setChatGptWebBrowserRegionDirty}
-                    onErrorCountChange={setChatGptWebBrowserRegionErrorCount}
                   />
                   <ChatGptWebUsageCachePanel
                     imageProfiles={{
@@ -1263,24 +802,20 @@ export function ConfigPage() {
                         visualDirtyFields.includes('chatgptWebImageUsageModelProfiles'),
                       onChange: setVisualValues,
                     }}
-                    ref={chatGptWebUsageCacheRef}
-                    active={active}
+                    {...bindings.usageCache}
+                    active={active && activeTab === 'visual' && isCurrentLayer}
                     disabled={disableControls}
                     connectionGenerationKey={connectionGenerationKey}
                     externalSaving={saving}
                     focusTarget={focusTarget}
-                    onDirtyChange={setChatGptWebUsageCacheDirty}
-                    onErrorCountChange={setChatGptWebUsageCacheErrorCount}
                   />
                   <ChatGptWebSentinelPanel
-                    ref={chatGptWebSentinelRef}
-                    active={active}
+                    {...bindings.sentinel}
+                    active={active && activeTab === 'visual' && isCurrentLayer}
                     disabled={disableControls}
                     externalSaving={saving}
                     embedded
                     focusTarget={focusTarget}
-                    onDirtyChange={setChatGptWebSentinelDirty}
-                    onErrorCountChange={setChatGptWebSentinelErrorCount}
                   />
                 </>
               )}
@@ -1288,82 +823,14 @@ export function ConfigPage() {
             />
           </div>
           {activeTab === 'source' ? (
-            <div className={styles.sourceWorkspace}>
-              <div className={styles.sourceToolbar}>
-                <div className={styles.searchInputWrapper}>
-                  <Input
-                    value={searchQuery}
-                    onChange={(e) => handleSearchChange(e.target.value)}
-                    onKeyDown={handleSearchKeyDown}
-                    placeholder={t('config_management.search_placeholder', {
-                      defaultValue: '搜索配置内容...',
-                    })}
-                    disabled={disableControls || loading}
-                    className={styles.searchInput}
-                    rightElement={
-                      <div className={styles.searchRight}>
-                        {searchQuery && lastSearchedQuery === searchQuery && (
-                          <span className={styles.searchCount}>
-                            {searchResults.total > 0
-                              ? `${searchResults.current} / ${searchResults.total}`
-                              : t('config_management.search_no_results', {
-                                  defaultValue: '无结果',
-                                })}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          className={styles.searchButton}
-                          onClick={() => executeSearch('next')}
-                          disabled={!searchQuery || disableControls || loading}
-                          title={t('config_management.search_button', { defaultValue: '搜索' })}
-                        >
-                          <IconSearch size={16} />
-                        </button>
-                      </div>
-                    }
-                  />
-                </div>
-
-                <div className={styles.searchActions}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={handlePrevMatch}
-                    disabled={
-                      !searchQuery || lastSearchedQuery !== searchQuery || searchResults.total === 0
-                    }
-                    title={t('config_management.search_prev', { defaultValue: '上一个' })}
-                  >
-                    <IconChevronUp size={16} />
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleNextMatch}
-                    disabled={
-                      !searchQuery || lastSearchedQuery !== searchQuery || searchResults.total === 0
-                    }
-                    title={t('config_management.search_next', { defaultValue: '下一个' })}
-                  >
-                    <IconChevronDown size={16} />
-                  </Button>
-                </div>
-              </div>
-
-              <div className={styles.editorWrapper}>
-                <Suspense fallback={null}>
-                  <LazyConfigSourceEditor
-                    editorRef={editorRef}
-                    value={content}
-                    onChange={handleChange}
-                    theme={resolvedTheme}
-                    editable={!disableControls && !loading && !saving && !diffModalOpen}
-                    placeholder={t('config_management.editor_placeholder')}
-                  />
-                </Suspense>
-              </div>
-            </div>
+            <ConfigSourceWorkspace
+              content={content}
+              onChange={handleChange}
+              disabled={disableControls || loading}
+              readOnly={saving || diffModalOpen}
+              query={searchQuery}
+              setQuery={setSearchQuery}
+            />
           ) : null}
         </div>
       </div>
