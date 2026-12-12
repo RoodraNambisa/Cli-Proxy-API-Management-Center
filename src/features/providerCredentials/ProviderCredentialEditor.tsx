@@ -18,6 +18,7 @@ import {
   type CredentialValues,
   type ProviderKind,
 } from './api';
+import { useConfigStore } from '@/stores/useConfigStore';
 import { PoolEditor } from '@/features/network/PoolEditor';
 import { useNetworkSupport } from '@/features/network/useNetworkSupport';
 import { validPool } from '@/features/network/settings';
@@ -42,6 +43,7 @@ export function ProviderCredentialEditor({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
+  const nanoBanana = useConfigStore((s) => s.config?.raw?.['gemini-nano-banana-3-supported'] === true);
   const networkSupported = useNetworkSupport();
   const connection = useMemo(() => apiClient.captureConnection(), []);
   const controller = useRef<AbortController | null>(null);
@@ -448,6 +450,18 @@ export function ProviderCredentialEditor({
                 disabled={busy}
               />
             </div>
+            {nanoBanana && (kind === 'gemini' || kind === 'vertex') && (
+              <div className={styles.toolbar}>
+                <Button variant="secondary" size="sm" disabled={busy || models.some((m) => m.name === 'gemini-nano-banana-3')}
+                  onClick={() => setValues((current) => ({
+                    ...current, 'models-mode': 'selected',
+                    models: [...models.filter((m) => String(m.name ?? '').trim()), { name: 'gemini-nano-banana-3' }],
+                  }))}>
+                  {t('nano_banana.add')}
+                </Button>
+                <span className={styles.hint}>{t('nano_banana.hint')}</span>
+              </div>
+            )}
             <ModelInputList
               entries={
                 models.map((model) => {

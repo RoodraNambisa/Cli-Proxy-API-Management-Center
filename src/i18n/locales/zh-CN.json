@@ -1,4 +1,8 @@
 {
+  "nano_banana": {
+    "add": "添加 Gemini Nano Banana 3",
+    "hint": "将图像模型加入指定列表。实际可用性取决于上游账号。"
+  },
   "google_ultra": {
     "settings": "OAuth 客户端设置",
     "id": "客户端 ID",

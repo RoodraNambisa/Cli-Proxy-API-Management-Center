@@ -1,4 +1,8 @@
 {
+  "nano_banana": {
+    "add": "加入 Gemini Nano Banana 3",
+    "hint": "將影像模型加入指定清單。實際可用性取決於上游帳號。"
+  },
   "google_ultra": {
     "settings": "OAuth 用戶端設定",
     "id": "用戶端 ID",

@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   discover: vi.fn(),
 }));
+vi.mock('@/stores/useConfigStore', () => ({useConfigStore: (select: (state: unknown) => unknown) =>
+  select({ config: { raw: { 'gemini-nano-banana-3-supported': true } } })}));
 vi.mock('@/features/network/useNetworkSupport', () => ({ useNetworkSupport: () => true }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/services/api/client', () => ({
@@ -180,4 +182,16 @@ it('saves the pool override without changing the credential revision or key', as
     'idle-conn-timeout': '90s',
     'max-idle-conns-per-host': 0,
   });
+});
+
+it('adds Nano Banana 3 once to a Gemini selection while preserving existing aliases', async () => {
+  mocks.get.mockResolvedValue({ ...fixture, kind: 'gemini' });
+  render(<ProviderCredentialEditor id="stable-id" onClose={vi.fn()} onSaved={vi.fn()} />);
+  fireEvent.click(await screen.findByText('nano_banana.add'));
+  expect(screen.getByText('nano_banana.add').closest('button')?.disabled).toBe(true);
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  expect(mocks.save.mock.calls[0][1].models).toEqual([
+    {name:'upstream',alias:'public'}, {name:'gemini-nano-banana-3'},
+  ]);
 });
