@@ -363,6 +363,7 @@
     }
   },
   "model_compatibility": {
+    "compaction_hint": "On this model, a final compaction_trigger with full conversation history also makes one billable summary request. Resend the full history after a server restart. The separate /responses/compact endpoint keeps its current behavior.",
     "label": "Reasoning history compatibility",
     "hint": "is-compat preserves thinking blocks or empty signatures required by compatible upstream models during protocol conversion. Off by default; it does not decrypt history or change declared reasoning capabilities. Saved changes apply when a new request attempt selects this model; attempts already running keep their captured value."
   },

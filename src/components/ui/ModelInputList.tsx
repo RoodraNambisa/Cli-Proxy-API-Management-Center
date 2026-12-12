@@ -1,4 +1,5 @@
 import { Fragment, useId } from 'react';
+import { useConfigStore } from '@/stores/useConfigStore';
 import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 import { Input } from './Input';
@@ -53,6 +54,9 @@ export function ModelInputList({
   removeButtonAriaLabel = 'Remove',
 }: ModelInputListProps) {
   const { t } = useTranslation();
+  const compactionSupported = useConfigStore(
+    (state) => state.config?.raw?.['codex-compat-compaction-supported'] === true
+  );
   const displayNameId = useId();
   const currentEntries = entries.length ? entries : [{ name: '', alias: '' }];
   const containerClassName = ['header-input-list', className].filter(Boolean).join(' ');
@@ -163,6 +167,9 @@ export function ModelInputList({
                 onChange={(isCompat) => onChange(currentEntries.map((current, idx) => idx === index ? { ...current, isCompat } : current))}
               />
               <p className="hint">{t('model_compatibility.hint')}</p>
+              {compactionSupported && (
+                <p className="hint">{t('model_compatibility.compaction_hint')}</p>
+              )}
             </div>
           )}
           {showThinking && (
