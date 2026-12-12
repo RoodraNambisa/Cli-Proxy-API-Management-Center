@@ -185,6 +185,47 @@ describe('OAuth provider sessions', () => {
     expect(document.body.textContent).not.toContain('secret');
   });
 
+  test.each(['codex', 'anthropic', 'antigravity'])(
+    'cancels a proxied %s exchange and ignores late polling results',
+    async (provider) => {
+      mocks.proxySupported = true;
+      const state = provider + '-pending';
+      mocks.startAuth.mockResolvedValue({ state, url: 'https://login.invalid/oauth' });
+      let finishPoll!: (value: { status: string }) => void;
+      mocks.getAuthStatus.mockReturnValue(
+        new Promise((resolve) => {
+          finishPoll = resolve;
+        })
+      );
+      const view = renderPage();
+      const proxy = screen
+        .getAllByLabelText('oauth_proxy.url')
+        .find((field) => field.closest('#oauth-provider-' + provider));
+      expect(proxy).toBeDefined();
+      fireEvent.change(proxy!, { target: { value: 'http://proxy.invalid:8080' } });
+      await act(async () => {
+        fireEvent.click(screen.getByText('auth_login.' + provider + '_oauth_button'));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(mocks.getAuthStatus).toHaveBeenCalledWith(state, mocks.connection);
+      await act(async () => {
+        fireEvent.click(screen.getByText('common.cancel'));
+      });
+      expect(mocks.cancelAuth).toHaveBeenCalledWith(state, mocks.connection);
+      await act(async () => {
+        finishPoll({ status: 'ok' });
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(mocks.getAuthStatus).toHaveBeenCalledTimes(1);
+      expect(mocks.showNotification).toHaveBeenLastCalledWith('oauth_proxy.cancelled', 'success');
+      expect(screen.queryByText('https://login.invalid/oauth')).toBeNull();
+      view.unmount();
+      expect(mocks.cancelAuth).toHaveBeenCalledTimes(1);
+    }
+  );
+
   test('drops a draft proxy when switching connections', () => {
     mocks.proxySupported = true;
     const view = renderPage();
