@@ -23,6 +23,9 @@ it('binds the YAML body and ETag to the same server, then chains only successful
   const version = new ConfigWriteVersion(connection, '"first"', signal);
   client.requestRawAtConnection.mockResolvedValueOnce({ data: {}, headers: { etag: '"second"' } });
   await configFileApi.saveConfigYaml(yaml, { connection, version, signal });
+  expect(version.matchesSnapshot('"second"')).toBe(true);
+  expect(version.matchesSnapshot('"first"')).toBe(false);
+  expect(version.matchesSnapshot(undefined)).toBe(false);
   expect(client.requestRawAtConnection).toHaveBeenLastCalledWith(
     connection,
     expect.objectContaining({
@@ -71,6 +74,7 @@ it('does not fall back to an unconditional panel write if the next ETag is missi
   );
   client.requestRawAtConnection.mockResolvedValueOnce({ data: {}, headers: {} });
   await v.write('PATCH', '/debug', {});
+  expect(v.matchesSnapshot(undefined)).toBe(false);
   await expect(v.write('PATCH', '/debug', {})).rejects.toMatchObject({ status: 412 });
   expect(client.requestRawAtConnection).toHaveBeenCalledTimes(1);
 });

@@ -348,7 +348,7 @@ export function ConfigPage() {
   );
 
   const refreshSavedSnapshots = useCallback(
-    async ({
+    async (version: ConfigWriteVersion | undefined, {
       reloadRelease = false,
       reloadAudit = false,
       reloadImport = false,
@@ -393,11 +393,15 @@ export function ConfigPage() {
             : Promise.resolve(),
         ]);
         if (controller.signal.aborted || key !== currentConnectionKey.current) return false;
+        if (version && !version.matchesSnapshot(latestContent.tag)) {
+          throw Object.assign(new Error('config_changed'), { status: 412 });
+        }
         loadedTag.current = latestContent.tag;
         applyYamlSnapshot(latestContent.yaml);
         return true;
       } catch (refreshError: unknown) {
         if (controller.signal.aborted || key !== currentConnectionKey.current) return false;
+        if (isConfigConflict(refreshError)) throw refreshError;
         const message =
           refreshError instanceof Error
             ? refreshError.message
@@ -529,7 +533,7 @@ export function ConfigPage() {
     async (snapshot: ConfigSidecarDirtySnapshot, version?: ConfigWriteVersion) => {
       const result = await saveDirtySidecars(snapshot, version);
       if (result.succeeded.length > 0) {
-        await refreshSavedSnapshots();
+        await refreshSavedSnapshots(version);
       }
       showSidecarSaveSummary(result, false);
       return result;
@@ -580,7 +584,7 @@ export function ConfigPage() {
 
       const sidecarResult = await saveDirtySidecars(sidecarSnapshot, version);
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      await refreshSavedSnapshots({
+      await refreshSavedSnapshots(version, {
         reloadRelease: !sidecarSnapshot.release,
         reloadAudit: !sidecarSnapshot.audit,
         reloadImport: !sidecarSnapshot.importSettings,

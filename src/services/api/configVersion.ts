@@ -26,6 +26,11 @@ export class ConfigWriteVersion {
     private readonly signal: AbortSignal
   ) {}
 
+  // A refresh cannot advance the validator of a panel that still holds a draft.
+  matchesSnapshot(tag: string | undefined): boolean {
+    return !this.conflict && !!this.tag && this.tag === tag;
+  }
+
   async write(
     method: 'PUT' | 'PATCH',
     url: string,

@@ -5,6 +5,8 @@ import { ConfigPage } from '@/pages/ConfigPage';
 import { useStartupStatusStore } from '@/stores/useStartupStatusStore';
 import { apiClient } from '@/services/api/client';
 import { apiKeysApi } from '@/services/api/apiKeys';
+import type { ConfigWriteVersion } from '@/services/api/configVersion';
+import type { AxiosResponse } from 'axios';
 
 const harness = vi.hoisted(() => ({
   connectionGeneration: 0,
@@ -155,8 +157,8 @@ vi.mock('@/components/config/RequestBodyReleaseCard', async () => {
       React.useImperativeHandle(
         ref,
         () => ({
-          save: async () => {
-            const success = (await harness.releaseSave()) !== false;
+          save: async (version?: ConfigWriteVersion) => {
+            const success = (await harness.releaseSave(version)) !== false;
             if (success) onDirtyChange?.(false);
             return success;
           },
@@ -198,8 +200,8 @@ vi.mock('@/components/config/RequestBodyAuditCard', async () => {
       React.useImperativeHandle(
         ref,
         () => ({
-          save: async () => {
-            const success = (await harness.auditSave()) !== false;
+          save: async (version?: ConfigWriteVersion) => {
+            const success = (await harness.auditSave(version)) !== false;
             if (success) onDirtyChange?.(false);
             return success;
           },
@@ -640,6 +642,47 @@ describe('ConfigPage save coordination', () => {
       reject(failure);
       await update;
       patch.mockRestore();
+    }
+  });
+
+  test.each([false, true])('keeps failed audit edits on their own version (YAML save=%s)', async (yaml) => {
+    harness.visualDirty = yaml;
+    harness.releaseDirty = !yaml;
+    harness.auditDirty = true;
+    let tag = '"A"';
+    harness.fetchYaml.mockImplementation(async (_connection, _signal, onVersion) => {
+      onVersion(tag);
+      return tag === '"C"' ? 'request-body-audit: {keywords: [other]}\n' : 'request-retry: 0\n';
+    });
+    const write = vi.spyOn(apiClient, 'requestRawAtConnection')
+      .mockResolvedValueOnce({ headers: { etag: '"B"' } } as AxiosResponse)
+      .mockRejectedValueOnce({ status: 500 });
+    harness.saveYaml.mockImplementation(async (text, { version }) => {
+      await version.write('PUT', '/config.yaml', text);
+    });
+    harness.releaseSave.mockImplementation(async (version: ConfigWriteVersion) => {
+      await version.write('PUT', '/request-body-release', {});
+      return true;
+    });
+    harness.auditSave.mockImplementation(async (version: ConfigWriteVersion) => {
+      await expect(version.write('PUT', '/request-body-audit', {})).rejects.toMatchObject({ status: 500 });
+      tag = '"C"';
+      return false;
+    });
+    try {
+      renderPage();
+      await clickSave();
+      if (yaml) fireEvent.click(await screen.findByRole('button', { name: 'confirm-diff' }));
+      await waitFor(() => expect(harness.fetchYaml).toHaveBeenCalledTimes(yaml ? 3 : 2));
+      expect(screen.getByRole('alert').textContent).toContain('config_management.version_conflict');
+      expect(harness.auditReload).not.toHaveBeenCalled();
+      expect(write.mock.calls.map(([, opts]) => opts.headers?.['If-Match'])).toEqual(['"A"', '"B"']);
+      const save = screen.getByRole('button', { name: 'config_management.save' });
+      expect(save.hasAttribute('disabled')).toBe(true);
+      fireEvent.click(save);
+      expect(harness.auditSave).toHaveBeenCalledOnce();
+    } finally {
+      write.mockRestore();
     }
   });
 

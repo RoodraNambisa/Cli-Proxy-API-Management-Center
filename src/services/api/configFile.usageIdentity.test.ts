@@ -36,6 +36,28 @@ it('keeps the legacy YAML untouched until the ID setting changes', () => {
   }
 });
 
+it.each(['raw', 'off'] as const)('loads inherited %s and saves an explicit masked override', (mode) => {
+  const { result } = renderHook(() => useVisualConfig());
+  const yaml = `shared: &base {usage-correlation-id-mode: ${mode}}\n<<: *base\nusage-statistics-enabled: true\n`;
+  act(() => {
+    result.current.loadVisualValuesFromYaml(yaml);
+  });
+  expect(result.current.visualValues.usageCorrelationIdMode).toBe(mode);
+  act(() => result.current.setVisualValues({ requestRetry: '7' }));
+  const unrelated = result.current.applyVisualChangesToYaml(yaml);
+  expect(parse(unrelated)).not.toHaveProperty('usage-correlation-id-mode');
+  expect(parse(unrelated, { merge: true })['usage-correlation-id-mode']).toBe(mode);
+
+  act(() => result.current.setVisualValues({ usageCorrelationIdMode: 'masked' }));
+  const saved = result.current.applyVisualChangesToYaml(yaml);
+  expect(parse(saved, { merge: true })['usage-correlation-id-mode']).toBe('masked');
+  expect(parse(saved).shared['usage-correlation-id-mode']).toBe(mode);
+  act(() => {
+    result.current.loadVisualValuesFromYaml(saved);
+  });
+  expect(result.current.visualValues.usageCorrelationIdMode).toBe('masked');
+});
+
 it('probes the same server before writing an explicit mode, including YAML merge keys', async () => {
   const yaml = 'shared: &base {usage-correlation-id-mode: off}\n<<: *base\n';
   client.getAtConnection.mockResolvedValueOnce({});
