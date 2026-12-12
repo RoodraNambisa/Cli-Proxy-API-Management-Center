@@ -3704,7 +3704,9 @@ export function useVisualConfig() {
         logsRetentionDays: String(parsed['logs-retention-days'] ?? parsed.logsRetentionDays ?? ''),
         usageStatisticsEnabled: Boolean(parsed['usage-statistics-enabled']),
         usageCorrelationIdMode: (() => {
-          const mode = String(parsed['usage-correlation-id-mode'] ?? '').trim().toLowerCase();
+          const mode = String(readMergedYamlField(document, ['usage-correlation-id-mode']) ?? '')
+            .trim()
+            .toLowerCase();
           return mode === 'raw' || mode === 'off' ? mode : 'masked';
         })(),
         usageStatisticsPersistenceEnabled:
