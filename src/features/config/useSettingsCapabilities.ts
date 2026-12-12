@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import type { Config } from '@/types';
 import { useTierSupport } from '@/hooks/useTierSupport';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { useNetworkSupport, useOpenAIVideoSupport } from '@/features/network/useNetworkSupport';
@@ -6,10 +8,27 @@ import { useAdmissionOptions } from '@/features/traffic/useTraffic';
 import { clientToolSupported } from '@/utils/codexClientTools';
 import { useConfigStore } from '@/stores/useConfigStore';
 
-export function useSettingsCapabilities() {
-  const admissionOptions = useAdmissionOptions();
+// Older servers only expose admission through /admission/options. Keep that
+// answer for this config snapshot so the app search and editor agree.
+const admissionCache = new WeakMap<Config, boolean>();
 
-  const admissionSupported = admissionOptions?.admission === true;
+export function useSettingsCapabilities() {
+  const admission = useAdmissionOptions();
+  const config = useConfigStore((s) => s.config);
+  useEffect(() => {
+    if (config && typeof admission?.admission === 'boolean')
+      admissionCache.set(config, admission.admission);
+  }, [config, admission?.admission]);
+  return useCachedSettingsCapabilities(admission?.admission);
+}
+
+// The shell only reads the configuration already fetched during sign-in.
+export function useCachedSettingsCapabilities(admission?: boolean) {
+  const advertised = useConfigStore(
+    (s) =>
+      s.config && (admissionCache.get(s.config) ?? s.config.raw?.['admission-supported'] === true)
+  );
+  const admissionSupported = admission ?? advertised ?? false;
 
   const steeringSupported = useConfigStore(
     (state) => typeof state.config?.codex?.responseSteering === 'boolean'

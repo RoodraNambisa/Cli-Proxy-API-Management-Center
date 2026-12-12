@@ -46,13 +46,18 @@ export function ConfigDisclosure({
           <span className={styles.chevron} aria-hidden="true">
             {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
           </span>
-          <span className={styles.copy}>
+          <span
+            className={styles.copy}
+            title={typeof description === 'string' ? description : undefined}
+          >
             <span className={styles.titleRow}>
               <span className={styles.title}>{title}</span>
               {dirty ? <span className={styles.dirtyDot} aria-label="modified" /> : null}
               {errorCount > 0 ? <span className={styles.errorBadge}>{errorCount}</span> : null}
             </span>
-            {description ? <span className={styles.description}>{description}</span> : null}
+            {description && expanded ? (
+              <span className={styles.description}>{description}</span>
+            ) : null}
           </span>
         </button>
         <div className={styles.meta}>

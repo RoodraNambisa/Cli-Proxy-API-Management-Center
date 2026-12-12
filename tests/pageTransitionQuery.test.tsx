@@ -67,3 +67,15 @@ test('the configuration center stays on the category selected inside the real tr
   await waitFor(() => expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('config_management.settings_center.pages.provider_codex.title'));
   expect(animation).not.toHaveBeenCalled();
 });
+
+test('follows direct hash changes even when both entries have the default key',async()=>{
+  const duplicateKeys=[{pathname:'/a',key:'default'},{pathname:'/b',key:'default'}];
+  function Next(){const go=useNavigate();return <button onClick={()=>go(1)}>Next</button>;}
+  render(<MemoryRouter initialEntries={duplicateKeys} initialIndex={0}>
+    <Next/><PageTransition render={location=><output>{location.pathname}</output>}/>
+  </MemoryRouter>);
+  expect(screen.getByRole('status').textContent).toBe('/a');
+  fireEvent.click(screen.getByRole('button',{name:'Next'}));
+  await waitFor(()=>expect(screen.getByRole('status').textContent).toBe('/b'));
+  await waitFor(()=>expect(document.querySelectorAll('.page-transition__layer')).toHaveLength(1));
+});

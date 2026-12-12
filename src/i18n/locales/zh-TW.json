@@ -1,4 +1,14 @@
 {
+  "console_find": {
+    "navigation": "主導覽",
+    "sources": "連線管理",
+    "observe": "用量與監控",
+    "admin": "維護",
+    "credentials": "憑證管理",
+    "system": "系統資訊",
+    "find": "尋找頁面或設定",
+    "page": "頁面"
+  },
   "observability_workspace": {
     "runtime": "常用開關與記錄",
     "usage": "使用統計與儲存",

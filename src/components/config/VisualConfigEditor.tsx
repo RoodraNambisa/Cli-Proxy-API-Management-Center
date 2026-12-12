@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useContext, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Select } from '@/components/ui/Select';
@@ -16,6 +16,8 @@ import {
 } from '@/components/ui/icons';
 import { ConfigSection } from '@/components/config/ConfigSection';
 import { ConfigFocusContext } from '@/components/config/configFocus';
+import { createPortal } from 'react-dom';
+import { SearchHost, queryForSetting } from '@/features/config/searchNavigation';
 import { SettingsSearch } from '@/features/config/SettingsSearch';
 import { prioritySection, type JumpTarget } from '@/features/config/findSettings';
 import {
@@ -91,6 +93,9 @@ const CONFIG_PAGE_ICONS: Record<ConfigPageId, ComponentType<IconProps>> = {
 const CONFIG_PAGE_GROUPS: ConfigPageGroupId[] = ['global', 'providers', 'advanced'];
 export function VisualConfigEditor({
   sourceYaml,
+  openVisual,
+  currentLayer = true,
+  visualActive = true,
   values,
   baselineValues,
   validationErrors,
@@ -108,6 +113,7 @@ export function VisualConfigEditor({
   onChange,
 }: VisualConfigEditorProps) {
   const caps = useSettingsCapabilities();
+  const shell = useContext(SearchHost);
 
   const issues = useSettingsIssues({
     values,
@@ -175,10 +181,6 @@ export function VisualConfigEditor({
 
   const activePage = pages.find((page) => page.id === activePageId) ?? pages[0];
 
-  const ActivePageIcon = activePage?.icon;
-
-  const hasValidationIssues = pages.some((page) => page.errorCount > 0);
-
   useEffect(() => {
     localStorage.setItem('config-management:visual-page', activePageId);
     if (resolveConfigSection(sectionParam)) return;
@@ -188,11 +190,15 @@ export function VisualConfigEditor({
   }, [activePageId, focusTarget, searchParams, sectionParam, setSearchParams]);
 
   useEffect(() => {
-    if (!focusTarget) return undefined;
+    if (!focusTarget || !currentLayer) return undefined;
     let highlightedTarget: HTMLElement | undefined;
     let highlightTimer: number | undefined;
     const timer = window.setTimeout(() => {
-      const exactTarget = priorityFocus ? document.getElementById(priorityFocus) : null;
+      const exactTarget = priorityFocus
+        ? document.getElementById(priorityFocus)
+        : focusTarget === 'config-service-tier-policy'
+          ? document.getElementById('routing-service-tier-select')
+          : null;
       const target =
         exactTarget ??
         (selectedPriority !== undefined
@@ -228,6 +234,8 @@ export function VisualConfigEditor({
     };
   }, [
     activePageId,
+    currentLayer,
+    disabled,
     focusTarget,
     focusRequest,
     priorityFocus,
@@ -237,31 +245,27 @@ export function VisualConfigEditor({
   ]);
 
   const jumpTo = useCallback(
-    ({ pageId, targetId, priority, field }: JumpTarget) => {
+    (destination: JumpTarget) => {
+      if (openVisual && !openVisual()) return;
+      const { pageId, targetId } = destination;
       if (targetId) setFocusRequest((request) => request + 1);
       localStorage.setItem('config-management:visual-page', pageId);
-      const nextParams = new URLSearchParams(searchParams);
-      nextParams.set('section', targetId ?? pageId);
-      for (const key of ['priority', 'credential', 'field']) nextParams.delete(key);
-      if (priority !== undefined) nextParams.set('priority', priority);
-      if (field && field !== 'priority') nextParams.set('field', field);
-      setSearchParams(nextParams, { replace: true });
+      const next = queryForSetting(destination, searchParams);
+      setSearchParams(next, { replace: next.toString() === searchParams.toString() });
     },
-    [searchParams, setSearchParams]
+    [openVisual, searchParams, setSearchParams]
   );
 
-  const handlePageChange = useCallback((pageId: ConfigPageId) => jumpTo({ pageId }), [jumpTo]);
-  const previousErrorCountsRef = useRef(pageErrorCounts);
-
-  useEffect(() => {
-    const previous = previousErrorCountsRef.current;
-    previousErrorCountsRef.current = pageErrorCounts;
-    const newlyInvalidPage = pages.find((page) => page.errorCount > (previous[page.id] ?? 0));
-    if (newlyInvalidPage && newlyInvalidPage.id !== activePageId) {
-      handlePageChange(newlyInvalidPage.id);
-    }
-  }, [activePageId, handlePageChange, pageErrorCounts, pages]);
-
+  const handlePageChange = useCallback(
+    (pageId: ConfigPageId) => {
+      jumpTo({ pageId });
+      const shell = document.querySelector<HTMLElement>('.content');
+      if (shell?.scrollTop) shell.scrollTop = 0;
+      if (window.scrollY) window.scrollTo({ top: 0 });
+    },
+    [jumpTo]
+  );
+  const invalidPage = pages.find((page) => page.errorCount > 0);
   const mobilePageOptions = pages.map((page) => {
     const status = [
       page.dirty ? t('config_management.status_dirty_short') : '',
@@ -292,6 +296,7 @@ export function VisualConfigEditor({
                 return (
                   <button
                     key={page.id}
+                    aria-current={activePageId === page.id ? 'page' : undefined}
                     type="button"
                     className={`${styles.navButton} ${
                       activePageId === page.id ? styles.navButtonActive : ''
@@ -340,16 +345,14 @@ export function VisualConfigEditor({
     ...caps,
     ...issues,
   };
+  const lookup = (
+    <SettingsSearch pages={pages} capabilities={caps} values={values} onJump={jumpTo} />
+  );
   return (
     <ConfigFocusContext.Provider value={focusRequest}>
       <div className={styles.visualEditor}>
-        <div className={styles.settingsToolbar}>
-          <SettingsSearch pages={pages} capabilities={caps} values={values} onJump={jumpTo} />
-          {hasValidationIssues ? (
-            <span className={styles.validationStatus}>
-              {t('config_management.visual.validation.validation_blocked')}
-            </span>
-          ) : null}
+        <div className={styles.settingsToolbar} data-embedded={!!shell?.host}>
+          {currentLayer && (shell?.host ? createPortal(lookup, shell.host) : lookup)}
           <div className={styles.mobilePagePicker}>
             <Select
               value={activePageId}
@@ -359,21 +362,25 @@ export function VisualConfigEditor({
             />
           </div>
         </div>
+        {invalidPage && (
+          <button
+            type="button"
+            className={styles.validationStatus}
+            aria-label={t('config_management.visual.validation.validation_blocked')}
+            onClick={() => handlePageChange(invalidPage.id)}
+          >
+            <span>{t('config_management.visual.validation.validation_blocked')}</span>
+            <span>
+              {invalidPage.title} · {invalidPage.errorCount}
+            </span>
+          </button>
+        )}
         <div className={styles.workspace}>
           <aside className={styles.sidebar}>{navContent}</aside>
-          <main className={styles.settingsContent}>
+          <div className={styles.settingsContent}>
             {activePage ? (
               <header className={styles.activePageHeader}>
-                <div className={styles.activePageIcon}>
-                  {ActivePageIcon ? <ActivePageIcon size={17} /> : null}
-                </div>
-                <div className={styles.activePageCopy}>
-                  <span className={styles.activePageEyebrow}>
-                    {t(`config_management.settings_center.groups.${activePage.group}`)}
-                  </span>
-                  <h2>{activePage.title}</h2>
-                  <p>{activePage.description}</p>
-                </div>
+                <h2>{activePage.title}</h2>
                 <div className={styles.activePageMeta}>
                   {activePage.dirty ? (
                     <span>{t('config_management.status_dirty_short')}</span>
@@ -412,22 +419,14 @@ export function VisualConfigEditor({
               {activePageId === 'global-basics' && <BasicSettings {...sectionProps} />}
               <ConfigSection
                 id="auth"
-                hideHeading={activePageId === 'provider-codex'}
+                hideHeading
                 hidden={!['global-credentials', 'provider-codex'].includes(activePageId)}
-                icon={<IconKey size={16} />}
-                title={t(
-                  activePageId === 'provider-codex'
-                    ? 'config_management.settings_center.subsections.codex_models_tools'
-                    : 'config_management.visual.sections.auth.title'
-                )}
-                description={t(
-                  activePageId === 'provider-codex'
-                    ? 'config_management.settings_center.subsections.codex_models_tools_desc'
-                    : 'config_management.visual.sections.auth.description'
-                )}
+                title={activePage.title}
               >
                 <SectionStack>
-                  {activePageId === 'global-credentials' && <CredentialAccess {...sectionProps} />}
+                  {activePageId === 'global-credentials' && (
+                    <CredentialAccess {...sectionProps} active={currentLayer && visualActive} />
+                  )}
                   {activePageId === 'provider-codex' && <CatalogSettings {...sectionProps} />}
                   {activePageId === 'global-credentials' && <ExclusionSettings {...sectionProps} />}
                   {activePageId === 'provider-codex' && (
@@ -440,25 +439,11 @@ export function VisualConfigEditor({
               )}
               <ConfigSection
                 id="network"
-                hideHeading={activePageId === 'provider-codex'}
+                hideHeading
                 hidden={
                   !['global-network', 'global-request', 'provider-codex'].includes(activePageId)
                 }
-                icon={<IconTrendingUp size={16} />}
-                title={t(
-                  activePageId === 'provider-codex'
-                    ? 'config_management.settings_center.subsections.codex_transport'
-                    : activePageId === 'global-request'
-                      ? 'config_management.settings_center.subsections.request_error_rules'
-                      : 'config_management.visual.sections.network.title'
-                )}
-                description={t(
-                  activePageId === 'provider-codex'
-                    ? 'config_management.settings_center.subsections.codex_transport_desc'
-                    : activePageId === 'global-request'
-                      ? 'config_management.settings_center.subsections.request_error_rules_desc'
-                      : 'config_management.visual.sections.network.description'
-                )}
+                title={activePage.title}
               >
                 <SectionStack>
                   <PageGroup active={activePageId === 'global-network'}>
@@ -520,7 +505,7 @@ export function VisualConfigEditor({
               {activePageId === 'global-streaming' && <StreamingSettings {...sectionProps} />}
               {activePageId === 'advanced-payload' && <PayloadSettings {...sectionProps} />}
             </div>
-          </main>
+          </div>
         </div>
       </div>
     </ConfigFocusContext.Provider>

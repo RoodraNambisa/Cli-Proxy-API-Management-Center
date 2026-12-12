@@ -5,15 +5,16 @@
   input {
     min-width: 0;
     width: 100%;
-    min-height: 38px;
-    padding: 7px 42px 7px 36px;
-    background: var(--bg-primary);
+    min-height: 34px;
+    padding: 6px 48px 6px 34px;
+    background: color-mix(in srgb, var(--text-primary) 3%, transparent);
     border: 1px solid var(--border-color);
     border-radius: 8px;
     color: var(--text-primary);
     font: inherit;
     font-size: 14px;
     &:focus {
+      background: var(--floating-surface);
       border-color: var(--primary-color);
       outline: 2px solid color-mix(in srgb, var(--primary-color) 16%, transparent);
     }
@@ -48,13 +49,13 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: 5px;
-  background: var(--bg-primary);
+  background: var(--floating-surface);
   border: 1px solid var(--border-color);
   border-radius: 9px;
   box-shadow: 0 12px 34px -13px rgb(0 0 0 / 25%);
   button {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
     align-items: center;
     gap: 3px 12px;
     width: 100%;
@@ -70,7 +71,7 @@
     overflow-wrap: anywhere;
     &[data-current='true'],
     &:focus-visible {
-      background: var(--bg-secondary);
+      background: var(--bg-tertiary);
     }
     &:focus-visible {
       outline: 2px solid var(--primary-color);
@@ -86,6 +87,7 @@
   }
   code {
     font-size: 11px;
+    grid-column: 1;
     overflow-wrap: anywhere;
   }
   .path {
@@ -105,11 +107,16 @@
 .value {
   font-size: 12px;
 }
+.caption {
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 8px 12px 4px;
+}
 .empty {
   padding: 14px;
   color: var(--text-secondary);
 }
-@media (max-width: 740px) {
+@media (max-width: 768px) {
   .search {
     flex: 0 0 100%;
     width: 100%;
@@ -117,7 +124,12 @@
       display: none;
     }
     input {
+      padding-right: 10px;
       font-size: 16px;
+      &::placeholder {
+        font-size: 13px;
+        text-overflow: ellipsis;
+      }
     }
   }
   .results {

@@ -63,11 +63,18 @@ export function useVisualConfig() {
     }
   }, []);
 
+  const clearVisualParseError = useCallback(() => {
+    dispatch({ type: 'clear_error' });
+  }, []);
+
   const applyVisualChangesToYaml = useCallback(
-    (currentYaml: string): string => {
+    (currentYaml: string, options?: { strict: boolean }): string => {
       try {
         return writeVisualDocument(currentYaml, visualValues, baselineValues, state.dirtyFields);
-      } catch {
+      } catch (error) {
+        // A failed preview preserves the original document and dirty state.
+        // Interactive edits must surface the error before changing tabs or saving.
+        if (options?.strict) throw error;
         return currentYaml;
       }
     },
@@ -89,6 +96,7 @@ export function useVisualConfig() {
     visualHasCodexCustomModelValidationErrors,
     visualHasPayloadValidationErrors,
     loadVisualValuesFromYaml,
+    clearVisualParseError,
     applyVisualChangesToYaml,
     setVisualValues,
   };

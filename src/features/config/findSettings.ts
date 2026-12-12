@@ -32,10 +32,13 @@ export type SettingsHit = JumpTarget & {
   rank: number;
   context?: string;
 };
-type RoutingDraft = Pick<
-  VisualConfigValues,
-  'routingPriorityOverrides' | 'routingServiceTierPolicy'
->;
+export type RoutingDraft = {
+  routingPriorityOverrides: Pick<
+    VisualConfigValues['routingPriorityOverrides'][number],
+    'clientId' | 'priority' | 'serviceTierPolicy'
+  >[];
+  routingServiceTierPolicy: VisualConfigValues['routingServiceTierPolicy'];
+};
 
 const compact = (text: string) => text.toLowerCase().replace(/[\s_]+/g, '');
 const limits = /并发|併發|並發|並行|concurren|одновременн|параллельн/;
@@ -44,7 +47,8 @@ const rpm = /^rpm$|限速|請求上限|请求上限|请求限额|每分钟|rate 
 const priorityPattern =
   /^(?:优先级|優先級|優先順序|priority|приоритет)\s*[#:=：]?\s*(-?\d+)(?:\s+(.+))?$/i;
 function fieldOf(query: string): PriorityField {
-  if (query.includes('tier') || query.includes('fast') || /档位|檔位/.test(query)) return 'tier';
+  if (query.includes('tier') || query.includes('fast') || /档位|檔位|урове(нь|н)|уровн/.test(query))
+    return 'tier';
   if (limits.test(query)) return 'concurrency';
   if (queue.test(query)) return 'queue';
   if (rpm.test(query) || query.includes('request-limit')) return 'limit';
@@ -74,6 +78,9 @@ export function settingsSearch(
   const matchingPolicy = Array.from(policyNames.entries()).filter(
     ([value, name]) => compact(name).includes(token) || value.includes(query)
   );
+  const exactPolicy = matchingPolicy.find(
+    ([value, name]) => compact(name) === token || value === query
+  )?.[0];
   const labelOf = (item: ConfigSearchDefinition) => t(item.labelKey);
   const network = pageMap.get('global-network');
 
@@ -197,7 +204,11 @@ export function settingsSearch(
         field,
         path: t('config_management.visual.sections.network.priority_overrides'),
         label: t('settings_hub.priority', { value: rule.priority }),
-        rank: priority ? 0 : 1,
+        rank: priority
+          ? 0
+          : exactPolicy === policy && draft.routingServiceTierPolicy !== policy
+            ? 0.2
+            : 1,
         yamlKey: 'routing.priority-overrides',
         context: caps.tierSupported && policy ? policyNames.get(policy) : undefined,
       });

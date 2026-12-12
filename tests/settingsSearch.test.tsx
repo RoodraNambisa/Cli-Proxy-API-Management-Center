@@ -47,9 +47,13 @@ test('ranks request tier and configured overrides ahead of other Fast matches', 
   expect(find('Fast')[0]).toMatchObject({ targetId: tierSection, context: '允许客户端选择' });
   expect(find('Fast').every((hit) => !hit.key.includes('chatgpt'))).toBe(true);
   expect(find('强制 Fast').slice(0, 2)).toMatchObject([
-    { targetId: tierSection },
     { targetId: prioritySection, priority: '5', field: 'tier', context: '强制 Fast' },
+    { targetId: tierSection },
   ]);
+  expect(find('force-fast')[0]).toMatchObject({ priority: '5', field: 'tier' });
+  expect(
+    find('强制 Fast', caps, { ...values, routingServiceTierPolicy: 'force-fast' })[0]
+  ).toMatchObject({ targetId: tierSection });
   expect(find(path)[0]).toMatchObject({ targetId: prioritySection, yamlKey: path });
   expect(find(path.replace('[]', '[1]'))[0]).toMatchObject({ priority: '-5', field: 'tier' });
   expect(
@@ -106,10 +110,9 @@ beforeEach(() => {
 test('keyboard selection opens the right priority and focuses the selector without editing', async () => {
   const change = renderSettings();
   fireEvent.keyDown(window, { ctrlKey: true, key: 'k' });
-  const box = screen.getByRole('searchbox');
+  const box = screen.getByRole('combobox');
   expect(document.activeElement).toBe(box);
   fireEvent.change(box, { target: { value: '强制 Fast' } });
-  fireEvent.keyDown(box, { key: 'ArrowDown' });
   fireEvent.keyDown(box, { key: 'Enter' });
   await waitFor(() => expect(document.activeElement?.id).toBe('rule-5-tier'));
   expect(screen.getByTestId('location').textContent).toBe(
@@ -126,7 +129,7 @@ test('a deep link opens the concurrency field even on a negative priority', asyn
 });
 test('an unknown priority is only added when explicitly requested', async () => {
   const change = renderSettings();
-  const box = screen.getByRole('searchbox');
+  const box = screen.getByRole('combobox');
   fireEvent.change(box, { target: { value: '优先级 19' } });
   fireEvent.keyDown(box, { key: 'Enter' });
   const add = await screen.findByRole('button', { name: '新增优先级 19' });

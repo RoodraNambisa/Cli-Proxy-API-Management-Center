@@ -8,6 +8,7 @@ import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { IconRefreshCw } from '@/components/ui/icons';
 import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';
 import { configApi } from '@/services/api';
+import { useRequestBodyLoad } from './useRequestBodyLoad';
 import type { RequestBodyReleaseConfig } from '@/types';
 import { useConfigStore, useNotificationStore } from '@/stores';
 import styles from './RequestBodyAuditCard.module.scss';
@@ -29,6 +30,7 @@ export type RequestBodyReleaseCardHandle = {
 };
 
 type RequestBodyReleaseCardProps = {
+  active?: boolean;
   disabled?: boolean;
   externalSaving?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
@@ -83,6 +85,7 @@ export const RequestBodyReleaseCard = forwardRef<
   RequestBodyReleaseCardProps
 >(function RequestBodyReleaseCard(
   {
+    active = true,
     disabled = false,
     externalSaving = false,
     onDirtyChange,
@@ -99,16 +102,28 @@ export const RequestBodyReleaseCard = forwardRef<
 
   const [draft, setDraft] = useState<RequestBodyReleaseDraft>(() => defaultDraft());
   const [baseline, setBaseline] = useState<RequestBodyReleaseDraft>(() => defaultDraft());
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<DraftErrors>({});
-  const [loadError, setLoadError] = useState('');
   const [expanded, setExpanded] = useState(
     () => localStorage.getItem(DISCLOSURE_STORAGE_KEY) === 'true'
   );
 
+  const { loading, loadError, reload: loadReleaseConfig } = useRequestBodyLoad({
+    active,
+    disabled,
+    embedded,
+    prefix: 'request_body_release',
+    read: configApi.getRequestBodyRelease,
+    apply: (config) => {
+      const nextDraft = toDraft(config);
+      setDraft(nextDraft);
+      setBaseline(nextDraft);
+      setErrors({});
+    },
+  });
+
   const isBusy = loading || saving;
-  const controlsDisabled = disabled || isBusy || externalSaving;
+  const controlsDisabled = disabled || isBusy || externalSaving || Boolean(loadError);
   const dirty = useMemo(
     () => stableConfigString(draft) !== stableConfigString(baseline),
     [baseline, draft]
@@ -120,8 +135,8 @@ export const RequestBodyReleaseCard = forwardRef<
   }, [dirty, onDirtyChange]);
 
   useEffect(() => {
-    onErrorCountChange?.(Object.keys(errors).length + (loadError ? 1 : 0));
-  }, [errors, loadError, onErrorCountChange]);
+    onErrorCountChange?.(dirty ? Object.keys(errors).length : 0);
+  }, [dirty, errors, onErrorCountChange]);
 
   useEffect(() => {
     if (!focusTarget?.startsWith('request-body-release')) return;
@@ -139,41 +154,6 @@ export const RequestBodyReleaseCard = forwardRef<
     setExpanded(nextExpanded);
     localStorage.setItem(DISCLOSURE_STORAGE_KEY, String(nextExpanded));
   }, []);
-
-  const loadReleaseConfig = useCallback(
-    async ({ manual = false }: { manual?: boolean } = {}) => {
-      if (disabled) return;
-      setLoading(true);
-      setLoadError('');
-      try {
-        const config = await configApi.getRequestBodyRelease();
-        const nextDraft = toDraft(config);
-        setDraft(nextDraft);
-        setBaseline(nextDraft);
-        setErrors({});
-        if (manual) {
-          showNotification(t('config_management.request_body_release.refresh_success'), 'success');
-        }
-      } catch (error: unknown) {
-        const message =
-          error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-        setLoadError(message);
-        showNotification(
-          `${t('config_management.request_body_release.refresh_failed')}${
-            message ? `: ${message}` : ''
-          }`,
-          'error'
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [disabled, showNotification, t]
-  );
-
-  useEffect(() => {
-    void loadReleaseConfig();
-  }, [loadReleaseConfig]);
 
   const validateDraft = useCallback((): DraftErrors => {
     const nextErrors: DraftErrors = {};
@@ -245,7 +225,7 @@ export const RequestBodyReleaseCard = forwardRef<
 
   const editorContent = (
     <>
-      {loadError && <div className="error-box">{loadError}</div>}
+      {loadError && <div className="error-box" role="alert">{loadError}</div>}
       {disabled && <div className="hint">{t('notification.connection_required')}</div>}
 
       <div className={styles.section}>
@@ -334,7 +314,7 @@ export const RequestBodyReleaseCard = forwardRef<
         expanded={dirty || expanded || Object.keys(errors).length > 0 || Boolean(loadError)}
         onExpandedChange={handleExpandedChange}
         dirty={dirty}
-        errorCount={Object.keys(errors).length + (loadError ? 1 : 0)}
+        errorCount={Object.keys(errors).length}
         actions={
           dirty ? (
             <Button

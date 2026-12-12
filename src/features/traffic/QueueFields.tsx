@@ -1,3 +1,4 @@
+import { ConfigHelp } from '@/components/config/ConfigHelp';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
@@ -25,7 +26,10 @@ export function QueueFields({
     <div id={id} className={styles.queueFields}>
       {inherit && (
         <div className="form-group">
-          <label id={labelId}>{t('traffic.queue_policy')}</label>
+          <div className="queue-caption">
+            <label id={labelId}>{t('traffic.queue_policy')}</label>
+            <ConfigHelp compact title={t('traffic.queue_policy')} text={t('traffic.queue_hint')} />
+          </div>
           <Select
             ariaLabelledBy={labelId}
             value={value === undefined ? 'inherit' : queue.enabled ? 'on' : 'off'}
@@ -37,9 +41,7 @@ export function QueueFields({
             ]}
             onChange={(selected) =>
               onChange(
-                selected === 'inherit'
-                  ? undefined
-                  : { ...queue, enabled: selected === 'on' }
+                selected === 'inherit' ? undefined : { ...queue, enabled: selected === 'on' }
               )
             }
           />
@@ -76,7 +78,7 @@ export function QueueFields({
           />
         </div>
       )}
-      <div className="hint">{t('traffic.queue_hint')}</div>
+      {!inherit && queue.enabled && <div className="hint">{t('traffic.queue_hint')}</div>}
     </div>
   );
 }

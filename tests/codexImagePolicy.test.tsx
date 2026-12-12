@@ -265,14 +265,14 @@ test('configuration search is capability gated and links to the Codex credential
       </Routes>
     </MemoryRouter>
   );
-  fireEvent.change(screen.getByRole('searchbox'), {
+  fireEvent.change(screen.getByRole('combobox'), {
     target: { value: 'codex-api-key[0].disable-image-generation' },
   });
-  expect(screen.queryByRole('button', { name: /codex_image_policy.label/ })).toBeNull();
+  expect(screen.queryByRole('option', { name: /codex_image_policy.label/ })).toBeNull();
   act(() => {
     enable(true);
   });
-  fireEvent.click(screen.getByRole('button', { name: /codex_image_policy.label/ }));
+  fireEvent.click(screen.getByRole('option', { name: /codex_image_policy.label/ }));
   expect(document.getElementById('config-codex-credential-images')?.closest('[hidden]')).toBeNull();
   expect(screen.getByRole('button', { name: 'codex_image_policy.channels' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'codex_image_policy.files' }));

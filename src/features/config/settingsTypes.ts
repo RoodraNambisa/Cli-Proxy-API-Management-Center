@@ -12,6 +12,9 @@ import type { useSettingsIssues } from '@/features/config/useSettingsIssues';
 
 export interface VisualConfigEditorProps {
   sourceYaml?: string;
+  openVisual?: () => boolean;
+  currentLayer?: boolean;
+  visualActive?: boolean;
   values: VisualConfigValues;
   baselineValues: VisualConfigValues;
   validationErrors?: VisualConfigValidationErrors;

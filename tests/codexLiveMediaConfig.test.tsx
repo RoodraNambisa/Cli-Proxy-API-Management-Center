@@ -76,6 +76,7 @@ describe('Codex Live media configuration data', () => {
     expect(result.current.visualValidationErrors['codexLiveMediaRelay.maxSessions']).toBe('codex_media_capacity');
     expect(Object.keys(codexLiveMediaErrors(invalid))).toHaveLength(5);
     expect(result.current.applyVisualChangesToYaml('{}\n')).toBe('{}\n');
+    expect(() => result.current.applyVisualChangesToYaml('{}\n', { strict: true })).toThrow(/live-media/);
     expect(result.current.visualDirty).toBe(true);
     expect(codexLiveMediaErrors({ ...DEFAULT_CODEX_LIVE_MEDIA, udpPortMin: '50000', udpPortMax: '50063' })).toEqual({});
   });

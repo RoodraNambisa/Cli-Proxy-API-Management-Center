@@ -615,8 +615,8 @@ export const configApi = {
   /**
    * 获取请求体驻留释放配置
    */
-  async getRequestBodyRelease(): Promise<RequestBodyReleaseConfig> {
-    const data = await apiClient.get('/request-body-release');
+  async getRequestBodyRelease(signal?: AbortSignal): Promise<RequestBodyReleaseConfig> {
+    const data = await apiClient.get('/request-body-release', { signal });
     return normalizeRequestBodyReleaseResponse(data);
   },
 
@@ -640,8 +640,8 @@ export const configApi = {
   /**
    * 获取请求体关键字审核配置
    */
-  async getRequestBodyAudit(): Promise<RequestBodyAuditConfig> {
-    const data = await apiClient.get('/request-body-audit');
+  async getRequestBodyAudit(signal?: AbortSignal): Promise<RequestBodyAuditConfig> {
+    const data = await apiClient.get('/request-body-audit', { signal });
     return normalizeRequestBodyAuditResponse(data);
   },
 

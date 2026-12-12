@@ -1,4 +1,14 @@
 {
+  "console_find": {
+    "navigation": "主导航",
+    "sources": "接入管理",
+    "observe": "用量与监控",
+    "admin": "维护",
+    "credentials": "凭证管理",
+    "system": "系统信息",
+    "find": "查找页面或设置",
+    "page": "页面"
+  },
   "observability_workspace": {
     "runtime": "常用开关与日志",
     "usage": "使用统计与存储",

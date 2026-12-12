@@ -35,8 +35,8 @@ test.each(['alpha-search', 'codex-api-key[0].alpha-search'])('search %s reaches 
     <Route path="/config" element={<VisualConfigEditor values={DEFAULT_VISUAL_VALUES} baselineValues={DEFAULT_VISUAL_VALUES} onChange={onChange} renderRequestBodyPanels={() => null} />} />
     <Route path="/ai-providers" element={<div>provider editor</div>} />
   </Routes></MemoryRouter>);
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } });
-  fireEvent.click(screen.getByRole('button', { name: /ai_providers.codex_alpha_search_label/ }));
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: query } });
+  fireEvent.click(screen.getByRole('option', { name: /ai_providers.codex_alpha_search_label/ }));
   expect(document.getElementById('config-codex-alpha-search')?.closest('[hidden]')).toBeNull();
   expect(document.getElementById('config-codex-alpha-search')?.closest('#auth')?.id).toBe('auth');
   expect(screen.queryByRole('checkbox', { name: 'ai_providers.codex_alpha_search_label' })).toBeNull();

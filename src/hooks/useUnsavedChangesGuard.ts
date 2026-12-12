@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import type { BlockerFunction } from 'react-router';
-import { useBlocker, useLocation } from 'react-router';
+import { NavigationType, useBlocker, useLocation, type BlockerFunction } from 'react-router-dom';
 import { useNotificationStore } from '@/stores';
+
+// Sign-out is a store action rather than a router navigation. Check the
+// currently mounted guards before a user-initiated sign-out, never on expiry.
+const exitChecks = new Set<() => boolean>();
+export function hasPendingEdits() {
+  for (const check of exitChecks) if (check()) return true;
+  return false;
+}
 
 type ConfirmationVariant = 'danger' | 'primary' | 'secondary';
 
@@ -58,6 +65,19 @@ export function useUnsavedChangesGuard(options: UseUnsavedChangesGuardOptions) {
   );
 
   const blocker = useBlocker(shouldBlockFunction);
+  useEffect(() => {
+    if (!enabled) return;
+    const check = () =>
+      shouldBlockFunction({
+        currentLocation: location,
+        nextLocation: { ...location, pathname: '/login', search: '', hash: '' },
+        historyAction: NavigationType.Push,
+      });
+    exitChecks.add(check);
+    return () => {
+      exitChecks.delete(check);
+    };
+  }, [enabled, location, shouldBlockFunction]);
 
   useEffect(() => {
     if (allowNextNavigationUntilRef.current === 0) return;

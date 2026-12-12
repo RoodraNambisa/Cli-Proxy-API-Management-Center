@@ -1,11 +1,9 @@
 import { TierSelect } from '@/components/providers/ServiceTierPolicy';
 import { CodexIdentityEditor } from '@/features/codexIdentity/CodexIdentityEditor';
 import { QueueFields } from '@/features/traffic/QueueFields';
-import { RoutingCredentialPicker } from '@/components/config/RoutingCredentialPicker';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { ConfigHelp } from '@/components/config/ConfigHelp';
@@ -13,18 +11,25 @@ import { ConfigTable, ConfigTableRow, ConfigSummary } from '@/components/config/
 import type {
   RoutingPriorityOverrideStrategy,
   RoutingPriorityOverrideVisualEntry,
-  RoutingSubscriptionOverrideVisualEntry,
 } from '@/types/visualConfig';
 import { makeClientId } from '@/types/visualConfig';
-import { TagListEditor } from '@/components/config/VisualConfigEditorBlocks';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import {
   getValidationMessage,
   limitOverrideSummary,
   hasDirtyConfigField,
 } from '@/features/config/settingsFields';
-import { FieldShell } from '@/features/config/SettingsLayout';
+import { FieldShell, SettingInput } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
+import { PrioritySubscriptionOverrides } from './PrioritySubscriptionOverrides';
+
+const STRATEGIES = [
+  ['', 'priority_overrides_strategy_inherit'],
+  ['round-robin', 'strategy_round_robin'],
+  ['weighted-round-robin', 'strategy_weighted_round_robin'],
+  ['fill-first', 'strategy_fill_first'],
+  ['random', 'strategy_random'],
+] as const;
 
 export function PrioritySettings({
   values,
@@ -45,157 +50,31 @@ export function PrioritySettings({
 }: SettingsSectionProps) {
   const { t } = useTranslation();
 
-  const routingPlanTypeSuggestionOptions = useMemo(
-    () => [
-      {
-        value: 'free',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_free'
-        ),
-      },
-      {
-        value: 'plus',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_plus'
-        ),
-      },
-      {
-        value: 'pro',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_pro'
-        ),
-      },
-      {
-        value: 'team',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_team'
-        ),
-      },
-      {
-        value: 'business',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_business'
-        ),
-      },
-      {
-        value: 'enterprise',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_enterprise'
-        ),
-      },
-      {
-        value: 'go',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_go'
-        ),
-      },
-      {
-        value: 'k12',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_k12'
-        ),
-      },
-      {
-        value: 'free_workspace',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_free_workspace'
-        ),
-      },
-      {
-        value: 'prolite',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_prolite'
-        ),
-      },
-      {
-        value: 'education',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_education'
-        ),
-      },
-      {
-        value: 'edu',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_edu'
-        ),
-      },
-      {
-        value: 'edu_plus',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_edu_plus'
-        ),
-      },
-      {
-        value: 'edu_pro',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_edu_pro'
-        ),
-      },
-      {
-        value: 'enterprise_cbp_automation',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_enterprise_cbp_automation'
-        ),
-      },
-      {
-        value: 'enterprise_cbp_usage_based',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_enterprise_cbp_usage_based'
-        ),
-      },
-      {
-        value: 'finserv',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_finserv'
-        ),
-      },
-      {
-        value: 'hc',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_hc'
-        ),
-      },
-      {
-        value: 'quorum',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_quorum'
-        ),
-      },
-      {
-        value: 'sci',
-        label: t(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_type_sci'
-        ),
-      },
-    ],
+  const strategyOptions = useMemo(
+    () =>
+      STRATEGIES.map(([value, key]) => ({
+        value,
+        label: t(`config_management.visual.sections.network.${key}`),
+      })),
     [t]
   );
-
-  const routingPriorityOverrideStrategyOptions = useMemo(
-    () => [
-      {
-        value: '',
-        label: t('config_management.visual.sections.network.priority_overrides_strategy_inherit'),
-      },
-      {
-        value: 'round-robin',
-        label: t('config_management.visual.sections.network.strategy_round_robin'),
-      },
-      {
-        value: 'weighted-round-robin',
-        label: t('config_management.visual.sections.network.strategy_weighted_round_robin'),
-      },
-      {
-        value: 'fill-first',
-        label: t('config_management.visual.sections.network.strategy_fill_first'),
-      },
-      {
-        value: 'random',
-        label: t('config_management.visual.sections.network.strategy_random'),
-      },
-    ],
-    [t]
+  const saved = useMemo(() => {
+    const priorities = new Set<string>();
+    const subscriptions = new Set<string>();
+    for (const rule of baselineValues.routingPriorityOverrides) {
+      priorities.add(rule.clientId);
+      for (const entry of rule.subscriptionOverrides) subscriptions.add(entry.clientId);
+    }
+    return { priorities, subscriptions };
+  }, [baselineValues.routingPriorityOverrides]);
+  const inheritGlobal = t(
+    'config_management.visual.sections.network.priority_overrides_inherit_global'
   );
+  const labels = [
+    t('config_management.visual.common.rule_column'),
+    t('config_management.visual.common.match_column'),
+    t('config_management.visual.common.effect_column'),
+  ];
 
   const routingPriorityOverridesDirty = hasDirtyConfigField(dirtyFields, [
     'routingPriorityOverrides',
@@ -247,100 +126,6 @@ export function PrioritySettings({
     [handleRoutingPriorityOverridesChange, values.routingPriorityOverrides]
   );
 
-  const addRoutingSubscriptionOverride = useCallback(
-    (priorityClientId: string) => {
-      const subscriptionOverride: RoutingSubscriptionOverrideVisualEntry = {
-        clientId: makeClientId(),
-        providers: [],
-        planTypes: [],
-        perAuthRequestLimit: '',
-        perAuthRequestWindowMinutes: '',
-      };
-      handleRoutingPriorityOverridesChange(
-        values.routingPriorityOverrides.map((rule) =>
-          rule.clientId === priorityClientId
-            ? {
-                ...rule,
-                subscriptionOverrides: [...rule.subscriptionOverrides, subscriptionOverride],
-              }
-            : rule
-        )
-      );
-    },
-    [handleRoutingPriorityOverridesChange, values.routingPriorityOverrides]
-  );
-
-  const updateRoutingSubscriptionOverride = useCallback(
-    (
-      priorityClientId: string,
-      subscriptionClientId: string,
-      patch: Partial<RoutingSubscriptionOverrideVisualEntry>
-    ) => {
-      handleRoutingPriorityOverridesChange(
-        values.routingPriorityOverrides.map((rule) =>
-          rule.clientId === priorityClientId
-            ? {
-                ...rule,
-                subscriptionOverrides: rule.subscriptionOverrides.map((subscriptionRule) =>
-                  subscriptionRule.clientId === subscriptionClientId
-                    ? { ...subscriptionRule, ...patch }
-                    : subscriptionRule
-                ),
-              }
-            : rule
-        )
-      );
-    },
-    [handleRoutingPriorityOverridesChange, values.routingPriorityOverrides]
-  );
-
-  const removeRoutingSubscriptionOverride = useCallback(
-    (priorityClientId: string, subscriptionClientId: string) => {
-      handleRoutingPriorityOverridesChange(
-        values.routingPriorityOverrides.map((rule) =>
-          rule.clientId === priorityClientId
-            ? {
-                ...rule,
-                subscriptionOverrides: rule.subscriptionOverrides.filter(
-                  (subscriptionRule) => subscriptionRule.clientId !== subscriptionClientId
-                ),
-              }
-            : rule
-        )
-      );
-    },
-    [handleRoutingPriorityOverridesChange, values.routingPriorityOverrides]
-  );
-
-  const getRoutingPriorityOverrideError = useCallback(
-    (
-      clientId: string,
-      field:
-        | 'priority'
-        | 'maxRetryCredentials'
-        | 'fillFirstRange'
-        | 'fillFirstPerAuthRpm'
-        | 'perAuthRequestLimit'
-        | 'perAuthRequestWindowMinutes'
-    ) =>
-      getValidationMessage(t, validationErrors?.[`routingPriorityOverrides.${clientId}.${field}`]),
-    [t, validationErrors]
-  );
-
-  const getRoutingSubscriptionOverrideError = useCallback(
-    (
-      priorityClientId: string,
-      subscriptionClientId: string,
-      field: 'planTypes' | 'credentials' | 'perAuthRequestLimit' | 'perAuthRequestWindowMinutes'
-    ) =>
-      getValidationMessage(
-        t,
-        validationErrors?.[
-          `routingPriorityOverrides.${priorityClientId}.subscriptionOverrides.${subscriptionClientId}.${field}`
-        ]
-      ),
-    [t, validationErrors]
-  );
   const selectedRule =
     selectedPriority === undefined
       ? undefined
@@ -364,6 +149,7 @@ export function PrioritySettings({
       >
         <div className={styles.blockHeaderRow}>
           <ConfigHelp
+            compact
             title={t('config_management.visual.sections.network.priority_overrides')}
             text={t('config_management.visual.sections.network.priority_overrides_hint')}
           />
@@ -388,38 +174,17 @@ export function PrioritySettings({
           <ConfigTable
             numbered
             label={t('config_management.visual.sections.network.priority_overrides')}
-            columns={[
-              t('config_management.visual.common.rule_column'),
-              t('config_management.visual.common.match_column'),
-              t('config_management.visual.common.effect_column'),
-              t('config_management.visual.common.actions'),
-            ]}
+            columns={[...labels, t('config_management.visual.common.actions')]}
           >
             {values.routingPriorityOverrides.map((rule, index) => {
-              const priorityError = getRoutingPriorityOverrideError(rule.clientId, 'priority');
+              const path = `routingPriorityOverrides.${rule.clientId}`;
+              const fieldError = (field: keyof RoutingPriorityOverrideVisualEntry) =>
+                getValidationMessage(t, validationErrors?.[`${path}.${field}`]);
+              const update = (patch: Partial<RoutingPriorityOverrideVisualEntry>) =>
+                updateRoutingPriorityOverride(rule.clientId, patch);
               const selected = selectedRule === rule;
               const fieldId = (field: string) =>
                 selected ? 'rule-' + selectedPriority + '-' + field : undefined;
-              const maxRetryCredentialsError = getRoutingPriorityOverrideError(
-                rule.clientId,
-                'maxRetryCredentials'
-              );
-              const fillFirstRangeError = getRoutingPriorityOverrideError(
-                rule.clientId,
-                'fillFirstRange'
-              );
-              const fillFirstPerAuthRpmError = getRoutingPriorityOverrideError(
-                rule.clientId,
-                'fillFirstPerAuthRpm'
-              );
-              const perAuthRequestLimitError = getRoutingPriorityOverrideError(
-                rule.clientId,
-                'perAuthRequestLimit'
-              );
-              const perAuthRequestWindowMinutesError = getRoutingPriorityOverrideError(
-                rule.clientId,
-                'perAuthRequestWindowMinutes'
-              );
               const strategyLabelId = `routing-priority-${rule.clientId}-strategy-label`;
               const effectiveStrategy = rule.strategy || values.routingStrategy;
               const effectivePerAuthRequestLimit = Number(
@@ -435,27 +200,41 @@ export function PrioritySettings({
                   title={t('config_management.visual.sections.network.priority_overrides_rule', {
                     index: index + 1,
                   })}
-                  initialExpanded={
-                    !baselineValues.routingPriorityOverrides.some(
-                      (saved) => saved.clientId === rule.clientId
-                    )
-                  }
+                  initialExpanded={!saved.priorities.has(rule.clientId)}
                   invalid={Object.entries(validationErrors ?? {}).some(
-                    ([key, error]) =>
-                      Boolean(error) && key.startsWith(`routingPriorityOverrides.${rule.clientId}.`)
+                    ([key, error]) => Boolean(error) && key.startsWith(`${path}.`)
                   )}
-                  labels={[
-                    t('config_management.visual.common.rule_column'),
-                    t('config_management.visual.common.match_column'),
-                    t('config_management.visual.common.effect_column'),
-                  ]}
+                  labels={labels}
                   cells={[
                     <strong>#{index + 1}</strong>,
-                    <ConfigSummary entries={[['priority', rule.priority]]} />,
+                    <ConfigSummary
+                      entries={[
+                        [
+                          t(
+                            'config_management.visual.sections.network.priority_overrides_priority'
+                          ),
+                          rule.priority,
+                        ],
+                      ]}
+                    />,
                     <ConfigSummary
                       empty={t('config_management.visual.common.inherit_global')}
                       entries={[
-                        ['strategy', rule.strategy],
+                        [
+                          t(
+                            'config_management.visual.sections.network.priority_overrides_strategy'
+                          ),
+                          rule.strategy
+                            ? (strategyOptions.find((option) => option.value === rule.strategy)
+                                ?.label ?? rule.strategy)
+                            : '',
+                        ],
+                        [
+                          t('traffic.queue_policy'),
+                          admissionSupported && rule.queue
+                            ? t(rule.queue.enabled ? 'traffic.queue_on' : 'traffic.no_queue')
+                            : '',
+                        ],
                         [
                           t('tier_policy.title'),
                           tierSupported && rule.serviceTierPolicy
@@ -464,7 +243,7 @@ export function PrioritySettings({
                         ],
                         [
                           t('fill_order.spillover'),
-                          rule.sessionAffinityCapacitySpillover === undefined
+                          !spilloverSupported || rule.sessionAffinityCapacitySpillover === undefined
                             ? ''
                             : t(
                                 rule.sessionAffinityCapacitySpillover
@@ -481,8 +260,16 @@ export function PrioritySettings({
                             : '',
                         ],
                         ['max-retry-credentials', rule.maxRetryCredentials],
-                        ['fill-first-range', rule.fillFirstRange],
-                        ['fill-first-per-auth-rpm', rule.fillFirstPerAuthRpm],
+                        [
+                          t('config_management.visual.sections.network.routing_fill_first_range'),
+                          rule.fillFirstRange,
+                        ],
+                        [
+                          t(
+                            'config_management.visual.sections.network.routing_fill_first_per_auth_rpm'
+                          ),
+                          rule.fillFirstPerAuthRpm,
+                        ],
                         [
                           'per-auth-request-limit',
                           limitOverrideSummary(rule.perAuthRequestLimit, t),
@@ -493,7 +280,9 @@ export function PrioritySettings({
                         ],
                         ['per-auth-concurrency', limitOverrideSummary(rule.perAuthConcurrency, t)],
                         [
-                          'subscription-overrides',
+                          t(
+                            'config_management.visual.sections.network.priority_subscription_overrides'
+                          ),
                           rule.subscriptionOverrides.length
                             ? t('config_management.settings_center.rules_summary', {
                                 count: rule.subscriptionOverrides.length,
@@ -520,12 +309,9 @@ export function PrioritySettings({
                     <CodexIdentityEditor
                       id={`codex-identity-${rule.clientId}`}
                       value={rule.codex}
-                      error={getValidationMessage(
-                        t,
-                        validationErrors?.[`routingPriorityOverrides.${rule.clientId}.codex`]
-                      )}
+                      error={fieldError('codex')}
                       disabled={disabled}
-                      onChange={(codex) => updateRoutingPriorityOverride(rule.clientId, { codex })}
+                      onChange={(codex) => update({ codex })}
                     />
                   )}
                   <div
@@ -533,7 +319,7 @@ export function PrioritySettings({
                       effectiveStrategy === 'fill-first' ? styles.priorityOverrideGridWithFill : ''
                     }`}
                   >
-                    <Input
+                    <SettingInput
                       label={t(
                         'config_management.visual.sections.network.priority_overrides_priority'
                       )}
@@ -541,13 +327,9 @@ export function PrioritySettings({
                       placeholder="0"
                       id={fieldId('priority')}
                       value={rule.priority}
-                      onChange={(event) =>
-                        updateRoutingPriorityOverride(rule.clientId, {
-                          priority: event.target.value,
-                        })
-                      }
+                      onChange={(event) => update({ priority: event.target.value })}
                       disabled={disabled}
-                      error={priorityError}
+                      error={fieldError('priority')}
                     />
                     <FieldShell
                       label={t(
@@ -557,32 +339,24 @@ export function PrioritySettings({
                     >
                       <Select
                         value={rule.strategy}
-                        options={routingPriorityOverrideStrategyOptions}
+                        options={strategyOptions}
                         disabled={disabled}
                         ariaLabelledBy={strategyLabelId}
                         onChange={(strategy) =>
-                          updateRoutingPriorityOverride(rule.clientId, {
-                            strategy: strategy as RoutingPriorityOverrideStrategy,
-                          })
+                          update({ strategy: strategy as RoutingPriorityOverrideStrategy })
                         }
                       />
                     </FieldShell>
-                    <Input
+                    <SettingInput
                       label={t(
                         'config_management.visual.sections.network.priority_overrides_max_retry_credentials'
                       )}
                       type="number"
-                      placeholder={t(
-                        'config_management.visual.sections.network.priority_overrides_inherit_global'
-                      )}
+                      placeholder={inheritGlobal}
                       value={rule.maxRetryCredentials}
-                      onChange={(event) =>
-                        updateRoutingPriorityOverride(rule.clientId, {
-                          maxRetryCredentials: event.target.value,
-                        })
-                      }
+                      onChange={(event) => update({ maxRetryCredentials: event.target.value })}
                       disabled={disabled}
-                      error={maxRetryCredentialsError}
+                      error={fieldError('maxRetryCredentials')}
                     />
                     {tierSupported && (
                       <FieldShell label={t('tier_policy.title')} labelId={'tier-' + rule.clientId}>
@@ -598,9 +372,7 @@ export function PrioritySettings({
                                 t('tier_policy.' + values.routingServiceTierPolicy)
                           }
                           onChange={(value) =>
-                            updateRoutingPriorityOverride(rule.clientId, {
-                              serviceTierPolicy: value === 'inherit' ? undefined : value,
-                            })
+                            update({ serviceTierPolicy: value === 'inherit' ? undefined : value })
                           }
                         />
                       </FieldShell>
@@ -624,7 +396,7 @@ export function PrioritySettings({
                           ]}
                           disabled={disabled}
                           onChange={(value) =>
-                            updateRoutingPriorityOverride(rule.clientId, {
+                            update({
                               sessionAffinityCapacitySpillover:
                                 value === '' ? undefined : value === 'true',
                             })
@@ -634,7 +406,7 @@ export function PrioritySettings({
                     )}
                     {admissionSupported && (
                       <>
-                        <Input
+                        <SettingInput
                           label={t('traffic.credential_limit')}
                           type="number"
                           min={0}
@@ -642,104 +414,76 @@ export function PrioritySettings({
                           value={rule.perAuthConcurrency ?? ''}
                           placeholder={t('traffic.inherit')}
                           disabled={disabled}
-                          onChange={(e) =>
-                            updateRoutingPriorityOverride(rule.clientId, {
-                              perAuthConcurrency: e.target.value,
-                            })
-                          }
+                          onChange={(e) => update({ perAuthConcurrency: e.target.value })}
                         />
                         <QueueFields
                           id={fieldId('queue')}
                           inherit
                           value={rule.queue}
                           disabled={disabled}
-                          onChange={(queue) =>
-                            updateRoutingPriorityOverride(rule.clientId, { queue })
-                          }
+                          onChange={(queue) => update({ queue })}
                         />
                       </>
                     )}
-                    <Input
+                    <SettingInput
                       label={t(
                         'config_management.visual.sections.network.priority_overrides_per_auth_request_limit'
                       )}
                       type="number"
                       min={0}
-                      placeholder={t(
-                        'config_management.visual.sections.network.priority_overrides_inherit_global'
-                      )}
+                      placeholder={inheritGlobal}
                       id={fieldId('limit')}
                       value={rule.perAuthRequestLimit}
-                      onChange={(event) =>
-                        updateRoutingPriorityOverride(rule.clientId, {
-                          perAuthRequestLimit: event.target.value,
-                        })
-                      }
+                      onChange={(event) => update({ perAuthRequestLimit: event.target.value })}
                       disabled={disabled}
                       hint={t(
                         'config_management.visual.sections.network.priority_overrides_per_auth_request_limit_hint'
                       )}
-                      error={perAuthRequestLimitError}
+                      error={fieldError('perAuthRequestLimit')}
                     />
-                    <Input
+                    <SettingInput
                       label={t(
                         'config_management.visual.sections.network.priority_overrides_per_auth_request_window_minutes'
                       )}
                       type="number"
                       min={1}
-                      placeholder={t(
-                        'config_management.visual.sections.network.priority_overrides_inherit_global'
-                      )}
+                      placeholder={inheritGlobal}
                       value={rule.perAuthRequestWindowMinutes}
                       onChange={(event) =>
-                        updateRoutingPriorityOverride(rule.clientId, {
-                          perAuthRequestWindowMinutes: event.target.value,
-                        })
+                        update({ perAuthRequestWindowMinutes: event.target.value })
                       }
                       disabled={disabled}
                       hint={t(
                         'config_management.visual.sections.network.priority_overrides_per_auth_request_window_minutes_hint'
                       )}
-                      error={perAuthRequestWindowMinutesError}
+                      error={fieldError('perAuthRequestWindowMinutes')}
                     />
                     {effectiveStrategy === 'fill-first' && (
                       <>
-                        <Input
+                        <SettingInput
                           label={t(
                             'config_management.visual.sections.network.priority_overrides_fill_first_range'
                           )}
                           type="number"
                           min={1}
-                          placeholder={t(
-                            'config_management.visual.sections.network.priority_overrides_inherit_global'
-                          )}
+                          placeholder={inheritGlobal}
                           value={rule.fillFirstRange}
-                          onChange={(event) =>
-                            updateRoutingPriorityOverride(rule.clientId, {
-                              fillFirstRange: event.target.value,
-                            })
-                          }
+                          onChange={(event) => update({ fillFirstRange: event.target.value })}
                           disabled={disabled}
                           hint={t(
                             'config_management.visual.sections.network.priority_overrides_fill_first_range_hint'
                           )}
-                          error={fillFirstRangeError}
+                          error={fieldError('fillFirstRange')}
                         />
-                        <Input
+                        <SettingInput
                           label={t(
                             'config_management.visual.sections.network.priority_overrides_fill_first_per_auth_rpm'
                           )}
                           type="number"
                           min={0}
-                          placeholder={t(
-                            'config_management.visual.sections.network.priority_overrides_inherit_global'
-                          )}
+                          placeholder={inheritGlobal}
                           value={rule.fillFirstPerAuthRpm}
-                          onChange={(event) =>
-                            updateRoutingPriorityOverride(rule.clientId, {
-                              fillFirstPerAuthRpm: event.target.value,
-                            })
-                          }
+                          onChange={(event) => update({ fillFirstPerAuthRpm: event.target.value })}
                           disabled={disabled}
                           hint={`${t(
                             'config_management.visual.sections.network.priority_overrides_fill_first_per_auth_rpm_hint'
@@ -750,347 +494,20 @@ export function PrioritySettings({
                                 )}`
                               : ''
                           }`}
-                          error={fillFirstPerAuthRpmError}
+                          error={fieldError('fillFirstPerAuthRpm')}
                         />
                       </>
                     )}
                   </div>
-                  <div className={styles.subscriptionOverrideSection}>
-                    <div className={styles.blockHeaderRow}>
-                      <div>
-                        <div className={styles.blockLabel}>
-                          {t(
-                            'config_management.visual.sections.network.priority_subscription_overrides'
-                          )}
-                        </div>
-                        <div className={styles.fieldHint}>
-                          {t(
-                            'config_management.visual.sections.network.priority_subscription_overrides_hint'
-                          )}
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => addRoutingSubscriptionOverride(rule.clientId)}
-                        disabled={disabled}
-                      >
-                        {t(
-                          'config_management.visual.sections.network.priority_subscription_overrides_add'
-                        )}
-                      </Button>
-                    </div>
-                    {rule.subscriptionOverrides.length === 0 ? (
-                      <div className={styles.emptyState}>
-                        {t(
-                          'config_management.visual.sections.network.priority_subscription_overrides_empty'
-                        )}
-                      </div>
-                    ) : (
-                      <ConfigTable
-                        numbered
-                        label={t(
-                          'config_management.visual.sections.network.priority_subscription_overrides'
-                        )}
-                        columns={[
-                          t('config_management.visual.common.rule_column'),
-                          t('config_management.visual.common.match_column'),
-                          t('config_management.visual.common.effect_column'),
-                          t('config_management.visual.common.actions'),
-                        ]}
-                      >
-                        {rule.subscriptionOverrides.map((subscriptionRule, subscriptionIndex) => {
-                          const planTypesError = getRoutingSubscriptionOverrideError(
-                            rule.clientId,
-                            subscriptionRule.clientId,
-                            'planTypes'
-                          );
-                          const subscriptionLimitError = getRoutingSubscriptionOverrideError(
-                            rule.clientId,
-                            subscriptionRule.clientId,
-                            'perAuthRequestLimit'
-                          );
-                          const subscriptionWindowError = getRoutingSubscriptionOverrideError(
-                            rule.clientId,
-                            subscriptionRule.clientId,
-                            'perAuthRequestWindowMinutes'
-                          );
-                          const credentialsError = getRoutingSubscriptionOverrideError(
-                            rule.clientId,
-                            subscriptionRule.clientId,
-                            'credentials'
-                          );
-                          const planTypesInputId = `routing-subscription-${subscriptionRule.clientId}-plan-types`;
-                          const planTypesHintId = `${planTypesInputId}-hint`;
-                          const planTypesErrorId = `${planTypesInputId}-error`;
-                          const providersInputId = `routing-subscription-${subscriptionRule.clientId}-providers`;
-                          const providersHintId = `${providersInputId}-hint`;
-                          return (
-                            <ConfigTableRow
-                              key={subscriptionRule.clientId}
-                              title={t(
-                                'config_management.visual.sections.network.priority_subscription_overrides_rule',
-                                { index: subscriptionIndex + 1 }
-                              )}
-                              initialExpanded={
-                                !baselineValues.routingPriorityOverrides.some((saved) =>
-                                  saved.subscriptionOverrides.some(
-                                    (entry) => entry.clientId === subscriptionRule.clientId
-                                  )
-                                )
-                              }
-                              invalid={Boolean(
-                                planTypesError ||
-                                credentialsError ||
-                                subscriptionLimitError ||
-                                subscriptionWindowError
-                              )}
-                              labels={[
-                                t('config_management.visual.common.rule_column'),
-                                t('config_management.visual.common.match_column'),
-                                t('config_management.visual.common.effect_column'),
-                              ]}
-                              cells={[
-                                <strong>#{subscriptionIndex + 1}</strong>,
-                                <ConfigSummary
-                                  entries={[
-                                    [
-                                      t('routing_credentials.label'),
-                                      (subscriptionRule.credentials ?? []).join(', '),
-                                    ],
-                                    ['providers', subscriptionRule.providers.join(', ')],
-                                    [
-                                      'plan-types',
-                                      subscriptionRule.planTypes.join(', ') ||
-                                        t(
-                                          'config_management.visual.sections.network.priority_subscription_overrides_plan_types_empty'
-                                        ),
-                                    ],
-                                  ]}
-                                />,
-                                <ConfigSummary
-                                  entries={[
-                                    [
-                                      'per-auth-request-limit',
-                                      limitOverrideSummary(subscriptionRule.perAuthRequestLimit, t),
-                                    ],
-                                    [
-                                      'per-auth-request-window-minutes',
-                                      subscriptionRule.perAuthRequestLimit.trim() &&
-                                      Number(subscriptionRule.perAuthRequestLimit) === 0
-                                        ? ''
-                                        : subscriptionRule.perAuthRequestWindowMinutes,
-                                    ],
-                                    [
-                                      'per-auth-concurrency',
-                                      limitOverrideSummary(subscriptionRule.perAuthConcurrency, t),
-                                    ],
-                                  ]}
-                                  empty={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_inherit_priority'
-                                  )}
-                                />,
-                              ]}
-                              actions={
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={disabled}
-                                  className={styles.destructiveAction}
-                                  onClick={() =>
-                                    removeRoutingSubscriptionOverride(
-                                      rule.clientId,
-                                      subscriptionRule.clientId
-                                    )
-                                  }
-                                >
-                                  {t('config_management.visual.common.delete')}
-                                </Button>
-                              }
-                            >
-                              <div className={styles.subscriptionOverrideGrid}>
-                                <div className={styles.subscriptionCredentialPicker}>
-                                  <RoutingCredentialPicker
-                                    value={subscriptionRule.credentials ?? []}
-                                    priority={rule.priority}
-                                    disabled={disabled}
-                                    error={credentialsError}
-                                    onChange={(credentials) =>
-                                      updateRoutingSubscriptionOverride(
-                                        rule.clientId,
-                                        subscriptionRule.clientId,
-                                        { credentials }
-                                      )
-                                    }
-                                  />
-                                </div>
-                                <FieldShell
-                                  label={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_plan_types'
-                                  )}
-                                  htmlFor={planTypesInputId}
-                                  hint={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_plan_types_hint'
-                                  )}
-                                  hintId={planTypesHintId}
-                                  error={planTypesError}
-                                  errorId={planTypesErrorId}
-                                >
-                                  <TagListEditor
-                                    value={subscriptionRule.planTypes}
-                                    disabled={disabled}
-                                    inputId={planTypesInputId}
-                                    inputAriaLabel={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_plan_types'
-                                    )}
-                                    ariaDescribedBy={`${planTypesHintId}${
-                                      planTypesError ? ` ${planTypesErrorId}` : ''
-                                    }`}
-                                    ariaInvalid={Boolean(planTypesError)}
-                                    placeholder={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_plan_types_placeholder'
-                                    )}
-                                    emptyLabel={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_plan_types_empty'
-                                    )}
-                                    suggestionOptions={routingPlanTypeSuggestionOptions}
-                                    suggestionButtonLabel={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_plan_types_choose'
-                                    )}
-                                    suggestionTitle={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_plan_types_choose_title'
-                                    )}
-                                    suggestionDescription={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_plan_types_choose_desc'
-                                    )}
-                                    onChange={(planTypes) =>
-                                      updateRoutingSubscriptionOverride(
-                                        rule.clientId,
-                                        subscriptionRule.clientId,
-                                        { planTypes }
-                                      )
-                                    }
-                                  />
-                                </FieldShell>
-                                <FieldShell
-                                  label={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_providers'
-                                  )}
-                                  htmlFor={providersInputId}
-                                  hint={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_providers_hint'
-                                  )}
-                                  hintId={providersHintId}
-                                >
-                                  <TagListEditor
-                                    value={subscriptionRule.providers}
-                                    disabled={disabled}
-                                    inputId={providersInputId}
-                                    inputAriaLabel={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_providers'
-                                    )}
-                                    ariaDescribedBy={providersHintId}
-                                    placeholder={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_providers_placeholder'
-                                    )}
-                                    emptyLabel={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_providers_empty'
-                                    )}
-                                    suggestionOptions={providerOptions}
-                                    suggestionButtonLabel={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_providers_choose'
-                                    )}
-                                    suggestionTitle={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_providers_choose_title'
-                                    )}
-                                    suggestionDescription={t(
-                                      'config_management.visual.sections.network.priority_subscription_overrides_providers_choose_desc'
-                                    )}
-                                    onChange={(providers) =>
-                                      updateRoutingSubscriptionOverride(
-                                        rule.clientId,
-                                        subscriptionRule.clientId,
-                                        { providers }
-                                      )
-                                    }
-                                  />
-                                </FieldShell>
-                                {admissionSupported && (
-                                  <Input
-                                    label={t('traffic.credential_limit')}
-                                    type="number"
-                                    min={0}
-                                    value={subscriptionRule.perAuthConcurrency ?? ''}
-                                    placeholder={t('traffic.inherit')}
-                                    disabled={disabled}
-                                    onChange={(e) =>
-                                      updateRoutingSubscriptionOverride(
-                                        rule.clientId,
-                                        subscriptionRule.clientId,
-                                        { perAuthConcurrency: e.target.value }
-                                      )
-                                    }
-                                  />
-                                )}
-                                <Input
-                                  label={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_limit'
-                                  )}
-                                  type="number"
-                                  min={0}
-                                  placeholder={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_inherit_priority'
-                                  )}
-                                  value={subscriptionRule.perAuthRequestLimit}
-                                  onChange={(event) =>
-                                    updateRoutingSubscriptionOverride(
-                                      rule.clientId,
-                                      subscriptionRule.clientId,
-                                      {
-                                        perAuthRequestLimit: event.target.value,
-                                      }
-                                    )
-                                  }
-                                  disabled={disabled}
-                                  hint={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_limit_hint'
-                                  )}
-                                  error={subscriptionLimitError}
-                                />
-                                <Input
-                                  label={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_window'
-                                  )}
-                                  type="number"
-                                  min={1}
-                                  placeholder={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_inherit_priority'
-                                  )}
-                                  value={subscriptionRule.perAuthRequestWindowMinutes}
-                                  onChange={(event) =>
-                                    updateRoutingSubscriptionOverride(
-                                      rule.clientId,
-                                      subscriptionRule.clientId,
-                                      {
-                                        perAuthRequestWindowMinutes: event.target.value,
-                                      }
-                                    )
-                                  }
-                                  disabled={disabled}
-                                  hint={t(
-                                    'config_management.visual.sections.network.priority_subscription_overrides_window_hint'
-                                  )}
-                                  error={subscriptionWindowError}
-                                />
-                              </div>
-                            </ConfigTableRow>
-                          );
-                        })}
-                      </ConfigTable>
-                    )}
-                  </div>
+                  <PrioritySubscriptionOverrides
+                    rule={rule}
+                    savedIds={saved.subscriptions}
+                    providerOptions={providerOptions}
+                    validationErrors={validationErrors}
+                    admissionSupported={admissionSupported}
+                    disabled={disabled}
+                    onChange={(subscriptionOverrides) => update({ subscriptionOverrides })}
+                  />
                 </ConfigTableRow>
               );
             })}

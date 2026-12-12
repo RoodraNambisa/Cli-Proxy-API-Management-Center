@@ -3,13 +3,12 @@ import { QueueFields } from '@/features/traffic/QueueFields';
 import { defaultRoutingAdmission, emptyQueue } from '@/features/traffic/types';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
-import { SectionGrid, FieldShell } from '@/features/config/SettingsLayout';
+import { SectionGrid, FieldShell, SettingInput } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
 export function RoutingSettings({
@@ -88,6 +87,7 @@ export function RoutingSettings({
               label={t('config_management.visual.sections.network.routing_strategy')}
               labelId={routingStrategyLabelId}
               hint={t('config_management.visual.sections.network.routing_strategy_hint')}
+              compactHint
               hintId={routingStrategyHintId}
             >
               <Select
@@ -125,7 +125,7 @@ export function RoutingSettings({
             </FieldShell>
           </div>
           {admissionSupported && (
-            <Input
+            <SettingInput
               label={t('traffic.credential_limit')}
               type="number"
               min={0}
@@ -154,7 +154,7 @@ export function RoutingSettings({
                 }
               />
               <div className={trafficStyles.fields}>
-                <Input
+                <SettingInput
                   label={t('traffic.process_requests')}
                   type="number"
                   min={0}
@@ -170,7 +170,7 @@ export function RoutingSettings({
                     })
                   }
                 />
-                <Input
+                <SettingInput
                   label={t('traffic.process_bytes')}
                   type="number"
                   min={0}
@@ -188,7 +188,7 @@ export function RoutingSettings({
               </div>
             </div>
           )}
-          <Input
+          <SettingInput
             id="config-routing-per-auth-request-limit"
             label={t('config_management.visual.sections.network.routing_per_auth_request_limit')}
             type="number"
@@ -202,7 +202,7 @@ export function RoutingSettings({
             )}
             error={routingPerAuthRequestLimitError}
           />
-          <Input
+          <SettingInput
             id="config-routing-per-auth-request-window-minutes"
             label={t(
               'config_management.visual.sections.network.routing_per_auth_request_window_minutes'
@@ -222,7 +222,7 @@ export function RoutingSettings({
           />
           {values.routingStrategy === 'fill-first' && (
             <>
-              <Input
+              <SettingInput
                 label={t('config_management.visual.sections.network.routing_fill_first_range')}
                 type="number"
                 min={1}
@@ -233,7 +233,7 @@ export function RoutingSettings({
                 hint={t('config_management.visual.sections.network.routing_fill_first_range_hint')}
                 error={routingFillFirstRangeError}
               />
-              <Input
+              <SettingInput
                 label={t(
                   'config_management.visual.sections.network.routing_fill_first_per_auth_rpm'
                 )}

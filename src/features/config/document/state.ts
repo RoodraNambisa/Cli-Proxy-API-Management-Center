@@ -15,6 +15,7 @@ type VisualConfigAction =
       type: 'load_success';
       values: VisualConfigValues;
     }
+  | { type: 'clear_error' }
   | {
       type: 'load_error';
       error: string;
@@ -81,6 +82,8 @@ export function visualConfigReducer(
         dirtyFields: new Set(),
         visualParseError: null,
       };
+    case 'clear_error':
+      return { ...state, visualParseError: null };
     case 'load_error':
       return {
         ...state,

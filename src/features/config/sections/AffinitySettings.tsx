@@ -193,13 +193,14 @@ export function AffinitySettings({
             >
               <ToggleRow
                 title={t('config_management.visual.sections.network.session_affinity_lcp')}
-                description={[
-                  !values.routingSessionAffinityUseHistory &&
-                    t('config_management.visual.sections.network.session_affinity_lcp_paused'),
-                  t('config_management.visual.sections.network.session_affinity_lcp_desc'),
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
+                description={t(
+                  'config_management.visual.sections.network.session_affinity_lcp_desc'
+                )}
+                notice={
+                  !values.routingSessionAffinityUseHistory
+                    ? t('config_management.visual.sections.network.session_affinity_lcp_paused')
+                    : undefined
+                }
                 checked={values.routingSessionAffinityLCP}
                 disabled={disabled || !values.routingSessionAffinityUseHistory}
                 onChange={(routingSessionAffinityLCP) => onChange({ routingSessionAffinityLCP })}

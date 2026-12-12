@@ -1,10 +1,11 @@
 import { proxyIPApi } from '@/services/api/proxyIp';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
 import { ConfigWriteVersion, isConfigConflict } from '@/services/api/configVersion';
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { ConfigDraftGuard } from '@/features/config/ConfigDraftGuard';
+import { resolveConfigSection } from '@/components/config/configCatalog';
+import { useNavigate, useLocation } from 'react-router-dom';
 import type { ReactCodeMirrorRef } from '@uiw/react-codemirror';
 import { parse as parseYaml, parseDocument } from 'yaml';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
@@ -52,6 +53,8 @@ import {
 } from '@/features/chatgptWeb/components/ChatGptWebUsageCachePanel';
 import { DiffModal } from '@/components/config/DiffModal';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { readVisualDocument } from '@/features/config/document/read';
+import { getNextDirtyFields } from '@/features/config/document/dirty';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { useNotificationStore, useAuthStore, useThemeStore, useConfigStore } from '@/stores';
 import { startupMutationsBlocked, useStartupStatusStore } from '@/stores/useStartupStatusStore';
@@ -60,6 +63,14 @@ import { apiKeysApi } from '@/services/api/apiKeys';
 import styles from './ConfigPage.module.scss';
 
 type ConfigEditorTab = 'visual' | 'source';
+
+// A source preview only becomes the form's backing document after an edit.
+type ConfigDraft = {
+  saved: string;
+  base: string;
+  preview?: string;
+  edit?: string;
+};
 type ConfigSidecarPanelId =
   | 'request-body-release'
   | 'request-body-audit'
@@ -100,7 +111,9 @@ function readCommercialModeFromYaml(yamlContent: string): boolean {
 
 async function readConfigDocument(connection: ApiClientConnectionSnapshot, signal: AbortSignal) {
   let tag: string | undefined;
-  const yaml = await configFileApi.fetchConfigYaml(connection, signal, (value) => { tag = value; });
+  const yaml = await configFileApi.fetchConfigYaml(connection, signal, (value) => {
+    tag = value;
+  });
   return { yaml, tag };
 }
 
@@ -133,6 +146,7 @@ export function ConfigPage() {
     visualDirty,
     visualDirtyFields,
     visualParseError,
+    clearVisualParseError,
     visualValidationErrors,
     visualCodexCustomModelValidationErrors,
     visualHasCodexCustomModelValidationErrors,
@@ -142,17 +156,22 @@ export function ConfigPage() {
     setVisualValues,
   } = useVisualConfig();
 
+  const { search } = useLocation();
+  const section = resolveConfigSection(new URLSearchParams(search).get('section'));
   const [activeTab, setActiveTab] = useState<ConfigEditorTab>(() => {
+    if (section?.targetId) return 'visual';
     const saved = localStorage.getItem('config-management:tab');
     if (saved === 'visual' || saved === 'source') return saved;
     return 'visual';
   });
 
-  const [content, setContent] = useState('');
+  const requestBodyActive =
+    isCurrentLayer && activeTab === 'visual' && section?.pageId === 'global-request';
+  const [draft, setDraft] = useState<ConfigDraft>({ saved: '', base: '' });
+  const content = draft.edit ?? draft.preview ?? draft.base;
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [dirty, setDirty] = useState(false);
   const [requestBodyReleaseDirty, setRequestBodyReleaseDirty] = useState(false);
   const [requestBodyAuditDirty, setRequestBodyAuditDirty] = useState(false);
   const [chatGptWebImportDirty, setChatGptWebImportDirty] = useState(false);
@@ -176,6 +195,7 @@ export function ConfigPage() {
   currentConnectionKey.current = connectionGenerationKey;
   const loadedTag = useRef<string | undefined>(undefined);
   const diffTag = useRef<string | undefined>(undefined);
+  const diffBase = useRef('');
   const [versionConflict, setVersionConflict] = useState(false);
   const loadedConnectionKey = useRef('');
   const diffConnectionKey = useRef('');
@@ -190,7 +210,6 @@ export function ConfigPage() {
   });
   const [lastSearchedQuery, setLastSearchedQuery] = useState('');
   const editorRef = useRef<ReactCodeMirrorRef | null>(null);
-  const floatingActionsRef = useRef<HTMLDivElement>(null);
   const requestBodyReleaseRef = useRef<RequestBodyReleaseCardHandle | null>(null);
   const requestBodyAuditRef = useRef<RequestBodyAuditCardHandle | null>(null);
   const chatGptWebImportRef = useRef<ChatGptWebImportPanelHandle | null>(null);
@@ -201,8 +220,13 @@ export function ConfigPage() {
   const chatGptWebUsageCacheRef = useRef<ChatGptWebUsageCachePanelHandle | null>(null);
 
   const startupWriteBlocked = startupMutationsBlocked(startup);
-  const disableControls = connectionStatus !== 'connected' || startupWriteBlocked || loadedConnectionKey.current !== connectionGenerationKey;
-  const yamlDirty = dirty || visualDirty;
+  const disableControls =
+    connectionStatus !== 'connected' ||
+    startupWriteBlocked ||
+    loadedConnectionKey.current !== connectionGenerationKey;
+  const hasSourceDraft = draft.base !== draft.saved;
+  const yamlDirty =
+    draft.edit !== undefined ? draft.edit !== draft.saved : hasSourceDraft || visualDirty;
   const isDirty =
     yamlDirty ||
     requestBodyReleaseDirty ||
@@ -213,8 +237,7 @@ export function ConfigPage() {
     chatGptWebBrowserRegionDirty ||
     chatGptWebSentinelDirty ||
     chatGptWebUsageCacheDirty;
-  const shouldRenderFloatingActions = isCurrentLayer;
-  const hasVisualModeError = !!visualParseError;
+  const hasVisualModeError = activeTab === 'visual' && !!visualParseError;
   const hasVisualValidationErrors =
     activeTab === 'visual' &&
     (Object.values(visualValidationErrors).some(Boolean) ||
@@ -226,6 +249,16 @@ export function ConfigPage() {
     setDiffModalOpen(false);
     showNotification(t('config_management.version_conflict'), 'warning');
   };
+
+  const applyYamlSnapshot = useCallback(
+    (nextContent: string) => {
+      setDraft({ saved: nextContent, base: nextContent });
+      setServerYaml(nextContent);
+      setMergedYaml(nextContent);
+      loadVisualValuesFromYaml(nextContent);
+    },
+    [loadVisualValuesFromYaml]
+  );
 
   const loadConfig = useCallback(async () => {
     configLoadAbort.current?.abort();
@@ -241,12 +274,8 @@ export function ConfigPage() {
       loadedConnectionKey.current = key;
       loadedTag.current = tag;
       setVersionConflict(false);
-      setContent(data);
-      setDirty(false);
       setDiffModalOpen(false);
-      setServerYaml(data);
-      setMergedYaml(data);
-      loadVisualValuesFromYaml(data);
+      applyYamlSnapshot(data);
     } catch (err: unknown) {
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       const message = err instanceof Error ? err.message : t('notification.refresh_failed');
@@ -254,16 +283,17 @@ export function ConfigPage() {
     } finally {
       if (!controller.signal.aborted && key === currentConnectionKey.current) setLoading(false);
     }
-  }, [connectionGenerationKey, loadVisualValuesFromYaml, t]);
+  }, [connectionGenerationKey, applyYamlSnapshot, t]);
 
+  const loadForConnection = useEffectEvent(() => void loadConfig());
   useEffect(() => {
     setSaving(false);
-    void loadConfig();
+    loadForConnection();
     return () => {
       configLoadAbort.current?.abort();
       configSaveAbort.current?.abort();
     };
-  }, [loadConfig]);
+  }, [connectionGenerationKey]);
 
   useEffect(() => {
     if (activeTab !== 'visual' || !visualParseError) return;
@@ -275,6 +305,70 @@ export function ConfigPage() {
       'error'
     );
   }, [activeTab, showNotification, t, visualParseError]);
+
+  const handleChange = useCallback(
+    (value: string) => {
+      if (visualParseError) clearVisualParseError();
+      setDraft((previous) => ({
+        ...previous,
+        edit: value === (previous.preview ?? previous.base) ? undefined : value,
+      }));
+    },
+    [clearVisualParseError, visualParseError]
+  );
+
+  const handleTabChange = useCallback(
+    (tab: ConfigEditorTab) => {
+      if (tab === activeTab) return true;
+      if (loading || saving || diffModalOpen) return false;
+
+      if (tab === 'source') {
+        if (visualDirty) {
+          try {
+            const preview = applyVisualChangesToYaml(draft.base, { strict: true });
+            setDraft({ ...draft, preview });
+          } catch (reason) {
+            showNotification(
+              reason instanceof Error ? reason.message : t('notification.save_failed'),
+              'error'
+            );
+            return false;
+          }
+        }
+      } else {
+        // Preserve field-level edits when the user only inspected the generated source.
+        if (draft.edit !== undefined || visualParseError || draft.preview === undefined) {
+          const result = loadVisualValuesFromYaml(content);
+          if (!result.ok) {
+            showNotification(
+              t('config_management.visual_mode_unavailable_detail', { message: result.error }),
+              'error'
+            );
+            return false;
+          }
+        }
+        setDraft({ saved: draft.saved, base: draft.edit ?? draft.base });
+      }
+
+      setActiveTab(tab);
+      localStorage.setItem('config-management:tab', tab);
+      return true;
+    },
+    [
+      activeTab,
+      applyVisualChangesToYaml,
+      content,
+      diffModalOpen,
+      draft,
+      loadVisualValuesFromYaml,
+      loading,
+      saving,
+      showNotification,
+      t,
+      visualDirty,
+      visualParseError,
+    ]
+  );
 
   const validateDirtySidecars = useCallback(() => {
     const releaseValid =
@@ -302,8 +396,7 @@ export function ConfigPage() {
       usageCacheValid
     )
       return true;
-    setActiveTab('visual');
-    localStorage.setItem('config-management:tab', 'visual');
+    if (!handleTabChange('visual')) return false;
     const invalidSection = !releaseValid
       ? 'request-body-release'
       : !auditValid
@@ -332,32 +425,25 @@ export function ConfigPage() {
     navigate,
     requestBodyAuditDirty,
     requestBodyReleaseDirty,
+    handleTabChange,
     showNotification,
     t,
   ]);
 
-  const applyYamlSnapshot = useCallback(
-    (nextContent: string) => {
-      setDirty(false);
-      setContent(nextContent);
-      setServerYaml(nextContent);
-      setMergedYaml(nextContent);
-      loadVisualValuesFromYaml(nextContent);
-    },
-    [loadVisualValuesFromYaml]
-  );
-
   const refreshSavedSnapshots = useCallback(
-    async (version: ConfigWriteVersion | undefined, {
-      reloadRelease = false,
-      reloadAudit = false,
-      reloadImport = false,
-      reloadAccountInfo = false,
-      reloadLoginProxy = false,
-      reloadBrowserRegion = false,
-      reloadSentinel = false,
-      reloadUsageCache = false,
-    } = {}) => {
+    async (
+      version: ConfigWriteVersion | undefined,
+      {
+        reloadRelease = false,
+        reloadAudit = false,
+        reloadImport = false,
+        reloadAccountInfo = false,
+        reloadLoginProxy = false,
+        reloadBrowserRegion = false,
+        reloadSentinel = false,
+        reloadUsageCache = false,
+      } = {}
+    ) => {
       const key = connectionGenerationKey;
       if (key !== currentConnectionKey.current) return false;
       const connection = apiClient.captureConnection();
@@ -437,8 +523,13 @@ export function ConfigPage() {
   }, [showNotification, t]);
 
   const saveDirtySidecars = useCallback(
-    async (snapshot: ConfigSidecarDirtySnapshot, version?: ConfigWriteVersion): Promise<ConfigSidecarSaveResult> => {
-      const savePanel = async (panel: { save: (version?: ConfigWriteVersion) => Promise<boolean> } | null) => {
+    async (
+      snapshot: ConfigSidecarDirtySnapshot,
+      version?: ConfigWriteVersion
+    ): Promise<ConfigSidecarSaveResult> => {
+      const savePanel = async (
+        panel: { save: (version?: ConfigWriteVersion) => Promise<boolean> } | null
+      ) => {
         if (!panel) return false;
         const saved = version ? await panel.save(version) : await panel.save();
         if (version?.conflict) throw Object.assign(new Error('config_changed'), { status: 412 });
@@ -576,7 +667,11 @@ export function ConfigPage() {
         ? new ConfigWriteVersion(connection, diffTag.current, controller.signal)
         : undefined;
       await configFileApi.saveConfigYaml(mergedYaml, {
-        previousContent: serverYaml, connection, signal: controller.signal, version,
+        previousContent: serverYaml,
+        expectedContent: version ? undefined : diffBase.current,
+        connection,
+        signal: controller.signal,
+        version,
       });
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       setDiffModalOpen(false);
@@ -679,48 +774,78 @@ export function ConfigPage() {
     try {
       await apiKeysApi.waitForGroupUpdates();
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      const { yaml: latestServerYaml, tag } = await readConfigDocument(connection, controller.signal);
+      const { yaml: latestServerYaml, tag } = await readConfigDocument(
+        connection,
+        controller.signal
+      );
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       // The pre-diff refresh must not silently rebase stale form or source edits.
-      if (tag !== loadedTag.current) {
+      const writesSource = activeTab === 'source' || hasSourceDraft;
+      if (tag !== loadedTag.current || (writesSource && !tag && latestServerYaml !== draft.saved)) {
         reportConflict();
         return;
       }
 
-      if (yamlDirty && activeTab !== 'source') {
-        const latestDocument = parseDocument(latestServerYaml);
-        if (latestDocument.errors.length > 0) {
-          showNotification(
-            t('config_management.visual_mode_latest_yaml_invalid', {
-              message:
-                latestDocument.errors[0]?.message ??
-                t('config_management.visual_mode_save_blocked'),
-            }),
-            'error'
-          );
+      const latestDocument = parseDocument(latestServerYaml, { intAsBigInt: true });
+      if (!writesSource && latestDocument.errors.length) {
+        showNotification(
+          t('config_management.visual_mode_latest_yaml_invalid', {
+            message:
+              latestDocument.errors[0]?.message ?? t('config_management.visual_mode_save_blocked'),
+          }),
+          'error'
+        );
+        return;
+      }
+
+      if (
+        !tag &&
+        !writesSource &&
+        visualDirtyFields.length > 0 &&
+        latestServerYaml !== draft.saved
+      ) {
+        // Older servers have no conditional writes. Rebase independent edits
+        // (including immediately saved access rules) but never replace a
+        // collection that another editor has changed since the form loaded.
+        const latest = readVisualDocument(latestServerYaml);
+        const changed = getNextDirtyFields(new Set(), latest, latest, baselineValues);
+        if (visualDirtyFields.some((field) => changed.has(field))) {
+          reportConflict();
           return;
         }
       }
 
-      // In source mode, save exactly what the user edited. In visual mode, materialize visual changes into the latest YAML.
+      // Keep source-only keys and comments when applying subsequent form edits.
+      const base = hasSourceDraft ? draft.base : latestServerYaml;
       const nextMergedYaml =
-        activeTab === 'source' ? content : applyVisualChangesToYaml(latestServerYaml);
-
-      const oldTime = (parseYaml(latestServerYaml) as {codex?:Record<string,unknown>} | null)?.codex?.['time-context'];
-      const newTime = (parseYaml(nextMergedYaml) as {codex?:Record<string,unknown>} | null)?.codex?.['time-context'];
-      if(JSON.stringify(oldTime)!==JSON.stringify(newTime)) {
-        try {const capability=await proxyIPApi.timeContext(apiClient.captureConnection());if(!capability.capabilities.codex_time_context)throw new Error();}
-        catch {showNotification(t('proxy_ip.upgrade'),'error');return;}
+        activeTab === 'source'
+          ? content
+          : visualDirty
+            ? applyVisualChangesToYaml(base, { strict: true })
+            : base;
+      const timeContext = (source: string) =>
+        (parseYaml(source, { merge: true }) as { codex?: Record<string, unknown> } | null)?.codex?.[
+          'time-context'
+        ];
+      if (
+        (writesSource || visualDirtyFields.includes('codexTimeContext')) &&
+        JSON.stringify(latestDocument.errors.length ? undefined : timeContext(latestServerYaml)) !==
+          JSON.stringify(timeContext(nextMergedYaml))
+      ) {
+        try {
+          const capability = await proxyIPApi.timeContext(apiClient.captureConnection());
+          if (!capability.capabilities.codex_time_context) throw new Error();
+        } catch {
+          showNotification(t('proxy_ip.upgrade'), 'error');
+          return;
+        }
       }
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      // In visual mode, applyVisualChangesToYaml re-serializes YAML via parseDocument → toString,
-      // which may reformat comments/whitespace. Normalize the server YAML through the same pipeline
-      // so the diff only shows actual value changes, not cosmetic reformatting.
+      // Only normalize a purely visual diff. Formatting and comments are edits in source mode.
       let diffOriginal = latestServerYaml;
-      if (activeTab !== 'source') {
+      if (!writesSource) {
         try {
-          const doc = parseDocument(latestServerYaml);
-          diffOriginal = doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+          diffOriginal = latestDocument.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
         } catch {
           /* keep raw on parse failure */
         }
@@ -738,16 +863,19 @@ export function ConfigPage() {
           chatGptWebSentinelDirty ||
           chatGptWebUsageCacheDirty
         ) {
-          await saveSidecarsWithoutYaml({
-            release: requestBodyReleaseDirty,
-            audit: requestBodyAuditDirty,
-            importSettings: chatGptWebImportDirty,
-            accountInfo: chatGptWebAccountInfoDirty,
-            loginProxy: chatGptWebLoginProxyDirty,
-            browserRegion: chatGptWebBrowserRegionDirty,
-            sentinel: chatGptWebSentinelDirty,
-            usageCache: chatGptWebUsageCacheDirty,
-          }, version);
+          await saveSidecarsWithoutYaml(
+            {
+              release: requestBodyReleaseDirty,
+              audit: requestBodyAuditDirty,
+              importSettings: chatGptWebImportDirty,
+              accountInfo: chatGptWebAccountInfoDirty,
+              loginProxy: chatGptWebLoginProxyDirty,
+              browserRegion: chatGptWebBrowserRegionDirty,
+              sentinel: chatGptWebSentinelDirty,
+              usageCache: chatGptWebUsageCacheDirty,
+            },
+            version
+          );
           return;
         }
         showNotification(t('config_management.diff.no_changes'), 'info');
@@ -756,6 +884,7 @@ export function ConfigPage() {
 
       if (key !== currentConnectionKey.current) return;
       diffTag.current = tag;
+      diffBase.current = latestServerYaml;
       diffConnectionKey.current = key;
       setServerYaml(diffOriginal);
       setMergedYaml(nextMergedYaml);
@@ -772,49 +901,6 @@ export function ConfigPage() {
       if (key === currentConnectionKey.current) setSaving(false);
     }
   };
-
-  const handleChange = useCallback((value: string) => {
-    setContent(value);
-    setDirty(true);
-  }, []);
-
-  const handleTabChange = useCallback(
-    (tab: ConfigEditorTab) => {
-      if (tab === activeTab) return;
-
-      if (tab === 'source') {
-        // Only rewrite YAML when there are pending visual changes; otherwise preserve raw YAML + comments.
-        if (visualDirty) {
-          const nextContent = applyVisualChangesToYaml(content);
-          if (nextContent !== content) {
-            setContent(nextContent);
-            setDirty(true);
-          }
-        }
-      } else {
-        const result = loadVisualValuesFromYaml(content);
-        if (!result.ok) {
-          showNotification(
-            t('config_management.visual_mode_unavailable_detail', { message: result.error }),
-            'error'
-          );
-          return;
-        }
-      }
-
-      setActiveTab(tab);
-      localStorage.setItem('config-management:tab', tab);
-    },
-    [
-      activeTab,
-      applyVisualChangesToYaml,
-      content,
-      loadVisualValuesFromYaml,
-      showNotification,
-      t,
-      visualDirty,
-    ]
-  );
 
   // Search functionality
   const performSearch = useCallback((query: string, direction: 'next' | 'prev' = 'next') => {
@@ -921,70 +1007,33 @@ export function ConfigPage() {
     performSearch(lastSearchedQuery, 'next');
   }, [lastSearchedQuery, performSearch]);
 
-  // Keep bottom floating actions from covering page content by syncing its height to a CSS variable.
-  useLayoutEffect(() => {
-    if (typeof window === 'undefined' || !shouldRenderFloatingActions) return;
-
-    const actionsEl = floatingActionsRef.current;
-    if (!actionsEl) return;
-
-    const updatePadding = () => {
-      const height = actionsEl.getBoundingClientRect().height;
-      document.documentElement.style.setProperty('--config-action-bar-height', `${height}px`);
-    };
-
-    updatePadding();
-    window.addEventListener('resize', updatePadding);
-
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePadding);
-    ro?.observe(actionsEl);
-
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener('resize', updatePadding);
-      document.documentElement.style.removeProperty('--config-action-bar-height');
-    };
-  }, [shouldRenderFloatingActions]);
-
   // Status text
-  const getStatusText = () => {
-    if (startupWriteBlocked) return t('config_management.status_startup_read_only');
-    if (disableControls) return t('config_management.status_disconnected');
-    if (loading) return t('config_management.status_loading');
-    if (versionConflict) return t('config_management.version_conflict_short');
-    if (error) return t('config_management.status_load_failed');
-    if (hasVisualModeError) return t('config_management.visual_mode_unavailable');
-    if (hasVisualValidationErrors)
-      return t('config_management.visual.validation.validation_blocked');
-    if (saving) return t('config_management.status_saving');
-    if (isDirty) return t('config_management.status_dirty');
-    return t('config_management.status_loaded');
-  };
-
-  const getStatusClass = () => {
-    if (versionConflict || error || hasVisualModeError || hasVisualValidationErrors) return styles.error;
-    if (isDirty) return styles.modified;
-    if (!loading && !saving) return styles.saved;
-    return '';
-  };
-
-  const getFloatingStatusText = () => {
-    if (!isMobile) return getStatusText();
+  const statusText = (() => {
+    const status = (full: string, short: string) => t(isMobile ? short : full);
     if (startupWriteBlocked)
-      return t('config_management.status_startup_read_only_short', { defaultValue: 'Read-only' });
-    if (disableControls)
-      return t('config_management.status_disconnected_short', { defaultValue: 'Disconnected' });
-    if (loading) return t('config_management.status_loading_short', { defaultValue: 'Loading' });
+      return status(
+        'config_management.status_startup_read_only',
+        'config_management.status_startup_read_only_short'
+      );
+    if (loading)
+      return status('config_management.status_loading', 'config_management.status_loading_short');
     if (versionConflict) return t('config_management.version_conflict_short');
-    if (error) return t('config_management.status_load_failed_short', { defaultValue: 'Failed' });
-    if (hasVisualModeError)
-      return t('config_management.visual_mode_unavailable_short', { defaultValue: 'YAML issue' });
-    if (hasVisualValidationErrors)
-      return t('config_management.visual.validation_blocked_short', { defaultValue: 'Fix errors' });
-    if (saving) return t('config_management.status_saving_short', { defaultValue: 'Saving' });
-    if (isDirty) return t('config_management.status_dirty_short', { defaultValue: 'Unsaved' });
-    return t('config_management.status_loaded_short', { defaultValue: 'Loaded' });
-  };
+    if (error)
+      return status(
+        'config_management.status_load_failed',
+        'config_management.status_load_failed_short'
+      );
+    if (disableControls)
+      return status(
+        'config_management.status_disconnected',
+        'config_management.status_disconnected_short'
+      );
+    if (hasVisualModeError) return t('config_management.visual_mode_unavailable_short');
+    if (hasVisualValidationErrors) return t('config_management.visual.validation_blocked_short');
+    if (saving) return t('config_management.status_saving_short');
+    if (isDirty) return t('config_management.status_dirty_short');
+    return '';
+  })();
 
   const handleReload = useCallback(() => {
     if (!isDirty) {
@@ -1024,94 +1073,77 @@ export function ConfigPage() {
     });
   }, [isDirty, loadConfig, showConfirmation, t]);
 
-  const floatingActions = (
-    <div className={styles.floatingActionContainer} ref={floatingActionsRef}>
-      <div className={styles.floatingActionList}>
-        <div
-          className={`${styles.floatingStatus} ${
-            isMobile ? styles.floatingStatusCompact : ''
-          } ${getStatusClass()}`}
-        >
-          {getFloatingStatusText()}
-        </div>
-        <button
-          type="button"
-          className={styles.floatingActionButton}
-          onClick={handleReload}
-          disabled={loading || saving}
-          title={t('config_management.reload')}
-          aria-label={t('config_management.reload')}
-        >
-          <IconRefreshCw size={16} />
-        </button>
-        <button
-          type="button"
-          className={styles.floatingActionButton}
-          onClick={handleSave}
-          disabled={
-            disableControls ||
-            loading ||
-            saving ||
-            !isDirty ||
-            versionConflict ||
-            diffModalOpen ||
-            (yamlDirty && (hasVisualModeError || hasVisualValidationErrors))
-          }
-          title={t('config_management.save')}
-          aria-label={t('config_management.save')}
-        >
-          <IconCheck size={16} />
-          {isDirty && <span className={styles.dirtyDot} aria-hidden="true" />}
-        </button>
-      </div>
-    </div>
-  );
-
-  const pageEyebrow =
-    activeTab === 'visual'
-      ? t('config_management.tabs.visual', { defaultValue: '可视化编辑' })
-      : t('config_management.tabs.source', { defaultValue: '源文件编辑' });
-  const pageDescription =
-    activeTab === 'visual'
-      ? t('config_management.visual.notice')
-      : t('config_management.description');
-
+  const blocked = versionConflict || error || hasVisualModeError || hasVisualValidationErrors;
+  const saveDisabled =
+    disableControls ||
+    loading ||
+    saving ||
+    !isDirty ||
+    versionConflict ||
+    diffModalOpen ||
+    (yamlDirty && (hasVisualModeError || hasVisualValidationErrors));
   return (
     <div className={styles.container}>
+      {pageTransitionLayer && isCurrentLayer && isDirty && <ConfigDraftGuard />}
       <div className={styles.pageHeader}>
-        <div className={styles.pageHeaderCopy}>
-          <span className={styles.pageEyebrow}>{pageEyebrow}</span>
-          <h1 className={styles.pageTitle}>{t('config_management.title')}</h1>
-          <p className={styles.description}>{pageDescription}</p>
+        <h1 className={styles.pageTitle}>{t('config_management.title')}</h1>
+        <div className={styles.tabBar}>
+          <button
+            type="button"
+            className={`${styles.tabItem} ${activeTab === 'visual' ? styles.tabActive : ''}`}
+            aria-pressed={activeTab === 'visual'}
+            onClick={() => handleTabChange('visual')}
+            disabled={saving || loading}
+          >
+            {t('config_management.tabs.visual', { defaultValue: '可视化编辑' })}
+          </button>
+          <button
+            type="button"
+            className={`${styles.tabItem} ${activeTab === 'source' ? styles.tabActive : ''}`}
+            aria-pressed={activeTab === 'source'}
+            onClick={() => handleTabChange('source')}
+            disabled={saving || loading}
+          >
+            {t('config_management.tabs.source', { defaultValue: '源代码编辑' })}
+          </button>
         </div>
-
-        <div className={styles.pageMeta}>
-          <div className={`${styles.statusBadge} ${getStatusClass()}`}>{getStatusText()}</div>
-          <div className={styles.tabBar}>
-            <button
+        {isCurrentLayer && (
+          <div className={styles.toolbarActions}>
+            {statusText && (
+              <span role="status" className={styles.status} data-blocked={!!blocked}>
+                {statusText}
+              </span>
+            )}
+            <Button
               type="button"
-              className={`${styles.tabItem} ${activeTab === 'visual' ? styles.tabActive : ''}`}
-              onClick={() => handleTabChange('visual')}
-              disabled={saving || loading}
+              variant="ghost"
+              size="sm"
+              onClick={handleReload}
+              disabled={loading || saving}
+              title={t('config_management.reload')}
+              aria-label={t('config_management.reload')}
             >
-              {t('config_management.tabs.visual', { defaultValue: '可视化编辑' })}
-            </button>
-            <button
+              <IconRefreshCw size={16} />
+            </Button>
+            <Button
               type="button"
-              className={`${styles.tabItem} ${activeTab === 'source' ? styles.tabActive : ''}`}
-              onClick={() => handleTabChange('source')}
-              disabled={saving || loading}
+              size="sm"
+              variant={isDirty ? 'primary' : 'secondary'}
+              disabled={saveDisabled}
+              onClick={handleSave}
+              aria-label={t('config_management.save')}
             >
-              {t('config_management.tabs.source', { defaultValue: '源代码编辑' })}
-            </button>
+              <IconCheck size={15} /> {t('config_management.save')}
+            </Button>
           </div>
-        </div>
+        )}
       </div>
-
       <div className={styles.workspaceShell}>
         <div className={styles.content}>
           {versionConflict && (
-            <div className="error-box" role="alert">{t('config_management.version_conflict')}</div>
+            <div className="error-box" role="alert">
+              {t('config_management.version_conflict')}
+            </div>
           )}
           {error && <div className="error-box">{error}</div>}
           {!error && visualParseError && (
@@ -1122,13 +1154,16 @@ export function ConfigPage() {
 
           <div hidden={activeTab !== 'visual'}>
             <VisualConfigEditor
+              currentLayer={isCurrentLayer}
+              visualActive={activeTab === 'visual'}
+              openVisual={() => handleTabChange('visual')}
               sourceYaml={content}
               values={visualValues}
               baselineValues={baselineValues}
               validationErrors={visualValidationErrors}
               codexCustomModelValidationErrors={visualCodexCustomModelValidationErrors}
               hasPayloadValidationErrors={visualHasPayloadValidationErrors}
-              disabled={disableControls || loading}
+              disabled={disableControls || loading || saving || diffModalOpen}
               dirtyFields={visualDirtyFields}
               requestBodyDirty={requestBodyReleaseDirty || requestBodyAuditDirty}
               requestBodyErrorCount={requestBodyReleaseErrorCount + requestBodyAuditErrorCount}
@@ -1141,17 +1176,19 @@ export function ConfigPage() {
                 chatGptWebUsageCacheDirty
               }
               chatGptWebSentinelErrorCount={
-                chatGptWebImportErrorCount +
-                chatGptWebAccountInfoErrorCount +
-                chatGptWebLoginProxyErrorCount +
-                chatGptWebBrowserRegionErrorCount +
-                chatGptWebSentinelErrorCount +
-                chatGptWebUsageCacheErrorCount
+                (chatGptWebImportDirty ? chatGptWebImportErrorCount : 0) +
+                (chatGptWebAccountInfoDirty ? chatGptWebAccountInfoErrorCount : 0) +
+                (chatGptWebLoginProxyDirty ? chatGptWebLoginProxyErrorCount : 0) +
+                (chatGptWebBrowserRegionDirty ? chatGptWebBrowserRegionErrorCount : 0) +
+                (chatGptWebSentinelDirty ? chatGptWebSentinelErrorCount : 0) +
+                (chatGptWebUsageCacheDirty ? chatGptWebUsageCacheErrorCount : 0)
               }
               chatGptWebConnectionGenerationKey={connectionGenerationKey}
               renderRequestBodyPanels={({ focusTarget }) => (
                 <>
                   <RequestBodyReleaseCard
+                    key={'Release-' + connectionGenerationKey}
+                    active={requestBodyActive}
                     ref={requestBodyReleaseRef}
                     disabled={disableControls}
                     externalSaving={saving}
@@ -1161,6 +1198,8 @@ export function ConfigPage() {
                     onErrorCountChange={setRequestBodyReleaseErrorCount}
                   />
                   <RequestBodyAuditCard
+                    key={'Audit-' + connectionGenerationKey}
+                    active={requestBodyActive}
                     ref={requestBodyAuditRef}
                     disabled={disableControls}
                     externalSaving={saving}
@@ -1219,7 +1258,9 @@ export function ConfigPage() {
                       overrides: visualValues.chatgptWebImageUsageModelProfiles,
                       models: visualValues.chatgptWebImageModels,
                       legacyModel: visualValues.images.imageModel,
-                      dirty: visualDirtyFields.includes('chatgptWebImageUsageProfile') || visualDirtyFields.includes('chatgptWebImageUsageModelProfiles'),
+                      dirty:
+                        visualDirtyFields.includes('chatgptWebImageUsageProfile') ||
+                        visualDirtyFields.includes('chatgptWebImageUsageModelProfiles'),
                       onChange: setVisualValues,
                     }}
                     ref={chatGptWebUsageCacheRef}
@@ -1317,7 +1358,7 @@ export function ConfigPage() {
                     value={content}
                     onChange={handleChange}
                     theme={resolvedTheme}
-                    editable={!disableControls && !loading}
+                    editable={!disableControls && !loading && !saving && !diffModalOpen}
                     placeholder={t('config_management.editor_placeholder')}
                   />
                 </Suspense>
@@ -1327,9 +1368,6 @@ export function ConfigPage() {
         </div>
       </div>
 
-      {shouldRenderFloatingActions && typeof document !== 'undefined'
-        ? createPortal(floatingActions, document.body)
-        : null}
       <DiffModal
         open={diffModalOpen}
         original={serverYaml}
