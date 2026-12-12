@@ -386,6 +386,8 @@ export type VisualConfigValues = {
   codexIdentityConfuse: boolean;
   codexIdentityConfuseRequireSessionAffinity: boolean;
   codexIdentityConfuseRestoreResponse: boolean;
+  modelCatalogSource: string;
+  codexCatalogSource: string;
   codexBaseUrl: string;
   codexAllowClientServiceTier: boolean;
   codexServiceTierRules: CodexServiceTierRule[];
@@ -547,6 +549,8 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   codexIdentityConfuse: false,
   codexIdentityConfuseRequireSessionAffinity: true,
   codexIdentityConfuseRestoreResponse: true,
+  modelCatalogSource: '',
+  codexCatalogSource: '',
   codexBaseUrl: '',
   codexAllowClientServiceTier: false,
   codexServiceTierRules: [],

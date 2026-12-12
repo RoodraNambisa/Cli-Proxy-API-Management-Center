@@ -8,6 +8,7 @@ import { QueueFields } from '@/features/traffic/QueueFields';
 import { useAdmissionOptions } from '@/features/traffic/useTraffic';
 import { readTrafficVisibility } from '@/features/traffic/visibility';
 import { defaultRoutingAdmission, emptyQueue } from '@/features/traffic/types';
+import { ModelCatalogSources } from './ModelCatalogSources';
 import { CodexServiceTiersEditor } from './CodexServiceTiersEditor';
 import { AuthImagePriorityFields } from './AuthImagePriorityFields';
 import { useConfigStore } from '@/stores/useConfigStore';
@@ -1100,6 +1101,7 @@ export function VisualConfigEditor({
   const admissionSupported = admissionOptions?.admission === true;
   const codexIdentitySupported = useCodexIdentitySupport();
   const spilloverSupported = useConfigStore(state => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true);
+  const catalogSourcesSupported = useConfigStore(state => state.config?.raw?.['model-catalog-management-supported'] === true);
   const imagePrioritySupported = useConfigStore(state => state.config?.raw?.[AUTH_IMAGE_PRIORITY_CAPABILITY] === true);
   const routingAdmission = values.routingAdmission ?? defaultRoutingAdmission();
   const routingPerAuthRequestLimitError = getValidationMessage(
@@ -3471,6 +3473,14 @@ export function VisualConfigEditor({
                     description={t('config_management.settings_center.codex_groups.catalog_desc')}
                     focusTarget={focusTarget} targetIds={['config-codex-alpha-search']}
                   >
+                    {catalogSourcesSupported && activePageId === 'provider-codex' && (
+                      <ModelCatalogSources
+                        values={values}
+                        onChange={onChange}
+                        disabled={disabled}
+                        dirty={hasDirtyConfigField(dirtyFields, ['modelCatalogSource', 'codexCatalogSource'])}
+                      />
+                    )}
                     <ConfigHelp title={t('common.model_catalog_label')} text={[
                       t('common.model_display_name_hint'), t('common.model_context_length_hint'),
                       t('model_thinking.hint'), t('model_compatibility.hint'), t('model_input_modalities.hint'),

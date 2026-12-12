@@ -124,6 +124,8 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
     descriptionKey: 'config_management.settings_center.pages.provider_codex.description',
     dirtyPrefixes: [
       'codexCustomModels',
+      'modelCatalogSource',
+      'codexCatalogSource',
       'codexBaseUrl',
       'codexAllowClientServiceTier',
       'codexServiceTierRules',
@@ -606,6 +608,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'provider-codex',
     labelKey: 'common.model_catalog_label',
     yamlKeys: [
+      'models.catalog', 'models.codex-catalog', 'codex-api-key[].models[].support-configuration-update', 'thinking.modes',
       'display-name', 'max-context-length', 'oauth-model-alias', 'thinking', 'is-compat',
       'input-modalities', 'openai-compatibility[].models[].input-modalities',
       'thinking.levels', 'thinking.min', 'thinking.max', 'thinking.zero-allowed', 'thinking.dynamic-allowed',

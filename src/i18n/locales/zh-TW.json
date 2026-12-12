@@ -1,4 +1,18 @@
 {
+  "catalog_update": {
+    "catalog": "通用模型目錄",
+    "codex-catalog": "Codex 用戶端目錄",
+    "automatic": "留空使用預設來源",
+    "source_hint": "支援 HTTP(S) 網址或伺服器絕對檔案路徑。每 3 小時重新整理，讀取失敗時沿用上次有效目錄。",
+    "save_first": "請先儲存來源，再手動重新整理。",
+    "update": "立即重新整理",
+    "updating": "重新整理中…",
+    "updated": "上次成功 {{time}}",
+    "changed": "已更新",
+    "unchanged": "無變更",
+    "failure": "重新整理失敗",
+    "unavailable": "暫時無法取得目錄狀態"
+  },
   "api_credentials": {
     "source_all": "全部憑證",
     "source_file": "認證檔案",
