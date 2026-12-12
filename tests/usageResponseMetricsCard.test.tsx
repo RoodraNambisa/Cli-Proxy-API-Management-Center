@@ -85,6 +85,24 @@ describe('usage response metrics display and export', () => {
     expect(state.loadUsageDetails).not.toHaveBeenCalled();
   });
 
+  test('separates work modes from per-turn effort and exports the protocol values', async () => {
+    const table = await showDetails([
+      detail('turn-1', { work_mode: 'persistent' }),
+      detail('turn-2', { reasoning_effort: 'low' }),
+      detail('turn-3', { work_mode: 'ultra' }),
+    ]);
+    for (const value of ['usage_stats.persistent', 'low', 'Ultra']) {
+      expect(within(table).getByText(value)).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'usage_stats.export_json' }));
+    const json = JSON.parse(await readBlob(vi.mocked(downloadBlob).mock.calls.at(-1)![0].blob));
+    expect(json[0].work_mode).toBe('persistent');
+    expect(json[1].reasoning_effort).toBe('low');
+    expect(json[1]).not.toHaveProperty('work_mode');
+    fireEvent.click(screen.getByRole('button', { name: 'usage_stats.export_csv' }));
+    expect(await readBlob(vi.mocked(downloadBlob).mock.calls.at(-1)![0].blob)).toContain('reasoning_effort,work_mode');
+  });
+
   test('shows execution details and exports only reported subsets including zero', async () => {
     const table = await showDetails([
       detail('alias', {

@@ -1,5 +1,5 @@
 import { UsageExecutionDetails } from './UsageExecutionDetails';
-import { executionColumns, normalizeExecution, normalizeModalities, type UsageExecution, type UsageModalities } from '@/utils/usage/execution';
+import { executionColumns, formatExecutionValue, normalizeExecution, normalizeModalities, type UsageExecution, type UsageModalities } from '@/utils/usage/execution';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -809,6 +809,7 @@ export function RequestEventsDetailsCard({
                       <th>{t('usage_stats.request_events_timestamp')}</th>
                       <th>{t('usage_stats.request_path')}</th>
                       <th>{t('usage_stats.model_name')}</th>
+                      {columns.reasoning.map((field) => <th key={field}>{t(`usage_stats.${field}`)}</th>)}
                       <th>{t('usage_stats.request_events_source')}</th>
                       <th>{t('usage_stats.request_events_auth_index')}</th>
                       <th>{t('usage_stats.request_events_result')}</th>
@@ -860,6 +861,9 @@ export function RequestEventsDetailsCard({
                             </Button>
                           )}
                         </td>
+                        {columns.reasoning.map((field) => (
+                          <td key={field}>{formatExecutionValue(field, row.execution[field], t)}</td>
+                        ))}
                         <td className={styles.requestEventsSourceCell} title={row.source}>
                           <span>{row.source}</span>
                           {row.sourceType && (

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import {
   executionFields,
+  formatExecutionValue,
   mediaRows,
   tierFields,
   type UsageExecution,
@@ -38,7 +39,7 @@ export function UsageExecutionDetails({ model, execution, media, requestId, onCl
               value && (
                 <div key={key}>
                   <dt>{label(key)}</dt>
-                  <dd>{value}</dd>
+                  <dd>{formatExecutionValue(key, value, t)}</dd>
                 </div>
               )
           )}

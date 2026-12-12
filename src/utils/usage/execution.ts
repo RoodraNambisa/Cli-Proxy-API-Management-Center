@@ -1,5 +1,7 @@
 export const executionFields = [
   'response_model',
+  'reasoning_effort',
+  'work_mode',
   'session_id',
   'parent_session_id',
   'client_request_id',
@@ -46,8 +48,19 @@ export function normalizeModalities(tokens: Record<string, unknown>): UsageModal
   return out;
 }
 
+export function formatExecutionValue(
+  field: string, value: string | undefined, t: (key: string) => string
+) {
+  if (field === 'work_mode' && value === 'persistent') return t('usage_stats.persistent');
+  if (field === 'work_mode' && value === 'ultra') return 'Ultra';
+  return value || '—';
+}
+
 export function executionColumns(rows: { execution: UsageExecution; media: UsageModalities }[]) {
   return {
+    reasoning: (['reasoning_effort', 'work_mode'] as const).filter((key) =>
+      rows.some((row) => row.execution[key] !== undefined)
+    ),
     tiers: tierFields.filter((key) => rows.some((row) => row.execution[key] !== undefined)),
     fields: executionFields.filter((key) => rows.some((row) => row.execution[key] !== undefined)),
     media: mediaKeys.filter((key) => rows.some((row) => row.media[key] !== undefined)),
