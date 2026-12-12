@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { IconChevronRight } from '@/components/ui/icons';
+import { IconChevronRight, IconEdit } from '@/components/ui/icons';
 import type { AuthFileItem } from '@/types';
 import type { TrafficSnapshot } from '@/features/traffic/types';
 import { normalizeAuthIndex } from '@/utils/usage';
@@ -32,6 +32,7 @@ type Props = {
   };
   onToggle: (name: string) => void;
   onSelectPage: (checked: boolean) => void;
+  getEditAction: (file: AuthFileItem) => { disabled: boolean; open: () => void } | undefined;
   renderCard: (file: AuthFileItem) => ReactNode;
 };
 
@@ -90,6 +91,7 @@ export function CredentialList({
   traffic,
   onToggle,
   onSelectPage,
+  getEditAction,
   renderCard,
 }: Props) {
   const { t } = useTranslation();
@@ -147,7 +149,7 @@ export function CredentialList({
         </div>
       </div>
       <ul aria-label={t('console_find.credentials')}>
-        {files.map((file) => {
+        {files.map((file, index) => {
           const open = expanded === file.name;
           const ref = file.config_ref;
           const provider = normalizeProviderKey(
@@ -170,6 +172,11 @@ export function CredentialList({
               ? t('api_credentials.source_api')
               : t('api_credentials.source_file');
           const checked = selected.has(file.name);
+          const edit = getEditAction(file);
+          const editLabel = t(
+            ref ? 'credential_actions.edit_channel' : 'credential_actions.edit_file'
+          );
+          const nameId = id + '-name-' + index;
           return (
             <li
               key={file.name}
@@ -198,7 +205,7 @@ export function CredentialList({
                   aria-controls={open ? id : undefined}
                   onClick={() => setExpanded(open ? null : file.name)}
                 >
-                  <span className={styles.rowName}>
+                  <span className={styles.rowName} id={nameId}>
                     {icon ? (
                       <img src={icon} alt="" />
                     ) : (
@@ -256,6 +263,20 @@ export function CredentialList({
                   )}
                   <IconChevronRight className={styles.rowChevron} size={15} aria-hidden="true" />
                 </button>
+                {edit && (
+                  <button
+                    type="button"
+                    className={styles.rowEdit}
+                    aria-label={editLabel}
+                    aria-describedby={nameId}
+                    aria-haspopup="dialog"
+                    title={editLabel}
+                    disabled={edit.disabled}
+                    onClick={edit.open}
+                  >
+                    <IconEdit size={16} aria-hidden="true" />
+                  </button>
+                )}
               </div>
               {open && (
                 <div

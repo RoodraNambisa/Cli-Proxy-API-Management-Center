@@ -1,4 +1,9 @@
 {
+  "credential_actions": {
+    "edit_file": "Изменить файл учётных данных",
+    "edit_channel": "Изменить канал API",
+    "oauth_rules": "Исключения и псевдонимы моделей OAuth"
+  },
   "tier_model": {
     "original": "Ключ {{id}} не совпадает с моделью. Задайте уровень для {{base}}.",
     "resolved": "Сопоставление по {{model}}"

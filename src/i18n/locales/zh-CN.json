@@ -1,4 +1,9 @@
 {
+  "credential_actions": {
+    "edit_file": "编辑凭证文件",
+    "edit_channel": "编辑 API 渠道",
+    "oauth_rules": "OAuth 模型禁用与别名"
+  },
   "tier_model": {
     "original": "旧规则 {{id}} 不匹配实际模型。请为 {{base}} 设置档位。",
     "resolved": "按 {{model}} 匹配"

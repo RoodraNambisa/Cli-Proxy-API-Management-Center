@@ -242,6 +242,7 @@ describe('credential desk', () => {
     mount();
     await screen.findByRole('button', { name: /desk\.json/ });
     expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(button(t('credential_actions.edit_file')).hasAttribute('disabled')).toBe(true);
     expect(screen.queryByRole('button', { name: t('api_credentials.add') })).toBeNull();
     expect(
       screen.queryByRole('button', { name: t('auth_files.credential_source_label') })
@@ -956,5 +957,120 @@ describe('credential desk', () => {
     ).toBeNull();
     expect(button(t('oauth_model_alias.add'))).toBeTruthy();
     expect(definitions).not.toHaveBeenCalled();
+  });
+
+  it('opens the file editor directly and preserves the checked row and expanded details', async () => {
+    const download = vi
+      .spyOn(authFilesApi, 'downloadText')
+      .mockResolvedValue(JSON.stringify({ type: 'codex', priority: 5, note: 'Local file' }));
+    mount();
+    const row = await screen.findByRole('button', { name: /desk\.json/ });
+    const other = button(/web\.json/);
+    fireEvent.click(other);
+    const checkbox = screen.getByRole('checkbox', {
+      name: t('credential_desk.select', { name: oauth.name }),
+    }) as HTMLInputElement;
+    fireEvent.click(checkbox);
+    const pen = screen.getByRole('button', {
+      name: t('credential_actions.edit_file'),
+      description: oauth.name,
+    });
+    expect(pen.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(pen.tabIndex).toBe(0);
+    pen.focus();
+    fireEvent.click(pen);
+    const dialog = await screen.findByRole('dialog', {
+      name: t('auth_files.auth_field_editor_title', { name: oauth.name }),
+    });
+    expect(await within(dialog).findByDisplayValue('Local file')).toBeTruthy();
+    expect(download).toHaveBeenCalledOnce();
+    expect(download).toHaveBeenCalledWith(oauth.name);
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(other.getAttribute('aria-expanded')).toBe('true');
+    expect(checkbox.checked).toBe(true);
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(pen));
+  });
+
+  it('opens the correct API editor by config id even for disabled entries with duplicate display names', async () => {
+    const second = {
+      ...api,
+      name: 'api:other',
+      auth_index: 'idx-c',
+      config_ref: { ...api.config_ref!, id: 'channel-c' },
+    };
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [api, second] });
+    const get = vi.spyOn(providerCredentialsApi, 'get').mockResolvedValue({
+      id: 'channel-c',
+      kind: 'claude',
+      revision: 'v1',
+      values: { 'channel-name': 'Local channel' },
+    });
+    const download = vi.spyOn(authFilesApi, 'downloadText').mockResolvedValue('{}');
+    mount('?source=api');
+    const name = t('credential_actions.edit_channel');
+    const pen = await screen.findByRole('button', { name, description: /Build API.*idx-c/ });
+    const row = button(/Build API.*idx-c/);
+    expect(get).not.toHaveBeenCalled();
+    pen.focus();
+    fireEvent.click(pen);
+    const dialog = await screen.findByRole('dialog', { name: t('api_credentials.edit') });
+    expect(await within(dialog).findByDisplayValue('Local channel')).toBeTruthy();
+    expect(get).toHaveBeenCalledOnce();
+    expect(get.mock.calls[0][0]).toBe('channel-c');
+    expect(download).not.toHaveBeenCalled();
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('group', { name: t('credential_desk.batch') })).toBeNull();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(pen));
+  });
+
+  it('omits quick edit for runtime-only, retired, read-only and unresolved API rows', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [
+        oauth,
+        { name: 'runtime.json', type: 'aistudio', runtime_only: true },
+        { name: 'old.json', type: 'gemini-cli' },
+        { name: 'retired.json', type: 'codex', retired: true },
+        { name: 'read-only.json', type: 'claude', capabilities: { edit: false } },
+        { ...api, capabilities: { edit: false } },
+        { name: 'api:unresolved', type: 'claude', entry_kind: 'api' },
+      ],
+    });
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    expect(screen.getAllByRole('button', { name: t('credential_actions.edit_file') })).toHaveLength(
+      1
+    );
+    expect(screen.queryByRole('button', { name: t('credential_actions.edit_channel') })).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(7);
+    fireEvent.click(button(/old\.json/));
+    expect(screen.getByTitle(t('auth_files.view_button'))).toBeTruthy();
+  });
+
+  it('groups both OAuth tools only for the API source and collapses them on each entry', async () => {
+    mount('?source=api');
+    await screen.findByRole('button', { name: /Build API/ });
+    const title = t('credential_actions.oauth_rules');
+    const group = screen.getByText(title).closest('details')!;
+    expect(group.open).toBe(false);
+    fireEvent.click(screen.getByText(title));
+    expect(group.open).toBe(true);
+    for (const key of ['oauth_excluded.add', 'oauth_model_alias.add'])
+      expect(within(group).getByRole('button', { name: t(key) })).toBeTruthy();
+
+    for (const source of ['file', 'all', 'api']) {
+      fireEvent.click(button(t('auth_files.credential_source_label')));
+      fireEvent.click(screen.getByRole('option', { name: t('api_credentials.source_' + source) }));
+      await screen.findByRole('button', { name: source === 'api' ? /Build API/ : /desk\.json/ });
+      if (source === 'api') expect(screen.getByText(title).closest('details')!.open).toBe(false);
+      else {
+        expect(screen.queryByText(title)).toBeNull();
+        expect(button(t('oauth_excluded.add'))).toBeTruthy();
+        expect(button(t('oauth_model_alias.add'))).toBeTruthy();
+      }
+    }
+    expect(authFilesApi.getOauthExcludedModels).toHaveBeenCalledOnce();
+    expect(authFilesApi.getOauthModelAlias).toHaveBeenCalledOnce();
   });
 });

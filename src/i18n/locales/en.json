@@ -1,4 +1,9 @@
 {
+  "credential_actions": {
+    "edit_file": "Edit credential file",
+    "edit_channel": "Edit API channel",
+    "oauth_rules": "OAuth model exclusions and aliases"
+  },
   "tier_model": {
     "original": "The saved key {{id}} does not match. Set a tier for {{base}}.",
     "resolved": "Matches {{model}}"

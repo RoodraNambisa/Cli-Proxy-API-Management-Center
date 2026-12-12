@@ -708,7 +708,7 @@
 .listHeader,
 .listRow {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr) 40px;
   align-items: stretch;
 }
 
@@ -755,7 +755,7 @@
   grid-template-columns: var(--row-columns);
   gap: 10px;
   align-items: center;
-  padding: 6px 10px 6px 4px;
+  padding: 6px 4px;
   min-width: 0;
   > span {
     min-width: 0;
@@ -850,6 +850,32 @@
   }
 }
 
+.rowEdit {
+  display: grid;
+  place-items: center;
+  place-self: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: $radius-md;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+  scroll-margin-block: 8px calc(var(--auth-files-action-bar-height, 0px) + 24px);
+
+  &:enabled:is(:hover, :focus-visible, :active) {
+    color: var(--primary-active);
+    background: var(--bg-hover);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
 .rowPriority,
 .rowConcurrency,
 .rowRpm {
@@ -885,7 +911,7 @@
   }
 }
 
-@container credential-list (max-width: 830px) {
+@container credential-list (max-width: 870px) {
   .list {
     --row-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 4rem 5rem 3.5rem 15px;
   }
@@ -895,7 +921,7 @@
   }
 }
 
-@container credential-list (max-width: 680px) {
+@container credential-list (max-width: 720px) {
   .listHeader {
     display: flex;
     align-items: center;
@@ -912,7 +938,12 @@
     }
   }
   .listRow {
-    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-columns: 32px minmax(0, 1fr) 44px;
+    .rowEdit {
+      width: 44px;
+      height: 44px;
+      align-self: start;
+    }
     .listCheck {
       align-items: start;
       padding-top: 12px;
@@ -922,10 +953,12 @@
       flex-wrap: wrap;
       position: relative;
       gap: 4px 12px;
-      padding: 10px 22px 10px 4px;
+      padding: 10px 4px;
     }
     .rowName {
       flex: 0 0 100%;
+      padding-inline-end: 20px;
+      box-sizing: border-box;
       gap: 6px;
     }
     .rowSource,
@@ -3100,6 +3133,26 @@
 }
 
 // OAuth 模型禁用
+.apiOAuth:global(.card) {
+  min-width: 0;
+
+  > :global(.card-header) {
+    padding: 12px $spacing-md;
+
+    :global(.title) {
+      font-size: 14px;
+      font-weight: 600;
+    }
+  }
+
+  &[open] > :global(.card-collapsible-content) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: $spacing-sm;
+    padding: 0 $spacing-md $spacing-md;
+  }
+}
+
 .oauthRules:global(.card) {
   min-width: 0;
   padding: 0;

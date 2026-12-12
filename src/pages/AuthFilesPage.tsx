@@ -255,6 +255,7 @@ export function AuthFilesPage() {
   const apiCredentialsSupported =
     fillOrderCapability?.['api-credential-management-supported'] === true;
   const [apiEditor, setApiEditor] = useState<{ id?: string } | null>(null);
+  const apiEditorTrigger = useRef<HTMLButtonElement | null>(null);
   const fillOrderSupported = fillOrderCapability?.['fill-order-supported'] === true;
   const desk = useCredentialDesk(
     apiCredentialsSupported,
@@ -940,6 +941,33 @@ export function AuthFilesPage() {
     [filter, navigate]
   );
 
+  const openApiEditor = (id?: string) => {
+    const focused = document.activeElement;
+    apiEditorTrigger.current = focused instanceof HTMLButtonElement ? focused : null;
+    setApiEditor({ id });
+  };
+
+  // The API editor unmounts on close, before its modal can restore focus.
+  useLayoutEffect(() => {
+    if (apiEditor) return;
+    apiEditorTrigger.current?.focus({ preventScroll: true });
+    apiEditorTrigger.current = null;
+  }, [apiEditor]);
+
+  const apiActionsDisabled = (file: AuthFileItem) =>
+    disableControls || Boolean(statusUpdating[file.name]);
+
+  const getEditAction = (file: AuthFileItem) => {
+    if (!isBatchSelectableAuthFile(file) || file.capabilities?.edit === false) return;
+    if (file.config_ref) {
+      const { id } = file.config_ref;
+      if (!apiCredentialsSupported || !id?.trim()) return;
+      return { disabled: apiActionsDisabled(file), open: () => openApiEditor(id) };
+    }
+    if (file.entry_kind === 'api') return;
+    return { disabled: disableControls, open: () => void openPrefixProxyEditor(file) };
+  };
+
   const renderCard = (file: AuthFileItem) =>
     file.config_ref ? (
       <ProviderCredentialCard
@@ -947,7 +975,7 @@ export function AuthFilesPage() {
         file={file}
         selected={selectedFiles.has(file.name)}
         compact={compactMode}
-        disabled={disableControls || Boolean(statusUpdating[file.name])}
+        disabled={apiActionsDisabled(file)}
         traffic={traffic.items[normalizeAuthIndex(file.auth_index ?? file.authIndex) ?? '']}
         trafficStale={traffic.stale}
         trafficVisible={traffic.visible}
@@ -958,7 +986,7 @@ export function AuthFilesPage() {
         )}
         usageLoading={usageLoading}
         onSelect={toggleSelect}
-        onEdit={(id) => setApiEditor({ id })}
+        onEdit={openApiEditor}
         onDelete={handleDelete}
         onToggle={handleStatusToggle}
         onReorder={fillOrderSupported ? setReorderFile : undefined}
@@ -1028,6 +1056,36 @@ export function AuthFilesPage() {
       : `${t('common.delete')} ${getTypeLabel(t, filter)}`;
   })();
 
+  const oauthCards = (
+    <>
+      <OAuthExcludedCard
+        disableControls={disableControls}
+        excludedError={excludedError}
+        excluded={excluded}
+        onAdd={() => openExcludedEditor()}
+        onEdit={openExcludedEditor}
+        onDelete={deleteExcluded}
+      />
+
+      <OAuthModelAliasCard
+        disableControls={disableControls}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        onAdd={() => openModelAliasEditor()}
+        onEditProvider={openModelAliasEditor}
+        onDeleteProvider={deleteModelAlias}
+        modelAliasError={modelAliasError}
+        modelAlias={modelAlias}
+        allProviderModels={allProviderModels}
+        onUpdate={handleMappingUpdate}
+        onDeleteLink={handleDeleteLink}
+        onToggleFork={handleToggleFork}
+        onRenameAlias={handleRenameAlias}
+        onDeleteAlias={handleDeleteAlias}
+      />
+    </>
+  );
+
   return (
     <div className={styles.container}>
       {apiEditor && (
@@ -1073,7 +1131,7 @@ export function AuthFilesPage() {
                   ) ?? undefined)
                 : undefined
             }
-            onAddApi={apiCredentialsSupported ? () => setApiEditor({}) : undefined}
+            onAddApi={apiCredentialsSupported ? () => openApiEditor() : undefined}
             onConvertTokens={
               codexAgentIdentityConversionVisible
                 ? codexIdentityConversion.openAccessTokens
@@ -1232,6 +1290,7 @@ export function AuthFilesPage() {
                     ? selectAllVisible(selectablePageItems)
                     : data.invertVisibleSelection(selectablePageItems)
                 }
+                getEditAction={getEditAction}
                 renderCard={renderCard}
               />
             ) : (
@@ -1276,31 +1335,18 @@ export function AuthFilesPage() {
         </div>
       </Card>
 
-      <OAuthExcludedCard
-        disableControls={disableControls}
-        excludedError={excludedError}
-        excluded={excluded}
-        onAdd={() => openExcludedEditor()}
-        onEdit={openExcludedEditor}
-        onDelete={deleteExcluded}
-      />
-
-      <OAuthModelAliasCard
-        disableControls={disableControls}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        onAdd={() => openModelAliasEditor()}
-        onEditProvider={openModelAliasEditor}
-        onDeleteProvider={deleteModelAlias}
-        modelAliasError={modelAliasError}
-        modelAlias={modelAlias}
-        allProviderModels={allProviderModels}
-        onUpdate={handleMappingUpdate}
-        onDeleteLink={handleDeleteLink}
-        onToggleFork={handleToggleFork}
-        onRenameAlias={handleRenameAlias}
-        onDeleteAlias={handleDeleteAlias}
-      />
+      {desk.source === 'api' ? (
+        <Card
+          className={styles.apiOAuth}
+          title={t('credential_actions.oauth_rules')}
+          collapsible
+          defaultOpen={false}
+        >
+          {oauthCards}
+        </Card>
+      ) : (
+        oauthCards
+      )}
 
       {targetCredential && (
         <CredentialTargetModal

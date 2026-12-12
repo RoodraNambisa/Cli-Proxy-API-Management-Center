@@ -1,4 +1,9 @@
 {
+  "credential_actions": {
+    "edit_file": "編輯憑證檔案",
+    "edit_channel": "編輯 API 渠道",
+    "oauth_rules": "OAuth 模型停用與別名"
+  },
   "tier_model": {
     "original": "舊規則 {{id}} 與實際模型不符，請為 {{base}} 設定檔位。",
     "resolved": "以 {{model}} 比對"
