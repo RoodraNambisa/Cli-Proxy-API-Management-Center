@@ -1,3 +1,4 @@
+import { defaultNetwork, type NetworkSettings } from '@/features/network/settings';
 import type { CodexIdentityOverride } from './codexIdentity';
 import type { RoutingAdmission, QueueSettings } from '@/features/traffic/types';
 import type { CodexServiceTierRule } from '@/utils/codexServiceTiers';
@@ -28,6 +29,7 @@ export type PayloadParamValidationErrorCode =
   | 'payload_invalid_json';
 
 export type VisualConfigFieldPath =
+  | 'network'
   | 'codexBaseUrl'
   | 'codexServiceTierRules'
   | 'port'
@@ -108,6 +110,7 @@ export type VisualConfigFieldPath =
   | 'streaming.nonstreamKeepaliveInterval';
 
 export type VisualConfigValidationErrorCode =
+  | 'network_settings_invalid'
   | 'image_output_formats'
   | 'image_usage_profiles'
   | 'codex_time_context'
@@ -351,6 +354,7 @@ export type CodexCustomModelValidationErrors = Record<
 >;
 
 export type VisualConfigValues = {
+  network:NetworkSettings;
   grok: GrokVisualConfig;
   host: string;
   port: string;
@@ -550,6 +554,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   codexBaseUrl: '',
   codexAllowClientServiceTier: false,
   codexServiceTierRules: [],
+  network:defaultNetwork,
   codexUpstreamRequestCompression: 'off',
   codexLiveEnabled: false,
   codexLiveMediaRelay: DEFAULT_CODEX_LIVE_MEDIA,

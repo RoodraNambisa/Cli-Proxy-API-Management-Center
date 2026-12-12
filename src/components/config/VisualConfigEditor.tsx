@@ -2,6 +2,8 @@ import { ChatGptWebImageRefill } from '@/features/chatgptWeb/components/ChatGptW
 import { ChatGptWebImageAggregation } from '@/features/chatgptWeb/components/ChatGptWebImageAggregation';
 import { ChatGptWebGIFAspectRatio } from '@/features/chatgptWeb/components/ChatGptWebGIFAspectRatio';
 import { ChatGptWebImageFormatsEditor } from '@/features/chatgptWeb/components/ChatGptWebImageFormatsEditor';
+import { NetworkSettingsEditor } from '@/features/network/NetworkSettingsEditor';
+import { useNetworkSupport } from '@/features/network/useNetworkSupport';
 import { CodexIdentityEditor, useCodexIdentitySupport } from '@/features/codexIdentity/CodexIdentityEditor';
 import trafficStyles from '@/features/traffic/Traffic.module.scss';
 import { QueueFields } from '@/features/traffic/QueueFields';
@@ -1098,6 +1100,7 @@ export function VisualConfigEditor({
   );
   const admissionOptions = useAdmissionOptions();
   const admissionSupported = admissionOptions?.admission === true;
+  const networkSupported = useNetworkSupport();
   const codexIdentitySupported = useCodexIdentitySupport();
   const spilloverSupported = useConfigStore(state => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true);
   const imagePrioritySupported = useConfigStore(state => state.config?.raw?.[AUTH_IMAGE_PRIORITY_CAPABILITY] === true);
@@ -1778,6 +1781,7 @@ export function VisualConfigEditor({
       'global-credentials': authModelExclusionsErrorCount,
       'global-network':
         countErrors([
+          'network',
           'requestRetry',
           'maxRetryCredentials',
           'maxRetryInterval',
@@ -1970,6 +1974,7 @@ export function VisualConfigEditor({
     if (!normalizedConfigSearchQuery) return [];
     const pageMap = new Map(pages.map((page) => [page.id, page]));
     return CONFIG_SEARCH_DEFINITIONS.flatMap((item) => {
+      if(item.id==='config-network-settings' && !networkSupported)return [];
       const page = pageMap.get(item.pageId);
       if (!page) return [];
       const label = t(item.labelKey);
@@ -1984,7 +1989,7 @@ export function VisualConfigEditor({
     })
       .sort((a, b) => a.rank - b.rank || (a.rank === 3 ? b.yamlKey.length - a.yamlKey.length : 0))
       .slice(0, 12);
-  }, [normalizedConfigSearchQuery, pages, t]);
+  }, [normalizedConfigSearchQuery, pages, t, networkSupported]);
 
   const mobilePageOptions = pages.map((page) => {
     const status = [
@@ -4031,6 +4036,10 @@ export function VisualConfigEditor({
             >
               <SectionStack>
                 <PageGroup active={activePageId === 'global-network'}>
+                  {networkSupported && (
+                    <NetworkSettingsEditor value={values.network} onChange={(network) => onChange({ network })}
+                      disabled={disabled} dirty={hasDirtyConfigField(dirtyFields, ['network'])} focusTarget={focusTarget} />
+                  )}
                   <SettingsDisclosure
                     id="config-network-proxy"
                     title={t('config_management.settings_center.disclosures.proxy.title')}
@@ -5477,7 +5486,7 @@ export function VisualConfigEditor({
                       <div id="config-codex-request-compression">
                         <ToggleRow
                           title={t('config_management.visual.sections.network.codex_upstream_request_compression')}
-                          description={t('config_management.visual.sections.network.codex_upstream_request_compression_desc')}
+                          description={t(networkSupported ? 'network_settings.request_hint' : 'config_management.visual.sections.network.codex_upstream_request_compression_desc')}
                           checked={values.codexUpstreamRequestCompression === 'zstd'}
                           disabled={disabled}
                           onChange={(enabled) => onChange({ codexUpstreamRequestCompression: enabled ? 'zstd' : 'off' })}

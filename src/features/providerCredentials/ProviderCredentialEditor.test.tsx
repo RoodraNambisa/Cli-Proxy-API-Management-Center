@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   discover: vi.fn(),
 }));
+vi.mock('@/features/network/useNetworkSupport', () => ({ useNetworkSupport: () => true }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/services/api/client', () => ({
   apiClient: { captureConnection: () => ({ apiBase: 'fixture' }) },
@@ -160,4 +161,23 @@ it.each([
   render(<ProviderCredentialEditor onClose={vi.fn()} onSaved={vi.fn()} />);
   fireEvent.click(screen.getByText('api_credentials.fetch_models'));
   expect((await screen.findByRole('alert')).textContent).toBe(label);
+});
+
+it('saves the pool override without changing the credential revision or key', async () => {
+  mocks.get.mockResolvedValue({
+    ...fixture,
+    values: { ...fixture.values, 'connection-pool': { enabled: true, 'idle-conn-timeout': '90s' } },
+  });
+  render(<ProviderCredentialEditor id="stable-id" onClose={vi.fn()} onSaved={vi.fn()} />);
+  fireEvent.change(await screen.findByLabelText('network_settings.count'), {
+    target: { value: '0' },
+  });
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  expect(mocks.save.mock.calls[0][0].revision).toBe('version-a');
+  expect(mocks.save.mock.calls[0][1]['connection-pool']).toEqual({
+    enabled: true,
+    'idle-conn-timeout': '90s',
+    'max-idle-conns-per-host': 0,
+  });
 });

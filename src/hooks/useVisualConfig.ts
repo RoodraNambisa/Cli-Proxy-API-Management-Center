@@ -3,6 +3,7 @@ import { readImageAggregationConcurrency } from '@/features/chatgptWeb/imageAggr
 import { readImageUsageMode, readImageUsageModelProfiles, imageUsageProfilesInvalid } from '@/features/chatgptWeb/imageUsageProfiles';
 import { readGIFRatioException, readGIFRatioTolerance } from '@/features/chatgptWeb/gifAspectRatio';
 import { readModelOutputFormats, imageFormatsInvalid } from '@/features/chatgptWeb/imageOutputFormats';
+import {networkErrors, readNetwork, writeNetwork} from '@/features/network/settings';
 import { readCodexIdentityOverride } from '@/types/codexIdentity';
 import { defaultRoutingAdmission, emptyQueue, type QueueSettings } from '@/features/traffic/types';
 import { readTrafficVisibility } from '@/features/traffic/visibility';
@@ -1820,6 +1821,7 @@ export function getVisualConfigValidationErrors(
     ...fixedErrorCooldownErrors,
     ...errorResponseRewriteErrors,
     ...codexLiveMediaErrors(values.codexLiveMediaRelay),
+    network:networkErrors(values.network).size?'network_settings_invalid':undefined,
     ...grokConfigErrors(values.grok),
     codexTimeContext: validTimeContext(values.codexTimeContext) ? undefined : 'codex_time_context',
     codexAutoCookie: values.codexAutoCookie && autoCookieConflict(values.codexStateOverride)
@@ -2344,6 +2346,7 @@ function getNextDirtyFields(
     }
   };
 
+  if (patch.network) updateDirty('network',JSON.stringify(nextValues.network)===JSON.stringify(baselineValues.network));
   if (Object.prototype.hasOwnProperty.call(patch, 'grok')) {
     updateDirty('grok', JSON.stringify(nextValues.grok) === JSON.stringify(baselineValues.grok));
   }
@@ -3686,6 +3689,7 @@ export function useVisualConfig() {
         codexBaseUrl,
         codexAllowClientServiceTier,
         codexServiceTierRules: readCodexServiceTiers(codex?.['service-tier-rules']),
+        network: readNetwork(document,preciseParsed,codex ?? undefined),
         codexUpstreamRequestCompression,
         codexLiveEnabled: codexLiveEnabled ?? false,
         codexLiveMediaRelay: readCodexLiveMediaYaml(yamlContent),
@@ -4143,6 +4147,10 @@ export function useVisualConfig() {
           doc.contents = doc.createNode({}) as unknown as typeof doc.contents;
         }
         const values = visualValues;
+        if (state.dirtyFields.has('network')) {
+          writeNetwork(doc,values.network,baselineValues.network);
+          if(state.dirtyFields.size===1) return doc.toString({indent:2,lineWidth:120,minContentWidth:0});
+        }
         if (state.dirtyFields.size === 1 && state.dirtyFields.has('grok')) {
           writeGrokConfig(doc, values.grok, baselineValues.grok);
           return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
@@ -5476,7 +5484,7 @@ export function useVisualConfig() {
         return currentYaml;
       }
     },
-    [state.dirtyFields, baselineValues.codexTimeContext, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues]
+    [state.dirtyFields, baselineValues.network, baselineValues.codexTimeContext, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues]
   );
 
   const setVisualValues = useCallback((newValues: Partial<VisualConfigValues>) => {
