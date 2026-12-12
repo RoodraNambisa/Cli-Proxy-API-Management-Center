@@ -1,6 +1,7 @@
 import { ProviderCredentialCard } from '@/features/providerCredentials/ProviderCredentialCard';
 import { ProviderCredentialEditor } from '@/features/providerCredentials/ProviderCredentialEditor';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { SessionBindings } from '@/features/authFiles/components/SessionBindings';
 import { FillOrderModal } from '@/features/authFiles/components/FillOrderModal';
 import { useTrafficBatch } from '@/features/traffic/useTraffic';
 import { hasCredentialConcurrencySummary } from '@/features/traffic/credentialSummary';
@@ -1851,6 +1852,10 @@ export function AuthFilesPage() {
               >
                 {t('auth_files.archive_download_all')}
               </Button>
+              {fillOrderCapability?.['session-affinity-rebind-supported'] === true && (
+                <SessionBindings key={connectionGenerationKey} disabled={disableControls}
+                  index={selectedContextFiles.length === 1 ? normalizeAuthIndex(selectedContextFiles[0].auth_index ?? selectedContextFiles[0].authIndex) ?? undefined : undefined} />
+              )}
               <Button
                 variant="secondary"
                 size="sm"

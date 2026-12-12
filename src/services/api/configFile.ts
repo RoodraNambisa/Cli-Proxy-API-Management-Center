@@ -53,7 +53,17 @@ export const configFileApi = {
       }
       if (!supported) throw new Error(i18n.t('auth_image_priority.upgrade'));
     }
-    const routing = parseDocument(content, { merge: true }).toJS()?.routing;
+    const merged = parseDocument(content, { merge: true }).toJS();
+    const routing = merged?.routing;
+    const needsRebind = routing?.['session-affinity-rebind-on'] !== undefined || routing?.['session-affinity-rebind-on-models'] !== undefined;
+    const needsCooling = ['model-level-cooling', 'save-cooldown-status', 'transient-error-cooldown-seconds'].some(key => merged?.[key] !== undefined);
+    const policyConnection = needsRebind || needsCooling ? profileConnectionAtStart : undefined;
+    if (policyConnection) {
+      const caps = await apiClient.getAtConnection<Record<string, unknown>>(policyConnection, '/config', { signal: options.signal });
+      if ((needsRebind && caps['session-affinity-rebind-supported'] !== true) || (needsCooling && caps['cooldown-policy-supported'] !== true)) {
+        throw new Error(i18n.t('route_policy.upgrade'));
+      }
+    }
     const needsSpillover = routing?.['session-affinity-capacity-spillover'] !== undefined ||
       Array.isArray(routing?.['priority-overrides']) && routing['priority-overrides'].some((rule: Record<string,unknown>)=>rule?.['session-affinity-capacity-spillover'] !== undefined);
     const spilloverConnection = needsSpillover ? options.connection ?? apiClient.captureConnection() : undefined;
@@ -158,7 +168,7 @@ export const configFileApi = {
     const needsRegion = Boolean(
       needsManualRegion || root?.['proxy-ip'] || root?.codex?.['time-context']?.enabled === true
     );
-    const saveConnection = options.connection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? spilloverConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
+    const saveConnection = options.connection ?? policyConnection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? spilloverConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
     if (needsRegion) {
       const caps = await apiClient.getAtConnection<{ capabilities?: Record<string, boolean> }>(
         saveConnection!,

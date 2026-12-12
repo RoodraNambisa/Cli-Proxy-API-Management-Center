@@ -41,6 +41,7 @@ export type VisualConfigFieldPath =
   | 'maxRetryCredentials'
   | 'maxRetryInterval'
   | 'codexFingerprintSessionIdentityPoolSize'
+  | 'cooldownSeconds'
   | 'noCooldownStatusCodes'
   | 'chatgptWebAutoDeleteDeadPriorities'
   | 'chatgptWebAutoReloginWorkers'
@@ -468,6 +469,11 @@ export type VisualConfigValues = {
   requestRetry: string;
   maxRetryCredentials: string;
   maxRetryInterval: string;
+  routingRebind: 'any' | 'quota' | 'never';
+  routingNeverModels: string;
+  cooldownPersist: boolean;
+  cooldownSeconds: string;
+  cooldownScopes: Record<string, boolean>;
   noCooldownStatusCodes: string;
   fixedErrorCooldowns: FixedErrorCooldownVisualEntry[];
   errorResponseRewrites: ErrorResponseRewriteVisualEntry[];
@@ -629,6 +635,11 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   requestRetry: '',
   maxRetryCredentials: '',
   maxRetryInterval: '',
+  routingRebind: 'any',
+  routingNeverModels: '',
+  cooldownPersist: false,
+  cooldownSeconds: '0',
+  cooldownScopes: {},
   noCooldownStatusCodes: '',
   fixedErrorCooldowns: [],
   errorResponseRewrites: [],
