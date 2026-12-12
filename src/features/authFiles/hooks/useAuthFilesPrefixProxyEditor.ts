@@ -69,6 +69,7 @@ export type PrefixProxyEditorField =
   | 'requestScopedErrors'
   | 'excludedModelsText'
   | 'disableCooling'
+  | 'vertexStreamingArguments'
   | 'websockets'
   | 'codexFingerprintMode'
   | 'note'
@@ -88,6 +89,8 @@ export type PrefixProxyEditorState = {
   proxyRegionText?: string;
   fileName: string;
   fileInfoText: string;
+  isVertexFile?: boolean;
+  vertexStreamingArguments?: boolean;
   isCodexFile: boolean;
   isChatGptWebFile: boolean;
   isXaiFile: boolean;
@@ -171,9 +174,14 @@ export const buildAuthFileFieldsPatch = (
   next: Record<string, unknown>,
   isCodexFile: boolean,
   isChatGptWebFile: boolean,
-  isXaiFile = false
+  isXaiFile = false,
+  isVertexFile = false
 ): AuthFileFieldsPatch => {
   const patch: AuthFileFieldsPatch = {};
+  if (isVertexFile && typeof next.stream_function_call_arguments === 'boolean' &&
+      previous.stream_function_call_arguments !== next.stream_function_call_arguments) {
+    patch.stream_function_call_arguments = next.stream_function_call_arguments;
+  }
   if (
     (isXaiFile || isCodexFile) &&
     (!jsonValuesEqual(previous.base_url, next.base_url) ||
@@ -391,6 +399,9 @@ const buildPrefixProxyUpdatedText = (
       else next[key] = policy;
     }
   }
+  if (editor.isVertexFile && editor.touchedFields?.includes('vertexStreamingArguments')) {
+    next.stream_function_call_arguments = editor.vertexStreamingArguments === true;
+  }
   if (editor.isCodexFile && editor.codexFingerprintModeTouched) {
     next.codex_fingerprint_mode = editor.codexFingerprintMode;
   }
@@ -445,6 +456,7 @@ const readEditorFields = (json: Record<string, unknown>, t: (key: string) => str
     requestScopedErrorsTouched: false,
     excludedModelsText: excludedModels.join('\n'),
     disableCooling: disableCoolingValue === undefined ? '' : disableCoolingValue ? 'true' : 'false',
+    vertexStreamingArguments: json.stream_function_call_arguments === true,
     websockets: websocketsValue,
     timeContextText: JSON.stringify(json.codex_time_context ?? { mode: 'inherit' }),
     webRegionText: JSON.stringify(json.chatgpt_web_browser_region ?? {}),
@@ -557,6 +569,7 @@ export function useAuthFilesPrefixProxyEditor(
       proxyBindingError: null,
       fileName: name,
       fileInfoText: JSON.stringify(file, null, 2),
+      isVertexFile: [normalizedType, normalizedProvider].includes('vertex'),
       isCodexFile,
       isChatGptWebFile,
       isXaiFile,
@@ -727,6 +740,7 @@ export function useAuthFilesPrefixProxyEditor(
           codexFingerprintModeTouched: true,
         };
       }
+      if (field === 'vertexStreamingArguments') return { ...prev, vertexStreamingArguments: Boolean(value) };
       return { ...prev, websockets: Boolean(value) };
     };
     setPrefixProxyEditor((prev) => {
@@ -855,9 +869,11 @@ export function useAuthFilesPrefixProxyEditor(
           nextJson,
           prefixProxyEditor.isCodexFile,
           prefixProxyEditor.isChatGptWebFile,
-          prefixProxyEditor.isXaiFile
+          prefixProxyEditor.isXaiFile,
+          prefixProxyEditor.isVertexFile
         );
         const result =
+          fieldsPatch.stream_function_call_arguments !== undefined ||
           fieldsPatch.codex_time_context !== undefined ||
           fieldsPatch.chatgpt_web_browser_region !== undefined
             ? await authFilesApi.patchFieldsBatch([name], fieldsPatch, connection)

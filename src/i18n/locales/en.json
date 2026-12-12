@@ -1,4 +1,8 @@
 {
+  "vertex_arguments": {
+    "label": "Stream Vertex function arguments",
+    "hint": "Applies to Responses and native Gemini streams with function declarations. Off by default."
+  },
   "nano_banana": {
     "add": "Add Gemini Nano Banana 3",
     "hint": "Adds the image model to the selected list. Availability depends on the upstream account."

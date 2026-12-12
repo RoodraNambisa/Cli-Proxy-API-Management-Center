@@ -184,6 +184,7 @@ export type AuthFileFieldsPatch = {
   request_scoped_errors?: Record<string, unknown>[] | null;
   note?: string;
   using_api?: boolean;
+  stream_function_call_arguments?: boolean;
   websockets?: boolean;
   excluded_models?: string[];
   disable_cooling?: boolean;

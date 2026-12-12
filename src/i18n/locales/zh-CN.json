@@ -1,4 +1,8 @@
 {
+  "vertex_arguments": {
+    "label": "流式接收 Vertex 函数参数",
+    "hint": "仅用于带函数声明的 Responses 和原生 Gemini 流式请求。默认关闭。"
+  },
   "nano_banana": {
     "add": "添加 Gemini Nano Banana 3",
     "hint": "将图像模型加入指定列表。实际可用性取决于上游账号。"

@@ -1,4 +1,8 @@
 {
+  "vertex_arguments": {
+    "label": "串流接收 Vertex 函式參數",
+    "hint": "僅套用至帶函式宣告的 Responses 和原生 Gemini 串流請求。預設關閉。"
+  },
   "nano_banana": {
     "add": "加入 Gemini Nano Banana 3",
     "hint": "將影像模型加入指定清單。實際可用性取決於上游帳號。"

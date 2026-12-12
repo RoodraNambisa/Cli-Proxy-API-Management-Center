@@ -43,6 +43,7 @@ export function ProviderCredentialEditor({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
+  const vertexArguments = useConfigStore((s) => s.config?.raw?.['vertex-stream-function-call-arguments-supported'] === true);
   const nanoBanana = useConfigStore((s) => s.config?.raw?.['gemini-nano-banana-3-supported'] === true);
   const networkSupported = useNetworkSupport();
   const connection = useMemo(() => apiClient.captureConnection(), []);
@@ -145,6 +146,7 @@ export function ProviderCredentialEditor({
       }
       const allowed = [
         ...(networkSupported ? ['connection-pool'] : []),
+        ...(vertexArguments && kind === 'vertex' ? ['stream-function-call-arguments'] : []),
         'channel-name',
         'api-key',
         'base-url',
@@ -330,6 +332,14 @@ export function ProviderCredentialEditor({
               disabled={busy || detail?.is_parent}
             />
           </div>
+          {vertexArguments && kind === 'vertex' && (
+            <div className={styles.field}>
+              <ToggleSwitch label={t('vertex_arguments.label')} disabled={busy}
+                checked={values['stream-function-call-arguments'] === true}
+                onChange={(on) => set('stream-function-call-arguments', on)} />
+              <div className={styles.hint}>{t('vertex_arguments.hint')}</div>
+            </div>
+          )}
           {networkSupported && (
             <PoolEditor value={values['connection-pool']} inherited={inherited} disabled={busy}
               onChange={(pool) => set('connection-pool', pool)} />

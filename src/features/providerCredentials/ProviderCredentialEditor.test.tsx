@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
 }));
 vi.mock('@/stores/useConfigStore', () => ({useConfigStore: (select: (state: unknown) => unknown) =>
-  select({ config: { raw: { 'gemini-nano-banana-3-supported': true } } })}));
+  select({ config: { raw: { 'gemini-nano-banana-3-supported': true, 'vertex-stream-function-call-arguments-supported':true } } })}));
 vi.mock('@/features/network/useNetworkSupport', () => ({ useNetworkSupport: () => true }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/services/api/client', () => ({
@@ -194,4 +194,13 @@ it('adds Nano Banana 3 once to a Gemini selection while preserving existing alia
   expect(mocks.save.mock.calls[0][1].models).toEqual([
     {name:'upstream',alias:'public'}, {name:'gemini-nano-banana-3'},
   ]);
+});
+
+it('persists the Vertex streaming arguments switch only on Vertex credentials', async () => {
+  mocks.get.mockResolvedValue({ ...fixture, kind: 'vertex' });
+  render(<ProviderCredentialEditor id="stable-id" onClose={vi.fn()} onSaved={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('checkbox',{name:'vertex_arguments.label'}));
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  expect(mocks.save.mock.calls[0][1]['stream-function-call-arguments']).toBe(true);
 });

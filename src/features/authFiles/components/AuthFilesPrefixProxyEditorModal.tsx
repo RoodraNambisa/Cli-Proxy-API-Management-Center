@@ -10,6 +10,7 @@ import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { emptyGrokModelRouting } from '@/utils/grokModelRouting';
 import { CredentialWeightInput } from '@/components/providers/CredentialWeightInput';
 import { CredentialRequestScopedErrorsEditor } from '@/components/providers/RequestScopedErrorsEditor';
+import { useConfigStore } from '@/stores/useConfigStore';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -38,6 +39,7 @@ export type AuthFilesPrefixProxyEditorModalProps = {
 };
 
 export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEditorModalProps) {
+  const vertexArguments = useConfigStore((s) => s.config?.raw?.['vertex-stream-function-call-arguments-supported'] === true);
   const regionSupported = useProxyRegionCapability();
   const { t } = useTranslation();
   const { disableControls, editor, updatedText, dirty, onClose, onCopyText, onSave, onChange } =
@@ -173,6 +175,15 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                         onChange(editor.isCodexFile ? 'timeContextText' : 'webRegionText', value)
                       }
                     />
+                  )}
+                  {editor.isVertexFile && vertexArguments && (
+                    <div className="form-group">
+                      <ToggleSwitch label={t('vertex_arguments.label')}
+                        checked={editor.vertexStreamingArguments === true}
+                        disabled={disableControls || editor.saving || !editor.json}
+                        onChange={(value) => onChange('vertexStreamingArguments', value)} />
+                      <div className="hint">{t('vertex_arguments.hint')}</div>
+                    </div>
                   )}
                   {editor.isCodexFile && (
                     <Input
