@@ -1,3 +1,4 @@
+import type { ConfigWriteVersion } from './configVersion';
 import type {
   ChatGptWebAccountInfoConfig,
   ChatGptWebAccountInfoConfigPatch,
@@ -181,8 +182,8 @@ export const chatGptWebApi = {
     return apiClient.put('/chatgpt-web/login-proxy', config);
   },
 
-  patchLoginProxy(config: ChatGptWebLoginProxyConfigPatch): Promise<unknown> {
-    return apiClient.patch('/chatgpt-web/login-proxy', config);
+  patchLoginProxy(config: ChatGptWebLoginProxyConfigPatch, version?: ConfigWriteVersion): Promise<unknown> {
+    return version ? version.write('PATCH', '/chatgpt-web/login-proxy', config) : apiClient.patch('/chatgpt-web/login-proxy', config);
   },
 
   startImportTask(files: File[], targetNames?: string[]): Promise<ChatGptWebMutationTask> {
@@ -229,8 +230,8 @@ export const chatGptWebApi = {
     return apiClient.put('/chatgpt-web/import', config);
   },
 
-  patchImport(config: ChatGptWebImportConfigPatch): Promise<unknown> {
-    return apiClient.patch('/chatgpt-web/import', config);
+  patchImport(config: ChatGptWebImportConfigPatch, version?: ConfigWriteVersion): Promise<unknown> {
+    return version ? version.write('PATCH', '/chatgpt-web/import', config) : apiClient.patch('/chatgpt-web/import', config);
   },
 
   relogin(name: string): Promise<ChatGptWebReloginResponse> {
@@ -275,8 +276,10 @@ export const chatGptWebApi = {
 
   patchAccountInfo(
     config: ChatGptWebAccountInfoConfigPatch,
-    connection?: ApiClientConnectionSnapshot
+    connection?: ApiClientConnectionSnapshot,
+    version?: ConfigWriteVersion
   ): Promise<unknown> {
+    if (version) return version.write('PATCH', '/chatgpt-web/account-info', config);
     return connection
       ? apiClient.patchAtConnection(connection, '/chatgpt-web/account-info', config)
       : apiClient.patch('/chatgpt-web/account-info', config);
@@ -415,8 +418,8 @@ export const chatGptWebApi = {
     return apiClient.put('/chatgpt-web/sentinel', config);
   },
 
-  patchSentinel(config: ChatGptWebSentinelConfigPatch): Promise<unknown> {
-    return apiClient.patch('/chatgpt-web/sentinel', config);
+  patchSentinel(config: ChatGptWebSentinelConfigPatch, version?: ConfigWriteVersion): Promise<unknown> {
+    return version ? version.write('PATCH', '/chatgpt-web/sentinel', config) : apiClient.patch('/chatgpt-web/sentinel', config);
   },
 
   getUsageCache(): Promise<ChatGptWebUsageSnapshot> {
@@ -427,7 +430,7 @@ export const chatGptWebApi = {
     return apiClient.put('/chatgpt-web/usage-cache', config);
   },
 
-  patchUsageCache(config: ChatGptWebUsageConfig): Promise<unknown> {
-    return apiClient.patch('/chatgpt-web/usage-cache', config);
+  patchUsageCache(config: ChatGptWebUsageConfig, version?: ConfigWriteVersion): Promise<unknown> {
+    return version ? version.write('PATCH', '/chatgpt-web/usage-cache', config) : apiClient.patch('/chatgpt-web/usage-cache', config);
   },
 };

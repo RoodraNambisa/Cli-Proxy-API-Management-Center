@@ -1,3 +1,4 @@
+import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import {
   forwardRef,
   useCallback,
@@ -32,7 +33,7 @@ type LoginProxyDraft = {
 };
 
 export type ChatGptWebLoginProxyPanelHandle = {
-  save: () => Promise<boolean>;
+  save: (version?: ConfigWriteVersion) => Promise<boolean>;
   reload: () => Promise<void>;
   reset: () => void;
   validate: () => boolean;
@@ -392,7 +393,7 @@ export const ChatGptWebLoginProxyPanel = forwardRef<
     return () => window.clearTimeout(timer);
   }, [focusTarget]);
 
-  const handleSave = useCallback(async (): Promise<boolean> => {
+  const handleSave = useCallback(async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
     if (!dirty) return true;
     if (
       connectionConflict ||
@@ -407,7 +408,7 @@ export const ChatGptWebLoginProxyPanel = forwardRef<
     const saveGenerationKey = connectionGenerationKeyRef.current;
     setSaving(true);
     try {
-      await chatGptWebApi.patchLoginProxy(parsedDraft.config);
+      await chatGptWebApi.patchLoginProxy(parsedDraft.config, ...version);
       if (saveGenerationKey !== connectionGenerationKeyRef.current) return false;
       const refreshed = await loadSnapshot({ notify: false });
       if (saveGenerationKey !== connectionGenerationKeyRef.current) return false;

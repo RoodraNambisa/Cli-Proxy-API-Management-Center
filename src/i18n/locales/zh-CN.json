@@ -2267,6 +2267,8 @@
     "title": "配置面板",
     "editor_title": "配置文件",
     "reload": "重新加载",
+    "version_conflict": "配置已在别处更新。本次写入已停止，未保存的编辑仍在页面中。请先复制需要保留的修改，再重新加载并核对。",
+    "version_conflict_short": "版本冲突",
     "reload_confirm_message": "重新加载将丢弃你当前未保存的修改，确定继续吗？",
     "save": "保存",
     "description": "通过可视化或者源文件方式编辑 config.yaml 配置文件",

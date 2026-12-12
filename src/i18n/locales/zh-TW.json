@@ -2257,6 +2257,8 @@
     "title": "設定面板",
     "editor_title": "設定檔",
     "reload": "重新載入",
+    "version_conflict": "設定已在別處更新。本次寫入已停止，尚未儲存的編輯仍在頁面中。請先複製需要保留的修改，再重新載入並核對。",
+    "version_conflict_short": "版本衝突",
     "reload_confirm_message": "重新載入將捨棄你目前未儲存的修改，確定繼續嗎？",
     "save": "儲存",
     "description": "透過視覺化或原始檔方式編輯 config.yaml 設定檔",

@@ -1,3 +1,4 @@
+import { strongConfigETag, type ConfigWriteVersion } from './configVersion';
 import { IMAGE_REFILL_KEYS, readImageRefillRetries, readImageReturnPartial, supportsImageRefill } from '@/features/chatgptWeb/imageRefill';
 import { IMAGE_AGGREGATION_KEY, readImageAggregationConcurrency, supportsImageAggregation } from '@/features/chatgptWeb/imageAggregation';
 import { readImageUsageMode, readImageUsageModelProfiles, supportsImageUsageProfiles } from '@/features/chatgptWeb/imageUsageProfiles';
@@ -18,11 +19,17 @@ import i18n from '@/i18n';
 import { AUTH_IMAGE_PRIORITY_CAPABILITY } from '@/utils/authModelExclusions';
 
 export const configFileApi = {
-  async fetchConfigYaml(connection?: ApiClientConnectionSnapshot, signal?: AbortSignal): Promise<string> {
+  async fetchConfigYaml(
+    connection?: ApiClientConnectionSnapshot,
+    signal?: AbortSignal,
+    onVersion?: (etag: string | undefined) => void
+  ): Promise<string> {
     const request = { responseType: 'text' as const, headers: { Accept: 'application/yaml, text/yaml, text/plain' }, signal };
-    const data: unknown = connection
-      ? await apiClient.getAtConnection(connection, '/config.yaml', request)
-      : (await apiClient.getRaw('/config.yaml', request)).data;
+    const response = connection
+      ? await apiClient.requestRawAtConnection(connection, { ...request, method: 'GET', url: '/config.yaml' })
+      : await apiClient.getRaw('/config.yaml', request);
+    onVersion?.(strongConfigETag(response.headers));
+    const data: unknown = response.data;
     if (typeof data === 'string') return data;
     if (data === undefined || data === null) return '';
     return String(data);
@@ -30,6 +37,7 @@ export const configFileApi = {
 
   async saveConfigYaml(content: string, options: {
     previousContent?: string;
+    version?: ConfigWriteVersion;
     connection?: ApiClientConnectionSnapshot;
     signal?: AbortSignal;
   } = {}): Promise<void> {
@@ -364,22 +372,19 @@ export const configFileApi = {
         throw new Error(i18n.t('chatgpt_web.tls_trust_anchors.connection_changed'));
     }
     if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    if (connection) {
-      await apiClient.putAtConnection(connection, '/config.yaml', content, {
-        signal: options.signal,
-        headers: {
-          'Content-Type': 'application/yaml',
-          Accept: 'application/json, text/plain, */*',
-        },
-      });
-      return;
-    }
-    await apiClient.put('/config.yaml', content, {
+    const request = {
       signal: options.signal,
       headers: {
         'Content-Type': 'application/yaml',
         Accept: 'application/json, text/plain, */*',
       },
-    });
+    };
+    if (options.version) {
+      await options.version.write('PUT', '/config.yaml', content, request);
+    } else if (connection) {
+      await apiClient.putAtConnection(connection, '/config.yaml', content, request);
+    } else {
+      await apiClient.put('/config.yaml', content, request);
+    }
   },
 };

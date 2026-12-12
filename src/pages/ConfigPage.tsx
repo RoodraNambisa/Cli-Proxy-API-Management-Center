@@ -1,5 +1,6 @@
 import { proxyIPApi } from '@/services/api/proxyIp';
-import { apiClient } from '@/services/api/client';
+import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
+import { ConfigWriteVersion, isConfigConflict } from '@/services/api/configVersion';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
@@ -97,6 +98,12 @@ function readCommercialModeFromYaml(yamlContent: string): boolean {
   }
 }
 
+async function readConfigDocument(connection: ApiClientConnectionSnapshot, signal: AbortSignal) {
+  let tag: string | undefined;
+  const yaml = await configFileApi.fetchConfigYaml(connection, signal, (value) => { tag = value; });
+  return { yaml, tag };
+}
+
 export function ConfigPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -167,6 +174,9 @@ export function ConfigPage() {
   const [mergedYaml, setMergedYaml] = useState('');
   const currentConnectionKey = useRef(connectionGenerationKey);
   currentConnectionKey.current = connectionGenerationKey;
+  const loadedTag = useRef<string | undefined>(undefined);
+  const diffTag = useRef<string | undefined>(undefined);
+  const [versionConflict, setVersionConflict] = useState(false);
   const loadedConnectionKey = useRef('');
   const diffConnectionKey = useRef('');
   const configLoadAbort = useRef<AbortController | null>(null);
@@ -211,6 +221,12 @@ export function ConfigPage() {
       visualHasCodexCustomModelValidationErrors ||
       visualHasPayloadValidationErrors);
 
+  const reportConflict = () => {
+    setVersionConflict(true);
+    setDiffModalOpen(false);
+    showNotification(t('config_management.version_conflict'), 'warning');
+  };
+
   const loadConfig = useCallback(async () => {
     configLoadAbort.current?.abort();
     const controller = new AbortController();
@@ -220,9 +236,11 @@ export function ConfigPage() {
     setLoading(true);
     setError('');
     try {
-      const data = await configFileApi.fetchConfigYaml(connection, controller.signal);
+      const { yaml: data, tag } = await readConfigDocument(connection, controller.signal);
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       loadedConnectionKey.current = key;
+      loadedTag.current = tag;
+      setVersionConflict(false);
       setContent(data);
       setDirty(false);
       setDiffModalOpen(false);
@@ -348,7 +366,7 @@ export function ConfigPage() {
       configLoadAbort.current = controller;
       try {
         const [latestContent] = await Promise.all([
-          configFileApi.fetchConfigYaml(connection, controller.signal),
+          readConfigDocument(connection, controller.signal),
           reloadRelease
             ? (requestBodyReleaseRef.current?.reload() ?? Promise.resolve())
             : Promise.resolve(),
@@ -375,7 +393,8 @@ export function ConfigPage() {
             : Promise.resolve(),
         ]);
         if (controller.signal.aborted || key !== currentConnectionKey.current) return false;
-        applyYamlSnapshot(latestContent);
+        loadedTag.current = latestContent.tag;
+        applyYamlSnapshot(latestContent.yaml);
         return true;
       } catch (refreshError: unknown) {
         if (controller.signal.aborted || key !== currentConnectionKey.current) return false;
@@ -414,62 +433,68 @@ export function ConfigPage() {
   }, [showNotification, t]);
 
   const saveDirtySidecars = useCallback(
-    async (snapshot: ConfigSidecarDirtySnapshot): Promise<ConfigSidecarSaveResult> => {
+    async (snapshot: ConfigSidecarDirtySnapshot, version?: ConfigWriteVersion): Promise<ConfigSidecarSaveResult> => {
+      const savePanel = async (panel: { save: (version?: ConfigWriteVersion) => Promise<boolean> } | null) => {
+        if (!panel) return false;
+        const saved = version ? await panel.save(version) : await panel.save();
+        if (version?.conflict) throw Object.assign(new Error('config_changed'), { status: 412 });
+        return saved;
+      };
       const results: Array<{ id: ConfigSidecarPanelId; success: boolean }> = [];
       if (snapshot.release) {
         const panel = requestBodyReleaseRef.current;
         results.push({
           id: 'request-body-release',
-          success: panel ? await panel.save() : false,
+          success: await savePanel(panel),
         });
       }
       if (snapshot.audit) {
         const panel = requestBodyAuditRef.current;
         results.push({
           id: 'request-body-audit',
-          success: panel ? await panel.save() : false,
+          success: await savePanel(panel),
         });
       }
       if (snapshot.importSettings) {
         const panel = chatGptWebImportRef.current;
         results.push({
           id: 'config-chatgpt-web-import',
-          success: panel ? await panel.save() : false,
+          success: await savePanel(panel),
         });
       }
       if (snapshot.accountInfo) {
         const panel = chatGptWebAccountInfoRef.current;
         results.push({
           id: 'config-chatgpt-web-account-info',
-          success: panel ? await panel.save() : false,
+          success: await savePanel(panel),
         });
       }
       if (snapshot.loginProxy) {
         const panel = chatGptWebLoginProxyRef.current;
         results.push({
           id: 'config-chatgpt-web-login-proxy',
-          success: panel ? await panel.save() : false,
+          success: await savePanel(panel),
         });
       }
       if (snapshot.browserRegion) {
         const panel = chatGptWebBrowserRegionRef.current;
         results.push({
           id: 'config-chatgpt-web-browser-region',
-          success: panel ? await panel.save() : false,
+          success: await savePanel(panel),
         });
       }
       if (snapshot.sentinel) {
         const panel = chatGptWebSentinelRef.current;
         results.push({
           id: 'config-chatgpt-web-sentinel',
-          success: panel ? await panel.save() : false,
+          success: await savePanel(panel),
         });
       }
       if (snapshot.usageCache) {
         const panel = chatGptWebUsageCacheRef.current;
         results.push({
           id: 'config-chatgpt-web-usage-cache',
-          success: panel ? await panel.save() : false,
+          success: await savePanel(panel),
         });
       }
 
@@ -501,8 +526,8 @@ export function ConfigPage() {
   );
 
   const saveSidecarsWithoutYaml = useCallback(
-    async (snapshot: ConfigSidecarDirtySnapshot) => {
-      const result = await saveDirtySidecars(snapshot);
+    async (snapshot: ConfigSidecarDirtySnapshot, version?: ConfigWriteVersion) => {
+      const result = await saveDirtySidecars(snapshot, version);
       if (result.succeeded.length > 0) {
         await refreshSavedSnapshots();
       }
@@ -543,12 +568,17 @@ export function ConfigPage() {
       const nextCommercialMode = readCommercialModeFromYaml(mergedYaml);
       const commercialModeChanged = previousCommercialMode !== nextCommercialMode;
 
-      await configFileApi.saveConfigYaml(mergedYaml, { previousContent: serverYaml, connection, signal: controller.signal });
+      const version = diffTag.current
+        ? new ConfigWriteVersion(connection, diffTag.current, controller.signal)
+        : undefined;
+      await configFileApi.saveConfigYaml(mergedYaml, {
+        previousContent: serverYaml, connection, signal: controller.signal, version,
+      });
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       setDiffModalOpen(false);
       applyYamlSnapshot(mergedYaml);
 
-      const sidecarResult = await saveDirtySidecars(sidecarSnapshot);
+      const sidecarResult = await saveDirtySidecars(sidecarSnapshot, version);
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       await refreshSavedSnapshots({
         reloadRelease: !sidecarSnapshot.release,
@@ -575,6 +605,10 @@ export function ConfigPage() {
       }
     } catch (err: unknown) {
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
+      if (isConfigConflict(err)) {
+        reportConflict();
+        return;
+      }
       const message = err instanceof Error ? err.message : '';
       showNotification(`${t('notification.save_failed')}: ${message}`, 'error');
     } finally {
@@ -584,7 +618,7 @@ export function ConfigPage() {
 
   const handleSave = async () => {
     const key = connectionGenerationKey;
-    if (loadedConnectionKey.current !== key) return;
+    if (versionConflict || loadedConnectionKey.current !== key) return;
     const connection = apiClient.captureConnection();
     configSaveAbort.current?.abort();
     const controller = new AbortController();
@@ -594,6 +628,9 @@ export function ConfigPage() {
       return;
     }
     if (!validateDirtySidecars()) return;
+    const version = loadedTag.current
+      ? new ConfigWriteVersion(connection, loadedTag.current, controller.signal)
+      : undefined;
 
     if (
       !yamlDirty &&
@@ -618,9 +655,13 @@ export function ConfigPage() {
       };
       setSaving(true);
       try {
-        await saveSidecarsWithoutYaml(sidecarSnapshot);
+        await saveSidecarsWithoutYaml(sidecarSnapshot, version);
+      } catch (err) {
+        if (controller.signal.aborted || key !== currentConnectionKey.current) return;
+        if (isConfigConflict(err)) reportConflict();
+        else showNotification(t('notification.save_failed'), 'error');
       } finally {
-        setSaving(false);
+        if (key === currentConnectionKey.current) setSaving(false);
       }
       return;
     }
@@ -634,8 +675,13 @@ export function ConfigPage() {
     try {
       await apiKeysApi.waitForGroupUpdates();
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      const latestServerYaml = await configFileApi.fetchConfigYaml(connection, controller.signal);
+      const { yaml: latestServerYaml, tag } = await readConfigDocument(connection, controller.signal);
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
+      // The pre-diff refresh must not silently rebase stale form or source edits.
+      if (tag !== loadedTag.current) {
+        reportConflict();
+        return;
+      }
 
       if (yamlDirty && activeTab !== 'source') {
         const latestDocument = parseDocument(latestServerYaml);
@@ -697,7 +743,7 @@ export function ConfigPage() {
             browserRegion: chatGptWebBrowserRegionDirty,
             sentinel: chatGptWebSentinelDirty,
             usageCache: chatGptWebUsageCacheDirty,
-          });
+          }, version);
           return;
         }
         showNotification(t('config_management.diff.no_changes'), 'info');
@@ -705,12 +751,17 @@ export function ConfigPage() {
       }
 
       if (key !== currentConnectionKey.current) return;
+      diffTag.current = tag;
       diffConnectionKey.current = key;
       setServerYaml(diffOriginal);
       setMergedYaml(nextMergedYaml);
       setDiffModalOpen(true);
     } catch (err: unknown) {
-      if (key !== currentConnectionKey.current) return;
+      if (controller.signal.aborted || key !== currentConnectionKey.current) return;
+      if (isConfigConflict(err)) {
+        reportConflict();
+        return;
+      }
       const message = err instanceof Error ? err.message : '';
       showNotification(`${t('notification.save_failed')}: ${message}`, 'error');
     } finally {
@@ -896,6 +947,7 @@ export function ConfigPage() {
     if (startupWriteBlocked) return t('config_management.status_startup_read_only');
     if (disableControls) return t('config_management.status_disconnected');
     if (loading) return t('config_management.status_loading');
+    if (versionConflict) return t('config_management.version_conflict_short');
     if (error) return t('config_management.status_load_failed');
     if (hasVisualModeError) return t('config_management.visual_mode_unavailable');
     if (hasVisualValidationErrors)
@@ -906,7 +958,7 @@ export function ConfigPage() {
   };
 
   const getStatusClass = () => {
-    if (error || hasVisualModeError || hasVisualValidationErrors) return styles.error;
+    if (versionConflict || error || hasVisualModeError || hasVisualValidationErrors) return styles.error;
     if (isDirty) return styles.modified;
     if (!loading && !saving) return styles.saved;
     return '';
@@ -919,6 +971,7 @@ export function ConfigPage() {
     if (disableControls)
       return t('config_management.status_disconnected_short', { defaultValue: 'Disconnected' });
     if (loading) return t('config_management.status_loading_short', { defaultValue: 'Loading' });
+    if (versionConflict) return t('config_management.version_conflict_short');
     if (error) return t('config_management.status_load_failed_short', { defaultValue: 'Failed' });
     if (hasVisualModeError)
       return t('config_management.visual_mode_unavailable_short', { defaultValue: 'YAML issue' });
@@ -996,6 +1049,7 @@ export function ConfigPage() {
             loading ||
             saving ||
             !isDirty ||
+            versionConflict ||
             diffModalOpen ||
             (yamlDirty && (hasVisualModeError || hasVisualValidationErrors))
           }
@@ -1052,6 +1106,9 @@ export function ConfigPage() {
 
       <div className={styles.workspaceShell}>
         <div className={styles.content}>
+          {versionConflict && (
+            <div className="error-box" role="alert">{t('config_management.version_conflict')}</div>
+          )}
           {error && <div className="error-box">{error}</div>}
           {!error && visualParseError && (
             <div className="error-box">

@@ -1,3 +1,4 @@
+import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import {
   forwardRef,
   useCallback,
@@ -43,7 +44,7 @@ type SentinelDraft = {
 };
 
 export type ChatGptWebSentinelPanelHandle = {
-  save: () => Promise<boolean>;
+  save: (version?: ConfigWriteVersion) => Promise<boolean>;
   reload: () => Promise<void>;
   reset: () => void;
   validate: () => boolean;
@@ -256,7 +257,7 @@ export const ChatGptWebSentinelPanel = forwardRef<
     return valid;
   }, [parsedDraft.config]);
 
-  const handleSave = useCallback(async (): Promise<boolean> => {
+  const handleSave = useCallback(async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
     if (!dirty) return true;
     if (!snapshot || !parsedDraft.config || saving) return false;
     if (Object.keys(patch).length === 0) {
@@ -265,7 +266,7 @@ export const ChatGptWebSentinelPanel = forwardRef<
     }
     setSaving(true);
     try {
-      await chatGptWebApi.patchSentinel(patch);
+      await chatGptWebApi.patchSentinel(patch, ...version);
       const refreshed = await loadSnapshot(false);
       if (refreshed) {
         if (!embedded) showNotification(t('chatgpt_web.sentinel.save_success'), 'success');

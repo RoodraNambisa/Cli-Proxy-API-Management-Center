@@ -2267,6 +2267,8 @@
     "title": "Config Panel",
     "editor_title": "Configuration File",
     "reload": "Reload",
+    "version_conflict": "The configuration changed elsewhere. Saving stopped. Your unsaved edits are still here. Copy the changes you want to keep, then reload and review them.",
+    "version_conflict_short": "Version conflict",
     "reload_confirm_message": "Reloading will discard your unsaved changes. Do you want to continue?",
     "save": "Save",
     "description": "Edit config.yaml via visual editor or source file",

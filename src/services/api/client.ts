@@ -331,6 +331,13 @@ class ApiClient {
   /**
    * 保留对 axios.request 的访问，便于下载等场景
    */
+  async requestRawAtConnection(
+    connection: ApiClientConnectionSnapshot,
+    config: AxiosRequestConfig
+  ): Promise<AxiosResponse> {
+    return this.instance.request(this.scopedConfig(connection, config));
+  }
+
   async requestRaw(config: AxiosRequestConfig): Promise<AxiosResponse> {
     return this.instance.request(config);
   }

@@ -1,3 +1,4 @@
+import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import {
   Component,
   forwardRef,
@@ -61,7 +62,7 @@ type ConnectionGeneration = {
 };
 
 export type ChatGptWebAccountInfoPanelHandle = {
-  save: () => Promise<boolean>;
+  save: (version?: ConfigWriteVersion) => Promise<boolean>;
   reload: () => Promise<void>;
   reset: () => void;
   validate: () => boolean;
@@ -1119,7 +1120,7 @@ export const ChatGptWebAccountInfoPanel = forwardRef<
     return () => window.clearTimeout(timer);
   }, [focusTarget]);
 
-  const handleSave = useCallback(async (): Promise<boolean> => {
+  const handleSave = useCallback(async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
     if (!dirty) return true;
     const saveGeneration = readConnectionGeneration();
     const saveConnection = apiClient.captureConnection();
@@ -1177,7 +1178,7 @@ export const ChatGptWebAccountInfoPanel = forwardRef<
       ) {
         return false;
       }
-      await chatGptWebApi.patchAccountInfo(patch, saveConnection);
+      await chatGptWebApi.patchAccountInfo(patch, saveConnection, ...version);
       if (
         !mountedRef.current ||
         availabilityGenerationRef.current.disabled ||

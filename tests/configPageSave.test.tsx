@@ -549,6 +549,46 @@ describe('ConfigPage save coordination', () => {
     harness.translate.mockImplementation((key: string) => key);
   });
 
+  test('keeps local edits when another editor saved before diff preparation', async () => {
+    harness.visualDirty = true;
+    let version = '"before"';
+    harness.fetchYaml.mockImplementation(async (_connection, _signal, onVersion) => {
+      onVersion(version);
+      return 'request-retry: 0\n';
+    });
+    renderPage();
+    await waitFor(() => expect(harness.loadVisualValues).toHaveBeenCalledOnce());
+    version = '"other-window"';
+    await clickSave();
+    expect((await screen.findByRole('alert')).textContent).toContain('config_management.version_conflict');
+    expect(harness.applyVisualChanges).not.toHaveBeenCalled();
+    expect(harness.loadVisualValues).toHaveBeenCalledOnce();
+    expect(harness.saveYaml).not.toHaveBeenCalled();
+    expect(screen.queryByText('confirm-diff')).toBeNull();
+  });
+
+  test('fails closed on a version change during confirmation and skips dirty panels', async () => {
+    harness.visualDirty = true;
+    harness.releaseDirty = true;
+    harness.fetchYaml.mockImplementation(async (_connection, _signal, onVersion) => {
+      onVersion('"before"');
+      return 'request-retry: 0\n';
+    });
+    harness.saveYaml.mockRejectedValueOnce({status:412});
+    renderPage();
+    await clickSave();
+    fireEvent.click(await screen.findByRole('button', {name:'confirm-diff'}));
+    await screen.findByRole('alert');
+    expect(harness.saveYaml).toHaveBeenCalledOnce();
+    expect(harness.saveYaml.mock.calls[0][1].version).toBeTruthy();
+    expect(harness.loadVisualValues).toHaveBeenCalledOnce();
+    expect(harness.releaseSave).not.toHaveBeenCalled();
+    expect(screen.queryByText('confirm-diff')).toBeNull();
+    expect(screen.getByRole('button', {name:'config_management.save'}).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', {name:'config_management.reload'}));
+    expect(harness.showConfirmation).toHaveBeenCalledOnce();
+  });
+
   test.each(['allowedPriorities', 'excludedPriorities', 'providers'] as const)(
     'waits for an in-flight %s update before preparing the global YAML save',
     async (field) => {
