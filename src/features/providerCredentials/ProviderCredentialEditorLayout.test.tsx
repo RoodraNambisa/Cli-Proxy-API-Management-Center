@@ -194,3 +194,26 @@ it('preserves all aliases and their independent options in the original order', 
     { name: 'second' },
   ]);
 });
+
+it('shares one tier control between aliases and links from the exception summary', async () => {
+  vi.mocked(providerCredentialsApi.get).mockResolvedValue({
+    ...fixture,
+    values: {
+      ...fixture.values,
+      models: [
+        { name: 'first', alias: 'a' },
+        { name: 'first', alias: 'b' },
+      ],
+      'service-tier-models': { first: 'force-fast' },
+    },
+  });
+  mount('target');
+  await screen.findByDisplayValue('Test channel');
+  fireEvent.click(screen.getByText('tier_policy.exceptions'));
+  const jump = await screen.findByRole('button', { name: /first.*tier_policy.force-fast/ });
+  expect(screen.getAllByLabelText('tier_policy.title · first')).toHaveLength(1);
+  fireEvent.click(jump);
+  expect(section('credential_editor.routing').open).toBe(true);
+  expect(document.activeElement).toBe(screen.getByLabelText('tier_policy.title · first'));
+  expect(providerCredentialsApi.save).not.toHaveBeenCalled();
+});

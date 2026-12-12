@@ -14,6 +14,7 @@ import {
 } from '@/features/providers/editorDraft';
 import { codexChanges } from '@/features/providers/editorChanges';
 import { useTierSupport } from '@/hooks/useTierSupport';
+import { useTierModelRows } from '@/hooks/useTierModelRows';
 import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
 import type { TierFields } from '@/utils/serviceTierPolicy';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
@@ -309,9 +310,11 @@ function CodexEditor({ route, provider }: { route: EditorRoute; provider: 'codex
     isHeadersDirty ||
     isModelsDirty ||
     isExcludedModelsDirty;
+  const rows = useTierModelRows(provider === 'codex' && tierSupported, form.modelEntries);
   const tiers =
     provider === 'codex' && tierSupported
       ? {
+          rows,
           fields: form.serviceTiers ?? {},
           priority: form.priority,
           disabled: saving || disableControls,
@@ -850,7 +853,9 @@ function CodexEditor({ route, provider }: { route: EditorRoute; provider: 'codex
 
               <CompatibleModelInputList
                 renderModelSetting={
-                  tiers ? (model) => <TierModelSelect {...tiers} model={model} /> : undefined
+                  tiers
+                    ? (model, index) => <TierModelSelect {...tiers} model={model} index={index} />
+                    : undefined
                 }
                 showDisplayName
                 showContextLength

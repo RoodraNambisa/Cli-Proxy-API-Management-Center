@@ -1,4 +1,8 @@
 {
+  "tier_model": {
+    "original": "The saved key {{id}} does not match. Set a tier for {{base}}.",
+    "resolved": "Matches {{model}}"
+  },
   "oauth_workspace": {
     "another_account": "Another account",
     "view_files": "View credentials",

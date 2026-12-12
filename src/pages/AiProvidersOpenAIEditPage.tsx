@@ -1,5 +1,6 @@
 import { useEditorEscape } from '@/features/providers/useEditorSession';
 import { useTierSupport } from '@/hooks/useTierSupport';
+import { useTierModelRows } from '@/hooks/useTierModelRows';
 import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
 import type { TierFields } from '@/utils/serviceTierPolicy';
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
@@ -400,7 +401,9 @@ export function AiProvidersOpenAIEditPage() {
   };
 
   const tierSupported = useTierSupport();
+  const rows = useTierModelRows(tierSupported, form.modelEntries);
   const tiers = {
+    rows,
     fields: form.serviceTiers ?? {},
     priority: form.priority,
     disabled: saving || disableControls,
@@ -755,7 +758,7 @@ export function AiProvidersOpenAIEditPage() {
               <ModelInputList
                 renderModelSetting={
                   tierSupported
-                    ? (model) => <TierModelSelect {...tiers} model={model} />
+                    ? (model, index) => <TierModelSelect {...tiers} model={model} index={index} />
                     : undefined
                 }
                 showDisplayName

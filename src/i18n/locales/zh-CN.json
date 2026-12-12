@@ -1,4 +1,8 @@
 {
+  "tier_model": {
+    "original": "旧规则 {{id}} 不匹配实际模型。请为 {{base}} 设置档位。",
+    "resolved": "按 {{model}} 匹配"
+  },
   "oauth_workspace": {
     "another_account": "登录其他账号",
     "view_files": "查看凭证",

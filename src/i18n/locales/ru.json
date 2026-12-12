@@ -1,4 +1,8 @@
 {
+  "tier_model": {
+    "original": "Ключ {{id}} не совпадает с моделью. Задайте уровень для {{base}}.",
+    "resolved": "Сопоставление по {{model}}"
+  },
   "oauth_workspace": {
     "another_account": "Другой аккаунт",
     "view_files": "Открыть учётные записи",

@@ -1,4 +1,8 @@
 {
+  "tier_model": {
+    "original": "舊規則 {{id}} 與實際模型不符，請為 {{base}} 設定檔位。",
+    "resolved": "以 {{model}} 比對"
+  },
   "oauth_workspace": {
     "another_account": "登入其他帳號",
     "view_files": "檢視憑證",

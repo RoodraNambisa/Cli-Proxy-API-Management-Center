@@ -191,3 +191,34 @@ test('recovers from request errors and malformed results without guessing', asyn
   fireEvent.click(action());
   await screen.findByText('priority', { selector: 'strong' });
 });
+
+test('uses the structured code for a parent channel error without interpreting a message', async () => {
+  mock.post.mockRejectedValueOnce({
+    status: 400,
+    details: { code: 'tier_preview_key_required', message: 'fixture' },
+  });
+  render(show('not-sent', 'parent'));
+  await open();
+  fireEvent.click(action());
+  expect(await screen.findByText('tier_preview.key_required')).toBeTruthy();
+  expect(screen.queryByText('fixture')).toBeNull();
+});
+test('normalizes reasoning suffixes when adding an exception and prevents duplicate keys', async () => {
+  const props = {
+    authName: 'demo.json',
+    fields: { 'service-tier-models': { other: 'force-fast' as const } },
+    onChange: change,
+  };
+  const view = render(<TierEditor {...props} />);
+  fireEvent.click(screen.getByText('tier_policy.exceptions'));
+  const add = await screen.findByRole('button', { name: 'tier_policy.add' });
+  set('tier_policy.search', 'other(high)');
+  expect((add as HTMLButtonElement).disabled).toBe(true);
+  set('tier_policy.search', 'new(high)');
+  fireEvent.click(add);
+  fireEvent.click(await screen.findByRole('option', { name: 'tier_policy.force-standard' }));
+  expect(change).toHaveBeenCalledWith({
+    'service-tier-models': { other: 'force-fast', new: 'force-standard' },
+  });
+  view.unmount();
+});

@@ -10,11 +10,14 @@ import {
   tierPolicies,
   inheritedTier,
   validTierModel,
+  tierModelId,
   setModelTier,
   type TierFields,
   type TierPolicy,
 } from '@/utils/serviceTierPolicy';
 import { ServiceTierPreview } from './ServiceTierPreview';
+import { IconChevronRight } from '@/components/ui/icons';
+import type { TierRows } from '@/hooks/useTierModelRows';
 import styles from './ServiceTierPolicy.module.scss';
 
 type Selection = {
@@ -44,6 +47,7 @@ export function TierSelect({ id, value, onChange, disabled, inheritLabel, label 
 }
 
 type Props = {
+  rows?: TierRows;
   fields: TierFields;
   parent?: TierFields;
   priority?: number | null;
@@ -65,11 +69,16 @@ function useInheritLabel({ fields, parent, priority }: Props, model?: string) {
   ].join(' · ');
 }
 
-export function TierModelSelect({ model, ...props }: Props & { model: string }) {
+export function TierModelSelect({
+  model,
+  index,
+  ...props
+}: Props & { model: string; index?: number }) {
   const { t } = useTranslation();
-  const name = model.trim();
+  const name = tierModelId(model);
+  const row = props.rows?.get(name);
   const inherit = useInheritLabel(props, name);
-  if (!validTierModel(name)) return null;
+  if (!validTierModel(name) || (row && row.index !== index)) return null;
   const value = props.fields['service-tier-models']?.[name];
   return (
     <div className={styles.row}>
@@ -77,6 +86,7 @@ export function TierModelSelect({ model, ...props }: Props & { model: string }) 
         {t('tier_policy.model')} · {name}
       </span>
       <TierSelect
+        id={row?.id}
         label={t('tier_policy.title') + ' · ' + name}
         disabled={props.disabled}
         inheritLabel={inherit}
@@ -140,8 +150,8 @@ function CredentialTierEditor({
   const models = Object.keys(fields['service-tier-models'] ?? {});
   const policy = fields['service-tier-policy'];
   const inherit = useInheritLabel(props);
-  const model = draft.trim();
-  const invalid = !!model && !validTierModel(model);
+  const model = tierModelId(draft);
+  const invalid = Boolean(draft.trim()) && (!validTierModel(model) || /\s/.test(draft.trim()));
   const exists = models.includes(model);
   return (
     <div className={styles.editor}>
@@ -161,9 +171,48 @@ function CredentialTierEditor({
         {expanded && (
           <>
             <div className="hint">{t('tier_policy.hint')}</div>
-            {models.map((id) => (
-              <TierModelSelect key={id} model={id} {...props} />
-            ))}
+            {models.map((id) => {
+              const base = tierModelId(id);
+              const value = fields['service-tier-models']?.[id];
+              if (base !== id)
+                return (
+                  <div key={id} className={styles.legacy}>
+                    <span>{t('tier_model.original', { id, base })}</span>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onChange(setModelTier(fields, id, 'inherit'))}
+                    >
+                      {t('common.delete')}
+                    </button>
+                  </div>
+                );
+              const row = props.rows?.get(id);
+              if (!row) return <TierModelSelect key={id} model={id} {...props} />;
+              return (
+                <button
+                  type="button"
+                  className={styles.modelLink}
+                  key={id}
+                  disabled={disabled}
+                  aria-controls={row.id}
+                  onClick={() => {
+                    const control = document.getElementById(row.id);
+                    if (!control) return;
+                    for (let node = control.parentElement; node; node = node.parentElement) {
+                      if (node instanceof HTMLDetailsElement) node.open = true;
+                    }
+                    control.focus({ preventScroll: true });
+                    control.scrollIntoView?.({ block: 'center' });
+                  }}
+                >
+                  <span>{id}</span>
+                  <span>
+                    {t('tier_policy.' + value)} <IconChevronRight size={14} aria-hidden="true" />
+                  </span>
+                </button>
+              );
+            })}
             <div className={styles.row}>
               <Input
                 list={list}
@@ -173,6 +222,11 @@ function CredentialTierEditor({
                 placeholder={t('tier_policy.search')}
                 onChange={(e) => setDraft(e.target.value)}
                 error={invalid ? t('tier_policy.invalid') : undefined}
+                hint={
+                  !invalid && draft.trim() !== model
+                    ? t('tier_model.resolved', { model })
+                    : undefined
+                }
               />
               <TierSelect
                 disabled={disabled || !model || invalid || exists}
@@ -180,7 +234,7 @@ function CredentialTierEditor({
                 inheritLabel={exists ? t('tier_policy.exists') : t('tier_policy.add')}
                 value="inherit"
                 onChange={(v) => {
-                  if (v !== 'inherit' && validTierModel(model) && !exists) {
+                  if (v !== 'inherit' && !invalid && validTierModel(model) && !exists) {
                     onChange(setModelTier(fields, model, v));
                     setDraft('');
                   }

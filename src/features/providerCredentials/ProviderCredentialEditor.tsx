@@ -6,6 +6,7 @@ import {
 import layout from '@/features/credentialEditor/CredentialEditorSection.module.scss';
 import { ProviderCredentialEditorCatalog } from './ProviderCredentialEditorCatalog';
 import { useTierSupport } from '@/hooks/useTierSupport';
+import { useTierModelRows } from '@/hooks/useTierModelRows';
 import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
 import { readTierFields, type TierFields } from '@/utils/serviceTierPolicy';
 import { isValidModelThinking, serializeModelThinking } from '@/utils/modelThinking';
@@ -101,9 +102,11 @@ export function ProviderCredentialEditor({
   const inherited = Boolean(detail?.parent);
   const modelInherited = inherited && values.models == null;
   const models = (modelInherited ? detail?.parent?.models : values.models) ?? [];
+  const rows = useTierModelRows(tierSupported && (kind === 'codex' || kind === 'openai'), models);
   const tiers =
     tierSupported && (kind === 'codex' || kind === 'openai')
       ? {
+          rows,
           fields: readTierFields(values),
           parent: detail?.parent,
           disabled: busy,
@@ -613,7 +616,9 @@ export function ProviderCredentialEditor({
                 )}
                 <ModelInputList
                   renderModelSetting={
-                    tiers ? (model) => <TierModelSelect {...tiers} model={model} /> : undefined
+                    tiers
+                      ? (model, index) => <TierModelSelect {...tiers} model={model} index={index} />
+                      : undefined
                   }
                   showThinking={kind === 'codex' && workModesSupported}
                   showCompatibility={kind === 'codex' && workModesSupported}

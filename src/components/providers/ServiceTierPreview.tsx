@@ -11,7 +11,7 @@ import {
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
-import { validTierModel } from '@/utils/serviceTierPolicy';
+import { validTierModel, tierModelId } from '@/utils/serviceTierPolicy';
 import styles from './ServiceTierPreview.module.scss';
 
 type Props = {
@@ -22,11 +22,7 @@ type Props = {
 };
 
 function validPreviewModel(value: string) {
-  const i = value.lastIndexOf('(');
-  return (
-    !/[\s\0]/.test(value) &&
-    validTierModel(i >= 0 && value.endsWith(')') ? value.slice(0, i) : value)
-  );
+  return !/[\s\0]/.test(value) && validTierModel(tierModelId(value));
 }
 
 export function ServiceTierPreview({ target, connection, list, initialModel }: Props) {
@@ -71,8 +67,13 @@ export function ServiceTierPreview({ target, connection, list, initialModel }: P
       if (!controller.signal.aborted) setData(result);
     } catch (error) {
       if (controller.signal.aborted) return;
-      const status = Number((error as { status?: number })?.status);
-      setFailure(status === 404 ? 'missing' : status === 400 ? 'invalid' : 'failed');
+      const failure = error as { status?: number; details?: { code?: string } };
+      const code = failure?.details?.code;
+      const status = Number(failure?.status);
+      if (code === 'tier_preview_key_required') setFailure('key_required');
+      else if (code === 'tier_preview_unsupported_provider') setFailure('unsupported');
+      else if (code === 'tier_preview_invalid_model') setFailure('invalid_model');
+      else setFailure(status === 404 ? 'missing' : status === 400 ? 'invalid' : 'failed');
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -144,13 +145,13 @@ export function ServiceTierPreview({ target, connection, list, initialModel }: P
         </div>
       )}
       <div role="status" aria-live="polite">
-        {data && <TierResult data={data} />}
+        {data && <TierResult data={data} model={tierModelId(input)} />}
       </div>
     </div>
   );
 }
 
-function TierResult({ data }: { data: ServiceTierResult }) {
+function TierResult({ data, model }: { data: ServiceTierResult; model: string }) {
   const { t } = useTranslation();
   const scope = (key: string) =>
     key === 'priority'
@@ -159,6 +160,7 @@ function TierResult({ data }: { data: ServiceTierResult }) {
   return (
     <div className={styles.result}>
       <div className={styles.outbound}>
+        <span>{model}</span>
         <span>{t('tier_preview.outbound')}</span>
         <strong>
           {data.outbound_status === 'set'
