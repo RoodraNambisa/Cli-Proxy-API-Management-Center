@@ -1553,6 +1553,7 @@ function providerManagement(record: Record<string, unknown> | null) {
     'channel-name',
     'models-mode',
     'models-endpoint',
+    'connection-pool',
     'disabled',
   ];
   return {
