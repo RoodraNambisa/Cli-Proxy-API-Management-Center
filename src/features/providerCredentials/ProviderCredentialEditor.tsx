@@ -1,4 +1,5 @@
 import { isValidModelThinking, serializeModelThinking } from '@/utils/modelThinking';
+import { useChannelProviders } from '@/hooks/useChannelProviders';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
@@ -25,7 +26,7 @@ import { useNetworkSupport } from '@/features/network/useNetworkSupport';
 import { validPool } from '@/features/network/settings';
 import styles from './ProviderCredentialEditor.module.scss';
 
-const kinds: ProviderKind[] = [
+const baseKinds: ProviderKind[] = [
   'codex',
   'claude',
   'gemini',
@@ -49,6 +50,10 @@ export function ProviderCredentialEditor({
   const vertexArguments = useConfigStore((s) => s.config?.raw?.['vertex-stream-function-call-arguments-supported'] === true);
   const nanoBanana = useConfigStore((s) => s.config?.raw?.['gemini-nano-banana-3-supported'] === true);
   const networkSupported = useNetworkSupport();
+  const { enabled } = useChannelProviders();
+  const kinds = enabled.some((channel) => channel.value === 'meta')
+    ? [...baseKinds, 'meta']
+    : baseKinds;
   const connection = useMemo(() => apiClient.captureConnection(), []);
   const controller = useRef<AbortController | null>(null);
   const executing = useRef(false);
@@ -226,7 +231,7 @@ export function ProviderCredentialEditor({
   const test = () =>
     execute(async (signal) => {
       if (!targetId || !testModel) return;
-      const protocol = kind === 'codex' ? 'responses' : 'chat';
+      const protocol = kind === 'codex' || kind === 'meta' ? 'responses' : 'chat';
       const result = await authFilesApi.probeModel(
         { name: targetId, model: testModel, protocol, stream: true, prompt: 'Reply OK.' },
         connection,
@@ -311,6 +316,7 @@ export function ProviderCredentialEditor({
             {!inherited && (
               <Input
                 label="Base URL"
+                placeholder={kind === 'meta' ? 'https://api.meta.ai/v1' : undefined}
                 value={String(values['base-url'] ?? '')}
                 onChange={(e) => set('base-url', e.target.value)}
                 disabled={busy}

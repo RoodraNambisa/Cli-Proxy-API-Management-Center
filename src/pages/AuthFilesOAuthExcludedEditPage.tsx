@@ -1,3 +1,4 @@
+import { useChannelProviders } from '@/hooks/useChannelProviders';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +13,7 @@ import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { useAuthStore, useNotificationStore } from '@/stores';
 import { authFilesApi } from '@/services/api';
-import { isRetiredNativeProvider, OAUTH_PROVIDER_OPTIONS } from '@/utils/providers';
+import { isRetiredNativeProvider } from '@/utils/providers';
 import type { AuthFileItem, OAuthModelAliasEntry } from '@/types';
 import styles from './AuthFilesOAuthExcludedEditPage.module.scss';
 
@@ -20,14 +21,13 @@ type AuthFileModelItem = { id: string; display_name?: string; type?: string; own
 
 type LocationState = { fromAuthFiles?: boolean } | null;
 
-const OAUTH_PROVIDER_PRESETS = OAUTH_PROVIDER_OPTIONS.map((provider) => provider.value);
-
 const OAUTH_PROVIDER_EXCLUDES = new Set(['all', 'unknown', 'empty']);
 
 const normalizeProviderKey = (value: string) => value.trim().toLowerCase();
 
 export function AuthFilesOAuthExcludedEditPage() {
   const { t } = useTranslation();
+  const { oauth } = useChannelProviders();
   const navigate = useNavigate();
   const location = useLocation();
   const { showNotification } = useNotificationStore();
@@ -55,6 +55,7 @@ export function AuthFilesOAuthExcludedEditPage() {
   }, [providerFromParams]);
 
   const providerOptions = useMemo(() => {
+    const presets = oauth.map((channel) => channel.value);
     const extraProviders = new Set<string>();
     Object.keys(excluded).forEach((value) => extraProviders.add(value));
     Object.keys(modelAlias).forEach((value) => extraProviders.add(value));
@@ -71,24 +72,24 @@ export function AuthFilesOAuthExcludedEditPage() {
       .map((value) => value.trim())
       .filter((value) => value && !OAUTH_PROVIDER_EXCLUDES.has(value.toLowerCase()) && !isRetiredNativeProvider(value));
 
-    const baseSet = new Set(OAUTH_PROVIDER_PRESETS.map((value) => value.toLowerCase()));
+    const baseSet = new Set(presets.map((value) => value.toLowerCase()));
     const extraList = normalizedExtras
       .filter((value) => !baseSet.has(value.toLowerCase()))
       .sort((a, b) => a.localeCompare(b));
 
-    return [...OAUTH_PROVIDER_PRESETS, ...extraList];
-  }, [excluded, files, modelAlias]);
+    return [...presets, ...extraList];
+  }, [excluded, files, modelAlias, oauth]);
 
   const getTypeLabel = useCallback(
     (type: string): string => {
       const key = `auth_files.filter_${type}`;
       const translated = t(key);
       if (translated !== key) return translated;
-      const preset = OAUTH_PROVIDER_OPTIONS.find((option) => option.value === normalizeProviderKey(type));
+      const preset = oauth.find((option) => option.value === normalizeProviderKey(type));
       if (preset) return preset.label;
       return type.charAt(0).toUpperCase() + type.slice(1);
     },
-    [t]
+    [t, oauth]
   );
 
   const resolvedProviderKey = useMemo(() => normalizeProviderKey(provider), [provider]);

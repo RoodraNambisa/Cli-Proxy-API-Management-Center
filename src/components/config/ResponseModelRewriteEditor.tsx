@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { IconPlus, IconTrash2 } from '@/components/ui/icons';
-import { RUNTIME_PROVIDER_OPTIONS } from '@/utils/providers';
+import { useChannelProviders } from '@/hooks/useChannelProviders';
 import {
   type ResponseModelRewriteConfig,
   type ResponseModelRule,
@@ -29,6 +29,7 @@ export function ResponseModelRewriteEditor({
   focusTarget?: string;
 }) {
   const { t } = useTranslation();
+  const { runtime: providerOptions } = useChannelProviders();
   const text = (key: string) => t(`response_model_rewrite.${key}`);
   const update = (id: string, patch: Partial<ResponseModelRule>) =>
     onChange({
@@ -141,7 +142,7 @@ export function ResponseModelRewriteEditor({
                             ]
                           }
                           suggestionOptions={
-                            field === 'providers' ? RUNTIME_PROVIDER_OPTIONS : undefined
+                            field === 'providers' ? providerOptions : undefined
                           }
                           suggestionButtonLabel={field === 'providers' ? text('choose') : undefined}
                           suggestionTitle={field === 'providers' ? label : undefined}

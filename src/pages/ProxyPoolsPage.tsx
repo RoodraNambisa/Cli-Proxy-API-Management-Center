@@ -40,7 +40,7 @@ import type {
   ProxyRuleTarget,
 } from '@/types';
 import { formatDateTime } from '@/utils/format';
-import { RUNTIME_PROVIDER_OPTIONS } from '@/utils/providers';
+import { useChannelProviders } from '@/hooks/useChannelProviders';
 import styles from './ProxyPoolsPage.module.scss';
 
 type ViewId = 'pools' | 'rules' | 'bindings' | 'ip';
@@ -57,8 +57,6 @@ type ProxyRuleDraft = Omit<ProxyRule, 'targets'> & {
 
 let nextRuleDraftId = 0;
 const createRuleDraftId = (): string => `proxy-rule-${++nextRuleDraftId}`;
-
-const PROVIDER_OPTIONS = RUNTIME_PROVIDER_OPTIONS.map((provider) => provider.value);
 
 const createEntry = (): ProxyPoolEntry => ({ id: '', 'url-template': '', ports: '' });
 const createPool = (): ProxyPool => ({
@@ -368,6 +366,8 @@ function RuleTargetsEditor({
 }
 
 export function ProxyPoolsPage() {
+  const { runtime } = useChannelProviders();
+  const providerOptions = runtime.map((provider) => provider.value);
   const regionSupported = useProxyRegionCapability();
   const { t } = useTranslation();
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
@@ -1477,7 +1477,7 @@ export function ProxyPoolsPage() {
                 const providers = rule.providers ?? [];
                 const unknownProviders = providers.filter(
                   (provider) =>
-                    !PROVIDER_OPTIONS.includes(provider as (typeof PROVIDER_OPTIONS)[number])
+                    !providerOptions.includes(provider as (typeof providerOptions)[number])
                 );
                 return (
                   <ConfigTableRow key={rule.clientId} title={rule.name || `#${index + 1}`}
@@ -1523,7 +1523,7 @@ export function ProxyPoolsPage() {
                       <div className={styles.ruleWideField}>
                         <label>{t('proxy_pools.rule_providers')}</label>
                         <div className={styles.providerChoices}>
-                          {[...PROVIDER_OPTIONS, ...unknownProviders].map((provider) => (
+                          {[...providerOptions, ...unknownProviders].map((provider) => (
                             <SelectionCheckbox
                               key={provider}
                               checked={providers.includes(provider)}

@@ -4,7 +4,16 @@
  */
 
 // OAuth 提供商类型
-export type OAuthProvider = 'codex' | 'anthropic' | 'antigravity' | 'kimi' | 'xai';
+export type OAuthProvider =
+  | 'codex'
+  | 'anthropic'
+  | 'antigravity'
+  | 'kimi'
+  | 'xai'
+  | 'google-ultra'
+  | 'copilot'
+  | 'devin'
+  | 'meta';
 
 // OAuth 流程状态
 export interface OAuthFlow {

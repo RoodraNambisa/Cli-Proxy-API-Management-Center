@@ -40,7 +40,7 @@ export function AuthFileModelProbe({
     if (provider === 'codex') refreshStateOptions();
   }, [provider, stateOptions.scope]);
   const [protocol, setProtocol] = useState(
-    provider === 'codex' || provider === 'xai' ? 'responses' : 'chat'
+    provider === 'codex' || provider === 'xai' || provider === 'meta' ? 'responses' : 'chat'
   );
   const [prompt, setPrompt] = useState('');
   const [requestBody, setRequestBody] = useState('');
@@ -77,6 +77,7 @@ export function AuthFileModelProbe({
         ...models
           .filter(
             (model) =>
+              model.supports_decisions !== true &&
               (getAuthFileModelCapability(model, provider) ??
                 (/image|video/i.test(model.id) ? 'image' : 'text')) === 'text'
           )

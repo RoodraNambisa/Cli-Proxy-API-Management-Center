@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { RequestScopedErrorsEditor } from '@/components/providers/RequestScopedErrorsEditor';
 import type { OAuthRequestScopedErrors } from '@/types/requestScopedErrors';
-import { OAUTH_PROVIDER_OPTIONS } from '@/utils/providers';
+import { useChannelProviders } from '@/hooks/useChannelProviders';
 import { ConfigTable, ConfigTableRow } from './ConfigTable';
 import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';
 import styles from './VisualConfigEditor.module.scss';
@@ -15,7 +15,8 @@ export function OAuthRequestScopedErrorsEditor({ value, onChange, disabled }: {
 }) {
   const { t } = useTranslation();
   const used = new Set(Object.keys(value).map((provider) => provider.trim().toLowerCase()));
-  const options = OAUTH_PROVIDER_OPTIONS.filter((provider) => !used.has(provider.value));
+  const { oauth } = useChannelProviders();
+  const options = oauth.filter((provider) => !used.has(provider.value));
   return (
     <div className={styles.blockStack}>
       {Object.keys(value).length > 0 && <ConfigTable label={`${t('request_scoped_errors.provider')} · ${t('request_scoped_errors.title')}`} columns={[

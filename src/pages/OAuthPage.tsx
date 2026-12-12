@@ -1,3 +1,7 @@
+import { useChannelProviders } from '@/hooks/useChannelProviders';
+import iconCopilot from '@/assets/icons/copilot.svg';
+import iconDevin from '@/assets/icons/devin.svg';
+import iconMeta from '@/assets/icons/meta.svg';
 import { Select } from '@/components/ui/Select';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -123,9 +127,39 @@ const PROVIDERS: {
     urlLabelKey: 'auth_login.xai_oauth_url_label',
     icon: { light: iconGrok, dark: iconGrokDark },
   },
+  {
+    id: 'copilot',
+    titleKey: 'auth_login.copilot_oauth_title',
+    hintKey: 'auth_login.copilot_oauth_hint',
+    urlLabelKey: 'auth_login.copilot_oauth_url_label',
+    icon: iconCopilot,
+  },
+  {
+    id: 'devin',
+    titleKey: 'auth_login.devin_oauth_title',
+    hintKey: 'auth_login.devin_oauth_hint',
+    urlLabelKey: 'auth_login.devin_oauth_url_label',
+    icon: iconDevin,
+  },
+  {
+    id: 'meta',
+    titleKey: 'auth_login.meta_oauth_title',
+    hintKey: 'auth_login.meta_oauth_hint',
+    urlLabelKey: 'auth_login.meta_oauth_url_label',
+    icon: iconMeta,
+  },
 ];
 
-const CALLBACK_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity', 'google-ultra'];
+const CALLBACK_SUPPORTED: OAuthProvider[] = [
+  'codex',
+  'anthropic',
+  'antigravity',
+  'devin',
+  'google-ultra',
+];
+const cancellable = (id: OAuthProvider) =>
+  id === 'google-ultra' || id === 'xai' || id === 'copilot' || id === 'devin' || id === 'meta';
+const deviceFlow = (id: OAuthProvider) => id === 'xai' || id === 'copilot' || id === 'meta';
 const SUCCESS_RESET_DELAY_MS = 5000;
 const getProviderI18nPrefix = (provider: OAuthProvider) => provider.replace('-', '_');
 const getAuthKey = (provider: OAuthProvider, suffix: string) =>
@@ -143,13 +177,17 @@ const formatCountdown = (seconds: number): string => {
 };
 
 export function OAuthPage() {
-  const key = useAuthStore(state => JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration]));
+  const key = useAuthStore((state) =>
+    JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration])
+  );
   return <OAuthLoginPage key={key} />;
 }
 
 function OAuthLoginPage() {
-  const [connection] = useState(()=>apiClient.captureConnection());
-  const loginProxySupported = useConfigStore(state => state.config?.raw?.['oauth-login-proxy-supported'] === true);
+  const [connection] = useState(() => apiClient.captureConnection());
+  const loginProxySupported = useConfigStore(
+    (state) => state.config?.raw?.['oauth-login-proxy-supported'] === true
+  );
   const mounted = useRef(false);
   const { t } = useTranslation();
   const rawConfig = useConfigStore((state) => state.config?.raw);
@@ -160,6 +198,7 @@ function OAuthLoginPage() {
   const requestedProvider = searchParams.get('provider')?.trim().toLowerCase();
   const { showNotification } = useNotificationStore();
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
+  const { supports } = useChannelProviders();
   const [xaiFlow, setXaiFlow] = useState<'device' | 'pkce'>('device');
   const [states, setStates] = useState<Record<OAuthProvider, ProviderState>>(
     {} as Record<OAuthProvider, ProviderState>
@@ -172,6 +211,7 @@ function OAuthLoginPage() {
   const pollingTimers = useRef<Partial<Record<OAuthProvider, number>>>({});
   const countdownTimers = useRef<Partial<Record<OAuthProvider, number>>>({});
   const successResetTimers = useRef<Partial<Record<OAuthProvider, number>>>({});
+  const attempts = useRef<Partial<Record<OAuthProvider, symbol>>>({});
   const activeSessions = useRef<Partial<Record<OAuthProvider, string>>>({});
   const vertexFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -199,8 +239,9 @@ function OAuthLoginPage() {
         Boolean(state)
       );
       activeSessions.current = {};
+      attempts.current = {};
       pendingStates.forEach((state) => {
-        void oauthApi.cancelAuth(state,connection).catch(() => {});
+        void oauthApi.cancelAuth(state, connection).catch(() => {});
       });
     };
   }, [clearTimers, connection]);
@@ -209,13 +250,14 @@ function OAuthLoginPage() {
     if (!requestedProvider) return undefined;
     const provider = requestedProvider === 'grok' ? 'xai' : requestedProvider;
     if (!PROVIDERS.some((item) => item.id === provider)) return undefined;
+    if ((provider === 'google-ultra' && !ultraSupported) || !supports(provider)) return undefined;
     const timer = window.setTimeout(() => {
       const target = document.getElementById(`oauth-provider-${provider}`);
       target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [requestedProvider, ultraSupported]);
+  }, [requestedProvider, ultraSupported, supports]);
 
   const updateProviderState = (provider: OAuthProvider, next: Partial<ProviderState>) => {
     setStates((prev) => ({
@@ -260,6 +302,7 @@ function OAuthLoginPage() {
   };
 
   const completeProviderAuth = (provider: OAuthProvider) => {
+    delete attempts.current[provider];
     delete activeSessions.current[provider];
     clearPollingTimer(provider);
     clearCountdownTimer(provider);
@@ -279,7 +322,7 @@ function OAuthLoginPage() {
       remainingSeconds: undefined,
       cancelling: false,
     });
-    if (provider === 'xai' || provider === 'google-ultra') {
+    if (cancellable(provider)) {
       void authFilesApi.list().catch(() => {});
     }
     successResetTimers.current[provider] = window.setTimeout(() => {
@@ -293,6 +336,7 @@ function OAuthLoginPage() {
     options?: { cancelPending?: boolean }
   ) => {
     const pendingState = activeSessions.current[provider];
+    delete attempts.current[provider];
     delete activeSessions.current[provider];
     clearProviderTimers(provider);
     updateProviderState(provider, {
@@ -303,7 +347,7 @@ function OAuthLoginPage() {
       cancelling: false,
     });
     if (options?.cancelPending && pendingState) {
-      void oauthApi.cancelAuth(pendingState,connection).catch(() => {});
+      void oauthApi.cancelAuth(pendingState, connection).catch(() => {});
     }
   };
 
@@ -336,9 +380,9 @@ function OAuthLoginPage() {
     clearPollingTimer(provider);
     const timer = window.setInterval(async () => {
       try {
-        const res = await oauthApi.getAuthStatus(state,connection);
+        const res = await oauthApi.getAuthStatus(state, connection);
         if (!mounted.current || pollingTimers.current[provider] !== timer) return;
-        if (provider === 'google-ultra' && activeSessions.current[provider] !== state) return;
+        if (cancellable(provider) && activeSessions.current[provider] !== state) return;
         if (res.status === 'ok') {
           completeProviderAuth(provider);
           showNotification(t(getAuthKey(provider, 'oauth_status_success')), 'success');
@@ -352,7 +396,7 @@ function OAuthLoginPage() {
         }
       } catch (err: unknown) {
         if (!mounted.current || pollingTimers.current[provider] !== timer) return;
-        if (provider === 'google-ultra' && activeSessions.current[provider] !== state) return;
+        if (cancellable(provider) && activeSessions.current[provider] !== state) return;
         const message = getErrorMessage(err) || t(getAuthKey(provider, 'oauth_polling_error'));
         failProviderAuth(provider, message, { cancelPending: true });
         showNotification(`${t(getAuthKey(provider, 'oauth_polling_error'))} ${message}`, 'error');
@@ -363,12 +407,16 @@ function OAuthLoginPage() {
 
   const startAuth = async (provider: OAuthProvider) => {
     clearProviderTimers(provider);
+    const attempt = Symbol(provider);
+    attempts.current[provider] = attempt;
     const proxyUrl = loginProxySupported ? states[provider]?.loginProxy?.trim() : undefined;
-    const proxy = proxyUrl ? { proxy_url:proxyUrl,save_proxy:states[provider]?.saveProxy === true } : undefined;
+    const proxy = proxyUrl
+      ? { proxy_url: proxyUrl, save_proxy: states[provider]?.saveProxy === true }
+      : undefined;
     const previousState = activeSessions.current[provider];
     delete activeSessions.current[provider];
     if (previousState) {
-      void oauthApi.cancelAuth(previousState,connection).catch(() => {});
+      void oauthApi.cancelAuth(previousState, connection).catch(() => {});
     }
     updateProviderState(provider, {
       url: undefined,
@@ -388,9 +436,15 @@ function OAuthLoginPage() {
       cancelling: false,
     });
     try {
-      const res = await oauthApi.startAuth(provider, provider === 'xai' ? xaiFlow : undefined,proxy,connection);
-      if (!mounted.current) {
-        if (res.state && (proxy || provider === 'xai' || provider === 'google-ultra')) void oauthApi.cancelAuth(res.state, connection).catch(()=>{});
+      const res = await oauthApi.startAuth(
+        provider,
+        provider === 'xai' ? xaiFlow : undefined,
+        proxy,
+        connection
+      );
+      if (!mounted.current || attempts.current[provider] !== attempt) {
+        if (res.state && (proxy || cancellable(provider)))
+          void oauthApi.cancelAuth(res.state, connection).catch(() => {});
         return;
       }
       if (!res.state) {
@@ -405,7 +459,7 @@ function OAuthLoginPage() {
         showNotification(message, 'error');
         return;
       }
-      if (provider === 'xai' || provider === 'google-ultra' || proxy) {
+      if (cancellable(provider) || proxy) {
         activeSessions.current[provider] = res.state;
       }
       updateProviderState(provider, {
@@ -416,13 +470,13 @@ function OAuthLoginPage() {
         flow: res.flow,
         userCode: typeof res.user_code === 'string' ? res.user_code.trim() : undefined,
       });
-      if (provider === 'xai' || provider === 'google-ultra') {
-        if (provider === 'xai') window.open(res.url, '_blank', 'noopener,noreferrer');
+      if (deviceFlow(provider) || provider === 'google-ultra') {
+        if (deviceFlow(provider)) window.open(res.url, '_blank', 'noopener,noreferrer');
         startCountdown(provider, res.state, res.expires_in);
       }
       startPolling(provider, res.state);
     } catch (err: unknown) {
-      if (!mounted.current) return;
+      if (!mounted.current || attempts.current[provider] !== attempt) return;
       const message = proxy ? t('oauth_proxy.failure') : getErrorMessage(err);
       updateProviderState(provider, { status: 'error', error: message, polling: false });
       showNotification(
@@ -456,9 +510,10 @@ function OAuthLoginPage() {
 
     updateProviderState(provider, { cancelling: true });
     clearProviderTimers(provider);
+    delete attempts.current[provider];
     delete activeSessions.current[provider];
     try {
-      const response = await oauthApi.cancelAuth(state,connection);
+      const response = await oauthApi.cancelAuth(state, connection);
       if (!response.cancelled) throw new Error(t('oauth_proxy.cancel_failed'));
       resetProviderAttempt(provider);
       showNotification(t('oauth_proxy.cancelled'), 'success');
@@ -476,6 +531,7 @@ function OAuthLoginPage() {
   };
 
   const submitCallback = async (provider: OAuthProvider) => {
+    const attempt = attempts.current[provider];
     const redirectUrl = (states[provider]?.callbackUrl || '').trim();
     if (!redirectUrl) {
       showNotification(t('auth_login.oauth_callback_required'), 'warning');
@@ -487,10 +543,11 @@ function OAuthLoginPage() {
       callbackError: undefined,
     });
     try {
-      await oauthApi.submitCallback(provider, redirectUrl,connection);
+      await oauthApi.submitCallback(provider, redirectUrl, connection);
       updateProviderState(provider, { callbackSubmitting: false, callbackStatus: 'success' });
       showNotification(t('auth_login.oauth_callback_success'), 'success');
     } catch (err: unknown) {
+      if (attempts.current[provider] !== attempt) return;
       const status = getErrorStatus(err);
       const message = getErrorMessage(err);
       const errorMessage =
@@ -576,8 +633,12 @@ function OAuthLoginPage() {
       <div className={styles.content}>
         {PROVIDERS.map((provider) => {
           if (provider.id === 'google-ultra' && !ultraSupported) return null;
+          if (!supports(provider.id)) return null;
           const state = states[provider.id] || {};
-          const canSubmitCallback = (CALLBACK_SUPPORTED.includes(provider.id) || (provider.id === 'xai' && state.flow === 'pkce')) && Boolean(state.url);
+          const canSubmitCallback =
+            (CALLBACK_SUPPORTED.includes(provider.id) ||
+              (provider.id === 'xai' && state.flow === 'pkce')) &&
+            Boolean(state.url);
           const loginButtonLabel =
             state.status === 'success'
               ? t('auth_login.login_another_account')
@@ -608,8 +669,11 @@ function OAuthLoginPage() {
                   </span>
                 }
                 extra={
-                  <Button onClick={() => startAuth(provider.id)} loading={state.polling}
-                    disabled={provider.id === 'google-ultra' && !ultraReady}>
+                  <Button
+                    onClick={() => startAuth(provider.id)}
+                    loading={state.polling}
+                    disabled={provider.id === 'google-ultra' && !ultraReady}
+                  >
                     {loginButtonLabel}
                   </Button>
                 }
@@ -619,22 +683,56 @@ function OAuthLoginPage() {
                   {loginProxySupported && (
                     <details>
                       <summary>{t('oauth_proxy.title')}</summary>
-                      <Input type="password" autoComplete="new-password" spellCheck={false}
-                        label={t('oauth_proxy.url')} hint={t('oauth_proxy.hint')}
-                        placeholder="http://host:port" value={state.loginProxy ?? ''} disabled={state.polling}
-                        onChange={e => updateProviderState(provider.id,{loginProxy:e.target.value,
-                          saveProxy:e.target.value.trim()?state.saveProxy:false})}/>
-                      <ToggleSwitch label={t('oauth_proxy.save')} checked={Boolean(state.saveProxy)}
+                      <Input
+                        type="password"
+                        autoComplete="new-password"
+                        spellCheck={false}
+                        label={t('oauth_proxy.url')}
+                        hint={t('oauth_proxy.hint')}
+                        placeholder="http://host:port"
+                        value={state.loginProxy ?? ''}
+                        disabled={state.polling}
+                        onChange={(e) =>
+                          updateProviderState(provider.id, {
+                            loginProxy: e.target.value,
+                            saveProxy: e.target.value.trim() ? state.saveProxy : false,
+                          })
+                        }
+                      />
+                      <ToggleSwitch
+                        label={t('oauth_proxy.save')}
+                        checked={Boolean(state.saveProxy)}
                         disabled={state.polling || !state.loginProxy?.trim()}
-                        onChange={saveProxy => updateProviderState(provider.id,{saveProxy})}/>
+                        onChange={(saveProxy) => updateProviderState(provider.id, { saveProxy })}
+                      />
                     </details>
                   )}
                   {provider.id === 'google-ultra' && (
-                    <GoogleUltraClientEditor configured={ultraReady} disabled={state.polling}
-                      settings={rawConfig?.['google-ultra']} />
+                    <GoogleUltraClientEditor
+                      configured={ultraReady}
+                      disabled={state.polling}
+                      settings={rawConfig?.['google-ultra']}
+                    />
                   )}
-                  {provider.id === 'xai' && <Select ariaLabel={t('config_management.grok.login_flow')} value={xaiFlow} disabled={state.polling} onChange={(value) => setXaiFlow(value as 'device' | 'pkce')} options={[{value: 'device', label: t('config_management.grok.device')}, {value: 'pkce', label: t('config_management.grok.pkce')}]} />}
-                  {provider.id === 'xai' && state.flow === 'pkce' && state.status === 'waiting' && <p className={styles.cardHint}>{t('config_management.grok.pkce_hint')} {typeof state.remainingSeconds === 'number' && formatCountdown(state.remainingSeconds)}</p>}
+                  {provider.id === 'xai' && (
+                    <Select
+                      ariaLabel={t('config_management.grok.login_flow')}
+                      value={xaiFlow}
+                      disabled={state.polling}
+                      onChange={(value) => setXaiFlow(value as 'device' | 'pkce')}
+                      options={[
+                        { value: 'device', label: t('config_management.grok.device') },
+                        { value: 'pkce', label: t('config_management.grok.pkce') },
+                      ]}
+                    />
+                  )}
+                  {provider.id === 'xai' && state.flow === 'pkce' && state.status === 'waiting' && (
+                    <p className={styles.cardHint}>
+                      {t('config_management.grok.pkce_hint')}{' '}
+                      {typeof state.remainingSeconds === 'number' &&
+                        formatCountdown(state.remainingSeconds)}
+                    </p>
+                  )}
                   {state.url && (
                     <div className={styles.authUrlBox}>
                       <div className={styles.authUrlLabel}>{t(provider.urlLabelKey)}</div>
@@ -650,20 +748,25 @@ function OAuthLoginPage() {
                         >
                           {t(getAuthKey(provider.id, 'open_link'))}
                         </Button>
-                        {(provider.id === 'xai' || provider.id === 'google-ultra' || state.proxied) && state.status === 'waiting' && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => void cancelAuth(provider.id)}
-                            loading={state.cancelling}
-                          >
-                            {t(provider.id === 'xai' || provider.id === 'google-ultra' ? getAuthKey(provider.id,'oauth_cancel') : 'common.cancel')}
-                          </Button>
-                        )}
+                        {(cancellable(provider.id) || state.proxied) &&
+                          state.status === 'waiting' && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void cancelAuth(provider.id)}
+                              loading={state.cancelling}
+                            >
+                              {t(
+                                provider.id === 'xai' || provider.id === 'google-ultra'
+                                  ? getAuthKey(provider.id, 'oauth_cancel')
+                                  : 'common.cancel'
+                              )}
+                            </Button>
+                          )}
                       </div>
                     </div>
                   )}
-                  {provider.id === 'xai' && state.userCode && state.status === 'waiting' && (
+                  {deviceFlow(provider.id) && state.userCode && state.status === 'waiting' && (
                     <div className={styles.deviceCodeBox}>
                       <div className={styles.deviceCodeContent}>
                         <span className={styles.deviceCodeLabel}>
@@ -693,7 +796,11 @@ function OAuthLoginPage() {
                     <div className={styles.callbackSection}>
                       <Input
                         label={t('auth_login.oauth_callback_label')}
-                        hint={t('auth_login.oauth_callback_hint')}
+                        hint={t(
+                          provider.id === 'devin'
+                            ? 'auth_login.devin_callback_hint'
+                            : 'auth_login.oauth_callback_hint'
+                        )}
                         value={state.callbackUrl || ''}
                         onChange={(e) =>
                           updateProviderState(provider.id, {
@@ -702,7 +809,11 @@ function OAuthLoginPage() {
                             callbackError: undefined,
                           })
                         }
-                        placeholder={t('auth_login.oauth_callback_placeholder')}
+                        placeholder={
+                          provider.id === 'devin'
+                            ? 'http://127.0.0.1:8317/callback?code=…&state=…'
+                            : t('auth_login.oauth_callback_placeholder')
+                        }
                       />
                       <div className={styles.callbackActions}>
                         <Button

@@ -122,13 +122,8 @@ import {
   StringListEditor,
   TagListEditor,
 } from './VisualConfigEditorBlocks';
-import { RUNTIME_PROVIDER_OPTIONS } from '@/utils/providers';
+import { useChannelProviders } from '@/hooks/useChannelProviders';
 import styles from './VisualConfigEditor.module.scss';
-
-const ERROR_RESPONSE_REWRITE_SOURCE_OPTIONS = [
-  { value: 'local', label: 'Local' },
-  ...RUNTIME_PROVIDER_OPTIONS,
-] as const;
 
 type VisualPage = ConfigPageDefinition & {
   title: string;
@@ -699,6 +694,8 @@ export function VisualConfigEditor({
   renderChatGptWebSentinel,
   onChange,
 }: VisualConfigEditorProps) {
+  const { runtime: providerOptions } = useChannelProviders();
+  const errorSources = [{ value: 'local', label: 'Local' }, ...providerOptions];
   const { t } = useTranslation();
   const navigate = useNavigate();
   const routingPlanTypeSuggestionOptions = useMemo(
@@ -3747,7 +3744,7 @@ export function VisualConfigEditor({
                               >
                                 <TagListEditor
                                   value={rule.providers}
-                                  suggestionOptions={RUNTIME_PROVIDER_OPTIONS}
+                                  suggestionOptions={providerOptions}
                                   disabled={disabled}
                                   placeholder={t(
                                     'config_management.visual.sections.auth.auth_model_exclusions_providers_placeholder'
@@ -4893,7 +4890,7 @@ export function VisualConfigEditor({
                                                   emptyLabel={t(
                                                     'config_management.visual.sections.network.priority_subscription_overrides_providers_empty'
                                                   )}
-                                                  suggestionOptions={RUNTIME_PROVIDER_OPTIONS}
+                                                  suggestionOptions={providerOptions}
                                                   suggestionButtonLabel={t(
                                                     'config_management.visual.sections.network.priority_subscription_overrides_providers_choose'
                                                   )}
@@ -5256,7 +5253,7 @@ export function VisualConfigEditor({
                                     emptyLabel={t(
                                       'config_management.visual.sections.network.error_response_rewrites_sources_empty'
                                     )}
-                                    suggestionOptions={ERROR_RESPONSE_REWRITE_SOURCE_OPTIONS}
+                                    suggestionOptions={errorSources}
                                     suggestionButtonLabel={t(
                                       'config_management.visual.sections.network.error_response_rewrites_sources_choose'
                                     )}

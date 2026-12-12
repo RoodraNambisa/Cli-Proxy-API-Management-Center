@@ -4,7 +4,9 @@
 
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 
-export type OAuthProvider = 'codex' | 'anthropic' | 'antigravity' | 'kimi' | 'xai' | 'google-ultra';
+import type { OAuthProvider } from '@/types/oauth';
+
+export type { OAuthProvider };
 
 export interface OAuthStartResponse {
   status?: 'ok';
@@ -24,7 +26,13 @@ export interface OAuthCancelResponse {
   cancelled: boolean;
 }
 
-const WEBUI_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity', 'google-ultra'];
+const WEBUI_SUPPORTED: OAuthProvider[] = [
+  'codex',
+  'anthropic',
+  'antigravity',
+  'google-ultra',
+  'devin',
+];
 
 export interface OAuthLoginProxy {
   proxy_url: string;

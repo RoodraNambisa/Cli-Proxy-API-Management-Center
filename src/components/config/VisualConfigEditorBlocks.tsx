@@ -52,7 +52,7 @@ import {
 import { formatDateTime, maskApiKey } from '@/utils/format';
 import { isValidApiKeyCharset } from '@/utils/validation';
 import { apiKeysApi } from '@/services/api/apiKeys';
-import { RUNTIME_PROVIDER_OPTIONS } from '@/utils/providers';
+import { useChannelProviders } from '@/hooks/useChannelProviders';
 import { ApiKeyPriorityFields, type ApiKeyPriorityField } from './ApiKeyPriorityFields';
 import type { ClientApiKeyGroup } from '@/types/config';
 import { API_KEY_NAME_LIMIT, normalizeApiKeyName } from '@/utils/apiKeyGroups';
@@ -268,7 +268,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   const [providerGroupsError, setProviderGroupsError] = useState('');
   const [providerGroupUpdating, setProviderGroupUpdating] = useState<string | null>(null);
 
-  const baseProviderOptions = useMemo(() => [...RUNTIME_PROVIDER_OPTIONS], []);
+  const { runtime: baseProviderOptions } = useChannelProviders();
 
   const providerOptions = useMemo(() => {
     const options = [...baseProviderOptions];

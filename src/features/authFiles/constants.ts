@@ -1,3 +1,6 @@
+import iconCopilot from '@/assets/icons/copilot.svg';
+import iconDevin from '@/assets/icons/devin.svg';
+import iconMeta from '@/assets/icons/meta.svg';
 import type { TFunction } from 'i18next';
 import iconAntigravity from '@/assets/icons/antigravity.svg';
 import iconClaude from '@/assets/icons/claude.svg';
@@ -45,6 +48,18 @@ export const FALSY_TEXT_VALUES = new Set(['false', '0', 'no', 'n', 'off']);
 
 // 标签类型颜色配置 — 基于各提供商 Logo 品牌色调配，确保彼此不重复
 export const TYPE_COLORS: Record<string, TypeColorSet> = {
+  copilot: {
+    light: { bg: '#efedff', text: '#443785' },
+    dark: { bg: '#3d365e', text: '#d5cbff' },
+  },
+  devin: {
+    light: { bg: '#e2f7fd', text: '#075674' },
+    dark: { bg: '#103e50', text: '#97e2fb' },
+  },
+  meta: {
+    light: { bg: '#e3eeff', text: '#1659aa' },
+    dark: { bg: '#163a68', text: '#a3cbff' },
+  },
   // Kimi logo: 亮蓝 #027AFF（K字 + 蓝色圆点）
   kimi: {
     light: { bg: '#dce8ff', text: '#0560cf' },
@@ -104,6 +119,9 @@ export const TYPE_COLORS: Record<string, TypeColorSet> = {
 };
 
 export const AUTH_FILE_ICONS: Record<string, AuthFileIconAsset> = {
+  copilot: iconCopilot,
+  devin: iconDevin,
+  meta: iconMeta,
   antigravity: iconAntigravity,
   'google-ultra': iconGemini,
   aistudio: iconGemini,

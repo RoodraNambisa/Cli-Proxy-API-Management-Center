@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { IconPlus, IconTrash2 } from '@/components/ui/icons';
-import { RUNTIME_PROVIDER_OPTIONS } from '@/utils/providers';
+import { useChannelProviders } from '@/hooks/useChannelProviders';
 import {
   type CodexQuotaAutoDisableConfig,
   type CodexQuotaDisableRule,
@@ -34,6 +34,7 @@ export function CodexQuotaAutoDisableEditor({
   focusTarget?: string;
 }) {
   const { t } = useTranslation();
+  const { runtime: providerOptions } = useChannelProviders();
   const text = (key: string) => t(`codex_quota_auto_disable.${key}`);
   const update = (id: string, patch: Partial<CodexQuotaDisableRule>) =>
     onChange({
@@ -173,7 +174,7 @@ export function CodexQuotaAutoDisableEditor({
                           inputAriaLabel={`${label} #${index + 1}`}
                           placeholder={['codex', '0, 3', '49774c8fe3421e55'][position]}
                           suggestionOptions={
-                            field === 'providers' ? RUNTIME_PROVIDER_OPTIONS : undefined
+                            field === 'providers' ? providerOptions : undefined
                           }
                           suggestionButtonLabel={field === 'providers' ? text('choose') : undefined}
                           suggestionTitle={field === 'providers' ? label : undefined}

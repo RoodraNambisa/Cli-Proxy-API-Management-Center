@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 const mocks = vi.hoisted(() => ({
+  definitions: vi.fn(),
   get: vi.fn(),
   save: vi.fn(),
   create: vi.fn(),
@@ -15,7 +16,13 @@ vi.mock('@/services/api/client', () => ({
   apiClient: { captureConnection: () => ({ apiBase: 'fixture' }) },
 }));
 vi.mock('./api', () => ({ providerCredentialsApi: mocks }));
-vi.mock('@/services/api/authFiles', () => ({ authFilesApi: { probeModel: vi.fn() } }));
+vi.mock('@/stores/useAuthStore', () => ({
+  useAuthStore: (select: (value: object) => unknown) =>
+    select({ connectionStatus: 'connected', apiBase: 'fixture', connectionGeneration: 1 }),
+}));
+vi.mock('@/services/api/authFiles', () => ({
+  authFilesApi: { probeModel: vi.fn(), getModelDefinitions: mocks.definitions },
+}));
 vi.mock('@/components/ui/Modal', () => ({
   Modal: ({ children, footer }: { children: ReactNode; footer: ReactNode }) => (
     <div>
@@ -40,6 +47,7 @@ const fixture = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.definitions.mockResolvedValue([]);
   mocks.get.mockResolvedValue(fixture);
   mocks.save.mockResolvedValue({ status: 'ok' });
 });
@@ -203,4 +211,28 @@ it('persists the Vertex streaming arguments switch only on Vertex credentials', 
   fireEvent.click(screen.getByText('common.save'));
   await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
   expect(mocks.save.mock.calls[0][1]['stream-function-call-arguments']).toBe(true);
+});
+it('creates a Meta Muse key with discovered models when the backend supports it', async () => {
+  mocks.definitions.mockImplementation(async (name) =>
+    name === 'meta' ? [{ id: 'muse-demo' }] : []
+  );
+  mocks.discover.mockResolvedValue([{ name: 'muse-demo' }]);
+  mocks.create.mockResolvedValue({ id: 'new-meta' });
+  const saved = vi.fn();
+  render(<ProviderCredentialEditor onClose={vi.fn()} onSaved={saved} />);
+  fireEvent.click(screen.getByText('api_credentials.kinds.codex'));
+  fireEvent.click(await screen.findByText('api_credentials.kinds.meta'));
+  expect(screen.getByPlaceholderText('https://api.meta.ai/v1')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'fixture-key' } });
+  fireEvent.click(screen.getByText('api_credentials.fetch_models'));
+  fireEvent.click(await screen.findByText('muse-demo'));
+  fireEvent.click(screen.getByText('api_credentials.apply_models'));
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+  expect(mocks.create.mock.calls[0][0]).toBe('meta');
+  expect(mocks.create.mock.calls[0][1]).toMatchObject({
+    'api-key': 'fixture-key',
+    'models-mode': 'selected',
+    models: [{ name: 'muse-demo' }],
+  });
 });
