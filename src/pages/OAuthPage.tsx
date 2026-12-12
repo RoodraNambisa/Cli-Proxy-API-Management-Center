@@ -6,7 +6,7 @@ import { Select } from '@/components/ui/Select';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Card } from '@/components/ui/Card';
+import { OAuthRow } from '@/features/oauth/OAuthRow';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
@@ -641,48 +641,80 @@ function OAuthLoginPage() {
             Boolean(state.url);
           const loginButtonLabel =
             state.status === 'success'
-              ? t('auth_login.login_another_account')
+              ? t('oauth_workspace.another_account')
               : t(getAuthKey(provider.id, 'oauth_button'));
-          const statusBadgeClassName = [
-            'status-badge',
-            state.status === 'success' ? 'success' : '',
-            state.status === 'error' ? 'error' : '',
-          ]
-            .filter(Boolean)
-            .join(' ');
+          const needsClient = provider.id === 'google-ultra' && !ultraReady;
+          const usingDevice =
+            provider.id === 'kimi' ||
+            (provider.id === 'xai' ? xaiFlow === 'device' : deviceFlow(provider.id));
+          const method =
+            provider.id === 'xai' && xaiFlow === 'pkce'
+              ? t('config_management.grok.pkce')
+              : t(usingDevice ? 'oauth_workspace.device' : 'oauth_workspace.browser');
+          const active = state.status && state.status !== 'idle';
+          const hasProxy =
+            loginProxySupported &&
+            (state.loginProxy?.trim() || (state.proxied && state.status === 'waiting'));
+          const statusLabel = active
+            ? t(getAuthKey(provider.id, 'oauth_status_' + state.status))
+            : method;
           return (
-            <div
+            <OAuthRow
               key={provider.id}
               id={`oauth-provider-${provider.id}`}
-              className={styles.providerAnchor}
-              tabIndex={-1}
-            >
-              <Card
-                title={
-                  <span className={styles.cardTitle}>
-                    <img
-                      src={getIcon(provider.icon, resolvedTheme)}
-                      alt=""
-                      className={styles.cardTitleIcon}
-                    />
-                    {t(provider.titleKey)}
+              title={t(provider.titleKey)}
+              icon={getIcon(provider.icon, resolvedTheme)}
+              setupLabel={
+                needsClient && !active ? t('oauth_workspace.configure_client') : undefined
+              }
+              summary={
+                <>
+                  <span className={styles.status} data-status={state.status} role="status">
+                    {statusLabel}
                   </span>
-                }
-                extra={
-                  <Button
-                    onClick={() => startAuth(provider.id)}
-                    loading={state.polling}
-                    disabled={provider.id === 'google-ultra' && !ultraReady}
-                  >
-                    {loginButtonLabel}
-                  </Button>
-                }
-              >
-                <div className={styles.cardContent}>
-                  <div className={styles.cardHint}>{t(provider.hintKey)}</div>
+                  {hasProxy && <span className={styles.proxyFlag}>{t('oauth_proxy.title')}</span>}
+                </>
+              }
+              actions={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label={loginButtonLabel}
+                  title={loginButtonLabel}
+                  onClick={() => startAuth(provider.id)}
+                  loading={state.polling}
+                  disabled={needsClient}
+                >
+                  {state.status === 'success' ? loginButtonLabel : t('common.login')}
+                </Button>
+              }
+              options={
+                <>
+                  <p className={styles.cardHint}>{t(provider.hintKey)}</p>
+                  {provider.id === 'google-ultra' && (
+                    <GoogleUltraClientEditor
+                      configured={ultraReady}
+                      disabled={state.polling}
+                      settings={rawConfig?.['google-ultra']}
+                    />
+                  )}
+                  {provider.id === 'xai' && (
+                    <div className={styles.flow}>
+                      <span>{t('config_management.grok.login_flow')}</span>
+                      <Select
+                        ariaLabel={t('config_management.grok.login_flow')}
+                        value={xaiFlow}
+                        disabled={state.polling}
+                        onChange={(value) => setXaiFlow(value as 'device' | 'pkce')}
+                        options={[
+                          { value: 'device', label: t('config_management.grok.device') },
+                          { value: 'pkce', label: t('config_management.grok.pkce') },
+                        ]}
+                      />
+                    </div>
+                  )}
                   {loginProxySupported && (
-                    <details>
-                      <summary>{t('oauth_proxy.title')}</summary>
+                    <div className={styles.proxyFields}>
                       <Input
                         type="password"
                         autoComplete="new-password"
@@ -705,249 +737,227 @@ function OAuthLoginPage() {
                         disabled={state.polling || !state.loginProxy?.trim()}
                         onChange={(saveProxy) => updateProviderState(provider.id, { saveProxy })}
                       />
-                    </details>
-                  )}
-                  {provider.id === 'google-ultra' && (
-                    <GoogleUltraClientEditor
-                      configured={ultraReady}
-                      disabled={state.polling}
-                      settings={rawConfig?.['google-ultra']}
-                    />
-                  )}
-                  {provider.id === 'xai' && (
-                    <Select
-                      ariaLabel={t('config_management.grok.login_flow')}
-                      value={xaiFlow}
-                      disabled={state.polling}
-                      onChange={(value) => setXaiFlow(value as 'device' | 'pkce')}
-                      options={[
-                        { value: 'device', label: t('config_management.grok.device') },
-                        { value: 'pkce', label: t('config_management.grok.pkce') },
-                      ]}
-                    />
-                  )}
-                  {provider.id === 'xai' && state.flow === 'pkce' && state.status === 'waiting' && (
-                    <p className={styles.cardHint}>
-                      {t('config_management.grok.pkce_hint')}{' '}
-                      {typeof state.remainingSeconds === 'number' &&
-                        formatCountdown(state.remainingSeconds)}
-                    </p>
-                  )}
-                  {state.url && (
-                    <div className={styles.authUrlBox}>
-                      <div className={styles.authUrlLabel}>{t(provider.urlLabelKey)}</div>
-                      <div className={styles.authUrlValue}>{state.url}</div>
-                      <div className={styles.authUrlActions}>
-                        <Button variant="secondary" size="sm" onClick={() => copyLink(state.url!)}>
-                          {t(getAuthKey(provider.id, 'copy_link'))}
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => window.open(state.url, '_blank', 'noopener,noreferrer')}
-                        >
-                          {t(getAuthKey(provider.id, 'open_link'))}
-                        </Button>
-                        {(cancellable(provider.id) || state.proxied) &&
-                          state.status === 'waiting' && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => void cancelAuth(provider.id)}
-                              loading={state.cancelling}
-                            >
-                              {t(
-                                provider.id === 'xai' || provider.id === 'google-ultra'
-                                  ? getAuthKey(provider.id, 'oauth_cancel')
-                                  : 'common.cancel'
-                              )}
-                            </Button>
-                          )}
-                      </div>
                     </div>
                   )}
-                  {deviceFlow(provider.id) && state.userCode && state.status === 'waiting' && (
-                    <div className={styles.deviceCodeBox}>
-                      <div className={styles.deviceCodeContent}>
-                        <span className={styles.deviceCodeLabel}>
-                          {t('auth_login.xai_user_code_label')}
-                        </span>
-                        <code className={styles.deviceCodeValue}>{state.userCode}</code>
-                      </div>
-                      <div className={styles.deviceCodeActions}>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => void copyUserCode(state.userCode)}
-                        >
-                          {t('auth_login.xai_copy_user_code')}
-                        </Button>
-                        {typeof state.remainingSeconds === 'number' && (
-                          <span className={styles.deviceCodeCountdown}>
-                            {t('auth_login.xai_expires_in', {
-                              time: formatCountdown(state.remainingSeconds),
-                            })}
-                          </span>
+                </>
+              }
+            >
+              {state.status === 'error' && state.error && state.error !== statusLabel && (
+                <p className={styles.error} role="alert">
+                  {state.error}
+                </p>
+              )}
+              {provider.id === 'xai' && state.flow === 'pkce' && state.status === 'waiting' && (
+                <p className={styles.cardHint}>
+                  {t('config_management.grok.pkce_hint')}{' '}
+                  {typeof state.remainingSeconds === 'number' &&
+                    formatCountdown(state.remainingSeconds)}
+                </p>
+              )}
+              {state.url && (
+                <div className={styles.authUrlBox}>
+                  <div className={styles.authUrlLabel}>{t(provider.urlLabelKey)}</div>
+                  <div className={styles.authUrlValue} tabIndex={0}>
+                    {state.url}
+                  </div>
+                  <div className={styles.authUrlActions}>
+                    <Button variant="secondary" size="sm" onClick={() => copyLink(state.url!)}>
+                      {t(getAuthKey(provider.id, 'copy_link'))}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => window.open(state.url, '_blank', 'noopener,noreferrer')}
+                    >
+                      {t(getAuthKey(provider.id, 'open_link'))}
+                    </Button>
+                    {(cancellable(provider.id) || state.proxied) && state.status === 'waiting' && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void cancelAuth(provider.id)}
+                        loading={state.cancelling}
+                      >
+                        {t(
+                          provider.id === 'xai' || provider.id === 'google-ultra'
+                            ? getAuthKey(provider.id, 'oauth_cancel')
+                            : 'common.cancel'
                         )}
-                      </div>
-                    </div>
-                  )}
-                  {canSubmitCallback && (
-                    <div className={styles.callbackSection}>
-                      <Input
-                        label={t('auth_login.oauth_callback_label')}
-                        hint={t(
-                          provider.id === 'devin'
-                            ? 'auth_login.devin_callback_hint'
-                            : 'auth_login.oauth_callback_hint'
-                        )}
-                        value={state.callbackUrl || ''}
-                        onChange={(e) =>
-                          updateProviderState(provider.id, {
-                            callbackUrl: e.target.value,
-                            callbackStatus: undefined,
-                            callbackError: undefined,
-                          })
-                        }
-                        placeholder={
-                          provider.id === 'devin'
-                            ? 'http://127.0.0.1:8317/callback?code=…&state=…'
-                            : t('auth_login.oauth_callback_placeholder')
-                        }
-                      />
-                      <div className={styles.callbackActions}>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => submitCallback(provider.id)}
-                          loading={state.callbackSubmitting}
-                        >
-                          {t('auth_login.oauth_callback_button')}
-                        </Button>
-                      </div>
-                      {state.callbackStatus === 'success' && state.status === 'waiting' && (
-                        <div className="status-badge success">
-                          {t('auth_login.oauth_callback_status_success')}
-                        </div>
-                      )}
-                      {state.callbackStatus === 'error' && (
-                        <div className="status-badge error">
-                          {t('auth_login.oauth_callback_status_error')} {state.callbackError || ''}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {state.status && state.status !== 'idle' && (
-                    <div className={statusBadgeClassName}>
-                      {state.status === 'success'
-                        ? t(getAuthKey(provider.id, 'oauth_status_success'))
-                        : state.status === 'error'
-                          ? `${t(getAuthKey(provider.id, 'oauth_status_error'))} ${state.error || ''}`
-                          : t(getAuthKey(provider.id, 'oauth_status_waiting'))}
-                    </div>
-                  )}
-                  {state.status === 'success' && (
-                    <div className={styles.successActions}>
-                      <Button variant="secondary" size="sm" onClick={() => navigate('/auth-files')}>
-                        {t('auth_login.view_auth_files')}
                       </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+              {deviceFlow(provider.id) && state.userCode && state.status === 'waiting' && (
+                <div className={styles.deviceCodeBox}>
+                  <div className={styles.deviceCodeContent}>
+                    <span className={styles.deviceCodeLabel}>
+                      {t('auth_login.xai_user_code_label')}
+                    </span>
+                    <code className={styles.deviceCodeValue}>{state.userCode}</code>
+                  </div>
+                  <div className={styles.deviceCodeActions}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void copyUserCode(state.userCode)}
+                    >
+                      {t('auth_login.xai_copy_user_code')}
+                    </Button>
+                    {typeof state.remainingSeconds === 'number' && (
+                      <span className={styles.deviceCodeCountdown}>
+                        {t('auth_login.xai_expires_in', {
+                          time: formatCountdown(state.remainingSeconds),
+                        })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+              {canSubmitCallback && (
+                <div className={styles.callbackSection}>
+                  <Input
+                    label={t('auth_login.oauth_callback_label')}
+                    hint={t(
+                      provider.id === 'devin'
+                        ? 'auth_login.devin_callback_hint'
+                        : 'auth_login.oauth_callback_hint'
+                    )}
+                    value={state.callbackUrl || ''}
+                    onChange={(e) =>
+                      updateProviderState(provider.id, {
+                        callbackUrl: e.target.value,
+                        callbackStatus: undefined,
+                        callbackError: undefined,
+                      })
+                    }
+                    placeholder={
+                      provider.id === 'devin'
+                        ? 'http://127.0.0.1:8317/callback?code=…&state=…'
+                        : t('auth_login.oauth_callback_placeholder')
+                    }
+                  />
+                  <div className={styles.callbackActions}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => submitCallback(provider.id)}
+                      loading={state.callbackSubmitting}
+                    >
+                      {t('auth_login.oauth_callback_button')}
+                    </Button>
+                  </div>
+                  {state.callbackStatus === 'success' && state.status === 'waiting' && (
+                    <div role="status" className={styles.success}>
+                      {t('auth_login.oauth_callback_status_success')}
+                    </div>
+                  )}
+                  {state.callbackStatus === 'error' && (
+                    <div role="alert" className={styles.error}>
+                      {t('auth_login.oauth_callback_status_error')} {state.callbackError || ''}
                     </div>
                   )}
                 </div>
-              </Card>
-            </div>
+              )}
+              {state.status === 'success' && (
+                <div className={styles.successActions}>
+                  <Button variant="secondary" size="sm" onClick={() => navigate('/auth-files')}>
+                    {t('oauth_workspace.view_files')}
+                  </Button>
+                </div>
+              )}
+            </OAuthRow>
           );
         })}
 
-        {/* Vertex JSON 登录 */}
-        <Card
-          title={
-            <span className={styles.cardTitle}>
-              <img src={iconVertex} alt="" className={styles.cardTitleIcon} />
-              {t('vertex_import.title')}
-            </span>
-          }
-          extra={
-            <Button onClick={handleVertexImport} loading={vertexState.loading}>
-              {t('vertex_import.import_button')}
-            </Button>
-          }
-        >
-          <div className={styles.cardContent}>
-            <div className={styles.cardHint}>{t('vertex_import.description')}</div>
-            <Input
-              label={t('vertex_import.location_label')}
-              hint={t('vertex_import.location_hint')}
-              value={vertexState.location}
-              onChange={(e) =>
-                setVertexState((prev) => ({
-                  ...prev,
-                  location: e.target.value,
-                }))
-              }
-              placeholder={t('vertex_import.location_placeholder')}
-            />
-            <div className={styles.formItem}>
-              <label className={styles.formItemLabel}>{t('vertex_import.file_label')}</label>
-              <div className={styles.filePicker}>
-                <Button variant="secondary" size="sm" onClick={handleVertexFilePick}>
-                  {t('vertex_import.choose_file')}
-                </Button>
-                <div
-                  className={`${styles.fileName} ${
-                    vertexState.fileName ? '' : styles.fileNamePlaceholder
-                  }`.trim()}
-                >
-                  {vertexState.fileName || t('vertex_import.file_placeholder')}
-                </div>
-              </div>
-              <div className={styles.cardHintSecondary}>{t('vertex_import.file_hint')}</div>
+        <OAuthRow
+          id="oauth-vertex-import"
+          title={t('vertex_import.title')}
+          icon={iconVertex}
+          summary={
+            <div className={styles.filePicker}>
+              <Button variant="secondary" size="sm" onClick={handleVertexFilePick}>
+                {t('vertex_import.choose_file')}
+              </Button>
+              <span
+                className={styles.fileName}
+                role="status"
+                title={vertexState.fileName || undefined}
+              >
+                {vertexState.fileName || t('vertex_import.file_placeholder')}
+              </span>
               <input
                 ref={vertexFileInputRef}
                 type="file"
                 accept=".json,application/json"
-                style={{ display: 'none' }}
+                aria-label={t('vertex_import.file_label')}
+                hidden
                 onChange={handleVertexFileChange}
               />
             </div>
-            {vertexState.error && <div className="status-badge error">{vertexState.error}</div>}
-            {vertexState.result && (
-              <div className={styles.connectionBox}>
-                <div className={styles.connectionLabel}>{t('vertex_import.result_title')}</div>
-                <div className={styles.keyValueList}>
-                  {vertexState.result.projectId && (
-                    <div className={styles.keyValueItem}>
-                      <span className={styles.keyValueKey}>
-                        {t('vertex_import.result_project')}
-                      </span>
-                      <span className={styles.keyValueValue}>{vertexState.result.projectId}</span>
-                    </div>
-                  )}
-                  {vertexState.result.email && (
-                    <div className={styles.keyValueItem}>
-                      <span className={styles.keyValueKey}>{t('vertex_import.result_email')}</span>
-                      <span className={styles.keyValueValue}>{vertexState.result.email}</span>
-                    </div>
-                  )}
-                  {vertexState.result.location && (
-                    <div className={styles.keyValueItem}>
-                      <span className={styles.keyValueKey}>
-                        {t('vertex_import.result_location')}
-                      </span>
-                      <span className={styles.keyValueValue}>{vertexState.result.location}</span>
-                    </div>
-                  )}
-                  {vertexState.result.authFile && (
-                    <div className={styles.keyValueItem}>
-                      <span className={styles.keyValueKey}>{t('vertex_import.result_file')}</span>
-                      <span className={styles.keyValueValue}>{vertexState.result.authFile}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </Card>
+          }
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={t('vertex_import.import_button')}
+              title={t('vertex_import.import_button')}
+              onClick={handleVertexImport}
+              loading={vertexState.loading}
+            >
+              {t('oauth_workspace.import')}
+            </Button>
+          }
+          options={
+            <>
+              <p className={styles.cardHint}>{t('vertex_import.description')}</p>
+              <p className={styles.cardHint}>
+                <strong>{t('vertex_import.file_label')}</strong> {t('vertex_import.file_hint')}
+              </p>
+              <Input
+                label={t('vertex_import.location_label')}
+                hint={t('vertex_import.location_hint')}
+                value={vertexState.location}
+                onChange={(e) =>
+                  setVertexState((prev) => ({
+                    ...prev,
+                    location: e.target.value,
+                  }))
+                }
+                placeholder={t('vertex_import.location_placeholder')}
+              />
+            </>
+          }
+        >
+          {vertexState.error && (
+            <p className={styles.error} role="alert">
+              {vertexState.error}
+            </p>
+          )}
+          {vertexState.result && (
+            <div className={styles.connectionBox}>
+              <strong role="status">{t('vertex_import.result_title')}</strong>
+              <dl className={styles.keyValueList}>
+                {(
+                  [
+                    ['vertex_import.result_project', vertexState.result.projectId],
+                    ['vertex_import.result_email', vertexState.result.email],
+                    ['vertex_import.result_location', vertexState.result.location],
+                    ['vertex_import.result_file', vertexState.result.authFile],
+                  ] as const
+                ).map(
+                  ([label, value]) =>
+                    value && (
+                      <div className={styles.keyValueItem} key={label}>
+                        <dt>{t(label)}</dt>
+                        <dd>{value}</dd>
+                      </div>
+                    )
+                )}
+              </dl>
+            </div>
+          )}
+        </OAuthRow>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { OAuthPage } from '@/pages/OAuthPage';
@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   connection: { apiBase: 'fixture' },
   raw: {} as Record<string, unknown>,
   saveGoogleUltra: vi.fn(),
+  importCredential: vi.fn(),
   getModelDefinitions: vi.fn(),
   startAuth: vi.fn(),
   getAuthStatus: vi.fn(),
@@ -48,7 +49,7 @@ vi.mock('@/services/api/authFiles', () => ({
 
 vi.mock('@/services/api/vertex', () => ({
   vertexApi: {
-    importCredential: vi.fn(),
+    importCredential: mocks.importCredential,
   },
 }));
 
@@ -86,9 +87,15 @@ const renderPage = () =>
     </MemoryRouter>
   );
 
+const loginButton = (provider: string) =>
+  screen.getByRole('button', { name: 'auth_login.' + provider + '_oauth_button' });
+
+const optionsButton = (provider: string) =>
+  screen.getByRole('button', { name: 'auth_login.' + provider + '_oauth_title' });
+
 const startXaiLogin = async () => {
   await act(async () => {
-    fireEvent.click(screen.getByText('auth_login.xai_oauth_button'));
+    fireEvent.click(loginButton('xai'));
     await Promise.resolve();
   });
 };
@@ -99,6 +106,8 @@ describe('OAuth provider sessions', () => {
     mocks.proxySupported = false;
     mocks.generation = 1;
     mocks.getModelDefinitions.mockReset().mockResolvedValue([]);
+    mocks.raw = {};
+    mocks.importCredential.mockReset();
     mocks.startAuth.mockReset();
     mocks.getAuthStatus.mockReset();
     mocks.cancelAuth.mockReset().mockResolvedValue({ status: 'ok', cancelled: true });
@@ -121,6 +130,106 @@ describe('OAuth provider sessions', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  test('keeps provider options independent and active sign-in controls visible when folded', async () => {
+    mocks.proxySupported = true;
+    renderPage();
+    const xai = within(screen.getByRole('region', { name: 'auth_login.xai_oauth_title' }));
+    const disclosure = optionsButton('xai');
+    const options = document.getElementById(disclosure.getAttribute('aria-controls')!)!;
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    expect(options.hidden).toBe(true);
+    expect(options.contains(loginButton('xai'))).toBe(false);
+    expect(xai.getByRole('status').textContent).toBe('oauth_workspace.device');
+    fireEvent.click(disclosure);
+    expect(options.hidden).toBe(false);
+    expect(optionsButton('codex').getAttribute('aria-expanded')).toBe('false');
+    expect(xai.getByRole('button', { name: 'config_management.grok.login_flow' })).toBeTruthy();
+    fireEvent.change(xai.getByLabelText('oauth_proxy.url'), { target: { value: 'direct' } });
+    fireEvent.click(disclosure);
+    expect(options.hidden).toBe(true);
+    expect(xai.getByText('oauth_proxy.title')).toBeTruthy();
+    expect(mocks.startAuth).not.toHaveBeenCalled();
+    await startXaiLogin();
+    expect(mocks.startAuth).toHaveBeenCalledWith(
+      'xai',
+      'device',
+      { proxy_url: 'direct', save_proxy: false },
+      mocks.connection
+    );
+    expect(xai.getByRole('status').textContent).toBe('auth_login.xai_oauth_status_waiting');
+    expect(xai.getByRole('button', { name: 'auth_login.xai_oauth_cancel' })).toBeTruthy();
+    expect(xai.getByText('ABCD-EFGH').closest('[hidden]')).toBeNull();
+  });
+
+  test('focuses a Grok deep link without starting a session and keeps PKCE accessible after folding', async () => {
+    mocks.startAuth.mockResolvedValue({
+      state: 'fixture-state',
+      url: 'https://example.invalid/login',
+      flow: 'pkce',
+      expires_in: 120,
+    });
+    render(
+      <MemoryRouter initialEntries={['/oauth?provider=grok']}>
+        <OAuthPage />
+      </MemoryRouter>
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(80);
+    });
+    const row = screen.getByRole('region', { name: 'auth_login.xai_oauth_title' });
+    expect(document.activeElement).toBe(row);
+    expect(mocks.startAuth).not.toHaveBeenCalled();
+    fireEvent.click(optionsButton('xai'));
+    fireEvent.click(within(row).getByRole('button', { name: 'config_management.grok.login_flow' }));
+    fireEvent.click(screen.getByRole('option', { name: 'config_management.grok.pkce' }));
+    fireEvent.click(optionsButton('xai'));
+    expect(within(row).getByRole('status').textContent).toBe('config_management.grok.pkce');
+    expect(mocks.startAuth).not.toHaveBeenCalled();
+    await startXaiLogin();
+    expect(mocks.startAuth).toHaveBeenCalledWith('xai', 'pkce', undefined, mocks.connection);
+    expect(
+      within(row).getByRole('textbox', { name: 'auth_login.oauth_callback_label' })
+    ).toBeTruthy();
+    expect(
+      within(row).getByRole('button', { name: 'auth_login.oauth_callback_button' })
+    ).toBeTruthy();
+    expect(within(row).queryByText('auth_login.xai_user_code_label')).toBeNull();
+    expect(within(row).getByText(/config_management.grok.pkce_hint/).textContent).toContain(
+      '02:00'
+    );
+  });
+
+  test('keeps Vertex file selection and import available with the region option folded', async () => {
+    mocks.importCredential.mockResolvedValue({
+      project_id: 'demo-project',
+      email: 'example@demo.invalid',
+      location: 'us-east1',
+      auth_file: 'saved.json',
+    });
+    renderPage();
+    const row = within(screen.getByRole('region', { name: 'vertex_import.title' }));
+    const disclosure = row.getByRole('button', { name: 'vertex_import.title' });
+    expect(row.queryByRole('textbox')).toBeNull();
+    expect(row.getByRole('button', { name: 'vertex_import.choose_file' })).toBeTruthy();
+    const json = new File(['{}'], 'example.json', { type: 'application/json' });
+    fireEvent.change(row.getByLabelText('vertex_import.file_label'), { target: { files: [json] } });
+    expect(row.getByText(json.name).closest('[hidden]')).toBeNull();
+    fireEvent.click(disclosure);
+    fireEvent.change(row.getByRole('textbox', { name: 'vertex_import.location_label' }), {
+      target: { value: 'us-east1' },
+    });
+    fireEvent.click(disclosure);
+    expect(mocks.importCredential).not.toHaveBeenCalled();
+    await act(async () =>
+      fireEvent.click(row.getByRole('button', { name: 'vertex_import.import_button' }))
+    );
+    expect(mocks.importCredential).toHaveBeenCalledWith(json, 'us-east1');
+    for (const value of ['demo-project', 'example@demo.invalid', 'us-east1', 'saved.json']) {
+      expect(row.getByText(value).closest('[hidden]')).toBeNull();
+    }
+    expect(mocks.startAuth).not.toHaveBeenCalled();
   });
 
   test('shows and copies user_code, opens the URL, and handles wait then success', async () => {
@@ -155,16 +264,28 @@ describe('OAuth provider sessions', () => {
     expect(mocks.getAuthStatus).toHaveBeenCalledTimes(2);
     expect(mocks.listAuthFiles).toHaveBeenCalledTimes(1);
     expect(screen.getByText('auth_login.xai_oauth_status_success')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'oauth_workspace.another_account' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'oauth_workspace.view_files' })).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(screen.queryByText('auth_login.xai_oauth_status_success')).toBeNull();
+    expect(loginButton('xai')).toBeTruthy();
+    expect(mocks.startAuth).toHaveBeenCalledOnce();
   });
 
   test('keeps the login proxy hidden for legacy servers', () => {
     renderPage();
+    fireEvent.click(optionsButton('codex'));
     expect(screen.queryByText('oauth_proxy.title')).toBeNull();
+    expect(screen.queryByLabelText('oauth_proxy.url')).toBeNull();
+    expect(screen.queryByLabelText('oauth_proxy.save')).toBeNull();
   });
 
   test('sends only the selected provider proxy and clears the input after submission', async () => {
     mocks.proxySupported = true;
     renderPage();
+    fireEvent.click(optionsButton('xai'));
     const fields = screen.getAllByLabelText('oauth_proxy.url') as HTMLInputElement[];
     const toggles = screen.getAllByLabelText('oauth_proxy.save');
     const index = fields.findIndex((field) => field.closest('#oauth-provider-xai'));
@@ -198,13 +319,14 @@ describe('OAuth provider sessions', () => {
         })
       );
       const view = renderPage();
+      fireEvent.click(optionsButton(provider));
       const proxy = screen
         .getAllByLabelText('oauth_proxy.url')
         .find((field) => field.closest('#oauth-provider-' + provider));
       expect(proxy).toBeDefined();
       fireEvent.change(proxy!, { target: { value: 'http://proxy.invalid:8080' } });
       await act(async () => {
-        fireEvent.click(screen.getByText('auth_login.' + provider + '_oauth_button'));
+        fireEvent.click(loginButton(provider));
       });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3000);
@@ -229,6 +351,7 @@ describe('OAuth provider sessions', () => {
   test('drops a draft proxy when switching connections', () => {
     mocks.proxySupported = true;
     const view = renderPage();
+    fireEvent.click(optionsButton('codex'));
     fireEvent.change(screen.getAllByLabelText('oauth_proxy.url')[0], {
       target: { value: 'direct' },
     });
@@ -250,6 +373,8 @@ describe('OAuth provider sessions', () => {
       await vi.advanceTimersByTimeAsync(3000);
     });
     expect(screen.getByText(/access denied/)).not.toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('access denied');
+    expect(optionsButton('xai').getAttribute('aria-expanded')).toBe('false');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6000);
@@ -343,7 +468,7 @@ describe('OAuth provider sessions', () => {
         renderPage();
       });
       await act(async () => {
-        fireEvent.click(screen.getByText('auth_login.' + provider + '_oauth_button'));
+        fireEvent.click(loginButton(provider));
       });
       expect(screen.queryByText('auth_login.devin_oauth_title')).toBeNull();
       expect(screen.getByText('USER-123')).toBeTruthy();
@@ -372,7 +497,7 @@ describe('OAuth provider sessions', () => {
     );
     const view = renderPage();
     await act(async () => {});
-    fireEvent.click(screen.getByText('auth_login.copilot_oauth_button'));
+    fireEvent.click(loginButton('copilot'));
     mocks.generation += 1;
     await act(async () => {
       view.rerender(
@@ -412,7 +537,7 @@ describe('OAuth provider sessions', () => {
       renderPage();
     });
     await act(async () => {
-      fireEvent.click(screen.getByText('auth_login.devin_oauth_button'));
+      fireEvent.click(loginButton('devin'));
     });
     expect(screen.queryByText('auth_login.xai_user_code_label')).toBeNull();
     const redirect = 'http://127.0.0.1:8317/callback?code=fake&state=devin-state';
@@ -429,17 +554,14 @@ describe('OAuth provider sessions', () => {
 test('Google Ultra waits for client configuration and cancels pending logins', async () => {
   mocks.raw = {};
   const old = renderPage();
-  expect(screen.queryByText('auth_login.google_ultra_oauth_button')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'auth_login.google_ultra_oauth_button' })).toBeNull();
   old.unmount();
   mocks.raw = { 'google-ultra-supported': true };
   const disabled = renderPage();
-  expect(
-    (
-      screen
-        .getByText('auth_login.google_ultra_oauth_button')
-        .closest('button') as HTMLButtonElement
-    ).disabled
-  ).toBe(true);
+  expect((loginButton('google_ultra') as HTMLButtonElement).disabled).toBe(true);
+  expect(optionsButton('google_ultra').getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: 'oauth_workspace.configure_client' }));
+  expect(optionsButton('google_ultra').getAttribute('aria-expanded')).toBe('true');
   fireEvent.change(screen.getByLabelText('google_ultra.id'), { target: { value: 'fixture' } });
   fireEvent.change(screen.getByLabelText('google_ultra.secret'), {
     target: { value: 'example-secret' },
@@ -463,7 +585,7 @@ test('Google Ultra waits for client configuration and cancels pending logins', a
   mocks.cancelAuth.mockResolvedValue({ status: 'ok' });
   const view = renderPage();
   await act(async () => {
-    fireEvent.click(screen.getByText('auth_login.google_ultra_oauth_button'));
+    fireEvent.click(loginButton('google_ultra'));
   });
   expect(mocks.startAuth).toHaveBeenCalledWith(
     'google-ultra',
@@ -475,4 +597,25 @@ test('Google Ultra waits for client configuration and cancels pending logins', a
   view.unmount();
   expect(mocks.cancelAuth).toHaveBeenCalledWith('state-ultra', mocks.connection);
   mocks.raw = {};
+});
+
+test('all four locales cover the compact OAuth row labels', async () => {
+  const locales = await Promise.all([
+    import('@/i18n/locales/zh-CN.json'),
+    import('@/i18n/locales/zh-TW.json'),
+    import('@/i18n/locales/en.json'),
+    import('@/i18n/locales/ru.json'),
+  ]);
+  for (const { default: locale } of locales) {
+    const fields = locale.oauth_workspace;
+    expect(Object.keys(fields).sort()).toEqual([
+      'another_account',
+      'browser',
+      'configure_client',
+      'device',
+      'import',
+      'view_files',
+    ]);
+    expect(Object.values(fields).every((value) => value.trim().length > 0)).toBe(true);
+  }
 });

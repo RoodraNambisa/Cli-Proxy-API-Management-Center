@@ -1,4 +1,12 @@
 {
+  "oauth_workspace": {
+    "another_account": "登录其他账号",
+    "view_files": "查看凭证",
+    "import": "导入",
+    "browser": "浏览器授权",
+    "device": "设备码授权",
+    "configure_client": "设置 OAuth 客户端"
+  },
   "provider_draft": {
     "conflict": "渠道已变更或不存在，请返回列表重新打开。",
     "load_failed": "无法读取渠道配置。",

@@ -1,4 +1,12 @@
 {
+  "oauth_workspace": {
+    "another_account": "Another account",
+    "view_files": "View credentials",
+    "import": "Import",
+    "browser": "Browser sign-in",
+    "device": "Device code",
+    "configure_client": "Set up OAuth client"
+  },
   "provider_draft": {
     "conflict": "This channel changed or no longer exists. Reopen it from the list.",
     "load_failed": "Could not load the channel settings.",

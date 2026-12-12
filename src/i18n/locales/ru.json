@@ -1,4 +1,12 @@
 {
+  "oauth_workspace": {
+    "another_account": "Другой аккаунт",
+    "view_files": "Открыть учётные записи",
+    "import": "Импорт",
+    "browser": "Вход в браузере",
+    "device": "Код устройства",
+    "configure_client": "Настроить клиент OAuth"
+  },
   "provider_draft": {
     "conflict": "Канал изменён или удалён. Откройте его заново из списка.",
     "load_failed": "Не удалось загрузить настройки канала.",

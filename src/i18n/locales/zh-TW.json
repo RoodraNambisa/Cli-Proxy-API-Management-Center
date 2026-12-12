@@ -1,4 +1,12 @@
 {
+  "oauth_workspace": {
+    "another_account": "登入其他帳號",
+    "view_files": "檢視憑證",
+    "import": "匯入",
+    "browser": "瀏覽器授權",
+    "device": "裝置碼授權",
+    "configure_client": "設定 OAuth 用戶端"
+  },
   "provider_draft": {
     "conflict": "頻道已變更或不存在，請返回清單重新開啟。",
     "load_failed": "無法讀取頻道設定。",
