@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { OAuthPage } from '@/pages/OAuthPage';
 
 const mocks = vi.hoisted(() => ({
+  proxySupported: false,
+  generation: 1,
+  connection: { apiBase: 'fixture' },
   startAuth: vi.fn(),
   getAuthStatus: vi.fn(),
   cancelAuth: vi.fn(),
@@ -39,7 +42,11 @@ vi.mock('@/utils/clipboard', () => ({
   copyToClipboard: mocks.copyToClipboard,
 }));
 
+vi.mock('@/services/api/client', () => ({apiClient:{captureConnection:()=>mocks.connection}}));
 vi.mock('@/stores', () => ({
+  useAuthStore: (selector: (state: {connectionGeneration: number}) => unknown) => selector({ connectionGeneration:mocks.generation }),
+  useConfigStore: (selector: (state: {config: {raw:Record<string,boolean>}}) => unknown) =>
+    selector({config:{raw:{'oauth-login-proxy-supported':mocks.proxySupported}}}),
   useNotificationStore: () => ({ showNotification: mocks.showNotification }),
   useThemeStore: (selector: (state: { resolvedTheme: 'light' }) => unknown) =>
     selector({ resolvedTheme: 'light' }),
@@ -69,6 +76,8 @@ const startXaiLogin = async () => {
 describe('xAI device OAuth', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    mocks.proxySupported = false;
+    mocks.generation = 1;
     mocks.startAuth.mockReset();
     mocks.getAuthStatus.mockReset();
     mocks.cancelAuth.mockReset().mockResolvedValue({ status: 'ok', cancelled: true });
@@ -127,6 +136,37 @@ describe('xAI device OAuth', () => {
     expect(screen.getByText('auth_login.xai_oauth_status_success')).not.toBeNull();
   });
 
+  test('keeps the login proxy hidden for legacy servers', () => {
+    renderPage();
+    expect(screen.queryByText('oauth_proxy.title')).toBeNull();
+  });
+
+  test('sends only the selected provider proxy and clears the input after submission', async () => {
+    mocks.proxySupported = true;
+    renderPage();
+    const fields = screen.getAllByLabelText('oauth_proxy.url') as HTMLInputElement[];
+    const toggles = screen.getAllByLabelText('oauth_proxy.save');
+    const index = fields.findIndex(field => field.closest('#oauth-provider-xai'));
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(fields[index].type).toBe('password');
+    fireEvent.change(fields[index],{target:{value:'http://fixture:secret@proxy.invalid:8080'}});
+    fireEvent.click(toggles[index]);
+    await startXaiLogin();
+    expect(mocks.startAuth).toHaveBeenCalledWith('xai','device',
+      {proxy_url:'http://fixture:secret@proxy.invalid:8080',save_proxy:true}, mocks.connection);
+    expect(fields.every(field=>field.value==='')).toBe(true);
+    expect(document.body.textContent).not.toContain('secret');
+  });
+
+  test('drops a draft proxy when switching connections', () => {
+    mocks.proxySupported = true;
+    const view=renderPage();
+    fireEvent.change(screen.getAllByLabelText('oauth_proxy.url')[0],{target:{value:'direct'}});
+    mocks.generation++;
+    view.rerender(<MemoryRouter><OAuthPage/></MemoryRouter>);
+    expect((screen.getAllByLabelText('oauth_proxy.url')[0] as HTMLInputElement).value).toBe('');
+  });
+
   test('stops polling and displays the backend error', async () => {
     mocks.getAuthStatus.mockResolvedValue({ status: 'error', error: 'access denied' });
     renderPage();
@@ -152,7 +192,7 @@ describe('xAI device OAuth', () => {
       fireEvent.click(screen.getByText('auth_login.xai_oauth_cancel'));
       await Promise.resolve();
     });
-    expect(mocks.cancelAuth).toHaveBeenCalledWith('xai-state');
+    expect(mocks.cancelAuth).toHaveBeenCalledWith('xai-state', mocks.connection);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6000);
@@ -180,7 +220,7 @@ describe('xAI device OAuth', () => {
       'auth_login.xai_oauth_timeout',
       'error'
     );
-    expect(mocks.cancelAuth).toHaveBeenCalledWith('short-lived-state');
+    expect(mocks.cancelAuth).toHaveBeenCalledWith('short-lived-state', mocks.connection);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6000);
@@ -194,7 +234,7 @@ describe('xAI device OAuth', () => {
     await startXaiLogin();
 
     view.unmount();
-    expect(mocks.cancelAuth).toHaveBeenCalledWith('xai-state');
+    expect(mocks.cancelAuth).toHaveBeenCalledWith('xai-state', mocks.connection);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6000);

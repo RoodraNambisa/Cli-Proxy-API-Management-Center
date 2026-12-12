@@ -637,7 +637,7 @@ function OAuthLoginPage() {
                             onClick={() => void cancelAuth(provider.id)}
                             loading={state.cancelling}
                           >
-                            {t('common.cancel')}
+                            {t(provider.id === 'xai' ? 'auth_login.xai_oauth_cancel' : 'common.cancel')}
                           </Button>
                         )}
                       </div>
