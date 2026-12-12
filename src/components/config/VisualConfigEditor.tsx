@@ -3,8 +3,7 @@ import { ChatGptWebImageAggregation } from '@/features/chatgptWeb/components/Cha
 import { ChatGptWebGIFAspectRatio } from '@/features/chatgptWeb/components/ChatGptWebGIFAspectRatio';
 import { ChatGptWebImageFormatsEditor } from '@/features/chatgptWeb/components/ChatGptWebImageFormatsEditor';
 import { NetworkSettingsEditor } from '@/features/network/NetworkSettingsEditor';
-import { useOpenAIVideoSupport } from '@/features/network/useNetworkSupport';
-import { useNetworkSupport } from '@/features/network/useNetworkSupport';
+import { useNetworkSupport, useOpenAIVideoSupport } from '@/features/network/useNetworkSupport';
 import { CodexIdentityEditor, useCodexIdentitySupport } from '@/features/codexIdentity/CodexIdentityEditor';
 import trafficStyles from '@/features/traffic/Traffic.module.scss';
 import { QueueFields } from '@/features/traffic/QueueFields';

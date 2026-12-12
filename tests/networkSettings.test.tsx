@@ -99,7 +99,15 @@ it('loads and saves the video credential lifetime independently of Grok settings
     result.current.loadVisualValuesFromYaml(raw);
   });
   expect(result.current.visualValues.videoBindingTTL).toBe('3h');
-  for (const value of ['0s', '-3h', 'invalid', '']) {
+  for (const value of [
+    '0s',
+    '-3h',
+    'invalid',
+    '',
+    '9223372036854775808ns',
+    '0.01ns',
+    'x'.repeat(129),
+  ]) {
     act(() => result.current.setVisualValues({ videoBindingTTL: value }));
     expect(result.current.visualValidationErrors.videoBindingTTL).toBe('video_binding_ttl');
   }

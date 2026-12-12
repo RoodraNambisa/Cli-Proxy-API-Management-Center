@@ -123,22 +123,38 @@ export function validPool(pool?: PoolSettings | null) {
   const count = pool['max-idle-conns-per-host'] ?? 2;
   const duration = pool['idle-conn-timeout'] ?? '300s';
   if (!Number.isInteger(count) || count < 0 || count > 100) return false;
-  if (duration === '0') return true;
-  return durationSeconds(duration) <= 3600;
+  const nanos = durationNanos(duration);
+  return nanos !== null && nanos <= 3600n * 1_000_000_000n;
 }
-function durationSeconds(duration: string) {
-  const unit = { h: 3600, m: 60, s: 1, ms: 0.001, us: 1e-6, µs: 1e-6, μs: 1e-6, ns: 1e-9 };
-  let seconds = 0;
-  const rest = duration.replace(
-    /(\d+(?:\.\d*)?|\.\d+)(ms|us|µs|μs|ns|h|m|s)/g,
-    (_, number: string, suffix: keyof typeof unit) => {
-      seconds += Number(number) * unit[suffix];
-      return '';
-    }
-  );
-  return duration !== '' && !rest ? seconds : NaN;
+
+// Preserve Go's nanosecond bounds even for values above Number.MAX_SAFE_INTEGER.
+function durationNanos(duration: string): bigint | null {
+  if (duration === '0') return 0n;
+  if (!duration || duration.length > 128) return null;
+  const unit = {
+    h: 3600_000_000_000n,
+    m: 60_000_000_000n,
+    s: 1_000_000_000n,
+    ms: 1_000_000n,
+    us: 1000n,
+    µs: 1000n,
+    μs: 1000n,
+    ns: 1n,
+  };
+  const token = /(\d+(?:\.\d*)?|\.\d+)(ms|us|µs|μs|ns|h|m|s)/y;
+  let total = 0n;
+  while (token.lastIndex < duration.length) {
+    const match = token.exec(duration);
+    if (!match) return null;
+    const [whole, fraction = ''] = match[1].split('.');
+    const scale = unit[match[2] as keyof typeof unit];
+    total += (BigInt(whole + fraction) * scale) / 10n ** BigInt(fraction.length);
+    if (total >= 2n ** 63n) return null;
+  }
+  return total;
 }
+
 export function validVideoBindingTTL(duration: string) {
-  const seconds = durationSeconds(duration.trim());
-  return seconds >= 1e-9 && seconds <= 9223372036.854775;
+  const nanos = durationNanos(duration.trim());
+  return nanos !== null && nanos > 0n;
 }

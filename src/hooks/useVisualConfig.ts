@@ -2350,7 +2350,9 @@ function getNextDirtyFields(
   if (patch.videoBindingTTL !== undefined) {
     updateDirty('videoBindingTTL', nextValues.videoBindingTTL === baselineValues.videoBindingTTL);
   }
-  if (patch.network) updateDirty('network',JSON.stringify(nextValues.network)===JSON.stringify(baselineValues.network));
+  if (patch.network) {
+    updateDirty('network', JSON.stringify(nextValues.network) === JSON.stringify(baselineValues.network));
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'grok')) {
     updateDirty('grok', JSON.stringify(nextValues.grok) === JSON.stringify(baselineValues.grok));
   }
@@ -4157,8 +4159,8 @@ export function useVisualConfig() {
           if (state.dirtyFields.size === 1) return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
         }
         if (state.dirtyFields.has('network')) {
-          writeNetwork(doc,values.network,baselineValues.network);
-          if(state.dirtyFields.size===1) return doc.toString({indent:2,lineWidth:120,minContentWidth:0});
+          writeNetwork(doc, values.network, baselineValues.network);
+          if (state.dirtyFields.size === 1) return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
         }
         if (state.dirtyFields.size === 1 && state.dirtyFields.has('grok')) {
           writeGrokConfig(doc, values.grok, baselineValues.grok);
@@ -5493,7 +5495,7 @@ export function useVisualConfig() {
         return currentYaml;
       }
     },
-    [state.dirtyFields, baselineValues.network, baselineValues.codexTimeContext, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues]
+    [state.dirtyFields, baselineValues, visualValues]
   );
 
   const setVisualValues = useCallback((newValues: Partial<VisualConfigValues>) => {
