@@ -21,6 +21,7 @@ interface ModelInputListProps {
   showThinking?: boolean;
   showInputModalities?: boolean;
   showCompatibility?: boolean;
+  showCodexOptions?: boolean;
   hideAddButton?: boolean;
   onAdd?: () => void;
   className?: string;
@@ -43,6 +44,7 @@ export function ModelInputList({
   showThinking = false,
   showInputModalities = false,
   showCompatibility = false,
+  showCodexOptions = false,
   hideAddButton = false,
   onAdd,
   className = '',
@@ -153,6 +155,18 @@ export function ModelInputList({
               }}
             />
           )}
+          {showCodexOptions && (
+            <div className="form-group">
+              <ToggleSwitch
+                checked={entry['support-configuration-update'] === true}
+                label={t('codex_work.update')}
+                ariaLabel={t('codex_work.update') + ' ' + (index + 1)}
+                disabled={disabled}
+                onChange={enabled => onChange(currentEntries.map((current, idx) => idx === index ? { ...current, 'support-configuration-update': enabled } : current))}
+              />
+              <p className="hint">{t('codex_work.update_hint')}</p>
+            </div>
+          )}
           {showCompatibility && (
             <div className="form-group">
               <ToggleSwitch
@@ -167,6 +181,7 @@ export function ModelInputList({
           )}
           {showThinking && (
             <ModelThinkingEditor
+              showWorkModes={showCodexOptions}
               index={index}
               value={entry.thinking}
               disabled={disabled}

@@ -1,4 +1,12 @@
 {
+  "codex_work": {
+    "modes": "工作模式",
+    "persistent": "持續工作（Persistent）",
+    "ultra": "多代理（Ultra）",
+    "mode_hint": "請依管道能力選擇。持續工作需要模型目錄提供工作預算。",
+    "update": "支援對話中切換推理強度",
+    "update_hint": "啟用後保留每次調整，關閉時按最後一次選擇傳送。"
+  },
   "catalog_update": {
     "catalog": "通用模型目錄",
     "codex-catalog": "Codex 用戶端目錄",

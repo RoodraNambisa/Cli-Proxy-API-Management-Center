@@ -90,6 +90,7 @@ const normalizeModelEntries = (entries: ModelEntry[]) =>
       maxContextLength: entry.maxContextLength,
       thinking: copyModelThinking(entry.thinking),
       isCompat: entry.isCompat === true,
+      'support-configuration-update': entry['support-configuration-update'] === true,
     });
     return acc;
   }, []);
@@ -152,6 +153,7 @@ export function AiProvidersCodexEditPage({
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   const disableControls = connectionStatus !== 'connected';
 
+  const workModesSupported = useConfigStore(state => state.config?.raw?.['codex-work-modes-supported'] === true);
   const fetchConfig = useConfigStore((state) => state.fetchConfig);
   const updateConfigValue = useConfigStore((state) => state.updateConfigValue);
   const clearCache = useConfigStore((state) => state.clearCache);
@@ -792,6 +794,7 @@ export function AiProvidersCodexEditPage({
                 showDisplayName
                 showContextLength
                 showThinking
+                showCodexOptions={provider === 'codex' && workModesSupported}
                 showCompatibility
                 entries={form.modelEntries}
                 onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}

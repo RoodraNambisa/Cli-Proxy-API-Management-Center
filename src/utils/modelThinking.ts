@@ -9,12 +9,14 @@ const own = (value: object, key: string) => Object.prototype.hasOwnProperty.call
 
 /** Draft snapshots must also accept temporarily invalid numeric input. */
 export const copyModelThinking = (value?: ModelThinking): ModelThinking | undefined =>
-  value === undefined ? undefined : { ...value, ...(value.levels ? { levels: [...value.levels] } : {}) };
+  value === undefined ? undefined : { ...value, ...(value.modes ? { modes: [...value.modes] } : {}), ...(value.levels ? { levels: [...value.levels] } : {}) };
 
 export const areModelThinkingEqual = (left?: ModelThinking, right?: ModelThinking): boolean => {
   if (left === undefined || right === undefined) return left === right;
   if (!Object.is(left.min ?? 0, right.min ?? 0) || !Object.is(left.max ?? 0, right.max ?? 0)) return false;
   if (Boolean(left.zeroAllowed) !== Boolean(right.zeroAllowed) || Boolean(left.dynamicAllowed) !== Boolean(right.dynamicAllowed)) return false;
+  const modes = left.modes ?? [];
+  if (modes.length !== (right.modes?.length ?? 0) || modes.some((mode, i) => mode !== right.modes?.[i])) return false;
   const a = left.levels ?? [];
   const b = right.levels ?? [];
   return a.length === b.length && a.every((level, index) => level === b[index]);
@@ -55,6 +57,12 @@ export const normalizeModelThinking = (value: unknown): ModelThinking | undefine
     if (typeof flag !== 'boolean') throw new Error('Model thinking flags must be booleans');
     result[target] = flag;
   }
+  if (raw.modes != null) {
+    if (!Array.isArray(raw.modes) || raw.modes.some((value) => typeof value !== 'string' || !['persistent','ultra'].includes(value.trim().toLowerCase()))) {
+      throw new Error('Unsupported Codex work mode');
+    }
+    result.modes = [...raw.modes];
+  } else delete result.modes;
   if (raw.levels !== undefined && raw.levels !== null) {
     if (!Array.isArray(raw.levels) || raw.levels.some((level) => typeof level !== 'string' || !levels.has(level.trim().toLowerCase()))) {
       throw new Error('Model thinking levels must use supported reasoning levels');

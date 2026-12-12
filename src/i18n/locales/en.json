@@ -1,4 +1,12 @@
 {
+  "codex_work": {
+    "modes": "Work modes",
+    "persistent": "Persistent",
+    "ultra": "Ultra",
+    "mode_hint": "Choose supported modes. Persistent requires a turn budget in the model catalog.",
+    "update": "Allow mid-conversation effort changes",
+    "update_hint": "Keep the ordered adjustments when enabled. Otherwise send the latest selected effort."
+  },
   "catalog_update": {
     "catalog": "Model catalog",
     "codex-catalog": "Codex client catalog",

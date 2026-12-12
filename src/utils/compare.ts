@@ -26,8 +26,8 @@ export function areKeyValueEntriesEqual(
 }
 
 export function areModelEntriesEqual(
-  a: readonly { name: string; alias: string; displayName?: string; maxContextLength?: number; thinking?: ModelThinking; isCompat?: boolean; inputModalities?: readonly string[] }[],
-  b: readonly { name: string; alias: string; displayName?: string; maxContextLength?: number; thinking?: ModelThinking; isCompat?: boolean; inputModalities?: readonly string[] }[]
+  a: readonly { name: string; alias: string; displayName?: string; maxContextLength?: number; thinking?: ModelThinking; 'support-configuration-update'?: boolean; isCompat?: boolean; inputModalities?: readonly string[] }[],
+  b: readonly { name: string; alias: string; displayName?: string; maxContextLength?: number; thinking?: ModelThinking; 'support-configuration-update'?: boolean; isCompat?: boolean; inputModalities?: readonly string[] }[]
 ): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
@@ -39,6 +39,7 @@ export function areModelEntriesEqual(
     if ((left.maxContextLength ?? 0) !== (right.maxContextLength ?? 0)) return false;
     if (!areStringArraysEqual(left.inputModalities ?? [], right.inputModalities ?? [])) return false;
     if (!areModelThinkingEqual(left.thinking, right.thinking)) return false;
+    if (Boolean(left['support-configuration-update']) !== Boolean(right['support-configuration-update'])) return false;
     if ((left.isCompat === true) !== (right.isCompat === true)) return false;
   }
   return true;

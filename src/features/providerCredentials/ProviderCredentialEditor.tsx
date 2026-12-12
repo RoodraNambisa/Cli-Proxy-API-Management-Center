@@ -1,3 +1,4 @@
+import { isValidModelThinking, serializeModelThinking } from '@/utils/modelThinking';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
@@ -31,10 +32,12 @@ const kinds: ProviderKind[] = [
 ];
 export function ProviderCredentialEditor({
   id,
+  workModesSupported = false,
   onClose,
   onSaved,
 }: {
   id?: string;
+  workModesSupported?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -159,8 +162,16 @@ export function ProviderCredentialEditor({
       const patch = Object.fromEntries(
         Object.entries(values).filter(([key]) => allowed.includes(key))
       ) as CredentialValues;
-      if (Array.isArray(patch.models))
+      if (Array.isArray(patch.models)) {
         patch.models = patch.models.filter((model) => String(model.name ?? '').trim());
+        if (kind === 'codex' && workModesSupported) {
+          if (patch.models.some(model => !isValidModelThinking(model.thinking))) {
+            throw new Error(t('model_thinking.invalid'));
+          }
+          patch.models = patch.models.map(model => model.thinking ?
+            { ...model, thinking: serializeModelThinking(model.thinking) } : model);
+        }
+      }
       if (detail) await providerCredentialsApi.save(detail, patch, connection, signal);
       else await providerCredentialsApi.create(kind, patch, connection, signal);
       if (!signal.aborted) {
@@ -437,6 +448,9 @@ export function ProviderCredentialEditor({
               />
             </div>
             <ModelInputList
+              showThinking={kind === 'codex' && workModesSupported}
+              showCompatibility={kind === 'codex' && workModesSupported}
+              showCodexOptions={kind === 'codex' && workModesSupported}
               entries={
                 models.map((model) => {
                   const normalized = normalizeModelAliases([model])?.[0] ?? model;

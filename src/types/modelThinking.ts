@@ -4,5 +4,6 @@ export interface ModelThinking {
   zeroAllowed?: boolean;
   dynamicAllowed?: boolean;
   levels?: string[];
+  modes?: string[];
   [key: string]: unknown;
 }

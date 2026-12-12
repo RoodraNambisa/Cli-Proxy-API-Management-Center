@@ -1723,6 +1723,7 @@ export function AuthFilesPage() {
     <div className={styles.container}>
       {apiEditor && (
         <ProviderCredentialEditor
+          workModesSupported={fillOrderCapability?.['codex-work-modes-supported'] === true}
           key={apiEditor.id ?? 'new'}
           id={apiEditor.id}
           onClose={() => setApiEditor(null)}

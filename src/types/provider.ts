@@ -13,6 +13,7 @@ export interface ModelAlias {
   maxContextLength?: number;
   thinking?: ModelThinking;
   isCompat?: boolean;
+  'support-configuration-update'?: boolean;
   priority?: number;
   testModel?: string;
   [key: string]: unknown;

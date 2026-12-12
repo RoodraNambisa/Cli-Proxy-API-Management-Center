@@ -12,11 +12,13 @@ interface ModelThinkingEditorProps {
   onChange: (value: ModelThinking | undefined) => void;
   index: number;
   disabled?: boolean;
+  showWorkModes?: boolean;
 }
 
-export function ModelThinkingEditor({ value, onChange, index, disabled = false }: ModelThinkingEditorProps) {
+export function ModelThinkingEditor({ value, onChange, index, disabled = false, showWorkModes = false }: ModelThinkingEditorProps) {
   const { t } = useTranslation();
   const selected = new Set(value?.levels?.map((level) => level.trim().toLowerCase()) ?? []);
+  const modes = new Set(value?.modes?.map((mode) => mode.trim().toLowerCase()) ?? []);
   const valid = isValidModelThinking(value);
   const patch = (update: Partial<ModelThinking>) => {
     const next = { ...value, ...update };
@@ -52,6 +54,27 @@ export function ModelThinkingEditor({ value, onChange, index, disabled = false }
             ))}
           </div>
         </fieldset>
+        {showWorkModes && (
+          <fieldset className={styles.levels} disabled={disabled}>
+            <legend>{t('codex_work.modes')}</legend>
+            <div className={styles.flags}>
+              {['persistent', 'ultra'].map(mode => (
+                <SelectionCheckbox
+                  key={mode}
+                  label={t('codex_work.' + mode)}
+                  ariaLabel={t('codex_work.' + mode) + ' ' + ordinal}
+                  checked={modes.has(mode)}
+                  onChange={checked => {
+                    const next = new Set(modes);
+                    if (checked) next.add(mode); else next.delete(mode);
+                    patch({ modes: next.size ? [...next] : undefined });
+                  }}
+                />
+              ))}
+            </div>
+            <p className="hint">{t('codex_work.mode_hint')}</p>
+          </fieldset>
+        )}
         <div className={styles.budgets}>
           {(['min', 'max'] as const).map((field) => (
             <Input
