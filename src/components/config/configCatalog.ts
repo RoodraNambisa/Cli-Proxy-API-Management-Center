@@ -91,6 +91,7 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
       'errorResponseRewrites',
       'responseModelRewrite',
       'fixedErrorCooldowns',
+      'cooldown',
       'noCooldownStatusCodes',
     ],
   },
@@ -425,6 +426,10 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     ],
   },
   {
+    id: 'config-rebind-policy', pageId: 'global-network',
+    labelKey: 'route_policy.policy', yamlKeys: ['routing.session-affinity-rebind-on', 'routing.session-affinity-rebind-on-models'],
+  },
+  {
     id: 'config-session-affinity-capacity-spillover', pageId: 'global-network',
     labelKey: 'fill_order.spillover', yamlKeys: ['routing.session-affinity-capacity-spillover', 'routing.priority-overrides[].session-affinity-capacity-spillover'],
     aliases: ['临时借号', 'sticky spillover'],
@@ -538,6 +543,12 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'global-request',
     labelKey: 'config_management.visual.sections.quota.fixed_error_cooldowns',
     yamlKeys: ['fixed-error-cooldowns'],
+  },
+  {
+    id: 'config-cooldown-policy',
+    pageId: 'global-request',
+    labelKey: 'route_policy.cooling',
+    yamlKeys: ['transient-error-cooldown-seconds', 'save-cooldown-status', 'model-level-cooling'],
   },
   {
     id: 'config-no-cooldown-status-codes',

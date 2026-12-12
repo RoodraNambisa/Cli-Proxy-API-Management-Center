@@ -1692,6 +1692,7 @@ export function getVisualConfigValidationErrors(
       MAX_CODEX_SESSION_IDENTITY_POOL_SIZE,
       'integer_range_1_64'
     ),
+    cooldownSeconds: getIntegerError(values.cooldownSeconds) || Number(values.cooldownSeconds) < -1 || Number(values.cooldownSeconds) > 9223372036 ? 'integer' : undefined,
     noCooldownStatusCodes: getHttpStatusListError(values.noCooldownStatusCodes),
     chatgptWebImageUsageModelProfiles: imageUsageProfilesInvalid(values.chatgptWebImageUsageProfile, values.chatgptWebImageUsageModelProfiles, values.chatgptWebImageModels, values.images.imageModel) ? 'image_usage_profiles' : undefined,
     chatgptWebModelOutputFormats: imageFormatsInvalid(values.chatgptWebModelOutputFormats, values.chatgptWebImageModels, values.images.imageModel) ? 'image_output_formats' : undefined,
@@ -2952,6 +2953,9 @@ function getNextDirtyFields(
       nextValues.maxRetryInterval === baselineValues.maxRetryInterval
     );
   }
+  for (const key of ['routingRebind', 'routingNeverModels', 'cooldownPersist', 'cooldownSeconds', 'cooldownScopes'] as const) {
+    if (Object.prototype.hasOwnProperty.call(patch, key)) updateDirty(key, JSON.stringify(nextValues[key]) === JSON.stringify(baselineValues[key]));
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'noCooldownStatusCodes')) {
     updateDirty(
       'noCooldownStatusCodes',
@@ -3960,6 +3964,11 @@ export function useVisualConfig() {
         requestRetry: String(parsed['request-retry'] ?? ''),
         maxRetryCredentials: String(parsed['max-retry-credentials'] ?? ''),
         maxRetryInterval: String(parsed['max-retry-interval'] ?? ''),
+        routingRebind: routing?.['session-affinity-rebind-on'] === 'never' ? 'never' : routing?.['session-affinity-rebind-on'] === 'quota' ? 'quota' : 'any',
+        routingNeverModels: Array.isArray(routing?.['session-affinity-rebind-on-models']) ? routing['session-affinity-rebind-on-models'].join('\n') : '',
+        cooldownPersist: parsed['save-cooldown-status'] === true,
+        cooldownSeconds: String(parsed['transient-error-cooldown-seconds'] ?? 0),
+        cooldownScopes: Object.fromEntries(Object.entries(asRecord(parsed['model-level-cooling']) ?? {}).filter((entry): entry is [string,boolean] => typeof entry[1] === 'boolean')),
         noCooldownStatusCodes:
           parsed['no-cooldown-status-codes'] === undefined
             ? DEFAULT_VISUAL_VALUES.noCooldownStatusCodes
@@ -4653,6 +4662,18 @@ export function useVisualConfig() {
           }
           deleteIfMapEmpty(doc, ['chatgpt-web']);
         }
+        if (state.dirtyFields.has('cooldownPersist')) doc.setIn(['save-cooldown-status'], values.cooldownPersist);
+        if (state.dirtyFields.has('cooldownSeconds')) doc.setIn(['transient-error-cooldown-seconds'], Number(values.cooldownSeconds));
+        if (state.dirtyFields.has('cooldownScopes')) {
+          const path = ['model-level-cooling'];
+          const existing = asRecord(readMergedYamlField(doc, path)) ?? {};
+          const node = doc.getIn(path, true);
+          if (!isMap(node) || node.has('<<')) doc.setIn(path, doc.createNode(existing));
+          for (const provider of new Set([...Object.keys(existing), ...Object.keys(values.cooldownScopes)])) {
+            if (Object.prototype.hasOwnProperty.call(values.cooldownScopes,provider)) doc.setIn([...path, provider], values.cooldownScopes[provider]);
+            else doc.deleteIn([...path,provider]);
+          }
+        }
         if (docHas(doc, ['no-cooldown-status-codes']) || values.noCooldownStatusCodes.trim()) {
           setIntListFromTextInDoc(doc, ['no-cooldown-status-codes'], values.noCooldownStatusCodes, {
             preserveEmpty: docHas(doc, ['no-cooldown-status-codes']),
@@ -5305,6 +5326,7 @@ export function useVisualConfig() {
         if (
           docHas(doc, ['routing']) ||
           inheritedRouting ||
+          state.dirtyFields.has('routingRebind') || state.dirtyFields.has('routingNeverModels') ||
           values.routingStrategy !== 'round-robin' ||
           values.routingPerAuthRequestLimit !== DEFAULT_VISUAL_VALUES.routingPerAuthRequestLimit ||
           values.routingPerAuthRequestWindowMinutes !==
@@ -5327,6 +5349,11 @@ export function useVisualConfig() {
           }
           ensureMapInDoc(doc, ['routing']);
           doc.setIn(['routing', 'strategy'], values.routingStrategy);
+          if (state.dirtyFields.has('routingRebind')) doc.setIn(['routing','session-affinity-rebind-on'],values.routingRebind);
+          if (state.dirtyFields.has('routingNeverModels')) {
+            const models = Array.from(new Set(values.routingNeverModels.split(/[,，\n]+/).map(model => model.trim()).filter(Boolean)));
+            doc.setIn(['routing','session-affinity-rebind-on-models'],models);
+          }
           if (values.routingStrategy === 'fill-first') {
             const fillFirstRange =
               parsePositiveIntegerString(values.routingFillFirstRange) ??
@@ -5542,7 +5569,7 @@ export function useVisualConfig() {
         return currentYaml;
       }
     },
-    [state.dirtyFields, baselineValues.codexTimeContext, baselineValues.modelCatalogSource, baselineValues.codexCatalogSource, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues, baselineValues.codexStreamBootstrapTimeout, baselineValues.codexResponseSteering, baselineValues]
+    [state.dirtyFields, baselineValues.codexTimeContext, baselineValues.modelCatalogSource, baselineValues.codexCatalogSource, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues, baselineValues.codexStreamBootstrapTimeout, baselineValues.codexResponseSteering, baselineValues, baselineValues.routingAdmission, baselineValues.trafficVisibility, baselineValues.codexIdentityConfuseRequireSessionAffinity, baselineValues.codexIdentityConfuseRestoreResponse]
   );
 
   const setVisualValues = useCallback((newValues: Partial<VisualConfigValues>) => {

@@ -5,7 +5,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { useNotificationStore, useThemeStore } from '@/stores';
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { apiClient } from '@/services/api/client';
+import { useAuthStore, useConfigStore, useNotificationStore, useThemeStore } from '@/stores';
 import { oauthApi, type OAuthProvider } from '@/services/api/oauth';
 import { authFilesApi } from '@/services/api/authFiles';
 import { vertexApi, type VertexImportResponse } from '@/services/api/vertex';
@@ -21,6 +23,9 @@ import iconGrok from '@/assets/icons/grok.svg';
 import iconGrokDark from '@/assets/icons/grok-dark.svg';
 
 interface ProviderState {
+  loginProxy?: string;
+  saveProxy?: boolean;
+  proxied?: boolean;
   url?: string;
   state?: string;
   status?: 'idle' | 'waiting' | 'success' | 'error';
@@ -129,6 +134,14 @@ const formatCountdown = (seconds: number): string => {
 };
 
 export function OAuthPage() {
+  const key = useAuthStore(state => JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration]));
+  return <OAuthLoginPage key={key} />;
+}
+
+function OAuthLoginPage() {
+  const [connection] = useState(()=>apiClient.captureConnection());
+  const loginProxySupported = useConfigStore(state => state.config?.raw?.['oauth-login-proxy-supported'] === true);
+  const mounted = useRef(false);
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -166,17 +179,19 @@ export function OAuthPage() {
   }, []);
 
   useEffect(() => {
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       clearTimers();
       const pendingStates = Object.values(activeSessions.current).filter((state): state is string =>
         Boolean(state)
       );
       activeSessions.current = {};
       pendingStates.forEach((state) => {
-        void oauthApi.cancelAuth(state).catch(() => {});
+        void oauthApi.cancelAuth(state,connection).catch(() => {});
       });
     };
-  }, [clearTimers]);
+  }, [clearTimers, connection]);
 
   useEffect(() => {
     if (!requestedProvider) return undefined;
@@ -276,7 +291,7 @@ export function OAuthPage() {
       cancelling: false,
     });
     if (options?.cancelPending && pendingState) {
-      void oauthApi.cancelAuth(pendingState).catch(() => {});
+      void oauthApi.cancelAuth(pendingState,connection).catch(() => {});
     }
   };
 
@@ -309,7 +324,8 @@ export function OAuthPage() {
     clearPollingTimer(provider);
     const timer = window.setInterval(async () => {
       try {
-        const res = await oauthApi.getAuthStatus(state);
+        const res = await oauthApi.getAuthStatus(state,connection);
+        if (!mounted.current || pollingTimers.current[provider] !== timer) return;
         if (res.status === 'ok') {
           completeProviderAuth(provider);
           showNotification(t(getAuthKey(provider, 'oauth_status_success')), 'success');
@@ -322,8 +338,9 @@ export function OAuthPage() {
           );
         }
       } catch (err: unknown) {
+        if (!mounted.current || pollingTimers.current[provider] !== timer) return;
         const message = getErrorMessage(err) || t(getAuthKey(provider, 'oauth_polling_error'));
-        failProviderAuth(provider, message, { cancelPending: provider === 'xai' });
+        failProviderAuth(provider, message, { cancelPending: true });
         showNotification(`${t(getAuthKey(provider, 'oauth_polling_error'))} ${message}`, 'error');
       }
     }, 3000);
@@ -332,15 +349,20 @@ export function OAuthPage() {
 
   const startAuth = async (provider: OAuthProvider) => {
     clearProviderTimers(provider);
+    const proxyUrl = loginProxySupported ? states[provider]?.loginProxy?.trim() : undefined;
+    const proxy = proxyUrl ? { proxy_url:proxyUrl,save_proxy:states[provider]?.saveProxy === true } : undefined;
     const previousState = activeSessions.current[provider];
     delete activeSessions.current[provider];
-    if (provider === 'xai' && previousState) {
-      void oauthApi.cancelAuth(previousState).catch(() => {});
+    if (previousState) {
+      void oauthApi.cancelAuth(previousState,connection).catch(() => {});
     }
     updateProviderState(provider, {
       url: undefined,
       state: undefined,
       status: 'waiting',
+      loginProxy: '',
+      saveProxy: false,
+      proxied: Boolean(proxy),
       polling: true,
       error: undefined,
       callbackStatus: undefined,
@@ -352,7 +374,11 @@ export function OAuthPage() {
       cancelling: false,
     });
     try {
-      const res = await oauthApi.startAuth(provider, provider === 'xai' ? xaiFlow : undefined);
+      const res = await oauthApi.startAuth(provider, provider === 'xai' ? xaiFlow : undefined,proxy,connection);
+      if (!mounted.current) {
+        if (res.state && (proxy || provider === 'xai')) void oauthApi.cancelAuth(res.state, connection).catch(()=>{});
+        return;
+      }
       if (!res.state) {
         const message = t('auth_login.missing_state');
         updateProviderState(provider, {
@@ -365,7 +391,7 @@ export function OAuthPage() {
         showNotification(message, 'error');
         return;
       }
-      if (provider === 'xai') {
+      if (provider === 'xai' || proxy) {
         activeSessions.current[provider] = res.state;
       }
       updateProviderState(provider, {
@@ -382,7 +408,8 @@ export function OAuthPage() {
       }
       startPolling(provider, res.state);
     } catch (err: unknown) {
-      const message = getErrorMessage(err);
+      if (!mounted.current) return;
+      const message = proxy ? t('oauth_proxy.failure') : getErrorMessage(err);
       updateProviderState(provider, { status: 'error', error: message, polling: false });
       showNotification(
         `${t(getAuthKey(provider, 'oauth_start_error'))}${message ? ` ${message}` : ''}`,
@@ -417,11 +444,12 @@ export function OAuthPage() {
     clearProviderTimers(provider);
     delete activeSessions.current[provider];
     try {
-      await oauthApi.cancelAuth(state);
+      const response = await oauthApi.cancelAuth(state,connection);
+      if (!response.cancelled) throw new Error(t('oauth_proxy.cancel_failed'));
       resetProviderAttempt(provider);
-      showNotification(t('auth_login.xai_oauth_cancelled'), 'success');
+      showNotification(t('oauth_proxy.cancelled'), 'success');
     } catch (err: unknown) {
-      const message = getErrorMessage(err) || t('auth_login.xai_oauth_cancel_failed');
+      const message = getErrorMessage(err) || t('oauth_proxy.cancel_failed');
       updateProviderState(provider, {
         status: 'error',
         error: message,
@@ -429,7 +457,7 @@ export function OAuthPage() {
         cancelling: false,
         remainingSeconds: undefined,
       });
-      showNotification(`${t('auth_login.xai_oauth_cancel_failed')} ${message}`, 'error');
+      showNotification(`${t('oauth_proxy.cancel_failed')} ${message}`, 'error');
     }
   };
 
@@ -445,7 +473,7 @@ export function OAuthPage() {
       callbackError: undefined,
     });
     try {
-      await oauthApi.submitCallback(provider, redirectUrl);
+      await oauthApi.submitCallback(provider, redirectUrl,connection);
       updateProviderState(provider, { callbackSubmitting: false, callbackStatus: 'success' });
       showNotification(t('auth_login.oauth_callback_success'), 'success');
     } catch (err: unknown) {
@@ -572,6 +600,19 @@ export function OAuthPage() {
               >
                 <div className={styles.cardContent}>
                   <div className={styles.cardHint}>{t(provider.hintKey)}</div>
+                  {loginProxySupported && (
+                    <details>
+                      <summary>{t('oauth_proxy.title')}</summary>
+                      <Input type="password" autoComplete="new-password" spellCheck={false}
+                        label={t('oauth_proxy.url')} hint={t('oauth_proxy.hint')}
+                        placeholder="http://host:port" value={state.loginProxy ?? ''} disabled={state.polling}
+                        onChange={e => updateProviderState(provider.id,{loginProxy:e.target.value,
+                          saveProxy:e.target.value.trim()?state.saveProxy:false})}/>
+                      <ToggleSwitch label={t('oauth_proxy.save')} checked={Boolean(state.saveProxy)}
+                        disabled={state.polling || !state.loginProxy?.trim()}
+                        onChange={saveProxy => updateProviderState(provider.id,{saveProxy})}/>
+                    </details>
+                  )}
                   {provider.id === 'xai' && <Select ariaLabel={t('config_management.grok.login_flow')} value={xaiFlow} disabled={state.polling} onChange={(value) => setXaiFlow(value as 'device' | 'pkce')} options={[{value: 'device', label: t('config_management.grok.device')}, {value: 'pkce', label: t('config_management.grok.pkce')}]} />}
                   {provider.id === 'xai' && state.flow === 'pkce' && state.status === 'waiting' && <p className={styles.cardHint}>{t('config_management.grok.pkce_hint')} {typeof state.remainingSeconds === 'number' && formatCountdown(state.remainingSeconds)}</p>}
                   {state.url && (
@@ -589,14 +630,14 @@ export function OAuthPage() {
                         >
                           {t(getAuthKey(provider.id, 'open_link'))}
                         </Button>
-                        {provider.id === 'xai' && state.status === 'waiting' && (
+                        {(provider.id === 'xai' || state.proxied) && state.status === 'waiting' && (
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => void cancelAuth(provider.id)}
                             loading={state.cancelling}
                           >
-                            {t('auth_login.xai_oauth_cancel')}
+                            {t(provider.id === 'xai' ? 'auth_login.xai_oauth_cancel' : 'common.cancel')}
                           </Button>
                         )}
                       </div>

@@ -1117,6 +1117,8 @@ export function VisualConfigEditor({
   const clientTools = values.codexClientTools;
   const changeClientTools = (patch: Partial<CodexClientTools>) =>
     onChange({ codexClientTools: { ...clientTools, ...patch } });
+  const rebindSupported = useConfigStore(state => state.config?.raw?.['session-affinity-rebind-supported'] === true);
+  const cooldownSupported = useConfigStore(state => state.config?.raw?.['cooldown-policy-supported'] === true);
   const spilloverSupported = useConfigStore(state => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true);
   const catalogSourcesSupported = useConfigStore(state => state.config?.raw?.['model-catalog-management-supported'] === true);
   const imagePrioritySupported = useConfigStore(state => state.config?.raw?.[AUTH_IMAGE_PRIORITY_CAPABILITY] === true);
@@ -1282,6 +1284,7 @@ export function VisualConfigEditor({
     'routingSessionAffinity',
     'routingSessionAffinityUseHistory',
     'routingSessionAffinityAcrossPriorities',
+    'routingRebind', 'routingNeverModels',
     'routingSessionAffinityCapacitySpillover',
     'routingSessionAffinitySubagents',
     'routingSessionAffinityLCP',
@@ -1812,7 +1815,7 @@ export function VisualConfigEditor({
         oauthRequestScopedErrorsErrorCount +
         errorResponseRewritesErrorCount +
         fixedErrorCooldownsErrorCount +
-        countErrors(['noCooldownStatusCodes']) +
+        countErrors(['noCooldownStatusCodes','cooldownSeconds']) +
         requestBodyErrorCount,
       'global-observability': countErrors([
         'logsMaxTotalSizeMb',
@@ -5383,6 +5386,7 @@ export function VisualConfigEditor({
                       'config-force-model-prefix',
                       'config-session-affinity',
                       'config-session-affinity-use-history',
+                      'config-rebind-policy',
                       'config-session-affinity-capacity-spillover',
                       'config-session-affinity-across-priorities',
                       'config-session-affinity-subagents',
@@ -5426,6 +5430,50 @@ export function VisualConfigEditor({
                           }
                         />
                       </div>
+                      {rebindSupported && (
+                        <div id="config-rebind-policy" className={styles.pageGroup}>
+                          <FieldShell
+                            labelId="rebind-policy"
+                            label={t('route_policy.policy')}
+                            hint={t('route_policy.policy_hint')}
+                          >
+                            <Select
+                              ariaLabelledBy="rebind-policy"
+                              value={values.routingRebind}
+                              options={(['any', 'quota', 'never'] as const).map((value) => ({
+                                value,
+                                label: t(`route_policy.${value}`),
+                              }))}
+                              disabled={
+                                disabled ||
+                                !values.routingSessionAffinity ||
+                                !values.routingSessionAffinityFailover
+                              }
+                              onChange={(value) =>
+                                onChange({ routingRebind: value as typeof values.routingRebind })
+                              }
+                            />
+                          </FieldShell>
+                          <FieldShell
+                            htmlFor="never-models"
+                            label={t('route_policy.models')}
+                            hint={t('route_policy.models_hint')}
+                          >
+                            <textarea
+                              className={`input ${styles.fieldTextarea}`}
+                              rows={3}
+                              id="never-models"
+                              disabled={
+                                disabled ||
+                                !values.routingSessionAffinity ||
+                                !values.routingSessionAffinityFailover
+                              }
+                              value={values.routingNeverModels}
+                              onChange={(e) => onChange({ routingNeverModels: e.target.value })}
+                            />
+                          </FieldShell>
+                        </div>
+                      )}
                       {spilloverSupported && <div id="config-session-affinity-capacity-spillover" className={styles.pageGroup}><ToggleRow title={t('fill_order.spillover')} description={t('fill_order.spillover_hint')} checked={values.routingSessionAffinityCapacitySpillover} disabled={disabled} onChange={routingSessionAffinityCapacitySpillover => onChange({routingSessionAffinityCapacitySpillover})} /></div>}
                       <div id="config-session-affinity-across-priorities" className={styles.pageGroup}>
                         <ToggleRow
@@ -6268,7 +6316,80 @@ export function VisualConfigEditor({
                       </ConfigTable>
                     )}
                   </SettingsDisclosure>
-                  <SettingsDisclosure
+                    {cooldownSupported && (
+                      <SettingsDisclosure
+                        id="config-cooldown-policy"
+                        title={t('route_policy.cooling')}
+                        description={t('route_policy.cooling_hint')}
+                        focusTarget={focusTarget}
+                        dirty={hasDirtyConfigField(dirtyFields, [
+                          'cooldownScopes',
+                          'cooldownSeconds',
+                          'cooldownPersist',
+                        ])}
+                        errorCount={validationErrors?.cooldownSeconds ? 1 : 0}
+                      >
+                        <SectionGrid>
+                          <ToggleRow
+                            title={t('route_policy.persist')}
+                            description={t('route_policy.persist_hint')}
+                            checked={values.cooldownPersist}
+                            disabled={disabled}
+                            onChange={(cooldownPersist) => onChange({ cooldownPersist })}
+                          />
+                          <FieldShell
+                            htmlFor="cooldown-seconds"
+                            label={t('route_policy.seconds')}
+                            hint={t('route_policy.seconds_hint')}
+                            error={validationErrors?.cooldownSeconds ? t('route_policy.range') : undefined}
+                          >
+                            <input
+                              className="input"
+                              type="number"
+                              id="cooldown-seconds"
+                              min={-1}
+                              max={9223372036}
+                              step={1}
+                              value={values.cooldownSeconds}
+                              disabled={disabled}
+                              aria-invalid={Boolean(validationErrors?.cooldownSeconds)}
+                              onChange={(e) => onChange({ cooldownSeconds: e.target.value })}
+                            />
+                          </FieldShell>
+                          {Array.from(
+                            new Set(['codex', 'claude', 'devin', ...Object.keys(values.cooldownScopes)])
+                          ).map((provider) => (
+                            <FieldShell
+                              key={provider}
+                              labelId={`cooling-${provider}`}
+                              label={t('route_policy.scope', { provider })}
+                            >
+                              <Select
+                                ariaLabelledBy={`cooling-${provider}`}
+                                disabled={disabled}
+                                value={
+                                  values.cooldownScopes[provider] === undefined
+                                    ? ''
+                                    : String(values.cooldownScopes[provider])
+                                }
+                                options={[
+                                  { value: '', label: t('route_policy.inherit') },
+                                  { value: 'true', label: t('route_policy.model') },
+                                  { value: 'false', label: t('route_policy.credential') },
+                                ]}
+                                onChange={(value) => {
+                                  const cooldownScopes = { ...values.cooldownScopes };
+                                  if (!value) delete cooldownScopes[provider];
+                                  else cooldownScopes[provider] = value === 'true';
+                                  onChange({ cooldownScopes });
+                                }}
+                              />
+                            </FieldShell>
+                          ))}
+                        </SectionGrid>
+                      </SettingsDisclosure>
+                    )}
+                    <SettingsDisclosure
                     id="config-no-cooldown-status-codes"
                     title={t(
                       'config_management.settings_center.disclosures.cooldown_exceptions.title'
