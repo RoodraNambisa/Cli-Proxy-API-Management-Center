@@ -1,3 +1,4 @@
+import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import {
   forwardRef,
   useCallback,
@@ -25,7 +26,7 @@ import { readChatGptWebImportConfig, type ChatGptWebImportDraft } from '../chatG
 import styles from './ChatGptWebImportPanel.module.scss';
 
 export type ChatGptWebImportPanelHandle = {
-  save: () => Promise<boolean>;
+  save: (version?: ConfigWriteVersion) => Promise<boolean>;
   reload: () => Promise<void>;
   reset: () => void;
   validate: () => boolean;
@@ -188,7 +189,7 @@ export const ChatGptWebImportPanel = forwardRef<
     return valid;
   }, [parsedDraft.config]);
 
-  const handleSave = useCallback(async (): Promise<boolean> => {
+  const handleSave = useCallback(async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
     if (!dirty) return true;
     if (!snapshot || !parsedDraft.config || saving) return false;
     if (Object.keys(patch).length === 0) {
@@ -197,7 +198,7 @@ export const ChatGptWebImportPanel = forwardRef<
     }
     setSaving(true);
     try {
-      await chatGptWebApi.patchImport(patch);
+      await chatGptWebApi.patchImport(patch, ...version);
       const refreshed = await loadSnapshot(false);
       if (refreshed) {
         showNotification(t('chatgpt_web.import.save_success'), 'success');

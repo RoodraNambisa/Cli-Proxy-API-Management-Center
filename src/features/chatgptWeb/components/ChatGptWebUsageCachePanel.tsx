@@ -1,3 +1,4 @@
+import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import {
   ChatGptWebImageUsageProfiles,
   type ImageUsageProfilesDraft,
@@ -48,7 +49,7 @@ type UsageDraft = {
 type FeatureSupport = 'unknown' | 'supported' | 'unsupported';
 
 export type ChatGptWebUsageCachePanelHandle = {
-  save: () => Promise<boolean>;
+  save: (version?: ConfigWriteVersion) => Promise<boolean>;
   reload: () => Promise<void>;
   reset: () => void;
   validate: () => boolean;
@@ -431,7 +432,7 @@ export const ChatGptWebUsageCachePanel = forwardRef<
     return () => window.clearTimeout(timer);
   }, [focusTarget]);
 
-  const handleSave = useCallback(async (): Promise<boolean> => {
+  const handleSave = useCallback(async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
     if (!dirty) return true;
     if (
       connectionConflict ||
@@ -445,7 +446,7 @@ export const ChatGptWebUsageCachePanel = forwardRef<
     const saveGenerationKey = connectionGenerationKeyRef.current;
     setSaving(true);
     try {
-      await chatGptWebApi.patchUsageCache(parsedDraft.config);
+      await chatGptWebApi.patchUsageCache(parsedDraft.config, ...version);
       if (saveGenerationKey !== connectionGenerationKeyRef.current) return false;
       const refreshed = await loadSnapshot({ notify: false });
       if (saveGenerationKey !== connectionGenerationKeyRef.current) return false;

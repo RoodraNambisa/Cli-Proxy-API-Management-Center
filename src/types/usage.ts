@@ -1,3 +1,4 @@
+import type { UsageModalities } from '@/utils/usage/execution';
 /**
  * 使用统计相关类型
  * 基于原项目 src/modules/usage.js
@@ -51,7 +52,7 @@ export interface ModelPrice {
   outputPricePer1M: number;
 }
 
-export interface UsageTokens {
+export interface UsageTokens extends UsageModalities {
   input_tokens?: number;
   output_tokens?: number;
   reasoning_tokens?: number;

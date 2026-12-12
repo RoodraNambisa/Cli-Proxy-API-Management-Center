@@ -1,3 +1,4 @@
+import { strongConfigETag, type ConfigWriteVersion } from './configVersion';
 import { IMAGE_REFILL_KEYS, readImageRefillRetries, readImageReturnPartial, supportsImageRefill } from '@/features/chatgptWeb/imageRefill';
 import { IMAGE_AGGREGATION_KEY, readImageAggregationConcurrency, supportsImageAggregation } from '@/features/chatgptWeb/imageAggregation';
 import { readImageUsageMode, readImageUsageModelProfiles, supportsImageUsageProfiles } from '@/features/chatgptWeb/imageUsageProfiles';
@@ -18,11 +19,17 @@ import i18n from '@/i18n';
 import { AUTH_IMAGE_PRIORITY_CAPABILITY } from '@/utils/authModelExclusions';
 
 export const configFileApi = {
-  async fetchConfigYaml(connection?: ApiClientConnectionSnapshot, signal?: AbortSignal): Promise<string> {
+  async fetchConfigYaml(
+    connection?: ApiClientConnectionSnapshot,
+    signal?: AbortSignal,
+    onVersion?: (etag: string | undefined) => void
+  ): Promise<string> {
     const request = { responseType: 'text' as const, headers: { Accept: 'application/yaml, text/yaml, text/plain' }, signal };
-    const data: unknown = connection
-      ? await apiClient.getAtConnection(connection, '/config.yaml', request)
-      : (await apiClient.getRaw('/config.yaml', request)).data;
+    const response = connection
+      ? await apiClient.requestRawAtConnection(connection, { ...request, method: 'GET', url: '/config.yaml' })
+      : await apiClient.getRaw('/config.yaml', request);
+    onVersion?.(strongConfigETag(response.headers));
+    const data: unknown = response.data;
     if (typeof data === 'string') return data;
     if (data === undefined || data === null) return '';
     return String(data);
@@ -30,12 +37,28 @@ export const configFileApi = {
 
   async saveConfigYaml(content: string, options: {
     previousContent?: string;
+    version?: ConfigWriteVersion;
     connection?: ApiClientConnectionSnapshot;
     signal?: AbortSignal;
   } = {}): Promise<void> {
     const profileConnectionAtStart = options.connection ?? apiClient.captureConnection();
     const root = parseDocument(content).toJS();
-    const imageScopeRules = parseDocument(content, { merge: true }).toJS()?.['auth-model-exclusions'];
+    const merged = parseDocument(content, { merge: true }).toJS();
+    const imageScopeRules = merged?.['auth-model-exclusions'];
+    const idMode = merged?.['usage-correlation-id-mode'];
+    const needsWindows = merged?.['oauth-settings'] !== undefined;
+    const settingsConnection = idMode !== undefined || needsWindows ? profileConnectionAtStart : undefined;
+    if (settingsConnection) {
+      const config = await apiClient.getAtConnection<Record<string, unknown>>(
+        settingsConnection, '/config', { signal: options.signal }
+      );
+      if (needsWindows && config['oauth-settings-supported'] !== true) {
+        throw new Error(i18n.t('oauth_model_alias.windows_upgrade'));
+      }
+      if (idMode !== undefined && typeof config['usage-correlation-id-mode'] !== 'string') {
+        throw new Error(i18n.t('config_management.visual.sections.system.usage_id_upgrade'));
+      }
+    }
     const needsImagePriority = Array.isArray(imageScopeRules) && imageScopeRules.some(
       rule => rule && Array.isArray(rule['disable-image-generation-priorities']) &&
         rule['disable-image-generation-priorities'].length > 0
@@ -53,7 +76,6 @@ export const configFileApi = {
       }
       if (!supported) throw new Error(i18n.t('auth_image_priority.upgrade'));
     }
-    const merged = parseDocument(content, { merge: true }).toJS();
     const routing = merged?.routing;
     const needsRebind = routing?.['session-affinity-rebind-on'] !== undefined || routing?.['session-affinity-rebind-on-models'] !== undefined;
     const needsCooling = ['model-level-cooling', 'save-cooldown-status', 'transient-error-cooldown-seconds'].some(key => merged?.[key] !== undefined);
@@ -168,7 +190,7 @@ export const configFileApi = {
     const needsRegion = Boolean(
       needsManualRegion || root?.['proxy-ip'] || root?.codex?.['time-context']?.enabled === true
     );
-    const saveConnection = options.connection ?? policyConnection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? spilloverConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
+    const saveConnection = options.connection ?? policyConnection ?? settingsConnection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? spilloverConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
     if (needsRegion) {
       const caps = await apiClient.getAtConnection<{ capabilities?: Record<string, boolean> }>(
         saveConnection!,
@@ -363,22 +385,19 @@ export const configFileApi = {
         throw new Error(i18n.t('chatgpt_web.tls_trust_anchors.connection_changed'));
     }
     if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    if (connection) {
-      await apiClient.putAtConnection(connection, '/config.yaml', content, {
-        signal: options.signal,
-        headers: {
-          'Content-Type': 'application/yaml',
-          Accept: 'application/json, text/plain, */*',
-        },
-      });
-      return;
-    }
-    await apiClient.put('/config.yaml', content, {
+    const request = {
       signal: options.signal,
       headers: {
         'Content-Type': 'application/yaml',
         Accept: 'application/json, text/plain, */*',
       },
-    });
+    };
+    if (options.version) {
+      await options.version.write('PUT', '/config.yaml', content, request);
+    } else if (connection) {
+      await apiClient.putAtConnection(connection, '/config.yaml', content, request);
+    } else {
+      await apiClient.put('/config.yaml', content, request);
+    }
   },
 };

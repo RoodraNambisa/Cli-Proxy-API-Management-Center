@@ -1,3 +1,4 @@
+import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import {
   forwardRef,
   useCallback,
@@ -27,7 +28,7 @@ import {
 import styles from './ChatGptWebBrowserRegionPanel.module.scss';
 
 export type ChatGptWebBrowserRegionPanelHandle = {
-  save: () => Promise<boolean>;
+  save: (version?: ConfigWriteVersion) => Promise<boolean>;
   reload: () => Promise<void>;
   reset: () => void;
   validate: () => boolean;
@@ -197,7 +198,7 @@ export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPa
       if (focusTarget?.startsWith(panelID)) setExpanded(true);
     }, [focusTarget]);
 
-    const save = useCallback(async () => {
+    const save = useCallback(async (...version: [ConfigWriteVersion?]) => {
       if (
         disabled ||
         saving ||
@@ -216,7 +217,7 @@ export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPa
       setSaving(true);
       setError('');
       try {
-        await browserRegionApi.save(connection.api, patch, abort.signal);
+        await browserRegionApi.save(connection.api, patch, abort.signal, ...version);
         if (!isCurrent() || abort.signal.aborted) return false;
         setBaseline(parsed);
         setDraft(regionToDraft(parsed));

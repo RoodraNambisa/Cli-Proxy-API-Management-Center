@@ -1,3 +1,4 @@
+import { normalizeExecution, normalizeModalities } from '@/utils/usage/execution';
 import { create } from 'zustand';
 import { usageApi } from '@/services/api';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -214,12 +215,6 @@ const normalizeTokenNumber = (value: unknown): number => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
-const normalizeOptionalString = (value: unknown): string | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed || undefined;
-};
-
 export const normalizeUsageDetail = (detail: unknown, index: number): UsageDetail => {
   const record = isRecord(detail) ? detail : {};
   const tokensRecord = isRecord(record.tokens) ? record.tokens : {};
@@ -274,6 +269,7 @@ export const normalizeUsageDetail = (detail: unknown, index: number): UsageDetai
     ...normalizeUsageFailureDetails(record),
     ...route,
     tokens: {
+      ...normalizeModalities(tokensRecord),
       input_tokens: normalizeTokenNumber(tokensRecord.input_tokens),
       output_tokens: normalizeTokenNumber(tokensRecord.output_tokens),
       reasoning_tokens: normalizeTokenNumber(tokensRecord.reasoning_tokens),
@@ -288,12 +284,7 @@ export const normalizeUsageDetail = (detail: unknown, index: number): UsageDetai
       total_tokens: normalizeTokenNumber(tokensRecord.total_tokens),
     },
     failed,
-    request_service_tier: normalizeOptionalString(
-      record.request_service_tier ?? record.requestServiceTier
-    ),
-    response_service_tier: normalizeOptionalString(
-      record.response_service_tier ?? record.responseServiceTier
-    ),
+    ...normalizeExecution(record),
     __sourceFilterValue: sourceFilterValue || undefined,
     __modelName: modelName || undefined,
     __timestampMs: Number.isNaN(timestampMs) ? index : timestampMs,

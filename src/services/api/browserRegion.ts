@@ -1,3 +1,4 @@
+import type { ConfigWriteVersion } from './configVersion';
 import type {
   BrowserRegionConfig,
   BrowserRegionPreview,
@@ -11,8 +12,11 @@ export const browserRegionApi = {
   save: (
     connection: ApiClientConnectionSnapshot,
     config: Partial<BrowserRegionConfig>,
-    signal?: AbortSignal
-  ) => apiClient.patchAtConnection(connection, path, config, { signal }),
+    signal?: AbortSignal,
+    version?: ConfigWriteVersion
+  ) => version
+    ? version.write('PATCH', path, config, { signal })
+    : apiClient.patchAtConnection(connection, path, config, { signal }),
   preview: (connection: ApiClientConnectionSnapshot, index: string, signal?: AbortSignal) =>
     apiClient.getAtConnection<BrowserRegionPreview>(connection, `${path}/preview`, {
       signal,

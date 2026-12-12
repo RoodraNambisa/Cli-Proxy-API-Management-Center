@@ -313,6 +313,13 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     aliases: ['last-used', '最近使用', '密钥名称', 'key name', '优先级限制', 'priority allowlist', 'priority exclusions', '固定凭证测试', 'fixed credential test'],
   },
   {
+    id: 'config-oauth-settings',
+    pageId: 'global-credentials',
+    labelKey: 'oauth_model_alias.windows_title',
+    yamlKeys: ['oauth-settings', 'oauth-settings.*[].max-context-length', 'oauth-settings.*[].alias'],
+    aliases: ['OAuth context window', '上下文窗口', '上下文視窗'],
+  },
+  {
     id: 'config-auth-model-exclusions',
     pageId: 'global-credentials',
     labelKey: 'config_management.visual.sections.auth.auth_model_exclusions',
@@ -592,12 +599,13 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     labelKey: 'config_management.visual.sections.system.usage_statistics',
     yamlKeys: [
       'usage-statistics-enabled',
+      'usage-correlation-id-mode',
       'usage-statistics-persistence-enabled',
       'usage-statistics-persist-interval-seconds',
       'usage-statistics-detail-retention-days',
       'usage-statistics-max-storage-megabytes',
     ],
-    aliases: ['usage persistence', 'usage retention', '统计落盘', '统计保留', '历史清理'],
+    aliases: ['关联 ID', '会话 ID', '關聯 ID', 'session ID', 'usage persistence', 'usage retention', '统计落盘', '统计保留', '历史清理'],
   },
   {
     id: 'config-pprof',

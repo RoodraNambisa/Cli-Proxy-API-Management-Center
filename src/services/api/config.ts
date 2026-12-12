@@ -1,3 +1,4 @@
+import type { ConfigWriteVersion } from './configVersion';
 import { readCodexIdentityOverride } from '@/types/codexIdentity';
 import { requireRoutingCredentialSupport } from './routingCredentials';
 /**
@@ -618,11 +619,17 @@ export const configApi = {
    * 更新请求体驻留释放配置
    */
   async updateRequestBodyRelease(
-    config: RequestBodyReleaseConfig
+    config: RequestBodyReleaseConfig,
+    version?: ConfigWriteVersion
   ): Promise<RequestBodyReleaseConfig> {
-    await apiClient.put('/request-body-release', { value: serializeRequestBodyRelease(config) });
-    const data = await apiClient.get('/request-body-release');
-    return normalizeRequestBodyReleaseResponse(data);
+    const path = '/request-body-release';
+    const data = { value: serializeRequestBodyRelease(config) };
+    if (version) {
+      await version.write('PUT', path, data);
+      return normalizeRequestBodyReleaseResponse(await apiClient.getAtConnection(version.connection, path));
+    }
+    await apiClient.put(path, data);
+    return normalizeRequestBodyReleaseResponse(await apiClient.get(path));
   },
 
   /**
@@ -636,10 +643,18 @@ export const configApi = {
   /**
    * 更新请求体关键字审核配置
    */
-  async updateRequestBodyAudit(config: RequestBodyAuditConfig): Promise<RequestBodyAuditConfig> {
-    await apiClient.put('/request-body-audit', { value: serializeRequestBodyAudit(config) });
-    const data = await apiClient.get('/request-body-audit');
-    return normalizeRequestBodyAuditResponse(data);
+  async updateRequestBodyAudit(
+    config: RequestBodyAuditConfig,
+    version?: ConfigWriteVersion
+  ): Promise<RequestBodyAuditConfig> {
+    const path = '/request-body-audit';
+    const data = { value: serializeRequestBodyAudit(config) };
+    if (version) {
+      await version.write('PUT', path, data);
+      return normalizeRequestBodyAuditResponse(await apiClient.getAtConnection(version.connection, path));
+    }
+    await apiClient.put(path, data);
+    return normalizeRequestBodyAuditResponse(await apiClient.get(path));
   },
 
   /**

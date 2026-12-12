@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { buildAuthFileFieldsPatch } from './useAuthFilesPrefixProxyEditor';
 
+it('removes legacy credential aliases without rewriting unrelated settings', () => {
+  const base = { type: 'codex', extra: 'preserve' };
+  const old = { ...base, 'model-aliases': [{ name: 'source', alias: 'public' }] };
+  expect(buildAuthFileFieldsPatch(old, base, true, false)).toEqual({ model_aliases: [] });
+  expect(buildAuthFileFieldsPatch(old, { ...old, note: 'new' }, true, false)).toEqual({ note: 'new' });
+});
+
 describe('Codex credential base URL edits', () => {
   it('patches and clears only the Codex URL, not Grok flags or tokens', () => {
     const before = { access_token: 'fixture', base_url: 'https://old.test/codex' };

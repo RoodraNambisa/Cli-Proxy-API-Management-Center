@@ -1,3 +1,4 @@
+import { readOAuthSettings, serializeOAuthSettings, validOAuthWindow } from '@/utils/oauthSettings';
 import { readImageRefillRetries, readImageReturnPartial } from '@/features/chatgptWeb/imageRefill';
 import { readImageAggregationConcurrency } from '@/features/chatgptWeb/imageAggregation';
 import { readImageUsageMode, readImageUsageModelProfiles, imageUsageProfilesInvalid } from '@/features/chatgptWeb/imageUsageProfiles';
@@ -1664,6 +1665,7 @@ export function getVisualConfigValidationErrors(
 
   return {
     port: getPortError(values.port),
+    oauthSettings: values.oauthSettings.every(validOAuthWindow) ? undefined : 'oauth_settings',
     rmAccessPath: getManagementAccessPathError(values.rmAccessPath),
     logsMaxTotalSizeMb: getNonNegativeIntegerError(values.logsMaxTotalSizeMb),
     logsRetentionDays: getNonNegativeIntegerError(values.logsRetentionDays),
@@ -2452,6 +2454,9 @@ function getNextDirtyFields(
       nextValues.usageStatisticsEnabled === baselineValues.usageStatisticsEnabled
     );
   }
+  if (Object.prototype.hasOwnProperty.call(patch, 'usageCorrelationIdMode')) {
+    updateDirty('usageCorrelationIdMode', nextValues.usageCorrelationIdMode === baselineValues.usageCorrelationIdMode);
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'usageStatisticsPersistenceEnabled')) {
     updateDirty(
       'usageStatisticsPersistenceEnabled',
@@ -2993,6 +2998,9 @@ function getNextDirtyFields(
       'nonRetryableErrors',
       areNonRetryableErrorsEqual(nextValues.nonRetryableErrors, baselineValues.nonRetryableErrors)
     );
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'oauthSettings')) {
+    updateDirty('oauthSettings', JSON.stringify(nextValues.oauthSettings) === JSON.stringify(baselineValues.oauthSettings));
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'oauthRequestScopedErrors')) {
     updateDirty(
@@ -3686,6 +3694,10 @@ export function useVisualConfig() {
         ),
         logsRetentionDays: String(parsed['logs-retention-days'] ?? parsed.logsRetentionDays ?? ''),
         usageStatisticsEnabled: Boolean(parsed['usage-statistics-enabled']),
+        usageCorrelationIdMode: (() => {
+          const mode = String(parsed['usage-correlation-id-mode'] ?? '').trim().toLowerCase();
+          return mode === 'raw' || mode === 'off' ? mode : 'masked';
+        })(),
         usageStatisticsPersistenceEnabled:
           parsed['usage-statistics-persistence-enabled'] === undefined &&
           parsed.usageStatisticsPersistenceEnabled === undefined
@@ -3985,6 +3997,7 @@ export function useVisualConfig() {
           : Object.prototype.hasOwnProperty.call(parsed, 'nonRetryableErrors')
             ? parseNonRetryableErrors(parsed.nonRetryableErrors)
             : DEFAULT_VISUAL_VALUES.nonRetryableErrors.map((rule) => ({ ...rule })),
+        oauthSettings: readOAuthSettings(readMergedYamlField(document, ['oauth-settings'])),
         oauthRequestScopedErrors,
         authModelExclusions: parseAuthModelExclusions(
           readMergedYamlField(document, ['auth-model-exclusions', 'authModelExclusions'])
@@ -4308,6 +4321,9 @@ export function useVisualConfig() {
         setIntFromStringInDoc(doc, ['logs-max-total-size-mb'], values.logsMaxTotalSizeMb);
         setIntFromStringInDoc(doc, ['logs-retention-days'], values.logsRetentionDays);
         setBooleanInDoc(doc, ['usage-statistics-enabled'], values.usageStatisticsEnabled);
+        if (state.dirtyFields.has('usageCorrelationIdMode')) {
+          doc.setIn(['usage-correlation-id-mode'], values.usageCorrelationIdMode);
+        }
         if (
           docHas(doc, ['usage-statistics-persistence-enabled']) ||
           docHas(doc, ['usageStatisticsPersistenceEnabled']) ||
@@ -4722,6 +4738,10 @@ export function useVisualConfig() {
         }
         if (docHas(doc, ['auth-model-exclusions']) || values.authModelExclusions.length > 0) {
           writeAuthModelExclusionsYaml(doc, serializeAuthModelExclusionsForYaml(values.authModelExclusions), values.authModelExclusions.map(rule => rule.sourceIndex));
+        }
+        if (state.dirtyFields.has('oauthSettings')) {
+          detachErrorRuleAliases(doc, doc.getIn(['oauth-settings'], true));
+          doc.setIn(['oauth-settings'], serializeOAuthSettings(values.oauthSettings));
         }
         if (JSON.stringify(values.oauthRequestScopedErrors) !== JSON.stringify(baselineValues.oauthRequestScopedErrors)) {
           // An explicit empty map also shadows rules inherited through a YAML merge.

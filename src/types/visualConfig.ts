@@ -93,6 +93,7 @@ export type VisualConfigFieldPath =
   | 'codexStateOverride'
   | 'codexResponseGuard'
   | 'nonRetryableErrors'
+  | 'oauthSettings'
   | 'oauthRequestScopedErrors'
   | 'authModelExclusions'
   | 'disabledImageGenerationToolError.statusCode'
@@ -127,6 +128,7 @@ export type VisualConfigValidationErrorCode =
   | 'port_range'
   | 'management_access_path'
   | 'http_status_range'
+  | 'oauth_settings'
   | 'non_negative_integer'
   | 'positive_integer'
   | 'http_status_code'
@@ -385,6 +387,7 @@ export type VisualConfigValues = {
   logsMaxTotalSizeMb: string;
   logsRetentionDays: string;
   usageStatisticsEnabled: boolean;
+  usageCorrelationIdMode: 'masked' | 'raw' | 'off';
   usageStatisticsPersistenceEnabled: boolean;
   usageStatisticsPersistIntervalSeconds: string;
   usageStatisticsDetailRetentionDays: string;
@@ -493,6 +496,7 @@ export type VisualConfigValues = {
   errorResponseRewrites: ErrorResponseRewriteVisualEntry[];
   responseModelRewrite: ResponseModelRewriteConfig;
   nonRetryableErrors: NonRetryableErrorVisualEntry[];
+  oauthSettings: import('@/utils/oauthSettings').OAuthWindowRule[];
   oauthRequestScopedErrors: OAuthRequestScopedErrors;
   authModelExclusions: AuthModelExclusionVisualEntry[];
   disabledImageGenerationToolFallback: boolean;
@@ -557,6 +561,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   logsMaxTotalSizeMb: '',
   logsRetentionDays: '',
   usageStatisticsEnabled: false,
+  usageCorrelationIdMode: 'masked',
   usageStatisticsPersistenceEnabled: true,
   usageStatisticsPersistIntervalSeconds: '',
   usageStatisticsDetailRetentionDays: '',
@@ -664,6 +669,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   fixedErrorCooldowns: [],
   errorResponseRewrites: [],
   responseModelRewrite: DEFAULT_RESPONSE_MODEL_REWRITE,
+  oauthSettings: [],
   oauthRequestScopedErrors: {},
   nonRetryableErrors: [
     {

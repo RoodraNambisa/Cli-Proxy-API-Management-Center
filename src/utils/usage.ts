@@ -1,3 +1,4 @@
+import { normalizeExecution, type UsageExecution, type UsageModalities } from './usage/execution';
 /**
  * 使用统计相关工具
  * 迁移自基线 modules/usage.js 的纯逻辑部分
@@ -57,12 +58,12 @@ export interface ModelPrice {
   cache: number;
 }
 
-export interface UsageDetail extends UsageResponseMetrics, UsageFailureDetails, UsageRequestRoute {
+export interface UsageDetail extends UsageResponseMetrics, UsageFailureDetails, UsageRequestRoute, UsageExecution {
   timestamp: string;
   source: string;
   auth_index: string | number | null;
   latency_ms?: number;
-  tokens: {
+  tokens: UsageModalities & {
     input_tokens: number;
     output_tokens: number;
     reasoning_tokens: number;
@@ -72,8 +73,6 @@ export interface UsageDetail extends UsageResponseMetrics, UsageFailureDetails, 
     total_tokens: number;
   };
   failed: boolean;
-  request_service_tier?: string;
-  response_service_tier?: string;
   __sourceFilterValue?: string;
   __modelName?: string;
   __timestampMs?: number;
@@ -618,17 +617,10 @@ export function collectUsageDetails(usageData: unknown): UsageDetail[] {
             null) as UsageDetail['auth_index'],
           latency_ms: latencyMs ?? undefined,
           ...normalizeUsageResponseMetrics(detailRaw),
+          ...normalizeExecution(detailRaw),
           ...normalizeUsageFailureDetails(detailRaw),
           tokens: tokensRaw as unknown as UsageDetail['tokens'],
           failed: detailRaw.failed === true,
-          request_service_tier: (() => {
-            const value = detailRaw.request_service_tier ?? detailRaw.requestServiceTier;
-            return typeof value === 'string' ? value.trim() || undefined : undefined;
-          })(),
-          response_service_tier: (() => {
-            const value = detailRaw.response_service_tier ?? detailRaw.responseServiceTier;
-            return typeof value === 'string' ? value.trim() || undefined : undefined;
-          })(),
           __modelName: modelName,
           __timestampMs: Number.isNaN(timestampMs) ? 0 : timestampMs,
         });
@@ -701,6 +693,7 @@ export function collectUsageDetailsWithEndpoint(usageData: unknown): UsageDetail
             null) as UsageDetail['auth_index'],
           latency_ms: latencyMs ?? undefined,
           ...normalizeUsageResponseMetrics(detailRaw),
+          ...normalizeExecution(detailRaw),
           ...normalizeUsageFailureDetails(detailRaw),
           ...route,
           tokens: tokensRaw as unknown as UsageDetail['tokens'],

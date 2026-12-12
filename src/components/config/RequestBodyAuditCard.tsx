@@ -1,3 +1,4 @@
+import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -27,7 +28,7 @@ type RequestBodyAuditDraft = {
 type DraftErrors = Partial<Record<'maxBodyBytes' | 'errorStatusCode', string>>;
 
 export type RequestBodyAuditCardHandle = {
-  save: () => Promise<boolean>;
+  save: (version?: ConfigWriteVersion) => Promise<boolean>;
   reload: () => Promise<void>;
   reset: () => void;
   validate: () => boolean;
@@ -308,12 +309,12 @@ export const RequestBodyAuditCard = forwardRef<
     return Object.keys(nextErrors).length === 0;
   }, [validateDraft]);
 
-  const handleSave = useCallback(async (): Promise<boolean> => {
+  const handleSave = useCallback(async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
     if (!runValidation()) return false;
 
     setSaving(true);
     try {
-      const updated = await configApi.updateRequestBodyAudit(toConfig(draft));
+      const updated = await configApi.updateRequestBodyAudit(toConfig(draft), ...version);
       const nextDraft = toDraft(updated);
       setDraft(nextDraft);
       setBaseline(nextDraft);

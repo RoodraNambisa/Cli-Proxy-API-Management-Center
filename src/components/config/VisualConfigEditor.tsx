@@ -63,6 +63,7 @@ import { ConfigFocusContext } from '@/components/config/configFocus';
 import { useSettingsDisclosure } from '@/components/config/useSettingsDisclosure';
 import { ConfigHelp } from '@/components/config/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from '@/components/config/ConfigTable';
+import { OAuthSettingsEditor } from '@/components/config/OAuthSettingsEditor';
 import { OAuthRequestScopedErrorsEditor } from '@/components/config/OAuthRequestScopedErrorsEditor';
 import { CodexLiveMediaEditor } from '@/components/config/CodexLiveMediaEditor';
 import { matchConfigSearch, normalizeConfigSearchQuery } from '@/components/config/configSearch';
@@ -1119,6 +1120,10 @@ export function VisualConfigEditor({
     onChange({ codexClientTools: { ...clientTools, ...patch } });
   const rebindSupported = useConfigStore(state => state.config?.raw?.['session-affinity-rebind-supported'] === true);
   const cooldownSupported = useConfigStore(state => state.config?.raw?.['cooldown-policy-supported'] === true);
+  const oauthSettingsSupported = useConfigStore((state) => state.config?.raw?.['oauth-settings-supported'] === true);
+  const usageIdsSupported = useConfigStore(
+    (state) => typeof state.config?.raw?.['usage-correlation-id-mode'] === 'string'
+  );
   const spilloverSupported = useConfigStore(state => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true);
   const catalogSourcesSupported = useConfigStore(state => state.config?.raw?.['model-catalog-management-supported'] === true);
   const imagePrioritySupported = useConfigStore(state => state.config?.raw?.[AUTH_IMAGE_PRIORITY_CAPABILITY] === true);
@@ -1797,7 +1802,7 @@ export function VisualConfigEditor({
     () => ({
       'global-basics': countErrors(['port', 'rmAccessPath']),
       'global-interface': 0,
-      'global-credentials': authModelExclusionsErrorCount,
+      'global-credentials': authModelExclusionsErrorCount + countErrors(['oauthSettings']),
       'global-network':
         countErrors([
           'requestRetry',
@@ -3552,6 +3557,23 @@ export function VisualConfigEditor({
                   </SettingsDisclosure>
                 </PageGroup>
                 <PageGroup active={activePageId === 'global-credentials'}>
+                  {oauthSettingsSupported && (
+                    <SettingsDisclosure
+                      id="config-oauth-settings"
+                      title={t('oauth_model_alias.windows_title')}
+                      description={t('oauth_model_alias.windows_hint')}
+                      focusTarget={focusTarget}
+                      dirty={hasDirtyConfigField(dirtyFields, ['oauthSettings'])}
+                      errorCount={validationErrors?.oauthSettings ? 1 : 0}
+                      summary={t('config_management.settings_center.rules_summary', { count: values.oauthSettings.length })}
+                    >
+                      <OAuthSettingsEditor
+                        value={values.oauthSettings}
+                        disabled={disabled}
+                        onChange={(oauthSettings) => onChange({ oauthSettings })}
+                      />
+                    </SettingsDisclosure>
+                  )}
                   <SettingsDisclosure
                     id="config-auth-model-exclusions"
                     title={t('config_management.visual.sections.auth.auth_model_exclusions')}
@@ -3952,6 +3974,25 @@ export function VisualConfigEditor({
                         onChange({ usageStatisticsPersistenceEnabled })
                       }
                     />
+                    {usageIdsSupported && (
+                      <FieldShell
+                        label={t('config_management.visual.sections.system.usage_id_mode')}
+                        hint={t('config_management.visual.sections.system.usage_id_hint')}
+                      >
+                        <Select
+                          ariaLabel={t('config_management.visual.sections.system.usage_id_mode')}
+                          value={values.usageCorrelationIdMode}
+                          options={['masked', 'raw', 'off'].map((value) => ({
+                            value,
+                            label: t(`config_management.visual.sections.system.usage_id_${value}`),
+                          }))}
+                          disabled={disabled}
+                          onChange={(value) => onChange({
+                            usageCorrelationIdMode: value as VisualConfigValues['usageCorrelationIdMode'],
+                          })}
+                        />
+                      </FieldShell>
+                    )}
                   </div>
                   <div id="config-pprof" className={styles.pageGroup}>
                     <ToggleRow
