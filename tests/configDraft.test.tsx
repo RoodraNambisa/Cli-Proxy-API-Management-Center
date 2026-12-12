@@ -446,6 +446,11 @@ test('legacy server refuses overlapping visual edits and keeps the unsaved prior
   await screen.findByText(i18n.t('config_management.version_conflict'));
   expect(configFileApi.saveConfigYaml).not.toHaveBeenCalled();
   expect((field as HTMLInputElement).value).toBe('6');
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('config_diff_privacy.compare') }));
+  const comparison = await pending();
+  expect(comparison).toContain('priority: 6');
+  expect(comparison).not.toContain('priority: 3');
+  expect(configFileApi.saveConfigYaml).not.toHaveBeenCalled();
 });
 
 test('legacy server keeps other fields and verifies the raw pre-diff snapshot on save', async () => {

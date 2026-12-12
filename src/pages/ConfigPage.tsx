@@ -46,6 +46,16 @@ type ConfigDraft = {
   edit?: string;
 };
 
+function normalizedYaml(source: string, doc = parseDocument(source, { intAsBigInt: true })) {
+  try {
+    return doc.errors.length
+      ? source
+      : doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+  } catch {
+    return source;
+  }
+}
+
 function readCommercialModeFromYaml(yamlContent: string): boolean {
   try {
     const parsed = parseYaml(yamlContent);
@@ -155,7 +165,6 @@ export function ConfigPage() {
   const reportConflict = () => {
     setVersionConflict(true);
     setDiffModalOpen(false);
-    showNotification(t('config_management.version_conflict'), 'warning');
   };
 
   const applyYamlSnapshot = useCallback(
@@ -381,7 +390,39 @@ export function ConfigPage() {
     [refreshSavedSnapshots, saveDirtySidecars, showSidecarSaveSummary]
   );
 
+  // The comparison can never write a stale draft. Use the loaded baseline,
+  // not the new server version, to render what the user actually edited.
+  const compareConflict = async () => {
+    if (!versionConflict || !yamlDirty || saving || loading || !isCurrentLayer) return;
+    const key = connectionGenerationKey;
+    if (loadedConnectionKey.current !== key) return;
+    const controller = new AbortController();
+    configLoadAbort.current?.abort();
+    configLoadAbort.current = controller;
+    const connection = apiClient.captureConnection();
+    setLoading(true);
+    try {
+      const { yaml } = await readConfigDocument(connection, controller.signal);
+      if (controller.signal.aborted || key !== currentConnectionKey.current) return;
+      const visualOnly = activeTab === 'visual' && visualDirty;
+      const local = visualOnly ? applyVisualChangesToYaml(draft.base, { strict: true }) : content;
+      const remote = visualOnly && !hasSourceDraft ? normalizedYaml(yaml) : yaml;
+      setServerYaml(remote);
+      setMergedYaml(local);
+      setDiffModalOpen(true);
+    } catch (err) {
+      if (!controller.signal.aborted && key === currentConnectionKey.current)
+        showNotification(
+          err instanceof Error ? err.message : t('notification.refresh_failed'),
+          'error'
+        );
+    } finally {
+      if (!controller.signal.aborted && key === currentConnectionKey.current) setLoading(false);
+    }
+  };
+
   const handleConfirmSave = async () => {
+    if (versionConflict || !diffModalOpen) return;
     const key = connectionGenerationKey;
     if (diffConnectionKey.current !== key || loadedConnectionKey.current !== key) {
       showNotification(t('chatgpt_web.tls_trust_anchors.connection_changed'), 'error');
@@ -552,14 +593,9 @@ export function ConfigPage() {
       }
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       // Only normalize a purely visual diff. Formatting and comments are edits in source mode.
-      let diffOriginal = latestServerYaml;
-      if (!writesSource) {
-        try {
-          diffOriginal = latestDocument.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
-        } catch {
-          /* keep raw on parse failure */
-        }
-      }
+      const diffOriginal = writesSource
+        ? latestServerYaml
+        : normalizedYaml(latestServerYaml, latestDocument);
 
       if (diffOriginal === nextMergedYaml) {
         applyYamlSnapshot(latestServerYaml);
@@ -601,7 +637,7 @@ export function ConfigPage() {
       );
     if (loading)
       return status('config_management.status_loading', 'config_management.status_loading_short');
-    if (versionConflict) return t('config_management.version_conflict_short');
+    if (versionConflict) return '';
     if (error)
       return status(
         'config_management.status_load_failed',
@@ -702,14 +738,25 @@ export function ConfigPage() {
             </Button>
           </div>
         )}
+        {versionConflict && isCurrentLayer && (
+          <div className={styles.conflict}>
+            <span role="alert">{t('config_management.version_conflict')}</span>
+            {yamlDirty && (
+              <Button
+                size="sm"
+                type="button"
+                variant="secondary"
+                disabled={disableControls || loading || saving || diffModalOpen}
+                onClick={() => void compareConflict()}
+              >
+                {t('config_diff_privacy.compare')}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
       <div className={styles.workspaceShell}>
         <div className={styles.content}>
-          {versionConflict && (
-            <div className="error-box" role="alert">
-              {t('config_management.version_conflict')}
-            </div>
-          )}
           {error && <div className="error-box">{error}</div>}
           {!error && visualParseError && (
             <div className="error-box">
@@ -839,7 +886,7 @@ export function ConfigPage() {
         open={diffModalOpen}
         original={serverYaml}
         modified={mergedYaml}
-        onConfirm={handleConfirmSave}
+        onConfirm={versionConflict ? undefined : handleConfirmSave}
         onCancel={() => setDiffModalOpen(false)}
         loading={saving}
       />

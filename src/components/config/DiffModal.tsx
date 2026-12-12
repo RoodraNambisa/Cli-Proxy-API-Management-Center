@@ -12,7 +12,7 @@ type DiffModalProps = {
   open: boolean;
   original: string;
   modified: string;
-  onConfirm: () => void;
+  onConfirm?: () => void;
   onCancel: () => void;
   loading?: boolean;
 };
@@ -238,7 +238,7 @@ export function DiffModal({
   return (
     <Modal
       open={open}
-      title={t('config_management.diff.title')}
+      title={t(onConfirm ? 'config_management.diff.title' : 'config_diff_privacy.title')}
       onClose={onCancel}
       width="min(1200px, 90vw)"
       className={styles.diffModal}
@@ -246,11 +246,13 @@ export function DiffModal({
       footer={
         <>
           <Button variant="secondary" onClick={onCancel} disabled={loading}>
-            {t('common.cancel')}
+            {t(onConfirm ? 'common.cancel' : 'common.close')}
           </Button>
-          <Button onClick={onConfirm} loading={loading} disabled={loading}>
-            {t('config_management.diff.confirm')}
-          </Button>
+          {onConfirm && (
+            <Button onClick={onConfirm} loading={loading} disabled={loading}>
+              {t('config_management.diff.confirm')}
+            </Button>
+          )}
         </>
       }
     >

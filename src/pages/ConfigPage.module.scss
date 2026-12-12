@@ -21,6 +21,25 @@
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
 }
+.conflict {
+  display: flex;
+  grid-column: 1 / -1;
+  flex: 1 0 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 13px;
+  border: 1px solid var(--warning-border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+
+  button {
+    flex: none;
+  }
+}
 .pageTitle {
   font-size: 23px;
   line-height: 1.3;

@@ -119,3 +119,12 @@ describe('DiffModal', () => {
     expect(screen.queryByRole('button', { name: i18n.t('config_diff_privacy.show') })).toBeNull();
   });
 });
+
+it('keeps conflict comparison masked and omits write actions', () => {
+  render(<DiffModal {...props} onConfirm={undefined} />);
+  expect(dialog().textContent).toContain(i18n.t('config_diff_privacy.title'));
+  expect(dialog().innerHTML).not.toContain('fixture-');
+  expect(
+    screen.queryByRole('button', { name: i18n.t('config_management.diff.confirm') })
+  ).toBeNull();
+});
