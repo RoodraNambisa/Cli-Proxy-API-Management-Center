@@ -27,6 +27,10 @@
     "failed": "Verification failed. Recovery was not applied."
   },
   "route_policy": {
+    "cooling": "Quota and transient error cooldowns",
+    "cooling_hint": "Choose which models are affected, how long to wait after a temporary failure and whether to restore cooldowns on restart.",
+    "inherit": "Keep existing rules",
+    "confirm_all": "Unbind all sessions for credential {{target}}? Existing connections will stay open.",
     "policy": "Session rebinding",
     "policy_hint": "Applies to existing bindings. Capacity spillover is separate and is disabled under Never.",
     "any": "Any credential failure",

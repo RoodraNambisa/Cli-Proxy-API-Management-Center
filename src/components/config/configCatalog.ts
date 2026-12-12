@@ -540,10 +540,16 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     yamlKeys: ['fixed-error-cooldowns'],
   },
   {
+    id: 'config-cooldown-policy',
+    pageId: 'global-request',
+    labelKey: 'route_policy.cooling',
+    yamlKeys: ['transient-error-cooldown-seconds', 'save-cooldown-status', 'model-level-cooling'],
+  },
+  {
     id: 'config-no-cooldown-status-codes',
     pageId: 'global-request',
     labelKey: 'config_management.visual.sections.quota.no_cooldown_status_codes',
-    yamlKeys: ['no-cooldown-status-codes', 'transient-error-cooldown-seconds', 'save-cooldown-status', 'model-level-cooling'],
+    yamlKeys: ['no-cooldown-status-codes'],
   },
   {
     id: 'config-system-mode',

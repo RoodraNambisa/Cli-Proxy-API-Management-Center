@@ -105,10 +105,12 @@ function RecoveryDialog({ names, reload, close }: Omit<Props, 'disabled'> & { cl
   };
   return (
     <Modal open onClose={close} title={t('credential_recovery.title')}>
-      <p>{t('credential_recovery.hint', { n: targets.length })}</p>
-      <Button size="sm" disabled={busy} onClick={() => void run(false)}>
-        {t('credential_recovery.refresh')}
-      </Button>
+      <div className="form-group">
+        <p>{t('credential_recovery.hint', { n: targets.length })}</p>
+        <Button size="sm" disabled={busy} onClick={() => void run(false)}>
+          {t('credential_recovery.refresh')}
+        </Button>
+      </div>
       {targets.length === 1 ? (
         <div className="form-group">
           <p>{targets[0]}</p>

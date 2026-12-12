@@ -121,7 +121,7 @@ function BindingList({ index, close }: { index?: string; close: () => void }) {
       {target && (
         <div className={styles.line}>
           <strong>
-            {t('route_policy.confirm', {
+            {t('session_id' in target ? 'route_policy.confirm' : 'route_policy.confirm_all', {
               target: 'session_id' in target ? target.session_id : target.auth_index,
             })}
           </strong>
