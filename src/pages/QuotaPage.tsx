@@ -238,7 +238,11 @@ function QuotaWorkspace() {
                 ) : (
                   <Link
                     className="btn btn-secondary btn-sm"
-                    to={selected ? `/auth-files?provider=${selected.type}` : '/auth-files'}
+                    to={
+                      selected
+                        ? `/auth-files?provider=${selected.type}&source=file`
+                        : '/auth-files?source=file'
+                    }
                   >
                     {t('nav.auth_files')}
                   </Link>

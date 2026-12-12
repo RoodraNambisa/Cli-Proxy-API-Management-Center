@@ -13,6 +13,8 @@ import { useAuthStore, useConfigStore } from '@/stores';
 import type { Config } from '@/types';
 import styles from './DashboardPage.module.scss';
 
+const AUTH_FILE_PATH = '/auth-files?source=file';
+
 const strategyKeys = new Map([
   [
     'weighted-round-robin',
@@ -134,7 +136,7 @@ export function DashboardPage() {
       ? null
       : counts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
   const metrics = [
-    { label: t('nav.auth_files'), value: stats?.authFiles, path: '/auth-files' },
+    { label: t('nav.auth_files'), value: stats?.authFiles, path: AUTH_FILE_PATH },
     { label: t('dashboard.available_models'), value: stats?.models, path: '/system' },
     { label: t('console_overview.provider_configs'), value: total, path: '/ai-providers' },
     { label: t('nav.api_keys'), value: stats?.apiKeys, path: '/config?section=config-api-keys' },
@@ -189,7 +191,7 @@ export function DashboardPage() {
       {connected && (failed.length > 0 || stats?.attention || stats?.models === 0) ? (
         <div className={styles.issues} role="status">
           {Boolean(stats?.attention) && (
-            <Link to="/auth-files">
+            <Link to={AUTH_FILE_PATH}>
               {t('console_overview.auth_issues', { count: stats?.attention })}
               <IconChevronRight size={16} />
             </Link>

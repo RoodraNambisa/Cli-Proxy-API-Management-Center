@@ -1,4 +1,8 @@
 {
+  "overview_file_scope": {
+    "codex_disabled": "Codex 驗證檔案皆已停用",
+    "manage_files": "管理驗證檔案"
+  },
   "tier_saved": {
     "label": "已儲存的設定",
     "standard": "標準",

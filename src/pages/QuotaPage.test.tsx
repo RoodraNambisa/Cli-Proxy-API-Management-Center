@@ -43,6 +43,18 @@ const codex = (name: string): AuthFileItem => ({ name, provider: 'codex' });
 const search = (value: string) =>
   fireEvent.change(screen.getByRole('textbox'), { target: { value } });
 
+test.each([
+  ['', '/auth-files?source=file'],
+  ['?provider=codex', '/auth-files?provider=codex&source=file'],
+  ['?provider=grok', '/auth-files?provider=xai&source=file'],
+])('keeps the quota empty-state link scoped to files for %s', async (query, target) => {
+  mount([], query);
+  const link = await screen.findByRole('link', { name: i18n.t('nav.auth_files') });
+  expect(link.getAttribute('href')).toBe(target);
+  expect(authFilesApi.list).toHaveBeenCalledOnce();
+  expect(CODEX_CONFIG.fetchQuota).not.toHaveBeenCalled();
+});
+
 test('supports provider deep links, searches all groups, and shows only one empty state', async () => {
   mount(
     [

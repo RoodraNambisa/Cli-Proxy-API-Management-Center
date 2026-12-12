@@ -1,4 +1,8 @@
 {
+  "overview_file_scope": {
+    "codex_disabled": "All Codex auth files are disabled",
+    "manage_files": "Manage auth files"
+  },
   "tier_saved": {
     "label": "Saved configuration",
     "standard": "Standard",

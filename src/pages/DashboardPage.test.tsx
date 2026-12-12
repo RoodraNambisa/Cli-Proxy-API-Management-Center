@@ -49,7 +49,11 @@ test('counts only active issues, reuses the key list and links to the matching s
   const warning = await screen.findByRole('link', {
     name: i18n.t('console_overview.auth_issues', { count: 1 }),
   });
-  expect(warning.getAttribute('href')).toBe('/auth-files');
+  expect(warning.getAttribute('href')).toBe('/auth-files?source=file');
+  const files = screen.getByText(i18n.t('nav.auth_files')).closest('a');
+  expect(files?.querySelector('strong')?.textContent).toBe('3');
+  expect(files?.getAttribute('href')).toBe('/auth-files?source=file');
+  expect(authFilesApi.list).toHaveBeenCalledOnce();
   expect(screen.getByRole('link', { name: /API Keys/i }).getAttribute('href')).toBe(
     '/config?section=config-api-keys'
   );

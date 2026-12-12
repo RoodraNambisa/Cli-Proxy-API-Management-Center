@@ -438,6 +438,7 @@ export function CodexAnalyticsPage() {
   const loadingRef = useRef(false);
 
   const [authFiles, setAuthFiles] = useState<AuthFileItem[]>([]);
+  const [allCodexDisabled, setAllCodexDisabled] = useState(false);
   const [selectedAuthKey, setSelectedAuthKey] = useState(getStoredSelectedAuth);
   const [rangePreset, setRangePreset] = useState<RangePreset>(DEFAULT_RANGE_PRESET);
   const [customStartDate, setCustomStartDate] = useState(defaultRange.startDate);
@@ -504,9 +505,13 @@ export function CodexAnalyticsPage() {
     setError('');
     try {
       const response = await authFilesApi.list();
-      const nextFiles = (response?.files || []).filter(
-        (file) => isCodexFile(file) && !isDisabledAuthFile(file)
-      );
+      const files = response?.files ?? [];
+      const nextFiles = files.filter((file) => isCodexFile(file) && !isDisabledAuthFile(file));
+      const pagination = response?.pagination;
+      const complete =
+        (response?.total === undefined || response.total === files.length) &&
+        (!pagination?.enabled || (pagination.page === 1 && pagination.total_pages === 1));
+      setAllCodexDisabled(complete && nextFiles.length === 0 && files.some(isCodexFile));
       const nextKeys = new Set(nextFiles.map(getAuthFileKey));
       setAuthFiles(nextFiles);
       setSelectedAuthKey((current) => {
@@ -1143,10 +1148,14 @@ export function CodexAnalyticsPage() {
         <span role="status">{t('common.loading')}</span>
       ) : !selectedFile && !error ? (
         <EmptyState
-          title={t('codex_analytics.no_auth_title')}
+          title={t(
+            allCodexDisabled
+              ? 'overview_file_scope.codex_disabled'
+              : 'codex_analytics.no_auth_title'
+          )}
           action={
-            <Link className="btn btn-secondary btn-sm" to="/auth-files?provider=codex">
-              {t('nav.auth_files')}
+            <Link className="btn btn-secondary btn-sm" to="/auth-files?provider=codex&source=file">
+              {t(allCodexDisabled ? 'overview_file_scope.manage_files' : 'nav.auth_files')}
             </Link>
           }
         />

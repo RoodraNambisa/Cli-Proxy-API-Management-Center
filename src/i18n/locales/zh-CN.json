@@ -1,4 +1,8 @@
 {
+  "overview_file_scope": {
+    "codex_disabled": "Codex 认证文件均已禁用",
+    "manage_files": "管理认证文件"
+  },
   "tier_saved": {
     "label": "已保存配置",
     "standard": "标准",

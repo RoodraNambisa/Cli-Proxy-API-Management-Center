@@ -105,7 +105,7 @@ const button = (name: string) => screen.getByRole('button', { name });
 const group = (key: string) => within(screen.getByRole('group', { name: t(key) }));
 const chart = (key: string) => screen.getByRole('img', { name: t(key) });
 
-test('uses a single title and direct links to quota and the filtered credential list', async () => {
+test('identifies disabled Codex files and links to their management view without another request', async () => {
   vi.mocked(authFilesApi.list).mockResolvedValue({
     files: [
       { ...file('off'), disabled: true },
@@ -113,7 +113,8 @@ test('uses a single title and direct links to quota and the filtered credential 
     ],
   });
   mount();
-  await screen.findByText(t('no_auth_title'));
+  await screen.findByText(i18n.t('overview_file_scope.codex_disabled'));
+  expect(screen.queryByText(t('no_auth_title'))).toBeNull();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t('title'));
   expect(screen.getAllByText(t('title'))).toHaveLength(1);
   expect(screen.queryByText(t('subtitle'))).toBeNull();
@@ -121,12 +122,55 @@ test('uses a single title and direct links to quota and the filtered credential 
   expect(screen.getByRole('link', { name: t('back_to_quota') }).getAttribute('href')).toBe(
     '/quota'
   );
-  expect(screen.getByRole('link', { name: i18n.t('nav.auth_files') }).getAttribute('href')).toBe(
-    '/auth-files?provider=codex'
-  );
+  expect(
+    screen
+      .getByRole('link', { name: i18n.t('overview_file_scope.manage_files') })
+      .getAttribute('href')
+  ).toBe('/auth-files?provider=codex&source=file');
+  expect(authFilesApi.list).toHaveBeenCalledOnce();
   expect(screen.queryByRole('group', { name: t('range_label') })).toBeNull();
   expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   expect(fetchCodexAnalytics).not.toHaveBeenCalled();
+});
+
+test.each([
+  {
+    reason: 'an API configuration',
+    response: { files: [{ ...file('api'), entry_kind: 'api' as const, disabled: true }] },
+  },
+  {
+    reason: 'a partial page',
+    response: {
+      files: [{ ...file('off'), disabled: true }],
+      total: 2,
+      pagination: { enabled: true, page: 1, total_pages: 2 },
+    },
+  },
+])('does not infer that all files are disabled from $reason', async ({ response }) => {
+  vi.mocked(authFilesApi.list).mockResolvedValue(response);
+  mount();
+  await screen.findByText(t('no_auth_title'));
+  expect(screen.queryByText(i18n.t('overview_file_scope.codex_disabled'))).toBeNull();
+  expect(screen.getByRole('link', { name: i18n.t('nav.auth_files') }).getAttribute('href')).toBe(
+    '/auth-files?provider=codex&source=file'
+  );
+  expect(authFilesApi.list).toHaveBeenCalledOnce();
+  expect(fetchCodexAnalytics).not.toHaveBeenCalled();
+});
+
+test('uses an enabled Codex file even when other files are disabled', async () => {
+  vi.mocked(authFilesApi.list).mockResolvedValue({
+    files: [{ ...file('off'), disabled: true }, file('enabled')],
+    total: 2,
+    pagination: { enabled: true, page: 1, total_pages: 1 },
+  });
+  mount();
+  await screen.findByText(t('summary_credits'), { selector: 'dt' });
+  expect(screen.queryByText(i18n.t('overview_file_scope.codex_disabled'))).toBeNull();
+  expect(authFilesApi.list).toHaveBeenCalledOnce();
+  expect(fetchCodexAnalytics).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ authIndex: 'enabled' })
+  );
 });
 
 test('distinguishes file lookup errors from an empty list and allows a single retry', async () => {

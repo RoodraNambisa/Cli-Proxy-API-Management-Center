@@ -1,4 +1,8 @@
 {
+  "overview_file_scope": {
+    "codex_disabled": "Все файлы аутентификации Codex отключены",
+    "manage_files": "Управление файлами"
+  },
   "tier_saved": {
     "label": "Сохранённые настройки",
     "standard": "Стандартный",
