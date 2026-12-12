@@ -32,7 +32,7 @@ const mainRoutes = [
   { path: '/', element: <DashboardPage /> },
   { path: '/dashboard', element: <DashboardPage /> },
   { path: '/settings', element: <Navigate to="/config" replace /> },
-  { path: '/api-keys', element: <Navigate to="/config" replace /> },
+  { path: '/api-keys', element: <Navigate to="/config?section=config-api-keys" replace /> },
   { path: '/ai-providers/gemini/new', element: <AiProvidersGeminiEditPage /> },
   { path: '/ai-providers/chatgpt-web', element: <ChatGptWebPage /> },
   { path: '/config/proxy-pools', element: <ProxyPoolsPage /> },

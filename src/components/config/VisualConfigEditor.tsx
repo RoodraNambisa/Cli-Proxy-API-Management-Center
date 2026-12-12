@@ -8,7 +8,6 @@ import {
   IconEye,
   IconKey,
   IconSatellite,
-  IconSearch,
   IconSettings,
   IconShield,
   IconTimer,
@@ -17,10 +16,10 @@ import {
 } from '@/components/ui/icons';
 import { ConfigSection } from '@/components/config/ConfigSection';
 import { ConfigFocusContext } from '@/components/config/configFocus';
-import { matchConfigSearch, normalizeConfigSearchQuery } from '@/components/config/configSearch';
+import { SettingsSearch } from '@/features/config/SettingsSearch';
+import { prioritySection, type JumpTarget } from '@/features/config/findSettings';
 import {
   CONFIG_PAGE_DEFINITIONS,
-  CONFIG_SEARCH_DEFINITIONS,
   DEFAULT_CONFIG_PAGE_ID,
   configPageHasDirtyFields,
   isConfigPageId,
@@ -51,6 +50,7 @@ import { CodexImageToolSettings } from '@/features/config/sections/CodexImageToo
 import { ObservabilitySettings } from '@/features/config/sections/ObservabilitySettings';
 import { ProxySettings } from '@/features/config/sections/ProxySettings';
 import { RetrySettings } from '@/features/config/sections/RetrySettings';
+import { TierSettings } from '@/features/config/sections/TierSettings';
 import { RoutingSettings } from '@/features/config/sections/RoutingSettings';
 import { PrioritySettings } from '@/features/config/sections/PrioritySettings';
 import { ErrorRuleSettings } from '@/features/config/sections/ErrorRuleSettings';
@@ -108,18 +108,7 @@ export function VisualConfigEditor({
   onChange,
 }: VisualConfigEditorProps) {
   const caps = useSettingsCapabilities();
-  const {
-    steeringSupported,
-    streamTimeoutSupported,
-    networkSupported,
-    videosSupported,
-    showReplacements,
-    showToolSearch,
-    showApplyPatch,
-    showSessionInstructions,
-    showSearchCache,
-    credentialImagesSupported,
-  } = caps;
+
   const issues = useSettingsIssues({
     values,
     baselineValues,
@@ -149,7 +138,23 @@ export function VisualConfigEditor({
   const resolvedSection = resolveConfigSection(sectionParam);
   const activePageId = resolvedSection?.pageId ?? defaultPage;
   const focusTarget = resolvedSection?.targetId;
-  const [configSearchQuery, setConfigSearchQuery] = useState('');
+  const requestedPriority = focusTarget === prioritySection ? searchParams.get('priority') : null;
+  const selectedPriority =
+    requestedPriority !== null &&
+    /^-?\d+$/.test(requestedPriority) &&
+    Number.isSafeInteger(Number(requestedPriority))
+      ? String(Number(requestedPriority))
+      : undefined;
+  const priorityField = searchParams.get('field');
+  const priorityFocus =
+    selectedPriority !== undefined
+      ? 'rule-' +
+        selectedPriority +
+        '-' +
+        (priorityField && ['tier', 'limit', 'queue', 'concurrency'].includes(priorityField)
+          ? priorityField
+          : 'priority')
+      : undefined;
   const [focusRequest, setFocusRequest] = useState(0);
 
   const pages = useMemo<VisualPage[]>(
@@ -187,7 +192,13 @@ export function VisualConfigEditor({
     let highlightedTarget: HTMLElement | undefined;
     let highlightTimer: number | undefined;
     const timer = window.setTimeout(() => {
-      const target = document.getElementById(focusTarget);
+      const exactTarget = priorityFocus ? document.getElementById(priorityFocus) : null;
+      const target =
+        exactTarget ??
+        (selectedPriority !== undefined
+          ? document.getElementById('rule-' + selectedPriority + '-priority')
+          : null) ??
+        document.getElementById(focusTarget);
       if (!target) return;
       const focusable = target.matches('input, textarea, select, button')
         ? target
@@ -196,7 +207,12 @@ export function VisualConfigEditor({
         target.getClientRects().length > 0
           ? target
           : (focusable ?? (target.firstElementChild as HTMLElement | null) ?? target);
-      visibleTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      visibleTarget.scrollIntoView({
+        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+          ? 'auto'
+          : 'smooth',
+        block: 'center',
+      });
       focusable?.focus({ preventScroll: true });
       visibleTarget.classList.add(styles.searchTargetHighlight);
       highlightedTarget = visibleTarget;
@@ -210,19 +226,31 @@ export function VisualConfigEditor({
       window.clearTimeout(highlightTimer);
       highlightedTarget?.classList.remove(styles.searchTargetHighlight);
     };
-  }, [activePageId, focusTarget, focusRequest]);
+  }, [
+    activePageId,
+    focusTarget,
+    focusRequest,
+    priorityFocus,
+    selectedPriority,
+    caps.admissionSupported,
+    caps.tierSupported,
+  ]);
 
-  const handlePageChange = useCallback(
-    (pageId: ConfigPageId, targetId?: string) => {
+  const jumpTo = useCallback(
+    ({ pageId, targetId, priority, field }: JumpTarget) => {
       if (targetId) setFocusRequest((request) => request + 1);
       localStorage.setItem('config-management:visual-page', pageId);
       const nextParams = new URLSearchParams(searchParams);
       nextParams.set('section', targetId ?? pageId);
+      for (const key of ['priority', 'credential', 'field']) nextParams.delete(key);
+      if (priority !== undefined) nextParams.set('priority', priority);
+      if (field && field !== 'priority') nextParams.set('field', field);
       setSearchParams(nextParams, { replace: true });
     },
     [searchParams, setSearchParams]
   );
 
+  const handlePageChange = useCallback((pageId: ConfigPageId) => jumpTo({ pageId }), [jumpTo]);
   const previousErrorCountsRef = useRef(pageErrorCounts);
 
   useEffect(() => {
@@ -233,52 +261,6 @@ export function VisualConfigEditor({
       handlePageChange(newlyInvalidPage.id);
     }
   }, [activePageId, handlePageChange, pageErrorCounts, pages]);
-
-  const normalizedConfigSearchQuery = normalizeConfigSearchQuery(configSearchQuery);
-
-  const configSearchResults = useMemo(() => {
-    if (!normalizedConfigSearchQuery) return [];
-    const pageMap = new Map(pages.map((page) => [page.id, page]));
-    return CONFIG_SEARCH_DEFINITIONS.flatMap((item) => {
-      if (!credentialImagesSupported && item.id === 'config-codex-credential-images') return [];
-      if (!streamTimeoutSupported && item.id === 'config-codex-stream-timeout') return [];
-      if (!steeringSupported && item.id === 'config-codex-response-steering') return [];
-      if (item.id === 'config-payload-replace' && !showReplacements) return [];
-      if (item.id === 'config-codex-tool-search' && !showToolSearch) return [];
-      if (item.id === 'config-codex-apply-patch' && !showApplyPatch) return [];
-      if (item.id === 'config-codex-session-instructions' && !showSessionInstructions) return [];
-      if (item.id === 'config-codex-search-cache' && !showSearchCache) return [];
-      if (item.id === 'config-network-settings' && !networkSupported) return [];
-      if (item.id === 'config-grok-videos' && !videosSupported) return [];
-      const page = pageMap.get(item.pageId);
-      if (!page) return [];
-      const label = t(item.labelKey);
-      const match = matchConfigSearch(item, normalizedConfigSearchQuery, [
-        label,
-        page.title,
-        page.description,
-      ]);
-      if (!match) return [];
-      const targetId = match.rank < 3 ? (item.fieldTargets?.[match.yamlKey] ?? item.id) : item.id;
-      return [{ item, page, label, targetId, ...match }];
-    })
-      .sort((a, b) => a.rank - b.rank || (a.rank === 3 ? b.yamlKey.length - a.yamlKey.length : 0))
-      .slice(0, 12);
-  }, [
-    normalizedConfigSearchQuery,
-    pages,
-    networkSupported,
-    videosSupported,
-    steeringSupported,
-    streamTimeoutSupported,
-    credentialImagesSupported,
-    t,
-    showReplacements,
-    showToolSearch,
-    showApplyPatch,
-    showSearchCache,
-    showSessionInstructions,
-  ]);
 
   const mobilePageOptions = pages.map((page) => {
     const status = [
@@ -353,6 +335,8 @@ export function VisualConfigEditor({
     providerOptions,
     navigate,
     focusRequest,
+    selectedPriority,
+    jumpTo,
     ...caps,
     ...issues,
   };
@@ -360,44 +344,7 @@ export function VisualConfigEditor({
     <ConfigFocusContext.Provider value={focusRequest}>
       <div className={styles.visualEditor}>
         <div className={styles.settingsToolbar}>
-          <div className={styles.configSearch}>
-            <IconSearch size={16} className={styles.configSearchIcon} />
-            <input
-              type="search"
-              value={configSearchQuery}
-              onChange={(event) => setConfigSearchQuery(event.target.value)}
-              placeholder={t('config_management.settings_center.search_placeholder')}
-              aria-label={t('config_management.settings_center.search_placeholder')}
-            />
-            {normalizedConfigSearchQuery ? (
-              <div className={styles.configSearchResults}>
-                {configSearchResults.length > 0 ? (
-                  configSearchResults.map(({ item, page, label, targetId, yamlKey }) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={styles.configSearchResult}
-                      onClick={() => {
-                        handlePageChange(item.pageId, targetId);
-                        setConfigSearchQuery('');
-                      }}
-                    >
-                      <span className={styles.configSearchResultPath}>
-                        {t(`config_management.settings_center.groups.${page?.group}`)} /{' '}
-                        {page?.title}
-                      </span>
-                      <span className={styles.configSearchResultLabel}>{label}</span>
-                      <code title={yamlKey}>{yamlKey}</code>
-                    </button>
-                  ))
-                ) : (
-                  <div className={styles.configSearchEmpty}>
-                    {t('config_management.settings_center.search_empty')}
-                  </div>
-                )}
-              </div>
-            ) : null}
-          </div>
+          <SettingsSearch pages={pages} capabilities={caps} values={values} onJump={jumpTo} />
           {hasValidationIssues ? (
             <span className={styles.validationStatus}>
               {t('config_management.visual.validation.validation_blocked')}
@@ -515,10 +462,11 @@ export function VisualConfigEditor({
               >
                 <SectionStack>
                   <PageGroup active={activePageId === 'global-network'}>
-                    <ProxySettings {...sectionProps} />
-                    <RetrySettings {...sectionProps} />
+                    {caps.tierSupported && <TierSettings {...sectionProps} />}
                     <RoutingSettings {...sectionProps} />
                     <PrioritySettings {...sectionProps} />
+                    <ProxySettings {...sectionProps} />
+                    <RetrySettings {...sectionProps} />
                   </PageGroup>
                   {activePageId === 'global-request' && <ErrorRuleSettings {...sectionProps} />}
                   {activePageId === 'global-request' && (

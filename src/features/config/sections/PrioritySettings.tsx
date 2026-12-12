@@ -35,6 +35,8 @@ export function PrioritySettings({
   onChange,
   providerOptions,
   focusTarget,
+  focusRequest,
+  selectedPriority,
   admissionSupported,
   codexIdentitySupported,
   tierSupported,
@@ -205,22 +207,25 @@ export function PrioritySettings({
     [onChange]
   );
 
-  const addRoutingPriorityOverride = useCallback(() => {
-    handleRoutingPriorityOverridesChange([
-      ...values.routingPriorityOverrides,
-      {
-        clientId: makeClientId(),
-        priority: '',
-        strategy: '',
-        maxRetryCredentials: '',
-        fillFirstRange: '',
-        fillFirstPerAuthRpm: '',
-        perAuthRequestLimit: '',
-        perAuthRequestWindowMinutes: '',
-        subscriptionOverrides: [],
-      },
-    ]);
-  }, [handleRoutingPriorityOverridesChange, values.routingPriorityOverrides]);
+  const addRoutingPriorityOverride = useCallback(
+    (priority = '') => {
+      handleRoutingPriorityOverridesChange([
+        ...values.routingPriorityOverrides,
+        {
+          clientId: makeClientId(),
+          priority,
+          strategy: '',
+          maxRetryCredentials: '',
+          fillFirstRange: '',
+          fillFirstPerAuthRpm: '',
+          perAuthRequestLimit: '',
+          perAuthRequestWindowMinutes: '',
+          subscriptionOverrides: [],
+        },
+      ]);
+    },
+    [handleRoutingPriorityOverridesChange, values.routingPriorityOverrides]
+  );
 
   const updateRoutingPriorityOverride = useCallback(
     (clientId: string, patch: Partial<RoutingPriorityOverrideVisualEntry>) => {
@@ -336,6 +341,14 @@ export function PrioritySettings({
       ),
     [t, validationErrors]
   );
+  const selectedRule =
+    selectedPriority === undefined
+      ? undefined
+      : values.routingPriorityOverrides.find(
+          (rule) =>
+            rule.priority.trim() !== '' && Number(rule.priority) === Number(selectedPriority)
+        );
+  const missingPriority = selectedPriority !== undefined && !selectedRule;
   return (
     <>
       <SettingsDisclosure
@@ -358,10 +371,13 @@ export function PrioritySettings({
             type="button"
             variant="secondary"
             size="sm"
-            onClick={addRoutingPriorityOverride}
+            id={missingPriority ? 'rule-' + selectedPriority + '-priority' : undefined}
+            onClick={() => addRoutingPriorityOverride(missingPriority ? selectedPriority : '')}
             disabled={disabled}
           >
-            {t('config_management.visual.sections.network.priority_overrides_add')}
+            {missingPriority
+              ? t('settings_hub.add_priority', { value: selectedPriority })
+              : t('config_management.visual.sections.network.priority_overrides_add')}
           </Button>
         </div>
         {values.routingPriorityOverrides.length === 0 ? (
@@ -381,6 +397,9 @@ export function PrioritySettings({
           >
             {values.routingPriorityOverrides.map((rule, index) => {
               const priorityError = getRoutingPriorityOverrideError(rule.clientId, 'priority');
+              const selected = selectedRule === rule;
+              const fieldId = (field: string) =>
+                selected ? 'rule-' + selectedPriority + '-' + field : undefined;
               const maxRetryCredentialsError = getRoutingPriorityOverrideError(
                 rule.clientId,
                 'maxRetryCredentials'
@@ -412,6 +431,7 @@ export function PrioritySettings({
               return (
                 <ConfigTableRow
                   key={rule.clientId}
+                  reveal={selected ? focusRequest : undefined}
                   title={t('config_management.visual.sections.network.priority_overrides_rule', {
                     index: index + 1,
                   })}
@@ -519,6 +539,7 @@ export function PrioritySettings({
                       )}
                       type="number"
                       placeholder="0"
+                      id={fieldId('priority')}
                       value={rule.priority}
                       onChange={(event) =>
                         updateRoutingPriorityOverride(rule.clientId, {
@@ -567,6 +588,7 @@ export function PrioritySettings({
                       <FieldShell label={t('tier_policy.title')} labelId={'tier-' + rule.clientId}>
                         <TierSelect
                           disabled={disabled}
+                          id={fieldId('tier')}
                           value={rule.serviceTierPolicy}
                           inheritLabel={
                             values.routingServiceTierPolicy === 'inherit'
@@ -616,6 +638,7 @@ export function PrioritySettings({
                           label={t('traffic.credential_limit')}
                           type="number"
                           min={0}
+                          id={fieldId('concurrency')}
                           value={rule.perAuthConcurrency ?? ''}
                           placeholder={t('traffic.inherit')}
                           disabled={disabled}
@@ -626,6 +649,7 @@ export function PrioritySettings({
                           }
                         />
                         <QueueFields
+                          id={fieldId('queue')}
                           inherit
                           value={rule.queue}
                           disabled={disabled}
@@ -644,6 +668,7 @@ export function PrioritySettings({
                       placeholder={t(
                         'config_management.visual.sections.network.priority_overrides_inherit_global'
                       )}
+                      id={fieldId('limit')}
                       value={rule.perAuthRequestLimit}
                       onChange={(event) =>
                         updateRoutingPriorityOverride(rule.clientId, {

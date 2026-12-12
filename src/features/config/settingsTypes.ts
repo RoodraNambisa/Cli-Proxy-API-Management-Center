@@ -43,6 +43,8 @@ export type SettingsSectionProps = Required<
   > & {
     focusTarget?: string;
     focusRequest: number;
+    selectedPriority?: string;
+    jumpTo: (dest: import('./findSettings').JumpTarget) => void;
     activePageId: ConfigPageId;
     providerOptions: ReturnType<typeof useChannelProviders>['runtime'];
     navigate: ReturnType<typeof useNavigate>;

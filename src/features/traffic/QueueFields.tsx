@@ -6,11 +6,13 @@ import { Select } from '@/components/ui/Select';
 import { emptyQueue, type QueueSettings } from './types';
 import styles from './Traffic.module.scss';
 export function QueueFields({
+  id,
   value,
   onChange,
   disabled = false,
   inherit = false,
 }: {
+  id?: string;
   value?: QueueSettings;
   onChange: (queue: QueueSettings | undefined) => void;
   disabled?: boolean;
@@ -20,7 +22,7 @@ export function QueueFields({
   const labelId = useId();
   const queue = value ?? emptyQueue();
   return (
-    <div className={styles.queueFields}>
+    <div id={id} className={styles.queueFields}>
       {inherit && (
         <div className="form-group">
           <label id={labelId}>{t('traffic.queue_policy')}</label>

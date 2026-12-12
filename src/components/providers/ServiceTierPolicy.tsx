@@ -16,16 +16,18 @@ import {
 import styles from './ServiceTierPolicy.module.scss';
 
 type Selection = {
+  id?: string;
   value?: TierPolicy | null;
   onChange: (value: TierPolicy) => void;
   disabled?: boolean;
   inheritLabel?: string;
   label?: string;
 };
-export function TierSelect({ value, onChange, disabled, inheritLabel, label }: Selection) {
+export function TierSelect({ id, value, onChange, disabled, inheritLabel, label }: Selection) {
   const { t } = useTranslation();
   return (
     <Select
+      id={id}
       fullWidth
       ariaLabel={label ?? t('tier_policy.title')}
       disabled={disabled}
@@ -86,11 +88,13 @@ export function TierModelSelect({ model, ...props }: Props & { model: string }) 
 export function TierEditor({
   suggestions = [],
   authName,
+  configId,
   connection,
   ...props
 }: Props & {
   suggestions?: string[];
   authName?: string;
+  configId?: string;
   connection?: ApiClientConnectionSnapshot;
 }) {
   const { t } = useTranslation();
@@ -123,7 +127,7 @@ export function TierEditor({
   const invalid = !!model && !validTierModel(model);
   const exists = models.includes(model);
   return (
-    <div className={styles.editor}>
+    <div className={styles.editor} key={configId ?? authName}>
       <div className="form-group">
         <label>{t('tier_policy.title')}</label>
         <TierSelect

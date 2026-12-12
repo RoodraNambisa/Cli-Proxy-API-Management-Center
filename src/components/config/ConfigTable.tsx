@@ -19,7 +19,7 @@ export function ConfigTable({ label, columns, children, numbered = false }: {
   );
 }
 
-export function ConfigTableRow({ title, cells, labels, actions, children, toggleLabel, initialExpanded = false, invalid = false, expanded: controlledExpanded, onExpandedChange }: {
+export function ConfigTableRow({ title, cells, labels, actions, children, toggleLabel, initialExpanded = false, reveal, invalid = false, expanded: controlledExpanded, onExpandedChange }: {
   title: string;
   cells: ReactNode[];
   labels: string[];
@@ -27,13 +27,19 @@ export function ConfigTableRow({ title, cells, labels, actions, children, toggle
   children: ReactNode;
   toggleLabel?: string;
   initialExpanded?: boolean;
+  reveal?: number;
   invalid?: boolean;
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const [localExpanded, setExpanded] = useState(initialExpanded || invalid);
+  const [localExpanded, setExpanded] = useState(initialExpanded || invalid || reveal !== undefined);
+  const [lastReveal, setLastReveal] = useState(reveal);
+  if (reveal !== lastReveal) {
+    setLastReveal(reveal);
+    if (reveal !== undefined) setExpanded(true);
+  }
   const expanded = controlledExpanded ?? localExpanded;
   const [visited, setVisited] = useState(expanded);
   if (expanded && !visited) setVisited(true);

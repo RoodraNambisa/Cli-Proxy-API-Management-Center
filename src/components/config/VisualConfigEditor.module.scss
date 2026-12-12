@@ -1595,97 +1595,6 @@
   backdrop-filter: blur(10px);
 }
 
-.configSearch {
-  position: relative;
-  flex: 1;
-  min-width: 180px;
-
-  > input {
-    width: 100%;
-    min-height: 38px;
-    padding: 0 12px 0 36px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    font: inherit;
-
-    &:focus {
-      outline: 2px solid color-mix(in srgb, var(--primary-color) 28%, transparent);
-      outline-offset: 1px;
-      border-color: var(--primary-color);
-    }
-  }
-}
-
-.configSearchIcon {
-  position: absolute;
-  z-index: 1;
-  top: 11px;
-  left: 12px;
-  color: var(--text-secondary);
-  pointer-events: none;
-}
-
-.configSearchResults {
-  position: absolute;
-  top: calc(100% + 7px);
-  left: 0;
-  right: 0;
-  z-index: 20;
-  max-height: min(430px, 65vh);
-  overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--bg-primary);
-  box-shadow: 0 18px 42px -20px rgba(0, 0, 0, 0.42);
-}
-
-.configSearchResult {
-  @include button-reset;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 3px 14px;
-  width: 100%;
-  padding: 9px 10px;
-  border-radius: 5px;
-  text-align: left;
-
-  &:hover,
-  &:focus-visible {
-    background: var(--bg-secondary);
-  }
-
-  code {
-    max-width: 100%;
-    color: var(--text-secondary);
-    font-size: 11px;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-}
-
-.configSearchResultPath {
-  color: var(--text-secondary);
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-.configSearchResultLabel {
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.35;
-}
-
-.configSearchEmpty {
-  padding: 18px 12px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  text-align: center;
-}
-
 .validationStatus {
   flex: 0 0 auto;
   color: var(--danger-color, #b54b3b);
@@ -2004,9 +1913,6 @@
     flex: 1;
   }
 
-  .configSearch {
-    flex: 2;
-  }
 }
 
 @include mobile {
@@ -2017,7 +1923,6 @@
     padding: 8px;
   }
 
-  .configSearch,
   .mobilePagePicker {
     width: 100%;
   }

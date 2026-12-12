@@ -1,4 +1,3 @@
-import { TierSelect } from '@/components/providers/ServiceTierPolicy';
 import trafficStyles from '@/features/traffic/Traffic.module.scss';
 import { QueueFields } from '@/features/traffic/QueueFields';
 import { defaultRoutingAdmission, emptyQueue } from '@/features/traffic/types';
@@ -21,7 +20,6 @@ export function RoutingSettings({
   onChange,
   focusTarget,
   admissionSupported,
-  tierSupported,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
 
@@ -52,7 +50,6 @@ export function RoutingSettings({
   );
 
   const routingSettingsDirty = hasDirtyConfigField(dirtyFields, [
-    'routingServiceTierPolicy',
     'routingStrategy',
     'routingFillFirstRange',
     'routingFillFirstPerAuthRpm',
@@ -76,8 +73,9 @@ export function RoutingSettings({
         description={t('config_management.settings_center.disclosures.routing.description')}
         focusTarget={focusTarget}
         targetIds={[
-          'config-service-tier-policy',
           'config-routing',
+          'config-routing-concurrency',
+          'config-routing-queue',
           'config-routing-per-auth-request-limit',
           'config-routing-per-auth-request-window-minutes',
         ]}
@@ -85,23 +83,6 @@ export function RoutingSettings({
         errorCount={routingSettingsErrorCount}
       >
         <SectionGrid>
-          {tierSupported && (
-            <div id="config-service-tier-policy" className={styles.pageGroup}>
-              <FieldShell
-                label={t('tier_policy.title')}
-                labelId="routing-tier-title"
-                hint={t('tier_policy.global_hint')}
-                hintId="routing-tier-hint"
-              >
-                <TierSelect
-                  value={values.routingServiceTierPolicy}
-                  disabled={disabled}
-                  inheritLabel={t('tier_policy.inherit_legacy')}
-                  onChange={(routingServiceTierPolicy) => onChange({ routingServiceTierPolicy })}
-                />
-              </FieldShell>
-            </div>
-          )}
           <div id="config-routing" className={styles.pageGroup}>
             <FieldShell
               label={t('config_management.visual.sections.network.routing_strategy')}
@@ -148,6 +129,7 @@ export function RoutingSettings({
               label={t('traffic.credential_limit')}
               type="number"
               min={0}
+              id="config-routing-concurrency"
               value={routingAdmission.concurrency}
               disabled={disabled}
               error={getValidationMessage(t, validationErrors?.routingAdmission)}
@@ -162,6 +144,7 @@ export function RoutingSettings({
           {admissionSupported && (
             <div style={{ gridColumn: '1 / -1', display: 'grid', gap: 20 }}>
               <QueueFields
+                id="config-routing-queue"
                 value={routingAdmission.queue}
                 disabled={disabled}
                 onChange={(queue) =>
