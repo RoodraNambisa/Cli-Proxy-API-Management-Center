@@ -196,6 +196,7 @@
     "limit_hint": "所有会话共用，缓存总量另有 32 MiB 上限。"
   },
   "payload_replace": {
+    "interactions_hint": "系统规则匹配 system_instruction。单次输入的所有内容算一条用户消息，多轮历史按 user_input 计数。此协议没有独立的开发者角色。",
     "title": "请求文本替换",
     "description": "按顺序执行，位于覆盖规则之后、过滤规则之前。每一步处理上一步的结果。",
     "source_protocol": "来源协议",

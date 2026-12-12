@@ -196,6 +196,7 @@
     "limit_hint": "Shared across sessions with a 32 MiB total limit."
   },
   "payload_replace": {
+    "interactions_hint": "System rules match system_instruction. A single input counts as one user message, including all its content parts. In conversation history, each user_input counts once. There is no separate developer role.",
     "title": "Request text replacement",
     "description": "Rules run in order after overrides and before filters. Each step receives the previous result.",
     "source_protocol": "Source protocol",

@@ -202,6 +202,7 @@
     "limit_hint": "所有工作階段共用，快取總量另有 32 MiB 上限。"
   },
   "payload_replace": {
+    "interactions_hint": "系統規則比對 system_instruction。單次輸入的所有內容算一則使用者訊息，多輪歷史按 user_input 計數。此協定沒有獨立的開發者角色。",
     "title": "請求文字替換",
     "description": "依序執行，位於覆寫規則之後、過濾規則之前。每一步處理上一步的結果。",
     "source_protocol": "來源協定",
