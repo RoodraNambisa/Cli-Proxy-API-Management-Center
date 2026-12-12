@@ -13,10 +13,10 @@ export function CredentialAccess({
   disabled,
   dirtyFields,
   onChange,
-  activePageId,
+  pendingLimits,
   focusTarget,
   active,
-}: SettingsSectionProps & { active: boolean }) {
+}: SettingsSectionProps & { active: boolean; pendingLimits: boolean }) {
   const { t } = useTranslation();
 
   const credentialAccessDirty = hasDirtyConfigField(dirtyFields, ['rmSecretKey', 'authDir']);
@@ -30,7 +30,7 @@ export function CredentialAccess({
   );
   return (
     <>
-      <PageGroup active={activePageId === 'global-credentials'}>
+      <PageGroup active>
         <SettingsDisclosure
           id="config-credential-access"
           title={t('config_management.settings_center.disclosures.credential_access.title')}
@@ -70,7 +70,7 @@ export function CredentialAccess({
             .filter((key) => key.trim())
             .length.toLocaleString()}
           focusTarget={focusTarget}
-          dirty={apiKeysDirty}
+          dirty={apiKeysDirty || pendingLimits}
         >
           {(expanded) => (
             <ApiKeysCardEditor

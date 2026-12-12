@@ -67,3 +67,23 @@ test('filtering or changing pages preserves pending limits and never submits the
   expect(limit().value).toBe('9');
   expect(update).not.toHaveBeenCalled();
 });
+
+test('pending limits can be found from a different page and canceled without writing', async () => {
+  const update = vi.spyOn(apiKeysApi, 'updateAdmission');
+  render(<ApiKeysCardEditor {...props} />);
+  const row = () => screen.getByRole('button', { name: /restrictions: Example 1$/ });
+  await waitFor(() => expect(useTrafficBatch).toHaveBeenLastCalledWith('api-keys', ids(25), true));
+  fireEvent.click(row());
+  const limit = () =>
+    screen.getByRole('spinbutton', { name: 'traffic.concurrency_limit' }) as HTMLInputElement;
+  fireEvent.change(limit(), { target: { value: '6' } });
+  fireEvent.click(row());
+  fireEvent.click(screen.getByRole('button', { name: 'auth_files.pagination_next' }));
+  fireEvent.click(screen.getByRole('button', { name: 'key_workspace.pending' }));
+  expect(limit().value).toBe('6');
+  expect(useTrafficBatch).toHaveBeenLastCalledWith('api-keys', ['id-1'], true);
+  fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+  expect(limit().value).toBe('4');
+  expect(screen.queryByRole('button', { name: 'key_workspace.pending' })).toBeNull();
+  expect(update).not.toHaveBeenCalled();
+});

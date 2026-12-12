@@ -7,6 +7,7 @@ import { ConfigPage } from '@/pages/ConfigPage';
 import { SearchHost } from '@/features/config/searchNavigation';
 import { apiClient } from '@/services/api/client';
 import { configApi } from '@/services/api/config';
+import { apiKeysApi } from '@/services/api/apiKeys';
 import { configFileApi } from '@/services/api/configFile';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 
@@ -469,4 +470,191 @@ test('legacy server keeps other fields and verifies the raw pre-diff snapshot on
       expect.objectContaining({ expectedContent: expected })
     )
   );
+});
+
+async function mountKeySettings() {
+  const key = 'local-key-example';
+  const data = (n: number) =>
+    initial +
+    extra +
+    'api-keys: [local-key-example]\napi-key-groups:\n  - api-key: local-key-example\n    concurrency-limit: ' +
+    n +
+    '\n';
+  yaml = data(4);
+  let concurrency = 4;
+  vi.spyOn(apiKeysApi, 'getAccessSnapshot').mockImplementation(async () => ({
+    keys: [key],
+    groups: [{ apiKey: key, providers: ['codex'], concurrencyLimit: concurrency }],
+    availablePriorities: [5],
+    admissionSupported: true,
+  }));
+  const patch = vi
+    .spyOn(apiClient, 'requestRawAtConnection')
+    .mockImplementation(async (_conn, opts) => {
+      concurrency = opts.data['concurrency-limit'];
+      yaml = data(concurrency);
+      tag = '"group"';
+      return { headers: { etag: tag }, data: { status: 'ok' } } as never;
+    });
+  await mount('visual', 'config-api-keys');
+  const open = async () => {
+    const action = await screen.findByRole('button', { name: /^Limits:/ });
+    if (action.getAttribute('aria-expanded') === 'false') fireEvent.click(action);
+    return (await screen.findByRole('spinbutton', {
+      name: i18n.t('traffic.concurrency_limit'),
+    })) as HTMLInputElement;
+  };
+  const save = () =>
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('traffic.save_limits') }));
+  const field = await open();
+  await waitFor(() => expect(field.value).toBe('4'));
+  return { patch, open, save, field };
+}
+
+test('a local key limit survives switching settings, inspecting source and canceling a reload', async () => {
+  const { field, open, patch } = await mountKeySettings();
+  edit(field, '13');
+  expect(button('save').disabled).toBe(true);
+  await jump('proxy-url');
+  await waitFor(() => expect(proxy()).toBeTruthy());
+  fireEvent.click(button('tabs.source'));
+  expect(source().value).toContain('concurrency-limit: 4');
+  fireEvent.click(button('reload'));
+  expect(useNotificationStore.getState().confirmation.isOpen).toBe(true);
+  act(() => useNotificationStore.getState().hideConfirmation());
+  await jump('api-keys');
+  expect((await open()).value).toBe('13');
+  fireEvent.click(button('reload'));
+  await act(async () => {
+    await useNotificationStore.getState().confirmation.options?.onConfirm();
+  });
+  expect((await open()).value).toBe('4');
+  expect(patch).not.toHaveBeenCalled();
+});
+
+test('a key patch uses the current version and keeps a separate form edit for the next save', async () => {
+  const { field, open, save, patch } = await mountKeySettings();
+  edit(field, '13');
+  await jump('proxy-url');
+  await waitFor(() => expect(proxy()).toBeTruthy());
+  edit(proxy(), 'https://draft.invalid');
+  await jump('api-keys');
+  expect((await open()).value).toBe('13');
+  save();
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+  expect(patch.mock.calls[0][1]).toMatchObject({
+    method: 'PATCH',
+    url: '/api-key-groups',
+    headers: { 'If-Match': '"before"' },
+    data: { 'concurrency-limit': 13, 'rpm-limit': 0, 'api-key': 'local-key-example' },
+  });
+  await waitFor(() => expect(button('save').disabled).toBe(false));
+  expect(useConfigStore.getState().config).not.toBeNull();
+  fireEvent.click(button('save'));
+  const text = await pending();
+  expect(parse(text)['api-key-groups'][0]['concurrency-limit']).toBe(13);
+  expect(parse(text)['proxy-url']).toBe('https://draft.invalid');
+  expect(text).toContain('9007199254740993');
+  expect(configFileApi.saveConfigYaml).not.toHaveBeenCalled();
+});
+
+test('a stale key edit cannot overwrite another window or discard the local limit', async () => {
+  const { field, patch, save } = await mountKeySettings();
+  patch.mockRejectedValueOnce(Object.assign(new Error('stale'), { status: 412 }));
+  edit(field, '13');
+  save();
+  await waitFor(() =>
+    expect(
+      screen.getAllByText(i18n.t('config_management.version_conflict')).length
+    ).toBeGreaterThan(0)
+  );
+  expect(field.value).toBe('13');
+  expect(patch).toHaveBeenCalledTimes(1);
+  expect(yaml).toContain('concurrency-limit: 4');
+  expect(configFileApi.saveConfigYaml).not.toHaveBeenCalled();
+});
+
+test('a changed revision after a successful PATCH cannot become the next save baseline', async () => {
+  const { field, patch, save } = await mountKeySettings();
+  patch.mockImplementationOnce(async () => {
+    tag = '"other"';
+    return { headers: { etag: '"group"' }, data: {} } as never;
+  });
+  edit(field, '14');
+  save();
+  await screen.findByText(i18n.t('config_management.version_conflict'));
+  expect(patch).toHaveBeenCalledTimes(1);
+  expect(button('save').disabled).toBe(true);
+  expect(configFileApi.saveConfigYaml).not.toHaveBeenCalled();
+});
+
+test('an unversioned key edit rechecks the document before any request that can write', async () => {
+  tag = undefined;
+  const { field, save } = await mountKeySettings();
+  const patch = vi.spyOn(apiClient, 'patchAtConnection');
+  edit(field, '7');
+  yaml += '# external change\n';
+  save();
+  await waitFor(() =>
+    expect(
+      screen.getAllByText(i18n.t('config_management.version_conflict')).length
+    ).toBeGreaterThan(0)
+  );
+  expect(patch).not.toHaveBeenCalled();
+  expect(field.value).toBe('7');
+});
+
+test('raw draft changes are kept out of an independent key patch', async () => {
+  const { open, save, patch } = await mountKeySettings();
+  fireEvent.click(button('tabs.source'));
+  edit(source(), yaml + '# local draft\n');
+  await jump('api-keys');
+  const field = await open();
+  edit(field, '15');
+  save();
+  await screen.findByText(i18n.t('key_workspace.source_first'));
+  expect(patch).not.toHaveBeenCalled();
+  expect(field.value).toBe('15');
+  fireEvent.click(button('tabs.source'));
+  expect(source().value).toContain('# local draft');
+});
+
+test('a concurrent change to a dirty field during a legacy key patch cannot be silently accepted', async () => {
+  tag = undefined;
+  const { field, open, save } = await mountKeySettings();
+  const update = vi.spyOn(apiClient, 'patchAtConnection').mockImplementation(async () => {
+    yaml = yaml
+      .replace('http://old.invalid', 'http://remote.invalid')
+      .replace('concurrency-limit: 4', 'concurrency-limit: 13');
+    return {};
+  });
+  edit(field, '13');
+  await jump('proxy-url');
+  await waitFor(() => expect(proxy()).toBeTruthy());
+  edit(proxy(), 'https://mine.invalid');
+  await jump('api-keys');
+  expect((await open()).value).toBe('13');
+  save();
+  await screen.findByText(i18n.t('config_management.version_conflict'));
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(button('save').disabled).toBe(true);
+  await jump('proxy-url');
+  await waitFor(() => expect(proxy().value).toBe('https://mine.invalid'));
+  expect(configFileApi.saveConfigYaml).not.toHaveBeenCalled();
+});
+
+test('each standalone key edit updates its row without a second list download', async () => {
+  const { field, save, patch, open } = await mountKeySettings();
+  const before = vi.mocked(apiKeysApi.getAccessSnapshot).mock.calls.length;
+  edit(field, '13');
+  save();
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(screen.queryByText(i18n.t('key_workspace.pending', { count: 1 }))).toBeNull()
+  );
+  expect((await open()).value).toBe('13');
+  expect(apiKeysApi.getAccessSnapshot).toHaveBeenCalledTimes(before);
+  fireEvent.click(button('tabs.source'));
+  expect(source().value).toContain('concurrency-limit: 13');
+  expect(source().value).toContain('9007199254740993');
 });

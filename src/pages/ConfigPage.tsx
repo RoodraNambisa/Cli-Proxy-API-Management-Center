@@ -1,7 +1,12 @@
 import { proxyIPApi } from '@/services/api/proxyIp';
-import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
+import { apiClient } from '@/services/api/client';
+import {
+  KeyGroupSession,
+  KeyUpdateInterrupted,
+  updateKeyGroup,
+} from '@/features/config/keyGroupSession';
 import { ConfigWriteVersion, isConfigConflict } from '@/services/api/configVersion';
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useConfigPanels,
@@ -17,23 +22,15 @@ import { Button } from '@/components/ui/Button';
 import { ConfigSourceWorkspace } from '@/features/config/ConfigSourceWorkspace';
 import { IconCheck, IconRefreshCw } from '@/components/ui/icons';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
-import { RequestBodyAuditCard } from '@/components/config/RequestBodyAuditCard';
-import { RequestBodyReleaseCard } from '@/components/config/RequestBodyReleaseCard';
-import { ChatGptWebAccountInfoPanel } from '@/features/chatgptWeb/components/ChatGptWebAccountInfoPanel';
-import { ChatGptWebImportPanel } from '@/features/chatgptWeb/components/ChatGptWebImportPanel';
-import { ChatGptWebSentinelPanel } from '@/features/chatgptWeb/components/ChatGptWebSentinelPanel';
-import { ChatGptWebLoginProxyPanel } from '@/features/chatgptWeb/components/ChatGptWebLoginProxyPanel';
-import { ChatGptWebBrowserRegionPanel } from '@/features/chatgptWeb/components/ChatGptWebBrowserRegionPanel';
-import { ChatGptWebUsageCachePanel } from '@/features/chatgptWeb/components/ChatGptWebUsageCachePanel';
+import { RequestPanels, ChatGptWebPanels } from '@/features/config/ConfigEmbeddedPanels';
 import { DiffModal } from '@/components/config/DiffModal';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { readVisualDocument } from '@/features/config/document/read';
-import { getNextDirtyFields } from '@/features/config/document/dirty';
+import { readConfigDocument, overlapsVisualEdits } from '@/features/config/document/snapshot';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { useNotificationStore, useAuthStore, useConfigStore } from '@/stores';
 import { startupMutationsBlocked, useStartupStatusStore } from '@/stores/useStartupStatusStore';
 import { configFileApi } from '@/services/api/configFile';
-import { apiKeysApi } from '@/services/api/apiKeys';
+import { apiKeysApi, createGroupUpdates } from '@/services/api/apiKeys';
 import styles from './ConfigPage.module.scss';
 
 type ConfigEditorTab = 'visual' | 'source';
@@ -64,14 +61,6 @@ function readCommercialModeFromYaml(yamlContent: string): boolean {
   } catch {
     return false;
   }
-}
-
-async function readConfigDocument(connection: ApiClientConnectionSnapshot, signal: AbortSignal) {
-  let tag: string | undefined;
-  const yaml = await configFileApi.fetchConfigYaml(connection, signal, (value) => {
-    tag = value;
-  });
-  return { yaml, tag };
 }
 
 export function ConfigPage() {
@@ -139,6 +128,8 @@ export function ConfigPage() {
   const diffTag = useRef<string | undefined>(undefined);
   const diffBase = useRef('');
   const [versionConflict, setVersionConflict] = useState(false);
+  const [pendingLimits, setPendingLimits] = useState(0);
+  const [keyRevision, setKeyRevision] = useState(0);
   const loadedConnectionKey = useRef('');
   const diffConnectionKey = useRef('');
   const configLoadAbort = useRef<AbortController | null>(null);
@@ -155,6 +146,7 @@ export function ConfigPage() {
   const yamlDirty =
     draft.edit !== undefined ? draft.edit !== draft.saved : hasSourceDraft || visualDirty;
   const isDirty = yamlDirty || changed.length > 0;
+  const hasUnsavedChanges = isDirty || pendingLimits > 0;
   const hasVisualModeError = activeTab === 'visual' && !!visualParseError;
   const hasVisualValidationErrors =
     activeTab === 'visual' &&
@@ -162,10 +154,10 @@ export function ConfigPage() {
       visualHasCodexCustomModelValidationErrors ||
       visualHasPayloadValidationErrors);
 
-  const reportConflict = () => {
+  const reportConflict = useCallback(() => {
     setVersionConflict(true);
     setDiffModalOpen(false);
-  };
+  }, []);
 
   const applyYamlSnapshot = useCallback(
     (nextContent: string) => {
@@ -177,34 +169,125 @@ export function ConfigPage() {
     [loadVisualValuesFromYaml]
   );
 
-  const loadConfig = useCallback(async () => {
-    configLoadAbort.current?.abort();
-    const controller = new AbortController();
-    configLoadAbort.current = controller;
-    const connection = apiClient.captureConnection();
-    const key = connectionGenerationKey;
-    setLoading(true);
-    setError('');
-    try {
-      const { yaml: data, tag } = await readConfigDocument(connection, controller.signal);
-      if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      loadedConnectionKey.current = key;
-      loadedTag.current = tag;
-      setVersionConflict(false);
-      setDiffModalOpen(false);
-      applyYamlSnapshot(data);
-    } catch (err: unknown) {
-      if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      const message = err instanceof Error ? err.message : t('notification.refresh_failed');
-      setError(message);
-    } finally {
-      if (!controller.signal.aborted && key === currentConnectionKey.current) setLoading(false);
-    }
-  }, [connectionGenerationKey, applyYamlSnapshot, t]);
+  const keyUpdates = useMemo(
+    () =>
+      createGroupUpdates(async (patch) => {
+        const key = connectionGenerationKey;
+        if (
+          disableControls ||
+          loading ||
+          saving ||
+          diffModalOpen ||
+          !isCurrentLayer ||
+          key !== currentConnectionKey.current ||
+          versionConflict
+        )
+          throw new Error(t('config_management.version_conflict'));
+        if (hasSourceDraft || activeTab !== 'visual')
+          throw new Error(t('key_workspace.source_first'));
+
+        const controller = new AbortController();
+        configSaveAbort.current = controller;
+        setSaving(true);
+        try {
+          const next = await updateKeyGroup(
+            patch,
+            { yaml: draft.saved, tag: loadedTag.current },
+            controller.signal,
+            { baseline: baselineValues, edited: visualDirtyFields }
+          );
+          controller.signal.throwIfAborted();
+          if (key !== currentConnectionKey.current)
+            throw new Error(t('chatgpt_web.tls_trust_anchors.connection_changed'));
+          if (!next) {
+            reportConflict();
+            return;
+          }
+          // Form edits are still tracked relative to their original typed fields.
+          // Only the backing document changes. A source edit cannot be rebased this way.
+          if (visualDirty) {
+            setDraft({ base: next.yaml, saved: next.yaml });
+          } else {
+            applyYamlSnapshot(next.yaml);
+          }
+          loadedTag.current = next.tag;
+          useConfigStore.getState().clearCache('api-keys');
+        } catch (e) {
+          if (controller.signal.aborted || key !== currentConnectionKey.current)
+            throw new KeyUpdateInterrupted();
+          if (!isConfigConflict(e)) throw e;
+          reportConflict();
+          throw new KeyUpdateInterrupted();
+        } finally {
+          if (!controller.signal.aborted && key === currentConnectionKey.current) setSaving(false);
+        }
+      }),
+    [
+      activeTab,
+      applyYamlSnapshot,
+      baselineValues,
+      connectionGenerationKey,
+      diffModalOpen,
+      disableControls,
+      draft.saved,
+      hasSourceDraft,
+      isCurrentLayer,
+      loading,
+      reportConflict,
+      saving,
+      t,
+      versionConflict,
+      visualDirty,
+      visualDirtyFields,
+    ]
+  );
+  const keySession = useMemo(
+    () => ({
+      updates: keyUpdates,
+      pending: pendingLimits,
+      setPending: setPendingLimits,
+      revision: keyRevision,
+      conflict: versionConflict,
+    }),
+    [keyUpdates, pendingLimits, keyRevision, versionConflict]
+  );
+
+  const loadConfig = useCallback(
+    async (discardLimits = false) => {
+      configLoadAbort.current?.abort();
+      const controller = new AbortController();
+      configLoadAbort.current = controller;
+      const connection = apiClient.captureConnection();
+      const key = connectionGenerationKey;
+      setLoading(true);
+      setError('');
+      try {
+        const { yaml: data, tag } = await readConfigDocument(connection, controller.signal);
+        if (controller.signal.aborted || key !== currentConnectionKey.current) return;
+        loadedConnectionKey.current = key;
+        loadedTag.current = tag;
+        setVersionConflict(false);
+        setDiffModalOpen(false);
+        if (discardLimits) {
+          setPendingLimits(0);
+          setKeyRevision((value) => value + 1);
+        }
+        applyYamlSnapshot(data);
+      } catch (err: unknown) {
+        if (controller.signal.aborted || key !== currentConnectionKey.current) return;
+        const message = err instanceof Error ? err.message : t('notification.refresh_failed');
+        setError(message);
+      } finally {
+        if (!controller.signal.aborted && key === currentConnectionKey.current) setLoading(false);
+      }
+    },
+    [connectionGenerationKey, applyYamlSnapshot, t]
+  );
 
   const loadForConnection = useEffectEvent(() => void loadConfig());
   useEffect(() => {
     setSaving(false);
+    setPendingLimits(0);
     loadForConnection();
     return () => {
       configLoadAbort.current?.abort();
@@ -558,9 +641,7 @@ export function ConfigPage() {
         // Older servers have no conditional writes. Rebase independent edits
         // (including immediately saved access rules) but never replace a
         // collection that another editor has changed since the form loaded.
-        const latest = readVisualDocument(latestServerYaml);
-        const changed = getNextDirtyFields(new Set(), latest, latest, baselineValues);
-        if (visualDirtyFields.some((field) => changed.has(field))) {
+        if (overlapsVisualEdits(latestServerYaml, baselineValues, visualDirtyFields)) {
           reportConflict();
           return;
         }
@@ -651,6 +732,8 @@ export function ConfigPage() {
     if (hasVisualModeError) return t('config_management.visual_mode_unavailable_short');
     if (hasVisualValidationErrors) return t('config_management.visual.validation_blocked_short');
     if (saving) return t('config_management.status_saving_short');
+    if (pendingLimits > 0 && (activeTab !== 'visual' || section?.pageId !== 'global-credentials'))
+      return t('key_workspace.pending', { count: pendingLimits });
     if (isDirty) return t('config_management.status_dirty_short');
     return '';
   })();
@@ -658,9 +741,9 @@ export function ConfigPage() {
   const handleReload = () => {
     const refresh = async () => {
       if (currentConnectionKey.current !== connectionGenerationKey) return;
-      await Promise.all([loadConfig(), reload()]);
+      await Promise.all([loadConfig(true), reload()]);
     };
-    if (!isDirty) {
+    if (!hasUnsavedChanges) {
       void refresh();
       return;
     }
@@ -685,7 +768,7 @@ export function ConfigPage() {
     (yamlDirty && (hasVisualModeError || hasVisualValidationErrors));
   return (
     <div className={styles.container}>
-      {pageTransitionLayer && isCurrentLayer && isDirty && <ConfigDraftGuard />}
+      {pageTransitionLayer && isCurrentLayer && hasUnsavedChanges && <ConfigDraftGuard />}
       <div className={styles.pageHeader}>
         <h1 className={styles.pageTitle}>{t('config_management.title')}</h1>
         <div className={styles.tabBar}>
@@ -765,109 +848,50 @@ export function ConfigPage() {
           )}
 
           <div hidden={activeTab !== 'visual'}>
-            <VisualConfigEditor
-              currentLayer={isCurrentLayer}
-              visualActive={activeTab === 'visual'}
-              openVisual={() => handleTabChange('visual')}
-              sourceYaml={content}
-              values={visualValues}
-              baselineValues={baselineValues}
-              validationErrors={visualValidationErrors}
-              codexCustomModelValidationErrors={visualCodexCustomModelValidationErrors}
-              hasPayloadValidationErrors={visualHasPayloadValidationErrors}
-              disabled={disableControls || loading || saving || diffModalOpen}
-              dirtyFields={visualDirtyFields}
-              requestBodyDirty={panels.request.dirty}
-              requestBodyErrorCount={panels.request.errors}
-              chatGptWebSentinelDirty={panels.web.dirty}
-              chatGptWebSentinelErrorCount={panels.web.errors}
-              chatGptWebConnectionGenerationKey={connectionGenerationKey}
-              renderRequestBodyPanels={({ focusTarget }) => (
-                <>
-                  <RequestBodyReleaseCard
-                    key={'Release-' + connectionGenerationKey}
+            <KeyGroupSession.Provider value={keySession}>
+              <VisualConfigEditor
+                currentLayer={isCurrentLayer}
+                visualActive={activeTab === 'visual'}
+                openVisual={() => handleTabChange('visual')}
+                sourceYaml={content}
+                values={visualValues}
+                baselineValues={baselineValues}
+                validationErrors={visualValidationErrors}
+                codexCustomModelValidationErrors={visualCodexCustomModelValidationErrors}
+                hasPayloadValidationErrors={visualHasPayloadValidationErrors}
+                disabled={disableControls || loading || saving || diffModalOpen}
+                dirtyFields={visualDirtyFields}
+                requestBodyDirty={panels.request.dirty}
+                requestBodyErrorCount={panels.request.errors}
+                chatGptWebSentinelDirty={panels.web.dirty}
+                chatGptWebSentinelErrorCount={panels.web.errors}
+                chatGptWebConnectionGenerationKey={connectionGenerationKey}
+                renderRequestBodyPanels={({ focusTarget }) => (
+                  <RequestPanels
+                    key={connectionGenerationKey}
+                    bindings={bindings}
                     active={requestBodyActive}
-                    {...bindings.release}
                     disabled={disableControls}
                     externalSaving={saving}
-                    embedded
                     focusTarget={focusTarget}
                   />
-                  <RequestBodyAuditCard
-                    key={'Audit-' + connectionGenerationKey}
-                    active={requestBodyActive}
-                    {...bindings.audit}
-                    disabled={disableControls}
-                    externalSaving={saving}
-                    embedded
-                    focusTarget={focusTarget}
-                  />
-                </>
-              )}
-              renderChatGptWebSentinel={({ active, focusTarget }) => (
-                <>
-                  <ChatGptWebImportPanel
-                    {...bindings.importSettings}
-                    active={active && activeTab === 'visual' && isCurrentLayer}
-                    disabled={disableControls}
+                )}
+                renderChatGptWebSentinel={({ active, focusTarget }) => (
+                  <ChatGptWebPanels
+                    bindings={bindings}
                     connectionGenerationKey={connectionGenerationKey}
-                    externalSaving={saving}
-                    focusTarget={focusTarget}
-                  />
-                  <ChatGptWebAccountInfoPanel
-                    {...bindings.accountInfo}
-                    active={active && activeTab === 'visual' && isCurrentLayer}
-                    disabled={disableControls}
-                    connectionGenerationKey={connectionGenerationKey}
-                    externalSaving={saving}
-                    focusTarget={focusTarget}
-                  />
-                  <ChatGptWebLoginProxyPanel
-                    {...bindings.loginProxy}
-                    active={active && activeTab === 'visual' && isCurrentLayer}
-                    disabled={disableControls}
-                    connectionGenerationKey={connectionGenerationKey}
-                    externalSaving={saving}
-                    focusTarget={focusTarget}
-                  />
-                  <ChatGptWebBrowserRegionPanel
-                    {...bindings.browserRegion}
-                    active={active && activeTab === 'visual' && isCurrentLayer}
-                    disabled={disableControls}
-                    connectionGenerationKey={connectionGenerationKey}
-                    externalSaving={saving}
-                    focusTarget={focusTarget}
-                  />
-                  <ChatGptWebUsageCachePanel
-                    imageProfiles={{
-                      mode: visualValues.chatgptWebImageUsageProfile,
-                      overrides: visualValues.chatgptWebImageUsageModelProfiles,
-                      models: visualValues.chatgptWebImageModels,
-                      legacyModel: visualValues.images.imageModel,
-                      dirty:
-                        visualDirtyFields.includes('chatgptWebImageUsageProfile') ||
-                        visualDirtyFields.includes('chatgptWebImageUsageModelProfiles'),
-                      onChange: setVisualValues,
-                    }}
-                    {...bindings.usageCache}
-                    active={active && activeTab === 'visual' && isCurrentLayer}
-                    disabled={disableControls}
-                    connectionGenerationKey={connectionGenerationKey}
-                    externalSaving={saving}
-                    focusTarget={focusTarget}
-                  />
-                  <ChatGptWebSentinelPanel
-                    {...bindings.sentinel}
                     active={active && activeTab === 'visual' && isCurrentLayer}
                     disabled={disableControls}
                     externalSaving={saving}
-                    embedded
                     focusTarget={focusTarget}
+                    values={visualValues}
+                    dirtyFields={visualDirtyFields}
+                    onChange={setVisualValues}
                   />
-                </>
-              )}
-              onChange={setVisualValues}
-            />
+                )}
+                onChange={setVisualValues}
+              />
+            </KeyGroupSession.Provider>
           </div>
           {activeTab === 'source' ? (
             <ConfigSourceWorkspace

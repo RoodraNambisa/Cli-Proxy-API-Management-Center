@@ -10,10 +10,13 @@ export function useApiKeyPage(keys: string[], names: Record<string, string>) {
   const [query, setSearch] = useState('');
   const [current, setCurrent] = useState(1);
   const [drafts, setDrafts] = useState<Set<string>>(() => new Set());
+  const [onlyDrafts, setOnlyDrafts] = useState(false);
+  const filterDrafts = onlyDrafts && drafts.size > 0;
   const term = query.trim().toLowerCase();
   const matches = useMemo(() => {
     const indexes: number[] = [];
     for (const [index, key] of keys.entries()) {
+      if (filterDrafts && !drafts.has(key)) continue;
       const name = Object.prototype.hasOwnProperty.call(names, key) ? names[key] : '';
       if (
         !term ||
@@ -24,7 +27,7 @@ export function useApiKeyPage(keys: string[], names: Record<string, string>) {
         indexes.push(index);
     }
     return indexes;
-  }, [keys, names, term]);
+  }, [keys, names, term, filterDrafts, drafts]);
   const total = matches.length;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(current, pages);
@@ -52,6 +55,12 @@ export function useApiKeyPage(keys: string[], names: Record<string, string>) {
       return next;
     });
   }, []);
+  if (onlyDrafts && !drafts.size) setOnlyDrafts(false);
+  function showDrafts() {
+    setSearch('');
+    setCurrent(1);
+    setOnlyDrafts(!filterDrafts);
+  }
   function setQuery(value: string) {
     setSearch(value);
     setCurrent(1);
@@ -61,6 +70,7 @@ export function useApiKeyPage(keys: string[], names: Record<string, string>) {
     top.current?.scrollIntoView?.({ block: 'start' });
   }
   function reveal(index: number) {
+    setOnlyDrafts(false);
     setSearch('');
     setCurrent(1 + Math.floor(index / pageSize));
   }
@@ -77,5 +87,8 @@ export function useApiKeyPage(keys: string[], names: Record<string, string>) {
     visible,
     mountedIndexes,
     markDraft,
+    drafts,
+    filterDrafts,
+    showDrafts,
   };
 }

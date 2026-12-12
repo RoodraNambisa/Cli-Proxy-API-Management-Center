@@ -1,12 +1,11 @@
 import { KeyAdmissionEditor } from '@/features/traffic/KeyAdmissionEditor';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
+import { KeyGroupSession, KeyUpdateInterrupted } from '@/features/config/keyGroupSession';
 import { useTrafficBatch } from '@/features/traffic/useTraffic';
-import { memo, useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
-import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { IconCopy, IconEdit, IconRefreshCw, IconTrash2 } from '@/components/ui/icons';
 import { useNotificationStore } from '@/stores';
 import styles from './VisualConfigEditor.module.scss';
@@ -16,13 +15,13 @@ import { formatDateTime, maskApiKey } from '@/utils/format';
 import { isValidApiKeyCharset } from '@/utils/validation';
 import { apiKeysApi } from '@/services/api/apiKeys';
 import { useChannelProviders } from '@/hooks/useChannelProviders';
-import { ApiKeyPriorityFields, type ApiKeyPriorityField } from './ApiKeyPriorityFields';
+import { type ApiKeyPriorityField } from './ApiKeyPriorityFields';
 import type { ClientApiKeyGroup } from '@/types/config';
 import { API_KEY_NAME_LIMIT, normalizeApiKeyName } from '@/utils/apiKeyGroups';
 import { useApiKeyPage } from './useApiKeyPage';
 import keyStyles from './ApiKeysCardEditor.module.scss';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
-import { ConfigHelp } from './ConfigHelp';
+import { ApiKeyAccessFields } from './ApiKeyAccessFields';
 
 function apiKeyStateValue<T>(state: Record<string, T> | undefined, key: string): T | undefined {
   return state && Object.prototype.hasOwnProperty.call(state, key) ? state[key] : undefined;
@@ -93,6 +92,10 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   );
   const nameForKey = (key: string) => apiKeyStateValue(currentNames, key) ?? '';
   const list = useApiKeyPage(apiKeys, currentNames);
+  const { setPending, updates, conflict } = useContext(KeyGroupSession);
+  useEffect(() => {
+    setPending?.(list.drafts.size);
+  }, [setPending, list.drafts.size]);
   const traffic = useTrafficBatch(
     'api-keys',
     list.visibleIndexes.flatMap((index) => {
@@ -166,9 +169,22 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
   }, [savedValue]);
 
   useEffect(() => {
-    if (!active || providerGroupsLoadedFor === savedValue || providerGroupsLoading) return;
+    if (
+      !active ||
+      (disabled && !savedValue.trim()) ||
+      providerGroupsLoadedFor === savedValue ||
+      providerGroupsLoading
+    )
+      return;
     void loadProviderGroups();
-  }, [active, loadProviderGroups, providerGroupsLoadedFor, providerGroupsLoading, savedValue]);
+  }, [
+    active,
+    disabled,
+    loadProviderGroups,
+    providerGroupsLoadedFor,
+    providerGroupsLoading,
+    savedValue,
+  ]);
 
   function generateSecureApiKey(): string {
     const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -256,7 +272,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     if (editingApiKeyId === null) {
       setApiKeyIds([...renderApiKeyIds, makeClientId()]);
     }
-    if (editingApiKeyId === null || list.query)
+    if (editingApiKeyId === null || list.query || list.filterDrafts)
       list.reveal(editingIndex < 0 ? nextKeys.length - 1 : editingIndex);
     const nextNames = { ...currentNames, [trimmed]: name };
     updateApiKeys(nextKeys, nextNames);
@@ -276,6 +292,13 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     setFormError('');
   };
 
+  const applyGroup = (apiKey: string, change: Partial<ClientApiKeyGroup>) => {
+    setPriorityGroups((previous) => ({
+      ...previous,
+      [apiKey]: { ...(apiKeyStateValue(previous, apiKey) ?? { apiKey, providers: [] }), ...change },
+    }));
+  };
+
   const handleProviderToggle = async (apiKey: string, provider: string, checked: boolean) => {
     if (providerGroupsLoading || providerGroupUpdating || !serverKeys.has(apiKey)) return;
     const current = apiKeyStateValue(providerGroups, apiKey) ?? [];
@@ -285,10 +308,11 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
 
     setProviderGroupUpdating(apiKey);
     try {
-      await apiKeysApi.updateGroup(apiKey, next);
+      await updates.updateGroup(apiKey, next);
       setProviderGroups((previous) => ({ ...previous, [apiKey]: next }));
       showNotification(t('config_management.visual.api_keys.provider_saved'), 'success');
     } catch (error: unknown) {
+      if (error instanceof KeyUpdateInterrupted) return;
       const message = error instanceof Error ? error.message : '';
       showNotification(
         t('config_management.visual.api_keys.provider_save_failed', { message }),
@@ -309,15 +333,10 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
       return;
     setProviderGroupUpdating(apiKey);
     try {
-      await apiKeysApi.updateCredentialTargeting(apiKey, enabled);
-      setPriorityGroups((previous) => ({
-        ...previous,
-        [apiKey]: {
-          ...(apiKeyStateValue(previous, apiKey) ?? { apiKey, providers: [] }),
-          allowCredentialTargeting: enabled,
-        },
-      }));
+      await updates.updateCredentialTargeting(apiKey, enabled);
+      applyGroup(apiKey, { allowCredentialTargeting: enabled });
     } catch (error) {
+      if (error instanceof KeyUpdateInterrupted) return;
       showNotification(
         error instanceof Error ? error.message : t('credential_target.failed'),
         'error'
@@ -345,15 +364,10 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
       return;
     setProviderGroupUpdating(apiKey);
     try {
-      await apiKeysApi.updateCredentialTargetOption(apiKey, field, enabled);
-      setPriorityGroups((previous) => ({
-        ...previous,
-        [apiKey]: {
-          ...(apiKeyStateValue(previous, apiKey) ?? { apiKey, providers: [] }),
-          [field]: enabled,
-        },
-      }));
+      await updates.updateCredentialTargetOption(apiKey, field, enabled);
+      applyGroup(apiKey, { [field]: enabled });
     } catch (error) {
+      if (error instanceof KeyUpdateInterrupted) return;
       showNotification(
         error instanceof Error ? error.message : t('credential_target.failed'),
         'error'
@@ -377,17 +391,12 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
       return false;
     setProviderGroupUpdating(apiKey);
     try {
-      await apiKeysApi.updatePriorities(apiKey, field, values);
-      setPriorityGroups((previous) => ({
-        ...previous,
-        [apiKey]: {
-          ...(apiKeyStateValue(previous, apiKey) ?? { apiKey, providers: [] }),
-          [field]: values,
-        },
-      }));
+      await updates.updatePriorities(apiKey, field, values);
+      applyGroup(apiKey, { [field]: values });
       showNotification(t('config_management.visual.api_keys.priority_saved'), 'success');
       return true;
     } catch (error: unknown) {
+      if (error instanceof KeyUpdateInterrupted) return false;
       showNotification(
         t('config_management.visual.api_keys.priority_save_failed', {
           message: error instanceof Error ? error.message : '',
@@ -416,12 +425,28 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
           />
         )}
         <div className={styles.apiKeyHeaderActions}>
+          {list.drafts.size > 0 && (
+            <Button
+              variant={list.filterDrafts ? 'primary' : 'secondary'}
+              size="sm"
+              type="button"
+              aria-pressed={list.filterDrafts}
+              onClick={list.showDrafts}
+            >
+              {t('key_workspace.pending', { count: list.drafts.size })}
+            </Button>
+          )}
           <Button
             variant="secondary"
             size="sm"
             onClick={() => void loadProviderGroups()}
             loading={providerGroupsLoading}
-            disabled={disabled || providerGroupsLoading || providerGroupUpdating !== null}
+            disabled={
+              disabled ||
+              list.drafts.size > 0 ||
+              providerGroupsLoading ||
+              providerGroupUpdating !== null
+            }
             title={t('config_management.visual.api_keys.provider_refresh')}
           >
             <IconRefreshCw size={14} />
@@ -480,6 +505,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                   key={renderApiKeyIds[index] ?? `${key}-${index}`}
                   title={title}
                   hidden={!list.visible.has(index)}
+                  reveal={list.filterDrafts ? 1 : undefined}
                   labels={[
                     t('config_management.visual.api_keys.name_key_column'),
                     t('config_management.visual.api_keys.provider_column'),
@@ -492,6 +518,11 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                       <div className={keyStyles.name}>
                         <strong>{title}</strong>
                         <code>{maskApiKey(key)}</code>
+                        {list.drafts.has(key) && (
+                          <small className={keyStyles.pending}>
+                            {t('config_management.status_dirty_short')}
+                          </small>
+                        )}
                       </div>
                       {traffic.visible && (
                         <TrafficSummary
@@ -562,7 +593,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                         variant="ghost"
                         size="sm"
                         onClick={() => openEditModal(renderApiKeyIds[index] ?? '')}
-                        disabled={disabled}
+                        disabled={disabled || list.drafts.has(key)}
                         title={t('config_management.visual.common.edit')}
                         aria-label={t('config_management.visual.common.edit')}
                       >
@@ -573,7 +604,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                         variant="ghost"
                         size="sm"
                         onClick={() => handleDelete(renderApiKeyIds[index] ?? '')}
-                        disabled={disabled}
+                        disabled={disabled || list.drafts.has(key)}
                         title={t('config_management.visual.common.delete')}
                         aria-label={t('config_management.visual.common.delete')}
                       >
@@ -602,34 +633,6 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                     </div>
                   ) : (
                     <>
-                      <div>
-                        <strong>{t('config_management.visual.api_keys.provider_column')}</strong>
-                        <div className={styles.apiKeyProviderOptions}>
-                          {providerOptions.map((option) => (
-                            <SelectionCheckbox
-                              key={option.value}
-                              checked={keyProviders.includes(option.value)}
-                              disabled={
-                                disabled || providerGroupsLoading || providerGroupUpdating !== null
-                              }
-                              ariaLabel={`${option.label} (${option.value})`}
-                              label={
-                                <span className={styles.apiKeyProviderOptionLabel}>
-                                  <span>{option.label}</span>
-                                  <code>{option.value}</code>
-                                </span>
-                              }
-                              onChange={(checked) =>
-                                void handleProviderToggle(key, option.value, checked)
-                              }
-                            />
-                          ))}
-                        </div>
-                        <ConfigHelp
-                          title={t('config_management.visual.api_keys.provider_column')}
-                          text={t('config_management.visual.api_keys.provider_hint')}
-                        />
-                      </div>
                       {admissionSupported && (
                         <KeyAdmissionEditor
                           key={JSON.stringify([
@@ -642,144 +645,32 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                           apiKey={key}
                           value={keyPriorities}
                           disabled={disabled || providerGroupsLoading}
-                          onSaved={() => void loadProviderGroups()}
+                          onSaved={(limits) => applyGroup(key, limits)}
                         />
                       )}
-                      {targetingSupported && (
-                        <div>
-                          <ToggleSwitch
-                            label={t('credential_target.allow')}
-                            checked={keyPriorities?.allowCredentialTargeting === true}
-                            disabled={
-                              disabled || providerGroupsLoading || providerGroupUpdating !== null
-                            }
-                            onChange={(enabled) => void handleTargetingChange(key, enabled)}
-                          />
-                          <div className="hint">{t('credential_target.allow_hint')}</div>
-                          {keyPriorities?.allowCredentialTargeting &&
-                            (targetOptionsSupported ? (
-                              <div className={styles.apiKeyTargetOptions}>
-                                <strong>{t('credential_target.test_options')}</strong>
-                                <ToggleSwitch
-                                  label={t('credential_target.respect_limit')}
-                                  checked={
-                                    keyPriorities.credentialTargetRespectRequestLimit === true
-                                  }
-                                  disabled={
-                                    disabled ||
-                                    providerGroupsLoading ||
-                                    providerGroupUpdating !== null
-                                  }
-                                  onChange={(enabled) =>
-                                    void handleTargetOptionChange(
-                                      key,
-                                      'credentialTargetRespectRequestLimit',
-                                      enabled
-                                    )
-                                  }
-                                />
-                                <div className="hint">
-                                  {t('credential_target.respect_limit_hint')}
-                                </div>
-                                <ToggleSwitch
-                                  label={t('credential_target.respect_state')}
-                                  checked={
-                                    keyPriorities.credentialTargetRespectStatePolicy === true
-                                  }
-                                  disabled={
-                                    disabled ||
-                                    providerGroupsLoading ||
-                                    providerGroupUpdating !== null
-                                  }
-                                  onChange={(enabled) =>
-                                    void handleTargetOptionChange(
-                                      key,
-                                      'credentialTargetRespectStatePolicy',
-                                      enabled
-                                    )
-                                  }
-                                />
-                                <div className="hint">
-                                  {t('credential_target.respect_state_hint')}
-                                </div>
-                                <ToggleSwitch
-                                  label={t('response_guard.apply_test')}
-                                  checked={keyPriorities.credentialTargetResponseGuard === true}
-                                  disabled={
-                                    disabled ||
-                                    !guardOptionsSupported ||
-                                    providerGroupsLoading ||
-                                    providerGroupUpdating !== null
-                                  }
-                                  onChange={(enabled) =>
-                                    void handleTargetOptionChange(
-                                      key,
-                                      'credentialTargetResponseGuard',
-                                      enabled
-                                    )
-                                  }
-                                />
-                                <div className="hint">
-                                  {t(
-                                    guardOptionsSupported
-                                      ? 'response_guard.test_hint'
-                                      : 'response_guard.upgrade'
-                                  )}
-                                </div>
-                                <ToggleSwitch
-                                  label={t('credential_target.rewrite_model')}
-                                  checked={
-                                    keyPriorities.credentialTargetResponseModelRewrite === true
-                                  }
-                                  disabled={
-                                    disabled ||
-                                    providerGroupsLoading ||
-                                    providerGroupUpdating !== null
-                                  }
-                                  onChange={(enabled) =>
-                                    void handleTargetOptionChange(
-                                      key,
-                                      'credentialTargetResponseModelRewrite',
-                                      enabled
-                                    )
-                                  }
-                                />
-                                <div className="hint">
-                                  {t('credential_target.rewrite_model_hint')}
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="hint">{t('credential_target.options_upgrade')}</div>
-                            ))}
-                        </div>
-                      )}
-                      {availablePriorities === undefined ? (
-                        <div className="hint">
-                          {t('config_management.visual.api_keys.priority_unsupported')}
-                        </div>
-                      ) : (
-                        <div>
-                          <ApiKeyPriorityFields
-                            options={[
-                              ...new Set([
-                                ...availablePriorities,
-                                ...(keyPriorities?.allowedPriorities ?? []),
-                                ...(keyPriorities?.excludedPriorities ?? []),
-                              ]),
-                            ].sort((a, b) => b - a)}
-                            allowedPriorities={keyPriorities?.allowedPriorities}
-                            excludedPriorities={keyPriorities?.excludedPriorities}
-                            disabled={
-                              disabled || providerGroupsLoading || providerGroupUpdating !== null
-                            }
-                            onChange={(field, values) => handlePriorityChange(key, field, values)}
-                          />
-                          <ConfigHelp
-                            title={t('config_management.visual.api_keys.priorities_column')}
-                            text={t('config_management.visual.api_keys.priority_hint')}
-                          />
-                        </div>
-                      )}
+                      <ApiKeyAccessFields
+                        providers={keyProviders}
+                        options={providerOptions}
+                        group={keyPriorities}
+                        priorities={availablePriorities}
+                        targeting={targetingSupported}
+                        targetOptions={targetOptionsSupported}
+                        guard={guardOptionsSupported}
+                        disabled={
+                          !!disabled ||
+                          !!conflict ||
+                          providerGroupsLoading ||
+                          providerGroupUpdating !== null
+                        }
+                        onProvider={(provider, checked) =>
+                          void handleProviderToggle(key, provider, checked)
+                        }
+                        onPriority={(field, values) => handlePriorityChange(key, field, values)}
+                        onTargeting={(enabled) => void handleTargetingChange(key, enabled)}
+                        onOption={(field, enabled) =>
+                          void handleTargetOptionChange(key, field, enabled)
+                        }
+                      />
                     </>
                   )}
                 </ConfigTableRow>

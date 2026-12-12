@@ -18,6 +18,7 @@ import { ConfigSection } from '@/components/config/ConfigSection';
 import { ConfigFocusContext } from '@/components/config/configFocus';
 import { createPortal } from 'react-dom';
 import { SearchHost, queryForSetting } from '@/features/config/searchNavigation';
+import { KeyGroupSession } from '@/features/config/keyGroupSession';
 import { SettingsSearch } from '@/features/config/SettingsSearch';
 import { prioritySection, type JumpTarget } from '@/features/config/findSettings';
 import {
@@ -114,6 +115,7 @@ export function VisualConfigEditor({
 }: VisualConfigEditorProps) {
   const caps = useSettingsCapabilities();
   const shell = useContext(SearchHost);
+  const { pending, revision } = useContext(KeyGroupSession);
 
   const issues = useSettingsIssues({
     values,
@@ -143,6 +145,7 @@ export function VisualConfigEditor({
   });
   const resolvedSection = resolveConfigSection(sectionParam);
   const activePageId = resolvedSection?.pageId ?? defaultPage;
+  const credentialsSelected = activePageId === 'global-credentials';
   const focusTarget = resolvedSection?.targetId;
   const requestedPriority = focusTarget === prioritySection ? searchParams.get('priority') : null;
   const selectedPriority =
@@ -173,10 +176,11 @@ export function VisualConfigEditor({
         errorCount: pageErrorCounts[page.id],
         dirty:
           configPageHasDirtyFields(page, dirtyFields) ||
+          (page.id === 'global-credentials' && pending > 0) ||
           (page.id === 'global-request' && requestBodyDirty) ||
           (page.id === 'provider-chatgpt-web' && chatGptWebSentinelDirty),
       })),
-    [chatGptWebSentinelDirty, dirtyFields, pageErrorCounts, requestBodyDirty, t]
+    [chatGptWebSentinelDirty, dirtyFields, pageErrorCounts, pending, requestBodyDirty, t]
   );
 
   const activePage = pages.find((page) => page.id === activePageId) ?? pages[0];
@@ -423,6 +427,20 @@ export function VisualConfigEditor({
               </div>
               <GrokSettings {...sectionProps} />
               {activePageId === 'global-basics' && <BasicSettings {...sectionProps} />}
+              {(credentialsSelected || pending > 0) && (
+                <div hidden={!credentialsSelected}>
+                  <ConfigSection id="config-key-access" title={activePage.title} hideHeading>
+                    <SectionStack>
+                      <CredentialAccess
+                        key={JSON.stringify([chatGptWebConnectionGenerationKey, revision])}
+                        {...sectionProps}
+                        pendingLimits={pending > 0}
+                        active={credentialsSelected && currentLayer && visualActive}
+                      />
+                    </SectionStack>
+                  </ConfigSection>
+                </div>
+              )}
               <ConfigSection
                 id="auth"
                 hideHeading
@@ -430,9 +448,6 @@ export function VisualConfigEditor({
                 title={activePage.title}
               >
                 <SectionStack>
-                  {activePageId === 'global-credentials' && (
-                    <CredentialAccess {...sectionProps} active={currentLayer && visualActive} />
-                  )}
                   {activePageId === 'provider-codex' && <CatalogSettings {...sectionProps} />}
                   {activePageId === 'global-credentials' && <ExclusionSettings {...sectionProps} />}
                   {activePageId === 'provider-codex' && (
