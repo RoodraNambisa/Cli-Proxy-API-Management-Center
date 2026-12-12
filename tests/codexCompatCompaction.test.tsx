@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { ModelInputList } from '@/components/ui/ModelInputList';
+import { CompatibleModelInputList } from '@/components/config/CompatibleModelInputList';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import en from '@/i18n/locales/en.json';
@@ -19,10 +19,9 @@ test('only compatible servers show summary costs in the existing model editor', 
   try {
     useConfigStore.setState({ config: normalizeConfigResponse({}) });
     render(
-      <ModelInputList
+      <CompatibleModelInputList
         entries={[{ name: 'model', alias: 'local' }]}
         onChange={onChange}
-        showCompatibility
       />
     );
     expect(screen.queryByText('model_compatibility.compaction_hint')).toBeNull();

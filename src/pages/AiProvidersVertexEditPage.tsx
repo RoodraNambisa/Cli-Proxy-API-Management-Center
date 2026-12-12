@@ -13,7 +13,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
-import { ModelInputList } from '@/components/ui/ModelInputList';
+import { CompatibleModelInputList } from '@/components/config/CompatibleModelInputList';
 import { modelsToEntries, type ModelEntry } from '@/components/ui/modelInputListUtils';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
@@ -432,11 +432,10 @@ export function AiProvidersVertexEditPage() {
             />
             <div className="form-group">
               <label>{t('ai_providers.vertex_models_label')}</label>
-              <ModelInputList
+              <CompatibleModelInputList
                 showDisplayName
                 showContextLength
                 showThinking
-                showCompatibility
                 entries={form.modelEntries}
                 onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
                 addLabel={t('ai_providers.vertex_models_add_btn')}
