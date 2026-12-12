@@ -1,4 +1,12 @@
 {
+  "key_workspace": {
+    "find": "Search names or key endings",
+    "none": "No matching keys",
+    "page": "{{current}} / {{total}} · {{count}} keys",
+    "limits": "Priorities and limits",
+    "duplicate": "This key is already listed.",
+    "conflict": "The list changed. Choose the key again."
+  },
   "overview_file_scope": {
     "codex_disabled": "All Codex auth files are disabled",
     "manage_files": "Manage auth files"

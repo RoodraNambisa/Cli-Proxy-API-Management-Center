@@ -1,4 +1,12 @@
 {
+  "key_workspace": {
+    "find": "搜索名称或密钥尾号",
+    "none": "没有匹配的密钥",
+    "page": "第 {{current}} / {{total}} 页 · 共 {{count}} 项",
+    "limits": "优先级与限额",
+    "duplicate": "这个密钥已经在列表里了。",
+    "conflict": "列表已更新，请重新选择密钥。"
+  },
   "overview_file_scope": {
     "codex_disabled": "Codex 认证文件均已禁用",
     "manage_files": "管理认证文件"

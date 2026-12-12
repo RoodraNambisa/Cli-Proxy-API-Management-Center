@@ -50,7 +50,7 @@
 .actions :global(.btn) { white-space: nowrap; }
 .invalid { color: var(--danger-color); font-weight: 700; }
 .detailRow > td { padding: 0; }
-.detailRow[hidden] { display: none; }
+.row[hidden], .detailRow[hidden] { display: none; }
 .details { padding: 16px; display: flex; flex-direction: column; gap: 14px; background: var(--bg-primary); }
 
 @media (max-width: 900px) {
@@ -66,5 +66,5 @@
   .row td[data-label]::before { content: attr(data-label); color: var(--text-secondary); font-size: 12px; }
   .actions { margin-top: 6px; }
   .details { padding: 12px; }
-  .detailRow[hidden] { display: none; }
+  .row[hidden], .detailRow[hidden] { display: none; }
 }

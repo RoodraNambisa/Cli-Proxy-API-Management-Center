@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
-import { ApiKeysCardEditor } from '@/components/config/VisualConfigEditorBlocks';
+import { ApiKeysCardEditor } from '@/components/config/ApiKeysCardEditor';
 import { hasDirtyConfigField } from '@/features/config/settingsFields';
 import { SectionGrid, PageGroup } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
@@ -15,7 +15,8 @@ export function CredentialAccess({
   onChange,
   activePageId,
   focusTarget,
-}: SettingsSectionProps) {
+  active,
+}: SettingsSectionProps & { active: boolean }) {
   const { t } = useTranslation();
 
   const credentialAccessDirty = hasDirtyConfigField(dirtyFields, ['rmSecretKey', 'authDir']);
@@ -64,18 +65,23 @@ export function CredentialAccess({
         <SettingsDisclosure
           id="config-api-keys"
           title={t('config_management.settings_center.disclosures.api_keys.title')}
-          description={t('config_management.settings_center.disclosures.api_keys.description')}
+          summary={values.apiKeysText
+            .split('\n')
+            .filter((key) => key.trim())
+            .length.toLocaleString()}
           focusTarget={focusTarget}
           dirty={apiKeysDirty}
         >
-          <ApiKeysCardEditor
-            value={values.apiKeysText}
-            names={values.apiKeyNames}
-            savedValue={baselineValues.apiKeysText}
-            disabled={disabled}
-            active={activePageId === 'global-credentials'}
-            onChange={handleApiKeysTextChange}
-          />
+          {(expanded) => (
+            <ApiKeysCardEditor
+              value={values.apiKeysText}
+              names={values.apiKeyNames}
+              savedValue={baselineValues.apiKeysText}
+              disabled={disabled}
+              active={active && expanded}
+              onChange={handleApiKeysTextChange}
+            />
+          )}
         </SettingsDisclosure>
       </PageGroup>
     </>

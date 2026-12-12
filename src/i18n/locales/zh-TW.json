@@ -1,4 +1,12 @@
 {
+  "key_workspace": {
+    "find": "搜尋名稱或金鑰尾碼",
+    "none": "沒有相符的金鑰",
+    "page": "第 {{current}} / {{total}} 頁 · 共 {{count}} 項",
+    "limits": "優先順序與限額",
+    "duplicate": "這個金鑰已在清單中。",
+    "conflict": "清單已更新，請重新選擇金鑰。"
+  },
   "overview_file_scope": {
     "codex_disabled": "Codex 驗證檔案皆已停用",
     "manage_files": "管理驗證檔案"
