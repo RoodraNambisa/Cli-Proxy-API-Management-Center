@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { StartupHistoryPanel } from '@/features/system/StartupHistoryPanel';
 import { historyStorageApi } from '@/services/api';
+import { apiClient } from '@/services/api/client';
 import { useNotificationStore } from '@/stores';
 import { useStartupStatusStore } from '@/stores/useStartupStatusStore';
 import type { StartupStatusSnapshot, StorageHistorySnapshot } from '@/types';
@@ -160,6 +161,10 @@ describe('startup and history storage panel', () => {
     const panel = await screen.findByTestId('history-storage');
     fireEvent.click(screen.getByText('system_info.history_storage.title'));
     const cleanup = within(panel).getByText('system_info.history_storage.cleanup_usage');
+    const optionsPanel = cleanup.closest('details')!;
+    expect(optionsPanel.open).toBe(false);
+    fireEvent.click(within(optionsPanel).getByText('system_workspace.usage_cleanup'));
+    expect(optionsPanel.open).toBe(true);
     expect(cleanup.closest('button')?.disabled).toBe(false);
 
     fireEvent.change(
@@ -179,7 +184,10 @@ describe('startup and history storage panel', () => {
     fireEvent.click(cleanup);
     const options = confirmation.mock.calls[0][0] as { onConfirm: () => Promise<void> };
     await act(async () => options.onConfirm());
-    expect(pruneUsage).toHaveBeenCalledWith({ older_than_days: 14, max_storage_megabytes: 0 });
+    expect(pruneUsage).toHaveBeenCalledWith(
+      { older_than_days: 14, max_storage_megabytes: 0 },
+      apiClient.captureConnection()
+    );
     expect(notification).toHaveBeenCalledWith(
       'system_info.history_storage.cleanup_success',
       'success'
@@ -240,12 +248,24 @@ describe('startup and history storage panel', () => {
     expect((await screen.findByTestId('usage-prune-task')).getAttribute('data-status')).toBe(
       'running'
     );
-    await waitFor(() => expect(getTask).toHaveBeenCalledWith('task-running'), { timeout: 3000 });
+    expect(screen.getByTestId('usage-prune-task').closest('details')).toBeNull();
+    expect(screen.getByRole('progressbar').getAttribute('max')).toBe('100');
+    await waitFor(
+      () => expect(getTask).toHaveBeenCalledWith(
+        'task-running', expect.any(AbortSignal), apiClient.captureConnection()
+      ),
+      { timeout: 3000 }
+    );
+    expect(getTask).toHaveBeenCalledTimes(1);
     await waitFor(() =>
       expect(notification).toHaveBeenCalledWith(
-        'system_info.history_storage.cleanup_success',
-        'success'
+        'system_workspace.followed_cleanup_complete',
+        'info'
       )
+    );
+    expect(notification).not.toHaveBeenCalledWith(
+      'system_info.history_storage.cleanup_success',
+      'success'
     );
   });
 
