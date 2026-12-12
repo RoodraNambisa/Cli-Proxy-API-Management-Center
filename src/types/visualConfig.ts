@@ -408,6 +408,7 @@ export type VisualConfigValues = {
   codexIdentityConfuseRestoreResponse: boolean;
   modelCatalogSource: string;
   codexCatalogSource: string;
+  devinCatalogSource: string;
   codexBaseUrl: string;
   codexAllowClientServiceTier: boolean;
   codexServiceTierRules: CodexServiceTierRule[];
@@ -582,6 +583,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   codexIdentityConfuseRestoreResponse: true,
   modelCatalogSource: '',
   codexCatalogSource: '',
+  devinCatalogSource: '',
   codexBaseUrl: '',
   codexAllowClientServiceTier: false,
   codexServiceTierRules: [],

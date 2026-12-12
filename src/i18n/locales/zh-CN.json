@@ -10,6 +10,7 @@
   "catalog_update": {
     "catalog": "通用模型目录",
     "codex-catalog": "Codex 客户端目录",
+    "devin-catalog": "Devin 模型目录",
     "automatic": "留空使用默认来源",
     "source_hint": "支持 HTTP(S) 地址或服务器绝对文件路径。每 3 小时刷新，读取失败时沿用上次有效目录。",
     "save_first": "先保存目录来源，再手动刷新。",

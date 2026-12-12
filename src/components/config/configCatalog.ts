@@ -128,6 +128,7 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
       'codexCustomModels',
       'modelCatalogSource',
       'codexCatalogSource',
+      'devinCatalogSource',
       'codexBaseUrl',
       'codexAllowClientServiceTier',
       'codexServiceTierRules',
@@ -638,7 +639,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'provider-codex',
     labelKey: 'common.model_catalog_label',
     yamlKeys: [
-      'models.catalog', 'models.codex-catalog', 'codex-api-key[].models[].support-configuration-update', 'thinking.modes',
+      'models.catalog', 'models.codex-catalog', 'models.devin-catalog', 'codex-api-key[].models[].support-configuration-update', 'thinking.modes',
       'display-name', 'max-context-length', 'oauth-model-alias', 'thinking', 'is-compat',
       'input-modalities', 'openai-compatibility[].models[].input-modalities',
       'thinking.levels', 'thinking.min', 'thinking.max', 'thinking.zero-allowed', 'thinking.dynamic-allowed',

@@ -10,13 +10,14 @@ it('edits catalog sources independently and retains neighboring config', () => {
   });
   expect(result.current.visualValues.modelCatalogSource).toBe('/tmp/initial.json');
   act(() =>
-    result.current.setVisualValues({ codexCatalogSource: 'https://example.org/models.json' })
+    result.current.setVisualValues({ codexCatalogSource: 'https://example.org/models.json', devinCatalogSource: '/tmp/devin.json' })
   );
   const updated = result.current.applyVisualChangesToYaml(src);
   expect(updated).toContain('# retain source');
   expect(parse(updated).models).toEqual({
     catalog: '/tmp/initial.json',
     'codex-catalog': 'https://example.org/models.json',
+    'devin-catalog': '/tmp/devin.json',
     future: true,
   });
 });

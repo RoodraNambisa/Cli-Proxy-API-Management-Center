@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/Button';
 import { apiClient } from '@/services/api/client';
 import styles from './ModelCatalogSources.module.scss';
 
-type Sources = { modelCatalogSource: string; codexCatalogSource: string };
-type Catalog = 'catalog' | 'codex-catalog';
+type Sources = { modelCatalogSource: string; codexCatalogSource: string; devinCatalogSource: string };
+type Catalog = 'catalog' | 'codex-catalog' | 'devin-catalog';
 type Status = Partial<
   Record<
     Catalog,
@@ -22,6 +22,7 @@ type Status = Partial<
 const catalogs = [
   ['catalog', 'modelCatalogSource'],
   ['codex-catalog', 'codexCatalogSource'],
+  ['devin-catalog', 'devinCatalogSource'],
 ] as const;
 
 export function ModelCatalogSources({
@@ -75,6 +76,7 @@ export function ModelCatalogSources({
       </p>
       {catalogs.map(([key, field]) => {
         const state = status[key];
+        if (key === 'devin-catalog' && !state && !values.devinCatalogSource) return null;
         const pending = busy === key || state?.running;
         return (
           <div key={key}>

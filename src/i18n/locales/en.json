@@ -10,6 +10,7 @@
   "catalog_update": {
     "catalog": "Model catalog",
     "codex-catalog": "Codex client catalog",
+    "devin-catalog": "Devin model catalog",
     "automatic": "Default source",
     "source_hint": "Enter an HTTP(S) URL or an absolute file path on the server. Catalogs refresh every 3 hours and keep the last valid data on error.",
     "save_first": "Save the sources before refreshing.",

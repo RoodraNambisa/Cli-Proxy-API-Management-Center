@@ -3533,7 +3533,7 @@ export function VisualConfigEditor({
                         values={values}
                         onChange={onChange}
                         disabled={disabled}
-                        dirty={hasDirtyConfigField(dirtyFields, ['modelCatalogSource', 'codexCatalogSource'])}
+                        dirty={hasDirtyConfigField(dirtyFields, ['modelCatalogSource', 'codexCatalogSource', 'devinCatalogSource'])}
                       />
                     )}
                     <ConfigHelp title={t('common.model_catalog_label')} text={[

@@ -10,6 +10,7 @@
   "catalog_update": {
     "catalog": "通用模型目錄",
     "codex-catalog": "Codex 用戶端目錄",
+    "devin-catalog": "Devin 模型目錄",
     "automatic": "留空使用預設來源",
     "source_hint": "支援 HTTP(S) 網址或伺服器絕對檔案路徑。每 3 小時重新整理，讀取失敗時沿用上次有效目錄。",
     "save_first": "請先儲存來源，再手動重新整理。",

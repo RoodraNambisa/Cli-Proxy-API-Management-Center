@@ -2528,7 +2528,7 @@ function getNextDirtyFields(
   if (Object.prototype.hasOwnProperty.call(patch, 'codexServiceTierRules')) {
     updateDirty('codexServiceTierRules', codexServiceTiersEqual(nextValues.codexServiceTierRules, baselineValues.codexServiceTierRules));
   }
-  for (const field of ['modelCatalogSource', 'codexCatalogSource'] as const) {
+  for (const field of ['modelCatalogSource', 'codexCatalogSource', 'devinCatalogSource'] as const) {
     if (Object.prototype.hasOwnProperty.call(patch, field)) {
       updateDirty(field, nextValues[field] === baselineValues[field]);
     }
@@ -3496,6 +3496,7 @@ export function useVisualConfig() {
       const modelSources = asRecord(readMergedYamlField(document, ['models']));
       const modelCatalogSource = typeof modelSources?.catalog === 'string' ? modelSources.catalog : '';
       const codexCatalogSource = typeof modelSources?.['codex-catalog'] === 'string' ? modelSources['codex-catalog'] : '';
+      const devinCatalogSource = typeof modelSources?.['devin-catalog'] === 'string' ? modelSources['devin-catalog'] : '';
       const codexBaseUrl = readCodexBaseUrl(codex?.['base-url'] ?? codex?.baseUrl);
       const codexAllowClientServiceTier = readCodexBooleanPolicy(codex, 'allow-client-service-tier', 'allowClientServiceTier');
       const codexUpstreamRequestCompression = readCodexRequestCompression(codex);
@@ -3740,6 +3741,7 @@ export function useVisualConfig() {
         codexIdentityConfuseRestoreResponse: codex?.['identity-confuse-restore-response'] !== false,
         modelCatalogSource,
         codexCatalogSource,
+        devinCatalogSource,
         codexClientTools: readClientTools(readMergedYamlField(document, ['client'])),
         codexBaseUrl,
         codexAllowClientServiceTier,
@@ -4401,6 +4403,9 @@ export function useVisualConfig() {
         }
         if (values.codexCatalogSource !== baselineValues.codexCatalogSource) {
           doc.setIn(['models', 'codex-catalog'], values.codexCatalogSource.trim());
+        }
+        if (values.devinCatalogSource !== baselineValues.devinCatalogSource) {
+          doc.setIn(['models', 'devin-catalog'], values.devinCatalogSource.trim());
         }
         const inheritedCodex = asRecord(readMergedYamlField(doc, ['codex']));
         const tierRulesChanged = !codexServiceTiersEqual(values.codexServiceTierRules, baselineValues.codexServiceTierRules);
@@ -5608,7 +5613,7 @@ export function useVisualConfig() {
         return currentYaml;
       }
     },
-    [state.dirtyFields, baselineValues.codexTimeContext, baselineValues.modelCatalogSource, baselineValues.codexCatalogSource, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues, baselineValues.codexStreamBootstrapTimeout, baselineValues.codexResponseSteering, baselineValues, baselineValues.routingAdmission, baselineValues.trafficVisibility, baselineValues.codexIdentityConfuseRequireSessionAffinity, baselineValues.codexIdentityConfuseRestoreResponse]
+    [state.dirtyFields, baselineValues.codexTimeContext, baselineValues.modelCatalogSource, baselineValues.codexCatalogSource, baselineValues.devinCatalogSource, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues, baselineValues.codexStreamBootstrapTimeout, baselineValues.codexResponseSteering, baselineValues, baselineValues.routingAdmission, baselineValues.trafficVisibility, baselineValues.codexIdentityConfuseRequireSessionAffinity, baselineValues.codexIdentityConfuseRestoreResponse]
   );
 
   const setVisualValues = useCallback((newValues: Partial<VisualConfigValues>) => {
