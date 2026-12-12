@@ -1,3 +1,5 @@
+import { UsageExecutionDetails } from './UsageExecutionDetails';
+import { executionColumns, normalizeExecution, normalizeModalities, type UsageExecution, type UsageModalities } from '@/utils/usage/execution';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -67,8 +69,8 @@ type RequestEventRow = {
   cachedTokens: number;
   cacheCreationTokens: number;
   totalTokens: number;
-  requestServiceTier: string;
-  responseServiceTier: string;
+  execution: UsageExecution;
+  media: UsageModalities;
 };
 
 export interface RequestEventsDetailsCardProps {
@@ -125,6 +127,7 @@ export function RequestEventsDetailsCard({
   });
 
   const [detailsOpened, setDetailsOpened] = useState(false);
+  const [selectedExecution, setSelectedExecution] = useState<RequestEventRow | null>(null);
   const [selectedError, setSelectedError] = useState<UsageFailureDetails | null>(null);
   const [detailsUnsupported, setDetailsUnsupported] = useState(false);
   const [detailsPage, setDetailsPage] = useState<UsageDetailsPage | null>(null);
@@ -233,8 +236,8 @@ export function RequestEventsDetailsCard({
         cachedTokens,
         cacheCreationTokens,
         totalTokens,
-        requestServiceTier: String(detail.request_service_tier ?? '').trim(),
-        responseServiceTier: String(detail.response_service_tier ?? '').trim(),
+        execution: normalizeExecution({ ...detail }),
+        media: normalizeModalities(detail.tokens ?? {}),
       };
     });
 
@@ -262,10 +265,7 @@ export function RequestEventsDetailsCard({
   const hasGenerateData = rows.some((row) => row.generate !== undefined);
   const hasTTFTData = rows.some((row) => row.ttftMs !== null);
   const hasFirstPacketData = rows.some((row) => row.firstPacketMs !== null);
-  const hasServiceTierData = useMemo(
-    () => rows.some((row) => row.requestServiceTier || row.responseServiceTier),
-    [rows]
-  );
+  const columns = useMemo(() => executionColumns(rows), [rows]);
 
   const modelOptions = useMemo(() => {
     const values = new Set(
@@ -502,6 +502,7 @@ export function RequestEventsDetailsCard({
   const handleExportCsv = () => {
     if (!rows.length) return;
     const includeFailureDetails = rows.some((row) => row.diagnostics.error_code || row.diagnostics.status_code);
+    const includeLogId = !includeFailureDetails && rows.some((row) => row.diagnostics.request_id);
     const aggregationFields = rows.some((row) => row.diagnostics.image_aggregation)
       ? (['role', 'batch_id', 'image_index', 'attempt_index', 'requested', 'generated', 'delivered',
           'retry_attempts', 'executed', 'original_code', 'original_stage'] as const)
@@ -522,7 +523,10 @@ export function RequestEventsDetailsCard({
       ...(hasLatencyData ? ['latency_ms'] : []),
       ...(hasTTFTData ? ['ttft_ms'] : []),
       ...(hasFirstPacketData ? ['first_packet_ms'] : []),
-      ...(hasServiceTierData ? ['request_service_tier', 'response_service_tier'] : []),
+      ...columns.tiers,
+      ...columns.fields,
+      ...columns.media,
+      ...(includeLogId ? ['request_id'] : []),
       ...(includeFailureDetails ? ['status_code', 'upstream_status_code', 'error_code', 'error_type', 'failure_stage', 'error_message', 'request_id', 'upstream_request_id', 'error_response'] : []),
       'input_tokens',
       'output_tokens',
@@ -548,7 +552,10 @@ export function RequestEventsDetailsCard({
         ...(hasLatencyData ? [row.latencyMs ?? ''] : []),
         ...(hasTTFTData ? [row.ttftMs ?? ''] : []),
         ...(hasFirstPacketData ? [row.firstPacketMs ?? ''] : []),
-        ...(hasServiceTierData ? [row.requestServiceTier, row.responseServiceTier] : []),
+        ...columns.tiers.map((field) => row.execution[field] ?? ''),
+        ...columns.fields.map((field) => row.execution[field] ?? ''),
+        ...columns.media.map((field) => row.media[field] ?? ''),
+        ...(includeLogId ? [row.diagnostics.request_id ?? ''] : []),
         ...(includeFailureDetails ? [row.diagnostics.status_code ?? '', row.diagnostics.upstream_status_code ?? '', row.diagnostics.error_code ?? '', row.diagnostics.error_type ?? '', row.diagnostics.failure_stage ?? '', row.diagnostics.error_message ?? '', row.diagnostics.request_id ?? '', row.diagnostics.upstream_request_id ?? '', row.diagnostics.error_response ?? ''] : []),
         row.inputTokens,
         row.outputTokens,
@@ -587,9 +594,9 @@ export function RequestEventsDetailsCard({
       ...(hasLatencyData && row.latencyMs !== null ? { latency_ms: row.latencyMs } : {}),
       ...(row.ttftMs !== null ? { ttft_ms: row.ttftMs } : {}),
       ...(row.firstPacketMs !== null ? { first_packet_ms: row.firstPacketMs } : {}),
-      ...(row.requestServiceTier ? { request_service_tier: row.requestServiceTier } : {}),
-      ...(row.responseServiceTier ? { response_service_tier: row.responseServiceTier } : {}),
+      ...row.execution,
       tokens: {
+        ...row.media,
         input_tokens: row.inputTokens,
         output_tokens: row.outputTokens,
         reasoning_tokens: row.reasoningTokens,
@@ -818,8 +825,7 @@ export function RequestEventsDetailsCard({
                       {hasLatencyData && <th title={latencyHint}>{t('usage_stats.time')}</th>}
                       {hasTTFTData && <th>{t('usage_stats.first_content_latency')}</th>}
                       {hasFirstPacketData && <th>{t('usage_stats.first_packet_latency')}</th>}
-                      {hasServiceTierData && <th>{t('usage_stats.request_service_tier')}</th>}
-                      {hasServiceTierData && <th>{t('usage_stats.response_service_tier')}</th>}
+                      {columns.tiers.map((field) => <th key={field}>{t(`usage_stats.${field}`)}</th>)}
                       <th>{t('usage_stats.input_tokens')}</th>
                       <th>{t('usage_stats.output_tokens')}</th>
                       <th>{t('usage_stats.reasoning_tokens')}</th>
@@ -839,7 +845,21 @@ export function RequestEventsDetailsCard({
                           {row.requestMethod && <span className={styles.requestEventsMethod}>{row.requestMethod}</span>}
                           <span>{row.requestPath || t('usage_stats.request_path_unknown')}</span>
                         </td>
-                        <td className={styles.modelCell}>{row.model}</td>
+                        <td className={styles.modelCell}>
+                          <span>{row.model}</span>
+                          {row.execution.response_model && row.execution.response_model !== row.model && (
+                            <span className={styles.credentialType} title={t('usage_stats.response_model')}>
+                              {row.execution.response_model}
+                            </span>
+                          )}
+                          {(row.diagnostics.request_id || Object.keys(row.execution).length > 0 ||
+                            Object.keys(row.media).length > 0) && (
+                            <Button type="button" variant="ghost" size="sm"
+                              onClick={() => setSelectedExecution(row)}>
+                              {t('usage_stats.execution_details')}
+                            </Button>
+                          )}
+                        </td>
                         <td className={styles.requestEventsSourceCell} title={row.source}>
                           <span>{row.source}</span>
                           {row.sourceType && (
@@ -896,8 +916,7 @@ export function RequestEventsDetailsCard({
                         {hasFirstPacketData && (
                           <td className={styles.durationCell}>{formatDurationMs(row.firstPacketMs)}</td>
                         )}
-                        {hasServiceTierData && <td>{row.requestServiceTier || '-'}</td>}
-                        {hasServiceTierData && <td>{row.responseServiceTier || '-'}</td>}
+                        {columns.tiers.map((field) => <td key={field}>{row.execution[field] || '—'}</td>)}
                         <td>{row.inputTokens.toLocaleString()}</td>
                         <td>{row.outputTokens.toLocaleString()}</td>
                         <td>{row.reasoningTokens.toLocaleString()}</td>
@@ -933,6 +952,15 @@ export function RequestEventsDetailsCard({
             </>
           )}
         </>
+      )}
+      {selectedExecution && (
+        <UsageExecutionDetails
+          model={selectedExecution.model}
+          execution={selectedExecution.execution}
+          media={selectedExecution.media}
+          requestId={selectedExecution.diagnostics.request_id}
+          onClose={() => setSelectedExecution(null)}
+        />
       )}
       <UsageErrorDetails detail={selectedError} onClose={() => setSelectedError(null)} />
     </Card>

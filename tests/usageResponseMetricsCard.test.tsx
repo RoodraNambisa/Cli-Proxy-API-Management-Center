@@ -85,6 +85,36 @@ describe('usage response metrics display and export', () => {
     expect(state.loadUsageDetails).not.toHaveBeenCalled();
   });
 
+  test('shows execution details and exports only reported subsets including zero', async () => {
+    const table = await showDetails([
+      detail('alias', {
+        response_model: 'actual', request_service_tier: 'auto', effective_service_tier: 'flex',
+        response_service_tier: 'standard', session_id: 'child', parent_session_id: 'parent',
+        request_id: 'local-log', client_request_id: '=client',
+        tokens: { ...detail('alias').tokens, image_input_tokens: 2, cached_image_tokens: 0, audio_output_tokens: 1 },
+      }),
+      detail('legacy'),
+    ]);
+    for (const value of ['actual', 'auto', 'flex', 'standard']) expect(within(table).getByText(value)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'usage_stats.export_json' }));
+    const json = JSON.parse(await readBlob(vi.mocked(downloadBlob).mock.calls.at(-1)![0].blob));
+    expect(json[0]).toMatchObject({ response_model: 'actual', effective_service_tier: 'flex',
+      request_id: 'local-log', client_request_id: '=client', tokens: { image_input_tokens: 2, cached_image_tokens: 0, audio_output_tokens: 1 } });
+    expect(json[1]).not.toHaveProperty('session_id');
+    expect(json[1].tokens).not.toHaveProperty('cached_image_tokens');
+    fireEvent.click(screen.getByRole('button', { name: 'usage_stats.export_csv' }));
+    const csv = await readBlob(vi.mocked(downloadBlob).mock.calls.at(-1)![0].blob);
+    expect(csv).toContain('request_service_tier,effective_service_tier,response_service_tier');
+    expect(csv).toContain('cached_image_tokens');
+    expect(csv).toContain("'=client");
+    expect(csv).not.toContain('text_output_tokens');
+    fireEvent.click(within(table).getByRole('button', { name: 'usage_stats.execution_details' }));
+    const modal = await screen.findByRole('dialog');
+    for (const value of ['parent', 'child', 'local-log', '=client', 'usage_stats.media_audio', '0']) {
+      expect(within(modal).getByText(value)).toBeTruthy();
+    }
+  });
+
   test('shows and exports request routes while leaving legacy paths unknown', async () => {
     const table = await showDetails([
       detail('search-model', { request_method: 'POST', request_path: '/v1/alpha/search' }),
