@@ -1,4 +1,9 @@
 {
+  "config_diff_privacy": {
+    "show": "Show sensitive values",
+    "hide": "Hide sensitive values",
+    "hint": "Matching numbers indicate the same value"
+  },
   "console_overview": {
     "download_buffer": "Download all cached logs ({{count}} lines, including hidden lines)",
     "download_all": "Download all",

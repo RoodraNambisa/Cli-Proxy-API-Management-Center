@@ -1,4 +1,9 @@
 {
+  "config_diff_privacy": {
+    "show": "显示敏感值",
+    "hide": "隐藏敏感值",
+    "hint": "相同编号表示值相同"
+  },
   "console_overview": {
     "download_buffer": "下载全部缓存日志（{{count}} 行，含隐藏行）",
     "download_all": "下载全部",

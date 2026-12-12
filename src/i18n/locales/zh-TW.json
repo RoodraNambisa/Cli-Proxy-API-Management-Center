@@ -1,4 +1,9 @@
 {
+  "config_diff_privacy": {
+    "show": "顯示敏感值",
+    "hide": "隱藏敏感值",
+    "hint": "相同編號表示值相同"
+  },
   "console_overview": {
     "download_buffer": "下載所有快取日誌（{{count}} 行，含隱藏行）",
     "download_all": "下載全部",
