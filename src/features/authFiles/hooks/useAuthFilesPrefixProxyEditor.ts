@@ -107,6 +107,7 @@ export type PrefixProxyEditorState = {
   proxyRegionText?: string;
   fileName: string;
   fileInfoText: string;
+  fileDisabled?: boolean;
   isVertexFile?: boolean;
   vertexStreamingArguments?: boolean;
   isCodexFile: boolean;
@@ -274,7 +275,9 @@ export const buildAuthFileFieldsPatch = (
     patch.excluded_models = normalizeExcludedModels(next.excluded_models);
   }
   if (!jsonValuesEqual(previous.disable_cooling, next.disable_cooling)) {
-    patch.disable_cooling = parseDisableCoolingValue(next.disable_cooling) ?? false;
+    const parsed = parseDisableCoolingValue(next.disable_cooling);
+    if (parsed !== undefined) patch.disable_cooling = parsed;
+    else if (!('disable_cooling' in next)) patch.disable_cooling = false;
   }
   if (isCodexFile && codexImageFieldChanged(previous, next)) {
     patch[CODEX_IMAGE_FIELD] = codexImageModeFromFile(next);
@@ -398,7 +401,7 @@ const buildPrefixProxyUpdatedText = (
     const parsedDisableCooling = parseDisableCoolingValue(editor.disableCooling);
     if (parsedDisableCooling !== undefined) {
       next.disable_cooling = parsedDisableCooling;
-    } else if ('disable_cooling' in next) {
+    } else if (!editor.disableCooling.trim() && 'disable_cooling' in next) {
       delete next.disable_cooling;
     }
   }
@@ -641,6 +644,7 @@ export function useAuthFilesPrefixProxyEditor(
       proxyBindingError: null,
       fileName: name,
       fileInfoText: JSON.stringify(file, null, 2),
+      fileDisabled: file.disabled === true,
       isVertexFile: [normalizedType, normalizedProvider].includes('vertex'),
       tierSupported,
       imagePolicySupported: supportsImagePolicy || file.capabilities?.disable_image_generation === true,

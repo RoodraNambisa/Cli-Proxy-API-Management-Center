@@ -1,4 +1,27 @@
 {
+  "credential_editor": {
+    "basic": "Basics",
+    "routing": "Routing and models",
+    "advanced": "Advanced settings",
+    "source": "Source file",
+    "read_only": "Read only",
+    "invalid": "Check fields",
+    "basic_help": "About priority, weight and notes",
+    "file_routes": "Prefix, proxy, models",
+    "file_advanced": "Headers, cooldowns and errors",
+    "binding_help": "About proxy bindings",
+    "proxy_help": "About proxy addresses",
+    "source_hint": "JSON and form fields stay in sync. If the credential changes on the server, reopen the file before editing.",
+    "model_count": "Selected models ({{count}})",
+    "visible_models": "Showing {{shown}} of {{total}}",
+    "outside_search": "Includes {{count}} selected outside this search",
+    "clear_visible": "Deselect matches",
+    "cooling": "Cooldown policy",
+    "keep": "Keep unchanged",
+    "cooling_default": "Use default",
+    "cooling_on": "Normal cooldown",
+    "cooling_off": "Disable cooldown"
+  },
   "system_workspace": {
     "sampling": "Sampling",
     "cleanup_conflict": "A cleanup is already running. Your request was not accepted.",

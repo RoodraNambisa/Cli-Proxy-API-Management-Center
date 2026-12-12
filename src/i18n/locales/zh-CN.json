@@ -1,4 +1,27 @@
 {
+  "credential_editor": {
+    "basic": "基本信息",
+    "routing": "路由与模型",
+    "advanced": "高级设置",
+    "source": "源文件",
+    "read_only": "只读",
+    "invalid": "请检查",
+    "basic_help": "优先级、权重与备注说明",
+    "file_routes": "前缀、代理、模型",
+    "file_advanced": "请求头、冷却与错误处理",
+    "binding_help": "代理绑定说明",
+    "proxy_help": "代理地址说明",
+    "source_hint": "JSON 与表单同步。若凭证已更新，请重新打开文件再编辑。",
+    "model_count": "指定模型 {{count}} 个",
+    "visible_models": "显示 {{shown}} / {{total}}",
+    "outside_search": "含筛选外已选的 {{count}} 个模型",
+    "clear_visible": "取消勾选筛选结果",
+    "cooling": "冷却策略",
+    "keep": "保持不变",
+    "cooling_default": "使用默认设置",
+    "cooling_on": "正常冷却",
+    "cooling_off": "禁用冷却"
+  },
   "system_workspace": {
     "sampling": "采样中",
     "cleanup_conflict": "已有清理任务在运行，本次请求未受理。",

@@ -1,3 +1,4 @@
+import { CredentialCoolingField } from './CredentialCoolingField';
 import { isValidCredentialWeight, MAX_CREDENTIAL_WEIGHT } from '@/utils/credentialWeight';
 import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -188,14 +189,7 @@ export function AuthFilesBatchSettingsModal(props: AuthFilesBatchSettingsModalPr
             {state.headersError && <div className="error-box">{state.headersError}</div>}
             <div className="hint">{t('auth_files.headers_hint')}</div>
           </div>
-          <Input
-            label={t('auth_files.disable_cooling_label')}
-            value={state.disableCooling}
-            placeholder={t('auth_files.disable_cooling_placeholder')}
-            hint={t('auth_files.disable_cooling_hint')}
-            disabled={fieldDisabled}
-            onChange={(e) => onChange('disableCooling', e.target.value)}
-          />
+          <CredentialCoolingField batch value={state.disableCooling} disabled={fieldDisabled} onChange={next=>onChange('disableCooling',next)}/>
           <Input
             label={t('auth_files.note_label')}
             value={state.note}

@@ -1,3 +1,10 @@
+import {
+  CredentialEditorForm,
+  CredentialEditorHint,
+  CredentialEditorSection,
+} from '@/features/credentialEditor/CredentialEditorSection';
+import layout from '@/features/credentialEditor/CredentialEditorSection.module.scss';
+import { ProviderCredentialEditorCatalog } from './ProviderCredentialEditorCatalog';
 import { useTierSupport } from '@/hooks/useTierSupport';
 import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
 import { readTierFields, type TierFields } from '@/utils/serviceTierPolicy';
@@ -6,7 +13,7 @@ import { useChannelProviders } from '@/hooks/useChannelProviders';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGeneration';
 import { CODEX_IMAGE_FIELD } from '@/utils/codexImageGeneration';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -53,8 +60,13 @@ export function ProviderCredentialEditor({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
-  const vertexArguments = useConfigStore((s) => s.config?.raw?.['vertex-stream-function-call-arguments-supported'] === true);
-  const nanoBanana = useConfigStore((s) => s.config?.raw?.['gemini-nano-banana-3-supported'] === true);
+  const controlsId = useId();
+  const vertexArguments = useConfigStore(
+    (s) => s.config?.raw?.['vertex-stream-function-call-arguments-supported'] === true
+  );
+  const nanoBanana = useConfigStore(
+    (s) => s.config?.raw?.['gemini-nano-banana-3-supported'] === true
+  );
   const compactionSupported = useConfigStore(
     (state) => state.config?.raw?.['codex-compat-compaction-supported'] === true
   );
@@ -70,7 +82,8 @@ export function ProviderCredentialEditor({
     undefined
   );
   const [detail, setDetail] = useState<CredentialDetail>();
-  const imageSupported = useCodexImageSupport() || detail?.capabilities?.disable_image_generation === true;
+  const imageSupported =
+    useCodexImageSupport() || detail?.capabilities?.disable_image_generation === true;
   const [kind, setKind] = useState<ProviderKind>('codex');
   const tierSupported = useTierSupport() || detail?.capabilities?.service_tier_policy === true;
   const [values, setValues] = useState<CredentialValues>({ 'models-mode': 'selected', models: [] });
@@ -78,7 +91,6 @@ export function ProviderCredentialEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [catalog, setCatalog] = useState<ModelInfo[]>([]);
-  const [search, setSearch] = useState('');
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [newKey, setNewKey] = useState('');
   const [newKeyName, setNewKeyName] = useState('');
@@ -89,14 +101,16 @@ export function ProviderCredentialEditor({
   const inherited = Boolean(detail?.parent);
   const modelInherited = inherited && values.models == null;
   const models = (modelInherited ? detail?.parent?.models : values.models) ?? [];
-  const tiers = tierSupported && (kind === 'codex' || kind === 'openai') ? {
-    fields: readTierFields(values), parent: detail?.parent, disabled: busy,
-    priority: values.priority ?? detail?.parent?.priority,
-    onChange: (fields: TierFields) => setValues(prev => ({...prev,...fields})),
-  } : undefined;
-  const visible = catalog.filter((model) =>
-    model.name.toLowerCase().includes(search.toLowerCase())
-  );
+  const tiers =
+    tierSupported && (kind === 'codex' || kind === 'openai')
+      ? {
+          fields: readTierFields(values),
+          parent: detail?.parent,
+          disabled: busy,
+          priority: values.priority ?? detail?.parent?.priority,
+          onChange: (fields: TierFields) => setValues((prev) => ({ ...prev, ...fields })),
+        }
+      : undefined;
   const set = (key: string, value: unknown) =>
     setValues((previous) => ({ ...previous, [key]: value }));
 
@@ -105,6 +119,9 @@ export function ProviderCredentialEditor({
     const abort = new AbortController();
     controller.current = abort;
     setLoading(true);
+    setDetail(undefined);
+    setTestModel('');
+    setTestResult(undefined);
     setError('');
     setCatalog([]);
     providerCredentialsApi
@@ -169,7 +186,7 @@ export function ProviderCredentialEditor({
         throw new Error(t('network_settings.pool_invalid'));
       }
       const allowed = [
-        ...(tiers ? ['service-tier-policy','service-tier-models'] : []),
+        ...(tiers ? ['service-tier-policy', 'service-tier-models'] : []),
         ...(networkSupported ? ['connection-pool'] : []),
         ...(vertexArguments && kind === 'vertex' ? ['stream-function-call-arguments'] : []),
         'channel-name',
@@ -200,11 +217,12 @@ export function ProviderCredentialEditor({
       if (Array.isArray(patch.models)) {
         patch.models = patch.models.filter((model) => String(model.name ?? '').trim());
         if (kind === 'codex' && workModesSupported) {
-          if (patch.models.some(model => !isValidModelThinking(model.thinking))) {
+          if (patch.models.some((model) => !isValidModelThinking(model.thinking))) {
             throw new Error(t('model_thinking.invalid'));
           }
-          patch.models = patch.models.map(model => model.thinking ?
-            { ...model, thinking: serializeModelThinking(model.thinking) } : model);
+          patch.models = patch.models.map((model) =>
+            model.thinking ? { ...model, thinking: serializeModelThinking(model.thinking) } : model
+          );
         }
       }
       if (detail) await providerCredentialsApi.save(detail, patch, connection, signal);
@@ -233,17 +251,21 @@ export function ProviderCredentialEditor({
       if (!signal.aborted) {
         discoveryCache.current = { signature, at: Date.now(), models: found };
         setCatalog(found);
-        setChosen(new Set(models.map((m) => String(m.name))));
+        setChosen(new Set(models.map((m) => String(m.name ?? '').trim())));
       }
     });
   const applySelection = () => {
-    const previous = new Map(models.map((model) => [String(model.name), model]));
-    const next = [
-      ...models.filter((model) => !catalog.some((item) => item.name === model.name)),
-      ...catalog
-        .filter((model) => chosen.has(model.name))
-        .map((model) => previous.get(model.name) ?? { name: model.name }),
-    ];
+    // The catalog selects upstream names. A single name may have several aliases
+    // with different settings, and the order of existing entries is significant.
+    const discovered = new Set(catalog.map((item) => item.name));
+    const next = models.filter((model) => {
+      const name = String(model.name ?? '').trim();
+      return !discovered.has(name) || chosen.has(name);
+    });
+    const existing = new Set(next.map((model) => String(model.name ?? '').trim()));
+    for (const name of discovered) {
+      if (chosen.has(name) && !existing.has(name)) next.push({ name });
+    }
     setValues((current) => ({ ...current, models: next, 'models-mode': 'selected' }));
   };
   const test = () =>
@@ -258,8 +280,29 @@ export function ProviderCredentialEditor({
       if (!signal.aborted) setTestResult(result);
     });
 
+  const modelCount = models.filter((model) => String(model.name ?? '').trim()).length;
+  const modelScope = modelInherited
+    ? t('api_credentials.inherited')
+    : values['models-mode'] === 'selected'
+      ? t('credential_editor.model_count', { count: modelCount })
+      : t('api_credentials.default_models');
+  const invalidModels =
+    (kind === 'codex' &&
+      workModesSupported &&
+      models.some(
+        (model) => String(model.name ?? '').trim() && !isValidModelThinking(model.thinking)
+      )) ||
+    (error === t('api_credentials.models_required') &&
+      !modelCount &&
+      values['models-mode'] === 'selected');
+  const hasAdvanced =
+    networkSupported ||
+    (vertexArguments && kind === 'vertex') ||
+    (kind === 'codex' && imageSupported);
+  const loadFailed = !!targetId && !detail && !loading;
   return (
     <Modal
+      className={layout.dialog}
       open
       title={t(targetId ? 'api_credentials.edit' : 'api_credentials.add')}
       onClose={onClose}
@@ -270,398 +313,436 @@ export function ProviderCredentialEditor({
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={() => void save()} disabled={loading || busy} loading={busy}>
+          <Button
+            onClick={() => void save()}
+            disabled={loading || busy || loadFailed}
+            loading={busy}
+          >
             {t('common.save')}
           </Button>
         </>
       }
     >
       {loading ? (
-        <p>{t('common.loading')}</p>
+        <p role="status" className={layout.basic}>
+          {t('common.loading')}
+        </p>
       ) : (
-        <div className={styles.form}>
-          {error && (
-            <div className="error-box" role="alert">
-              {error}
-            </div>
-          )}
-          {detail?.parent && (
-            <div className={styles.toolbar}>
-              <span>
-                {t('api_credentials.parent')}:{' '}
-                {String(detail.parent['channel-name'] || detail.parent.name || '')}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setParentId(detail.parent_id)}
-                disabled={busy}
-              >
-                {t('api_credentials.edit_parent')}
-              </Button>
-            </div>
-          )}
-          <div className={styles.grid}>
-            <Input
-              label={t(inherited ? 'api_credentials.key_name' : 'api_credentials.channel_name')}
-              value={String(values['channel-name'] ?? '')}
-              onChange={(e) => set('channel-name', e.target.value)}
-              disabled={busy}
-            />
-            <div className={styles.field}>
-              <label>{t('api_credentials.protocol')}</label>
-              <Select
-                value={kind}
-                options={kinds.map((value) => ({
-                  value,
-                  label: t(`api_credentials.kinds.${value}`),
-                }))}
-                onChange={(value) => setKind(value as ProviderKind)}
-                disabled={Boolean(targetId) || busy}
-              />
-            </div>
-            {!detail?.is_parent && (
-              <Input
-                label="API Key"
-                type="password"
-                autoComplete="off"
-                value={String(values['api-key'] ?? '')}
-                placeholder={values.has_api_key ? t('api_credentials.keep_key') : ''}
-                onChange={(e) => set('api-key', e.target.value)}
-                disabled={busy}
-              />
-            )}
-            {!inherited && (
-              <Input
-                label="Base URL"
-                placeholder={kind === 'meta' ? 'https://api.meta.ai/v1' : undefined}
-                value={String(values['base-url'] ?? '')}
-                onChange={(e) => set('base-url', e.target.value)}
-                disabled={busy}
-              />
-            )}
-            <Input
-              label={t('api_credentials.priority')}
-              type="number"
-              value={values.priority ?? ''}
-              placeholder={
-                inherited
-                  ? t('api_credentials.inherit_priority', {
-                      priority: detail?.parent?.priority ?? 0,
-                    })
-                  : '0'
-              }
-              onChange={(e) =>
-                set(
-                  'priority',
-                  e.target.value === '' ? (inherited ? null : 0) : Number(e.target.value)
-                )
-              }
-              disabled={busy}
-            />
-            <Input
-              label={t('api_credentials.proxy')}
-              hint={detail?.is_parent ? undefined : t('api_credentials.proxy_hint')}
-              value={String(values['proxy-url'] ?? '')}
-              onChange={(e) => set('proxy-url', e.target.value)}
-              disabled={busy || detail?.is_parent}
-            />
-          </div>
-          {vertexArguments && kind === 'vertex' && (
-            <div className={styles.field}>
-              <ToggleSwitch label={t('vertex_arguments.label')} disabled={busy}
-                checked={values['stream-function-call-arguments'] === true}
-                onChange={(on) => set('stream-function-call-arguments', on)} />
-              <div className={styles.hint}>{t('vertex_arguments.hint')}</div>
-            </div>
-          )}
-          {networkSupported && (
-            <PoolEditor value={values['connection-pool']} inherited={inherited} disabled={busy}
-              onChange={(pool) => set('connection-pool', pool)} />
-          )}
-          {detail?.is_parent && (
-            <section className={styles.section}>
-              <strong>{t('api_credentials.channel_keys')}</strong>
-              <div className={styles.toolbar}>
-                {detail.keys?.map((key) => (
+        <CredentialEditorForm key={targetId} error={error}>
+          {!loadFailed && (
+            <>
+              <section className={layout.basic}>
+                <div className={layout.heading}>
+                  <h3>{t('credential_editor.basic')}</h3>
+                  <ToggleSwitch
+                    label={t('api_credentials.enabled')}
+                    checked={!values.disabled}
+                    onChange={(enabled) => set('disabled', !enabled)}
+                    disabled={busy}
+                  />
+                </div>
+                {detail?.parent && (
+                  <div className={styles.toolbar}>
+                    <span>
+                      {t('api_credentials.parent')}:{' '}
+                      {String(detail.parent['channel-name'] || detail.parent.name || '')}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setParentId(detail.parent_id)}
+                      disabled={busy}
+                    >
+                      {t('api_credentials.edit_parent')}
+                    </Button>
+                  </div>
+                )}
+
+                <div className={styles.identity}>
+                  <Input
+                    label={t(
+                      inherited ? 'api_credentials.key_name' : 'api_credentials.channel_name'
+                    )}
+                    value={String(values['channel-name'] ?? '')}
+                    onChange={(e) => set('channel-name', e.target.value)}
+                    disabled={busy}
+                  />
+                  <div className={styles.field}>
+                    <label htmlFor={controlsId + '-protocol'}>
+                      {t('api_credentials.protocol')}
+                    </label>
+                    <Select
+                      id={controlsId + '-protocol'}
+                      ariaLabel={t('api_credentials.protocol')}
+                      value={kind}
+                      options={kinds.map((value) => ({
+                        value,
+                        label: t(`api_credentials.kinds.${value}`),
+                      }))}
+                      onChange={(value) => setKind(value as ProviderKind)}
+                      disabled={Boolean(targetId) || busy}
+                    />
+                  </div>
+                  <Input
+                    label={t('api_credentials.priority')}
+                    type="number"
+                    value={values.priority ?? ''}
+                    placeholder={
+                      inherited
+                        ? t('api_credentials.inherit_priority', {
+                            priority: detail?.parent?.priority ?? 0,
+                          })
+                        : '0'
+                    }
+                    onChange={(e) =>
+                      set(
+                        'priority',
+                        e.target.value === '' ? (inherited ? null : 0) : Number(e.target.value)
+                      )
+                    }
+                    disabled={busy}
+                  />
+                </div>
+                {tiers && (
+                  <TierEditor
+                    key={targetId ?? kind}
+                    authName={detail?.is_parent ? undefined : targetId}
+                    configId={detail?.is_parent ? undefined : targetId}
+                    connection={connection}
+                    {...tiers}
+                    suggestions={[
+                      ...models.map((m) => String(m.name ?? '')),
+                      ...catalog.map((m) => m.name),
+                    ]}
+                  />
+                )}
+
+                <div className={styles.grid}>
+                  {!detail?.is_parent && (
+                    <Input
+                      label="API Key"
+                      type="password"
+                      autoComplete="off"
+                      value={String(values['api-key'] ?? '')}
+                      placeholder={values.has_api_key ? t('api_credentials.keep_key') : ''}
+                      onChange={(e) => set('api-key', e.target.value)}
+                      disabled={busy}
+                    />
+                  )}
+                  {!inherited && (
+                    <Input
+                      label="Base URL"
+                      placeholder={kind === 'meta' ? 'https://api.meta.ai/v1' : undefined}
+                      value={String(values['base-url'] ?? '')}
+                      onChange={(e) => set('base-url', e.target.value)}
+                      disabled={busy}
+                    />
+                  )}
+                </div>
+              </section>
+              {detail?.is_parent && (
+                <CredentialEditorSection
+                  title={t('api_credentials.channel_keys')}
+                  summary={String(detail.keys?.length ?? 0)}
+                >
+                  <div className={styles.toolbar}>
+                    {detail.keys?.map((key) => (
+                      <Button
+                        key={key.id}
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setParentId(key.id)}
+                        disabled={busy}
+                      >
+                        {key.name}
+                      </Button>
+                    ))}
+                  </div>
+                  <div className={styles.grid}>
+                    <Input
+                      label={t('api_credentials.key_name')}
+                      value={newKeyName}
+                      onChange={(e) => setNewKeyName(e.target.value)}
+                      disabled={busy}
+                    />
+                    <Input
+                      label="API Key"
+                      type="password"
+                      autoComplete="off"
+                      value={newKey}
+                      onChange={(e) => setNewKey(e.target.value)}
+                      disabled={busy}
+                    />
+                  </div>
                   <Button
-                    key={key.id}
+                    variant="secondary"
+                    disabled={busy || !newKey.trim()}
+                    onClick={() =>
+                      void execute(async (signal) => {
+                        const result = await providerCredentialsApi.create(
+                          'openai',
+                          { 'api-key': newKey.trim(), 'channel-name': newKeyName.trim() },
+                          connection,
+                          signal,
+                          detail
+                        );
+                        if (!signal.aborted) {
+                          setNewKey('');
+                          setNewKeyName('');
+                          setParentId(result.id);
+                          onSaved();
+                        }
+                      })
+                    }
+                  >
+                    {t('api_credentials.add_key')}
+                  </Button>
+                </CredentialEditorSection>
+              )}
+              <CredentialEditorSection
+                title={t('credential_editor.routing')}
+                summary={modelScope}
+                defaultOpen={!targetId}
+                invalid={invalidModels}
+              >
+                <div className={styles.grid}>
+                  <Input
+                    label={t('api_credentials.proxy')}
+                    value={String(values['proxy-url'] ?? '')}
+                    onChange={(e) => set('proxy-url', e.target.value)}
+                    disabled={busy || detail?.is_parent}
+                  />
+                  <Input
+                    label={t('api_credentials.models_endpoint')}
+                    value={String(values['models-endpoint'] ?? '')}
+                    onChange={(e) => set('models-endpoint', e.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+                {!detail?.is_parent && (
+                  <CredentialEditorHint label={t('credential_editor.proxy_help')}>
+                    {t('api_credentials.proxy_hint')}
+                  </CredentialEditorHint>
+                )}
+                <div className={styles.field}>
+                  <label htmlFor={controlsId + '-mode'}>{t('api_credentials.model_mode')}</label>
+                  <Select
+                    id={controlsId + '-mode'}
+                    ariaLabel={t('api_credentials.model_mode')}
+                    value={String(
+                      values['models-mode'] ??
+                        (modelInherited
+                          ? (detail?.parent?.['models-mode'] ?? 'default')
+                          : 'default')
+                    )}
+                    options={[
+                      { value: 'selected', label: t('api_credentials.selected_models') },
+                      { value: 'default', label: t('api_credentials.default_models') },
+                    ]}
+                    onChange={(value) =>
+                      setValues((current) => ({
+                        ...current,
+                        'models-mode': value,
+                        models: current.models ?? models,
+                      }))
+                    }
+                    disabled={busy}
+                  />
+                </div>
+                <div className={styles.toolbar}>
+                  <strong>{t('api_credentials.models')}</strong>
+                  <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => setParentId(key.id)}
+                    onClick={() => void discover()}
                     disabled={busy}
                   >
-                    {key.name}
+                    {t('api_credentials.fetch_models')}
                   </Button>
-                ))}
-              </div>
-              <div className={styles.grid}>
-                <Input
-                  label={t('api_credentials.key_name')}
-                  value={newKeyName}
-                  onChange={(e) => setNewKeyName(e.target.value)}
-                  disabled={busy}
-                />
-                <Input
-                  label="API Key"
-                  type="password"
-                  autoComplete="off"
-                  value={newKey}
-                  onChange={(e) => setNewKey(e.target.value)}
-                  disabled={busy}
-                />
-              </div>
-              <Button
-                variant="secondary"
-                disabled={busy || !newKey.trim()}
-                onClick={() =>
-                  void execute(async (signal) => {
-                    const result = await providerCredentialsApi.create(
-                      'openai',
-                      { 'api-key': newKey.trim(), 'channel-name': newKeyName.trim() },
-                      connection,
-                      signal,
-                      detail
-                    );
-                    if (!signal.aborted) {
-                      setNewKey('');
-                      setNewKeyName('');
-                      setParentId(result.id);
-                      onSaved();
-                    }
-                  })
-                }
-              >
-                {t('api_credentials.add_key')}
-              </Button>
-            </section>
-          )}
-          {tiers && (
-            <TierEditor
-              key={targetId ?? kind}
-              authName={detail?.is_parent ? undefined : targetId}
-              connection={connection}
-              {...tiers}
-              suggestions={[...models.map((m) => String(m.name ?? '')), ...catalog.map((m) => m.name)]}
-            />
-          )}
-          {kind === 'codex' && imageSupported && (
-            <CodexImageGenerationSelect
-              value={values[CODEX_IMAGE_FIELD]}
-              onChange={(mode) => set(CODEX_IMAGE_FIELD, mode)}
-              disabled={busy}
-            />
-          )}
-          <ToggleSwitch
-            label={t('api_credentials.enabled')}
-            checked={!values.disabled}
-            onChange={(enabled) => set('disabled', !enabled)}
-            disabled={busy}
-          />
-          <section className={styles.section}>
-            <div className={styles.toolbar}>
-              <strong>{t('api_credentials.models')}</strong>
-              <Button variant="secondary" size="sm" onClick={() => void discover()} disabled={busy}>
-                {t('api_credentials.fetch_models')}
-              </Button>
-              {inherited && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
+                  {inherited && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        setValues((current) => ({
+                          ...current,
+                          models: null,
+                          'models-mode': null,
+                        }))
+                      }
+                      disabled={busy}
+                    >
+                      {t('api_credentials.inherit_models')}
+                    </Button>
+                  )}
+                  {modelInherited && (
+                    <span className={styles.hint}>{t('api_credentials.inherited')}</span>
+                  )}
+                </div>
+
+                {catalog.length > 0 && (
+                  <ProviderCredentialEditorCatalog
+                    catalog={catalog}
+                    chosen={chosen}
+                    disabled={busy}
+                    onChange={setChosen}
+                    onApply={applySelection}
+                  />
+                )}
+                {nanoBanana && (kind === 'gemini' || kind === 'vertex') && (
+                  <div className={styles.toolbar}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy || models.some((m) => m.name === 'gemini-nano-banana-3')}
+                      onClick={() =>
+                        setValues((current) => ({
+                          ...current,
+                          'models-mode': 'selected',
+                          models: [
+                            ...models.filter((m) => String(m.name ?? '').trim()),
+                            { name: 'gemini-nano-banana-3' },
+                          ],
+                        }))
+                      }
+                    >
+                      {t('nano_banana.add')}
+                    </Button>
+                    <span className={styles.hint}>{t('nano_banana.hint')}</span>
+                  </div>
+                )}
+                <ModelInputList
+                  renderModelSetting={
+                    tiers ? (model) => <TierModelSelect {...tiers} model={model} /> : undefined
+                  }
+                  showThinking={kind === 'codex' && workModesSupported}
+                  showCompatibility={kind === 'codex' && workModesSupported}
+                  compactionSupported={compactionSupported}
+                  showCodexOptions={kind === 'codex' && workModesSupported}
+                  entries={
+                    models.map((model) => {
+                      // A draft may temporarily have a minimum but no maximum.
+                      // Keep normalizing the other aliases while the budget is invalid.
+                      const draft = !isValidModelThinking(model.thinking);
+                      const fields = draft ? { ...model, thinking: undefined } : model;
+                      const normalized = normalizeModelAliases([fields])[0] ?? fields;
+                      return {
+                        ...normalized,
+                        ...(draft ? { thinking: model.thinking } : {}),
+                        name: String(model.name ?? ''),
+                        alias: String(model.alias ?? ''),
+                      };
+                    }) as ModelEntry[]
+                  }
+                  onChange={(entries) =>
                     setValues((current) => ({
                       ...current,
-                      models: null,
-                      'models-mode': null,
+                      models: entries.map((m) => {
+                        const result: Record<string, unknown> = { ...m, name: m.name.trim() };
+                        for (const [from, to] of [
+                          ['displayName', 'display-name'],
+                          ['maxContextLength', 'max-context-length'],
+                          ['inputModalities', 'input-modalities'],
+                          ['isCompat', 'is-compat'],
+                          ['testModel', 'test-model'],
+                        ]) {
+                          if (from in result) {
+                            result[to] = result[from];
+                            delete result[from];
+                          }
+                        }
+                        return result;
+                      }),
+                      'models-mode': 'selected',
                     }))
                   }
                   disabled={busy}
-                >
-                  {t('api_credentials.inherit_models')}
-                </Button>
-              )}
-              {modelInherited && (
-                <span className={styles.hint}>{t('api_credentials.inherited')}</span>
-              )}
-            </div>
-            <Input
-              label={t('api_credentials.models_endpoint')}
-              value={String(values['models-endpoint'] ?? '')}
-              onChange={(e) => set('models-endpoint', e.target.value)}
-              disabled={busy}
-            />
-            <div className={styles.field}>
-              <label>{t('api_credentials.model_mode')}</label>
-              <Select
-                value={String(
-                  values['models-mode'] ??
-                    (modelInherited ? (detail?.parent?.['models-mode'] ?? 'default') : 'default')
-                )}
-                options={[
-                  { value: 'selected', label: t('api_credentials.selected_models') },
-                  { value: 'default', label: t('api_credentials.default_models') },
-                ]}
-                onChange={(value) =>
-                  setValues((current) => ({
-                    ...current,
-                    'models-mode': value,
-                    models: current.models ?? models,
-                  }))
-                }
-                disabled={busy}
-              />
-            </div>
-            {nanoBanana && (kind === 'gemini' || kind === 'vertex') && (
-              <div className={styles.toolbar}>
-                <Button variant="secondary" size="sm" disabled={busy || models.some((m) => m.name === 'gemini-nano-banana-3')}
-                  onClick={() => setValues((current) => ({
-                    ...current, 'models-mode': 'selected',
-                    models: [...models.filter((m) => String(m.name ?? '').trim()), { name: 'gemini-nano-banana-3' }],
-                  }))}>
-                  {t('nano_banana.add')}
-                </Button>
-                <span className={styles.hint}>{t('nano_banana.hint')}</span>
-              </div>
-            )}
-            <ModelInputList
-              renderModelSetting={tiers ? model => <TierModelSelect {...tiers} model={model} /> : undefined}
-              showThinking={kind === 'codex' && workModesSupported}
-              showCompatibility={kind === 'codex' && workModesSupported}
-              compactionSupported={compactionSupported}
-              showCodexOptions={kind === 'codex' && workModesSupported}
-              entries={
-                models.map((model) => {
-                  // A draft may temporarily have a minimum but no maximum.
-                  // Keep normalizing the other aliases while the budget is invalid.
-                  const draft = !isValidModelThinking(model.thinking);
-                  const fields = draft ? { ...model, thinking: undefined } : model;
-                  const normalized = normalizeModelAliases([fields])[0] ?? fields;
-                  return {
-                    ...normalized,
-                    ...(draft ? { thinking: model.thinking } : {}),
-                    name: String(model.name ?? ''),
-                    alias: String(model.alias ?? ''),
-                  };
-                }) as ModelEntry[]
-              }
-              onChange={(entries) =>
-                setValues((current) => ({
-                  ...current,
-                  models: entries.map((m) => {
-                    const result: Record<string, unknown> = { ...m, name: m.name.trim() };
-                    for (const [from, to] of [
-                      ['displayName', 'display-name'],
-                      ['maxContextLength', 'max-context-length'],
-                      ['inputModalities', 'input-modalities'],
-                      ['isCompat', 'is-compat'],
-                      ['testModel', 'test-model'],
-                    ]) {
-                      if (from in result) {
-                        result[to] = result[from];
-                        delete result[from];
-                      }
-                    }
-                    return result;
-                  }),
-                  'models-mode': 'selected',
-                }))
-              }
-              disabled={busy}
-              addLabel={t('api_credentials.add_model')}
-            />
-            {catalog.length > 0 && (
-              <>
-                <Input
-                  label={t('api_credentials.search_models')}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  addLabel={t('api_credentials.add_model')}
                 />
-                <div className={styles.toolbar}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      setChosen((current) => new Set([...current, ...visible.map((m) => m.name)]))
-                    }
-                  >
-                    {t('api_credentials.select_filtered')}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setChosen(new Set())}>
-                    {t('api_credentials.clear_selection')}
-                  </Button>
-                  <Button size="sm" onClick={applySelection}>
-                    {t('api_credentials.apply_models', { count: chosen.size })}
-                  </Button>
-                </div>
-                <div className={styles.catalog}>
-                  {visible.map((model) => (
-                    <label key={model.name}>
-                      <input
-                        type="checkbox"
-                        checked={chosen.has(model.name)}
-                        onChange={(e) =>
-                          setChosen((current) => {
-                            const next = new Set(current);
-                            if (e.target.checked) next.add(model.name);
-                            else next.delete(model.name);
-                            return next;
-                          })
-                        }
+                {targetId && !detail?.is_parent && (
+                  <section className={styles.section}>
+                    <div className={styles.probe}>
+                      <Select
+                        ariaLabel={t('api_credentials.choose_test_model')}
+                        value={testModel}
+                        options={[
+                          { value: '', label: t('api_credentials.choose_test_model') },
+                          ...models
+                            .filter((m) => String(m.name ?? '').trim())
+                            .map((m) => ({
+                              value: String(m.alias || m.name),
+                              label: String(m.alias || m.name),
+                            })),
+                        ]}
+                        onChange={setTestModel}
+                        disabled={busy}
                       />
-                      {model.name}
-                    </label>
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
-          {targetId && !detail?.is_parent && (
-            <section className={styles.section}>
-              <div className={styles.toolbar}>
-                <Select
-                  value={testModel}
-                  options={[
-                    { value: '', label: t('api_credentials.choose_test_model') },
-                    ...models
-                      .filter((m) => String(m.name ?? '').trim())
-                      .map((m) => ({
-                        value: String(m.alias || m.name),
-                        label: String(m.alias || m.name),
-                      })),
-                  ]}
-                  onChange={setTestModel}
-                  disabled={busy}
-                />
-                <Button
-                  variant="secondary"
-                  onClick={() => void test()}
-                  disabled={busy || !testModel}
+                      <Button
+                        variant="secondary"
+                        onClick={() => void test()}
+                        disabled={busy || !testModel}
+                      >
+                        {t('api_credentials.test')}
+                      </Button>
+                    </div>
+                    {testResult && (
+                      <div className={styles.section} role="status">
+                        <strong>
+                          {t(
+                            testResult.success
+                              ? 'api_credentials.test_passed'
+                              : 'api_credentials.test_failed'
+                          )}{' '}
+                          · HTTP {testResult.status_code ?? '—'} · {testResult.latency_ms} ms
+                        </strong>
+                        <div className={styles.result}>
+                          {testResult.response || testResult.error || ''}
+                        </div>
+                        <details>
+                          <summary>{t('api_credentials.diagnostics')}</summary>
+                          <pre className={styles.result}>{JSON.stringify(testResult, null, 2)}</pre>
+                        </details>
+                      </div>
+                    )}
+                  </section>
+                )}
+              </CredentialEditorSection>
+              {hasAdvanced && (
+                <CredentialEditorSection
+                  title={t('credential_editor.advanced')}
+                  invalid={networkSupported && !validPool(values['connection-pool'])}
                 >
-                  {t('api_credentials.test')}
-                </Button>
-              </div>
-              {testResult && (
-                <div className={styles.section} role="status">
-                  <strong>
-                    {t(
-                      testResult.success
-                        ? 'api_credentials.test_passed'
-                        : 'api_credentials.test_failed'
-                    )}{' '}
-                    · HTTP {testResult.status_code ?? '—'} · {testResult.latency_ms} ms
-                  </strong>
-                  <div className={styles.result}>
-                    {testResult.response || testResult.error || ''}
-                  </div>
-                  <details>
-                    <summary>{t('api_credentials.diagnostics')}</summary>
-                    <pre className={styles.result}>{JSON.stringify(testResult, null, 2)}</pre>
-                  </details>
-                </div>
+                  {kind === 'codex' && imageSupported && (
+                    <CodexImageGenerationSelect
+                      value={values[CODEX_IMAGE_FIELD]}
+                      onChange={(mode) => set(CODEX_IMAGE_FIELD, mode)}
+                      disabled={busy}
+                    />
+                  )}
+                  {vertexArguments && kind === 'vertex' && (
+                    <div className={styles.field}>
+                      <ToggleSwitch
+                        label={t('vertex_arguments.label')}
+                        disabled={busy}
+                        checked={values['stream-function-call-arguments'] === true}
+                        onChange={(on) => set('stream-function-call-arguments', on)}
+                      />
+                      <div className={styles.hint}>{t('vertex_arguments.hint')}</div>
+                    </div>
+                  )}
+                  {networkSupported && (
+                    <PoolEditor
+                      value={values['connection-pool']}
+                      inherited={inherited}
+                      disabled={busy}
+                      onChange={(pool) => set('connection-pool', pool)}
+                    />
+                  )}
+                </CredentialEditorSection>
               )}
-            </section>
+            </>
           )}
-        </div>
+        </CredentialEditorForm>
       )}
     </Modal>
   );

@@ -1,4 +1,27 @@
 {
+  "credential_editor": {
+    "basic": "基本資訊",
+    "routing": "路由與模型",
+    "advanced": "進階設定",
+    "source": "原始檔案",
+    "read_only": "唯讀",
+    "invalid": "請檢查",
+    "basic_help": "優先順序、權重與備註說明",
+    "file_routes": "前綴、代理、模型",
+    "file_advanced": "請求標頭、冷卻與錯誤處理",
+    "binding_help": "代理綁定說明",
+    "proxy_help": "代理位址說明",
+    "source_hint": "JSON 與表單同步。若憑證已更新，請重新開啟檔案再編輯。",
+    "model_count": "指定模型 {{count}} 個",
+    "visible_models": "顯示 {{shown}} / {{total}}",
+    "outside_search": "含篩選外已選的 {{count}} 個模型",
+    "clear_visible": "取消勾選篩選結果",
+    "cooling": "冷卻策略",
+    "keep": "維持原狀",
+    "cooling_default": "使用預設設定",
+    "cooling_on": "正常冷卻",
+    "cooling_off": "停用冷卻"
+  },
   "system_workspace": {
     "sampling": "取樣中",
     "cleanup_conflict": "已有清理工作執行中，本次請求未受理。",
