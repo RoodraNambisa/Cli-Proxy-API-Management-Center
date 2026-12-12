@@ -519,6 +519,24 @@ describe('system workspace', () => {
     );
   });
 
+  it('keeps automatic update check failures local to the version panel', async () => {
+    vi.spyOn(configApi, 'getControlPanelUpdateStatus').mockRejectedValue(
+      new Error('fixture offline')
+    );
+    render(<SystemPage />);
+    await screen.findByText(labels.control_panel_update_error);
+    expect(useNotificationStore.getState().showNotification).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText(labels.control_panel_update_title));
+    expect((await screen.findByRole('alert')).textContent).toContain('fixture offline');
+    fireEvent.click(screen.getByRole('button', { name: labels.control_panel_update_check_button }));
+    await waitFor(() =>
+      expect(useNotificationStore.getState().showNotification).toHaveBeenCalledWith(
+        labels.control_panel_update_check_failed,
+        'error'
+      )
+    );
+  });
+
   it('keeps separate API and panel checks and preserves the request-log shortcut', async () => {
     const server = vi
       .spyOn(versionApi, 'checkLatest')

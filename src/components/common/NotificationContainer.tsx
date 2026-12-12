@@ -65,7 +65,9 @@ export function NotificationContainer() {
           key={notification.id}
           className={`notification ${notification.type} ${notification.isExiting ? 'exiting' : 'entering'}`}
         >
-          <div className="message">{notification.message}</div>
+          <div className="message" role={notification.type === 'error' ? 'alert' : 'status'}>
+            {notification.message}
+          </div>
           <button
             type="button"
             className="close-btn"

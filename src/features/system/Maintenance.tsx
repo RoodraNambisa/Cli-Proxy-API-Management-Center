@@ -32,10 +32,7 @@ export function PanelUpdate({ connected, canWrite }: { connected: boolean; canWr
       if (!current()) return;
       setStatus(next);
       if (next.error) {
-        showNotification(
-          [t('system_info.control_panel_update_error'), next.error].join(' · '),
-          'error'
-        );
+        if (manual) showNotification(t('system_info.control_panel_update_error'), 'error');
       } else if (install) {
         showNotification(
           t(
@@ -59,7 +56,15 @@ export function PanelUpdate({ connected, canWrite }: { connected: boolean; canWr
         .filter(Boolean)
         .join(' · ');
       setFailure(text);
-      showNotification(text, 'error');
+      if (manual)
+        showNotification(
+          t(
+            install
+              ? 'system_info.control_panel_update_failed'
+              : 'system_info.control_panel_update_check_failed'
+          ),
+          'error'
+        );
     } finally {
       if (current()) setAction(null);
     }

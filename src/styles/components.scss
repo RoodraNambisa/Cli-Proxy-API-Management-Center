@@ -241,7 +241,15 @@ textarea {
   flex-direction: column;
   gap: $spacing-sm;
   z-index: $z-notification;
-  max-width: 360px;
+  max-width: min(360px, calc(100vw - 2 * #{$spacing-lg}));
+  max-height: calc(100dvh - 2 * #{$spacing-lg});
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  @media (max-width: 480px) {
+    inset: 12px 12px auto;
+    max-width: none;
+  }
 }
 
 @keyframes notification-enter {
@@ -299,11 +307,15 @@ textarea {
 
   .message {
     flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 500;
+    line-height: 1.5;
   }
 
   .close-btn {
     display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: center;
     width: 30px;
@@ -731,6 +743,8 @@ textarea {
 }
 
 .error-box {
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: rgba($error-color, 0.1);
   border: 1px solid rgba($error-color, 0.4);
   border-radius: $radius-md;
