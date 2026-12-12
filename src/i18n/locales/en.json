@@ -1,4 +1,22 @@
 {
+  "credential_recovery": {
+    "title": "Refresh and verify",
+    "hint": "Selected credentials {{n}}. Refreshing tokens preserves cooldowns and manual disables.",
+    "refresh": "Refresh OAuth tokens",
+    "model": "Model to verify",
+    "verify": "Verify and recover",
+    "cost": "Calls the model with the selected credential and may consume quota. A completed text response can clear its cooldown.",
+    "single": "Select one credential to verify inference.",
+    "refreshed": "Token refreshed",
+    "disabled": "Disabled or sign-in required",
+    "unsupported": "No refreshable OAuth token",
+    "changed": "Credential changed. Try again.",
+    "not_found": "Credential not found",
+    "refresh_failed": "Refresh failed",
+    "verified": "Verified",
+    "recovered": "Verified and recovered",
+    "failed": "Verification failed. Recovery was not applied."
+  },
   "route_policy": {
     "policy": "Session rebinding",
     "policy_hint": "Applies to existing bindings. Capacity spillover is separate and is disabled under Never.",

@@ -1,6 +1,7 @@
 import { ProviderCredentialCard } from '@/features/providerCredentials/ProviderCredentialCard';
 import { ProviderCredentialEditor } from '@/features/providerCredentials/ProviderCredentialEditor';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { CredentialRecovery } from '@/features/authFiles/components/CredentialRecovery';
 import { SessionBindings } from '@/features/authFiles/components/SessionBindings';
 import { FillOrderModal } from '@/features/authFiles/components/FillOrderModal';
 import { useTrafficBatch } from '@/features/traffic/useTraffic';
@@ -2477,6 +2478,10 @@ export function AuthFilesPage() {
                         count: selectedCodexIdentityTargets.toOauth.length,
                       })}
                     </Button>
+                  )}
+                  {fillOrderCapability?.['credential-recovery-supported'] === true && (
+                    <CredentialRecovery key={connectionGenerationKey} names={selectedNames}
+                      disabled={disableControls || loading} reload={refreshFilesInBackground} />
                   )}
                   <Button
                     variant="secondary"

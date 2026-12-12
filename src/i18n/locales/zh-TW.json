@@ -1,4 +1,22 @@
 {
+  "credential_recovery": {
+    "title": "重新整理與驗證",
+    "hint": "已選 {{n}} 個憑證。重新整理權杖會保留冷卻和手動停用狀態。",
+    "refresh": "重新整理 OAuth 權杖",
+    "model": "驗證模型",
+    "verify": "驗證並恢復",
+    "cost": "將使用所選憑證呼叫模型，可能消耗額度。收到完整文字後可解除對應的冷卻。",
+    "single": "僅選取一個憑證即可驗證模型。",
+    "refreshed": "權杖已更新",
+    "disabled": "已停用或需登入",
+    "unsupported": "無可更新的 OAuth 權杖",
+    "changed": "憑證已變更，請重試",
+    "not_found": "找不到憑證",
+    "refresh_failed": "更新失敗",
+    "verified": "驗證成功",
+    "recovered": "驗證成功，已恢復",
+    "failed": "未完成驗證，未套用恢復"
+  },
   "route_policy": {
     "policy": "黏性改綁策略",
     "policy_hint": "僅影響已綁定的工作階段。並行滿載時的暫借另行設定，永不改綁時禁止暫借。",

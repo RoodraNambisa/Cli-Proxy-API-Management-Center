@@ -1,4 +1,22 @@
 {
+  "credential_recovery": {
+    "title": "刷新与验证",
+    "hint": "已选 {{n}} 个凭证。令牌刷新保留冷却和手动停用状态。",
+    "refresh": "刷新 OAuth 令牌",
+    "model": "验证模型",
+    "verify": "验证并恢复",
+    "cost": "将使用所选凭证调用模型，可能消耗额度。收到完整文本后可解除对应的冷却。",
+    "single": "仅选一个凭证可验证模型。",
+    "refreshed": "令牌已刷新",
+    "disabled": "已停用或需登录",
+    "unsupported": "无可刷新的 OAuth 令牌",
+    "changed": "凭证已变更，请重试",
+    "not_found": "未找到凭证",
+    "refresh_failed": "刷新失败",
+    "verified": "验证成功",
+    "recovered": "验证成功，已恢复",
+    "failed": "未完成验证，未应用恢复"
+  },
   "route_policy": {
     "policy": "粘性改绑策略",
     "policy_hint": "仅影响已绑定会话。并发满时的临时借号单独配置，永不改绑时禁止借号。",
