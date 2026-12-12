@@ -1,4 +1,27 @@
 {
+  "tier_preview": {
+    "title": "Preview saved tier policy",
+    "model": "Upstream model",
+    "requested": "Client model name (optional)",
+    "client": "Requested tier",
+    "none": "Not specified",
+    "action": "Check policy",
+    "missing": "Credential not found. Refresh the list.",
+    "invalid": "Check the credential and model names.",
+    "failed": "Preview unavailable. Try again later.",
+    "outbound": "Expected outbound tier",
+    "omit": "Field omitted",
+    "unknown": "Undetermined",
+    "reason_client": "Uses the requested tier.",
+    "reason_default-fast": "Fast applies when the tier is omitted.",
+    "reason_client-omitted": "The client omitted service_tier.",
+    "reason_client-filtered": "This tier is outside the allowed model choices.",
+    "reason_legacy-payload": "All levels inherit. Client and Payload rules determine the final value.",
+    "reason_requested-model-required": "Choices vary by public name. Enter the client model name.",
+    "chain": "View policy layers",
+    "used": "Applied",
+    "scope": "Uses saved conversation settings. Native image and search requests are excluded."
+  },
   "settings_hub": {
     "jump": "Find a setting",
     "priority": "Priority {{value}}",

@@ -1,0 +1,80 @@
+.preview {
+  min-width: 0;
+  margin-top: 6px;
+}
+.scope {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  > :global(.btn) {
+    justify-self: start;
+    align-self: end;
+  }
+  > :global(.form-group) {
+    min-width: 0;
+  }
+}
+.result {
+  background: var(--bg-secondary);
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  details {
+    margin-top: 6px;
+  }
+}
+.outbound {
+  display: flex;
+  gap: 4px 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  strong {
+    color: var(--text-primary);
+    font-size: 15px;
+  }
+}
+.reason,
+.outbound {
+  color: var(--text-secondary);
+}
+.reason {
+  margin: 5px 0 0;
+  line-height: 1.6;
+}
+.layers {
+  margin: 6px 0 0;
+  > div {
+    color: var(--text-secondary);
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 0;
+    border-top: 1px solid var(--border-color);
+    &[data-selected='true'] {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+  }
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+  span {
+    color: var(--success-color);
+    margin-right: 8px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 640px) {
+  .inputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,4 +1,27 @@
 {
+  "tier_preview": {
+    "title": "预览已保存的档位策略",
+    "model": "上游模型",
+    "requested": "客户端模型名（可选）",
+    "client": "客户端请求档位",
+    "none": "未指定",
+    "action": "查看结果",
+    "missing": "找不到凭证，请刷新列表。",
+    "invalid": "请检查凭证和模型名称。",
+    "failed": "暂时无法预览，请稍后重试。",
+    "outbound": "预计出站档位",
+    "omit": "省略字段",
+    "unknown": "暂无法确定",
+    "reason_client": "采用客户端选择。",
+    "reason_default-fast": "客户端未指定档位，补充 Fast。",
+    "reason_client-omitted": "客户端未指定档位。",
+    "reason_client-filtered": "所选档位不在模型的允许范围内。",
+    "reason_legacy-payload": "各层都继承原有配置，最终值取决于客户端设置和 Payload 规则。",
+    "reason_requested-model-required": "不同模型名的允许范围不同，请补充客户端模型名。",
+    "chain": "查看各层设置",
+    "used": "命中",
+    "scope": "按已保存的对话配置计算，原生生图和搜索请求除外。"
+  },
   "settings_hub": {
     "jump": "查找设置",
     "priority": "优先级 {{value}}",

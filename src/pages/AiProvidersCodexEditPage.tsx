@@ -759,7 +759,7 @@ export function AiProvidersCodexEditPage({
                 <div className="hint">{t(`ai_providers.${provider}_alpha_search_hint`)}</div>
               </div>
             )}
-            {tiers && <TierEditor {...tiers} authName={initialData?.credentialId} suggestions={[...form.modelEntries.map(m => m.name), ...discoveredModels.map(m => m.name)]} />}
+            {tiers && <TierEditor {...tiers} authName={initialData?.credentialId} configId={initialData?.credentialId} suggestions={[...form.modelEntries.map(m => m.name), ...discoveredModels.map(m => m.name)]} />}
             {provider === 'codex' && imageSupported && (
               <CodexImageGenerationSelect
                 id="codex-image-generation"

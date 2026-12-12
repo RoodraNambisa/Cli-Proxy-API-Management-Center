@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { authFilesApi } from '@/services/api/authFiles';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import { useTranslation } from 'react-i18next';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
@@ -13,6 +14,7 @@ import {
   type TierFields,
   type TierPolicy,
 } from '@/utils/serviceTierPolicy';
+import { ServiceTierPreview } from './ServiceTierPreview';
 import styles from './ServiceTierPolicy.module.scss';
 
 type Selection = {
@@ -85,25 +87,40 @@ export function TierModelSelect({ model, ...props }: Props & { model: string }) 
   );
 }
 
-export function TierEditor({
+type TierEditorProps = Props & {
+  suggestions?: string[];
+  authName?: string;
+  configId?: string;
+  connection?: ApiClientConnectionSnapshot;
+};
+
+export function TierEditor(props: TierEditorProps) {
+  const generation = useAuthStore((s) => s.connectionGeneration);
+  const key = JSON.stringify([generation, props.authName, props.configId]);
+  return <CredentialTierEditor key={key} {...props} />;
+}
+
+function CredentialTierEditor({
   suggestions = [],
   authName,
   configId,
   connection,
   ...props
-}: Props & {
-  suggestions?: string[];
-  authName?: string;
-  configId?: string;
-  connection?: ApiClientConnectionSnapshot;
-}) {
+}: TierEditorProps) {
   const { t } = useTranslation();
   const list = useId();
   const [draft, setDraft] = useState('');
   const [expanded, setExpanded] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const supported = useConfigStore(
+    (s) => s.config?.raw?.['service-tier-preview-supported'] === true
+  );
+  const target =
+    supported && (configId ? { config_id: configId } : authName ? { name: authName } : undefined);
+  const active = Boolean(expanded || (target && previewing));
   const [catalog, setCatalog] = useState<{ name: string; models: string[] }>();
   useEffect(() => {
-    if (!expanded || !authName || catalog?.name === authName) return;
+    if (!active || !authName || catalog?.name === authName) return;
     const controller = new AbortController();
     authFilesApi
       .getModelsForAuthFile(authName, connection, controller.signal)
@@ -118,7 +135,7 @@ export function TierEditor({
         /* Manual IDs remain available for credentials without a registered catalog. */
       });
     return () => controller.abort();
-  }, [expanded, authName, connection, catalog?.name]);
+  }, [active, authName, connection, catalog?.name]);
   const { fields, disabled, onChange } = props;
   const models = Object.keys(fields['service-tier-models'] ?? {});
   const policy = fields['service-tier-policy'];
@@ -127,7 +144,7 @@ export function TierEditor({
   const invalid = !!model && !validTierModel(model);
   const exists = models.includes(model);
   return (
-    <div className={styles.editor} key={configId ?? authName}>
+    <div className={styles.editor}>
       <div className="form-group">
         <label>{t('tier_policy.title')}</label>
         <TierSelect
@@ -157,18 +174,6 @@ export function TierEditor({
                 onChange={(e) => setDraft(e.target.value)}
                 error={invalid ? t('tier_policy.invalid') : undefined}
               />
-              <datalist id={list}>
-                {[
-                  ...new Set(
-                    [
-                      ...suggestions,
-                      ...(catalog && catalog.name === authName ? catalog.models : []),
-                    ].filter(Boolean)
-                  ),
-                ].map((m) => (
-                  <option value={m} key={m} />
-                ))}
-              </datalist>
               <TierSelect
                 disabled={disabled || !model || invalid || exists}
                 label={t('tier_policy.add')}
@@ -185,6 +190,36 @@ export function TierEditor({
           </>
         )}
       </details>
+      {target && (
+        <details onToggle={(e) => setPreviewing(e.currentTarget.open)}>
+          <summary>{t('tier_preview.title')}</summary>
+          {previewing && (
+            <ServiceTierPreview
+              target={target}
+              list={list}
+              connection={connection}
+              initialModel={
+                validTierModel(model) ? model : models.length === 1 ? models[0] : undefined
+              }
+            />
+          )}
+        </details>
+      )}
+      {active && (
+        <datalist id={list}>
+          {[
+            ...new Set(
+              [
+                ...models,
+                ...suggestions,
+                ...(catalog && catalog.name === authName ? catalog.models : []),
+              ].filter(Boolean)
+            ),
+          ].map((m) => (
+            <option value={m} key={m} />
+          ))}
+        </datalist>
+      )}
     </div>
   );
 }

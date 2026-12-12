@@ -1,4 +1,27 @@
 {
+  "tier_preview": {
+    "title": "預覽已儲存的檔位策略",
+    "model": "上游模型",
+    "requested": "用戶端模型名稱（選填）",
+    "client": "用戶端請求檔位",
+    "none": "未指定",
+    "action": "查看結果",
+    "missing": "找不到憑證，請重新整理清單。",
+    "invalid": "請檢查憑證和模型名稱。",
+    "failed": "暫時無法預覽，請稍後再試。",
+    "outbound": "預計送出檔位",
+    "omit": "省略欄位",
+    "unknown": "暫無法確定",
+    "reason_client": "採用用戶端選擇。",
+    "reason_default-fast": "用戶端未指定檔位，補上 Fast。",
+    "reason_client-omitted": "用戶端未指定檔位。",
+    "reason_client-filtered": "所選檔位不在模型的允許範圍內。",
+    "reason_legacy-payload": "各層都繼承原有設定，最終值取決於用戶端設定和 Payload 規則。",
+    "reason_requested-model-required": "不同模型名稱的允許範圍不同，請補充用戶端模型名稱。",
+    "chain": "查看各層設定",
+    "used": "套用",
+    "scope": "按已儲存的對話設定計算，原生生圖和搜尋請求除外。"
+  },
   "settings_hub": {
     "jump": "尋找設定",
     "priority": "優先順序 {{value}}",

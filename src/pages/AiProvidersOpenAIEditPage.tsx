@@ -517,6 +517,7 @@ export function AiProvidersOpenAIEditPage() {
                     </summary>
                     <TierEditor
                       authName={entry.credentialId}
+                      configId={entry.credentialId}
                       fields={entry.serviceTiers ?? {}}
                       parent={form.serviceTiers ?? {}}
                       priority={Number(entry.management?.priority ?? form.priority ?? 0)}
