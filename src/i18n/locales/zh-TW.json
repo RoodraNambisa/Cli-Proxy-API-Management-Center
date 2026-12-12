@@ -1,4 +1,13 @@
 {
+  "channel_unsaved": {
+    "close": "關閉後，目前的變更將遺失。",
+    "switch": "切換渠道後，目前的變更將遺失。",
+    "create": "新增金鑰後將切換至新金鑰，渠道變更將遺失。",
+    "save": "儲存渠道後，尚未新增的金鑰資訊將遺失。",
+    "discard": "放棄變更",
+    "create_only": "僅新增金鑰",
+    "save_only": "僅儲存渠道"
+  },
   "credential_actions": {
     "edit_file": "編輯憑證檔案",
     "edit_channel": "編輯 API 渠道",

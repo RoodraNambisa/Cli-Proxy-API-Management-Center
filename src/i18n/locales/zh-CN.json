@@ -1,4 +1,13 @@
 {
+  "channel_unsaved": {
+    "close": "关闭后，当前修改将丢失。",
+    "switch": "切换渠道后，当前修改将丢失。",
+    "create": "添加 Key 后将切换到新 Key，渠道修改将丢失。",
+    "save": "保存渠道后，尚未添加的 Key 信息将丢失。",
+    "discard": "放弃修改",
+    "create_only": "仅添加 Key",
+    "save_only": "仅保存渠道"
+  },
   "credential_actions": {
     "edit_file": "编辑凭证文件",
     "edit_channel": "编辑 API 渠道",

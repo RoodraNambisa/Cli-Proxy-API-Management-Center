@@ -14,7 +14,16 @@ import { useChannelProviders } from '@/hooks/useChannelProviders';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGeneration';
 import { CODEX_IMAGE_FIELD } from '@/utils/codexImageGeneration';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useNotificationStore } from '@/stores/useNotificationStore';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -49,19 +58,52 @@ const baseKinds: ProviderKind[] = [
   'vertex',
   'openai',
 ];
-export function ProviderCredentialEditor({
-  id,
-  workModesSupported = false,
-  onClose,
-  onSaved,
-}: {
+
+type EditorProps = {
   id?: string;
   workModesSupported?: boolean;
   onClose: () => void;
   onSaved: () => void;
-}) {
+};
+
+const initialValues: CredentialValues = { 'models-mode': 'selected', models: [] };
+
+// The model editor fills in missing aliases with an empty string.
+const draftField = (key: string, value: unknown) =>
+  key === 'alias' && value === '' ? undefined : value;
+
+// Compare on exit only. Optional fields can be absent until first edited.
+function hasChannelChanges(
+  detail: CredentialDetail | undefined,
+  kind: ProviderKind,
+  values: CredentialValues
+) {
+  if (kind !== (detail?.kind ?? 'codex')) return true;
+  const original = detail?.values ?? initialValues;
+  return Object.entries(values).some(([field, value]) => {
+    const previous = field === 'api-key' ? '' : original[field];
+    if (value === previous) return false;
+    if (previous == null) {
+      if (value == null || value === '') return false;
+      if (field === 'priority' && !detail?.parent && value === 0) return false;
+      if ((field === 'disabled' || field === 'stream-function-call-arguments') && value === false)
+        return false;
+    }
+    if (value === null || typeof value !== 'object') return true;
+    return JSON.stringify(value, draftField) !== JSON.stringify(previous, draftField);
+  });
+}
+
+export function ProviderCredentialEditor(props: EditorProps) {
+  return <ChannelEditor key={props.id} {...props} />;
+}
+
+function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: EditorProps) {
   const { t } = useTranslation();
   const controlsId = useId();
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const confirming = useNotificationStore((state) => state.confirmation.isOpen);
+  const pending = useRef<(() => void) | null>(null);
   const vertexArguments = useConfigStore(
     (s) => s.config?.raw?.['vertex-stream-function-call-arguments-supported'] === true
   );
@@ -87,7 +129,7 @@ export function ProviderCredentialEditor({
     useCodexImageSupport() || detail?.capabilities?.disable_image_generation === true;
   const [kind, setKind] = useState<ProviderKind>('codex');
   const tierSupported = useTierSupport() || detail?.capabilities?.service_tier_policy === true;
-  const [values, setValues] = useState<CredentialValues>({ 'models-mode': 'selected', models: [] });
+  const [values, setValues] = useState<CredentialValues>(initialValues);
   const [loading, setLoading] = useState(Boolean(id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -97,8 +139,7 @@ export function ProviderCredentialEditor({
   const [newKeyName, setNewKeyName] = useState('');
   const [testModel, setTestModel] = useState('');
   const [testResult, setTestResult] = useState<ModelProbeResult>();
-  const [parentId, setParentId] = useState<string>();
-  const targetId = parentId ?? id;
+  const [targetId, setTargetId] = useState(id);
   const inherited = Boolean(detail?.parent);
   const modelInherited = inherited && values.models == null;
   const models = (modelInherited ? detail?.parent?.models : values.models) ?? [];
@@ -123,6 +164,8 @@ export function ProviderCredentialEditor({
     controller.current = abort;
     setLoading(true);
     setDetail(undefined);
+    setNewKey('');
+    setNewKeyName('');
     setTestModel('');
     setTestResult(undefined);
     setError('');
@@ -144,7 +187,16 @@ export function ProviderCredentialEditor({
       });
     return () => abort.abort();
   }, [targetId, connection]);
-  useEffect(() => () => controller.current?.abort(), []);
+  useLayoutEffect(
+    () => () => {
+      controller.current?.abort();
+      const store = useNotificationStore.getState();
+      if (pending.current && store.confirmation.options?.onConfirm === pending.current)
+        store.hideConfirmation();
+      pending.current = null;
+    },
+    []
+  );
 
   const execute = async (operation: (signal: AbortSignal) => Promise<void>) => {
     if (executing.current) return;
@@ -283,6 +335,98 @@ export function ProviderCredentialEditor({
       if (!signal.aborted) setTestResult(result);
     });
 
+  const addKey = () =>
+    void execute(async (signal) => {
+      if (!detail?.is_parent) return;
+      const result = await providerCredentialsApi.create(
+        'openai',
+        { 'api-key': newKey.trim(), 'channel-name': newKeyName.trim() },
+        connection,
+        signal,
+        detail
+      );
+      if (!signal.aborted) {
+        setTargetId(result.id);
+        onSaved();
+      }
+    });
+
+  const keyDraft = Boolean(newKey || newKeyName);
+  const channelChanged = () => (!targetId || !!detail) && hasChannelChanges(detail, kind, values);
+  const hasDraft = () => keyDraft || channelChanged();
+  const guard = (action: 'close' | 'switch' | 'create' | 'save', proceed: () => void) => {
+    const store = useNotificationStore.getState();
+    if (busy || store.confirmation.isOpen) return;
+    // Adding a key and saving the parent are separate writes. Each discards the other draft.
+    const discard =
+      action === 'create' ? channelChanged() : action === 'save' ? keyDraft : hasDraft();
+    if (!discard) return proceed();
+    const focus = document.activeElement;
+    const confirm = () => {
+      if (pending.current !== confirm) return;
+      pending.current = null;
+      proceed();
+    };
+    pending.current = confirm;
+    store.showConfirmation({
+      title: t('common.unsaved_changes_title'),
+      message: t('channel_unsaved.' + action),
+      cancelText: t('common.stay'),
+      confirmText: t(
+        action === 'create'
+          ? 'channel_unsaved.create_only'
+          : action === 'save'
+            ? 'channel_unsaved.save_only'
+            : 'channel_unsaved.discard'
+      ),
+      variant: 'danger',
+      onConfirm: confirm,
+      onCancel: () => {
+        if (pending.current !== confirm) return;
+        pending.current = null;
+        // The editor's close button is disabled until the confirmation unmounts.
+        if (focus instanceof HTMLElement)
+          queueMicrotask(() => focus.focus({ preventScroll: true }));
+      },
+    });
+  };
+  const requestClose = () => guard('close', onClose);
+  const switchTarget = (next?: string) => {
+    if (next && next !== targetId) guard('switch', () => setTargetId(next));
+  };
+
+  // Modal starts its close animation before onClose. Ask first, after nested controls
+  // have handled Escape, and leave the confirmation's own keyboard handling intact.
+  const guardDismiss = useEffectEvent((event: Event) => {
+    if (busy || confirming || event.defaultPrevented || !hasDraft()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    requestClose();
+  });
+  useLayoutEffect(() => {
+    const dialog = titleRef.current?.closest('[role="dialog"]');
+    if (!dialog) return;
+    const close = dialog.querySelector('.modal-close-floating');
+    const onCloseClick = (event: Event) => guardDismiss(event);
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="dialog"]') &&
+        !dialog.contains(event.target)
+      )
+        return;
+      if (event.isComposing) event.stopImmediatePropagation();
+      else guardDismiss(event);
+    };
+    close?.addEventListener('click', onCloseClick, true);
+    document.addEventListener('keydown', onEscape);
+    return () => {
+      close?.removeEventListener('click', onCloseClick, true);
+      document.removeEventListener('keydown', onEscape);
+    };
+  }, []);
+
   const modelCount = models.filter((model) => String(model.name ?? '').trim()).length;
   const modelScope = modelInherited
     ? t('api_credentials.inherited')
@@ -307,17 +451,19 @@ export function ProviderCredentialEditor({
     <Modal
       className={layout.dialog}
       open
-      title={t(targetId ? 'api_credentials.edit' : 'api_credentials.add')}
-      onClose={onClose}
+      title={
+        <span ref={titleRef}>{t(targetId ? 'api_credentials.edit' : 'api_credentials.add')}</span>
+      }
+      onClose={requestClose}
       width={900}
-      closeDisabled={busy}
+      closeDisabled={busy || confirming}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="secondary" onClick={requestClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
           <Button
-            onClick={() => void save()}
+            onClick={() => guard('save', () => void save())}
             disabled={loading || busy || loadFailed}
             loading={busy}
           >
@@ -353,7 +499,7 @@ export function ProviderCredentialEditor({
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setParentId(detail.parent_id)}
+                      onClick={() => switchTarget(detail.parent_id)}
                       disabled={busy}
                     >
                       {t('api_credentials.edit_parent')}
@@ -454,7 +600,7 @@ export function ProviderCredentialEditor({
                         key={key.id}
                         variant="secondary"
                         size="sm"
-                        onClick={() => setParentId(key.id)}
+                        onClick={() => switchTarget(key.id)}
                         disabled={busy}
                       >
                         {key.name}
@@ -480,23 +626,7 @@ export function ProviderCredentialEditor({
                   <Button
                     variant="secondary"
                     disabled={busy || !newKey.trim()}
-                    onClick={() =>
-                      void execute(async (signal) => {
-                        const result = await providerCredentialsApi.create(
-                          'openai',
-                          { 'api-key': newKey.trim(), 'channel-name': newKeyName.trim() },
-                          connection,
-                          signal,
-                          detail
-                        );
-                        if (!signal.aborted) {
-                          setNewKey('');
-                          setNewKeyName('');
-                          setParentId(result.id);
-                          onSaved();
-                        }
-                      })
-                    }
+                    onClick={() => guard('create', addKey)}
                   >
                     {t('api_credentials.add_key')}
                   </Button>

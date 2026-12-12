@@ -1,4 +1,13 @@
 {
+  "channel_unsaved": {
+    "close": "Closing will discard your changes.",
+    "switch": "Switching channels will discard your changes.",
+    "create": "Adding the key will open it and discard your channel changes.",
+    "save": "Saving the channel will discard the key you haven’t added yet.",
+    "discard": "Discard changes",
+    "create_only": "Add key only",
+    "save_only": "Save channel only"
+  },
   "credential_actions": {
     "edit_file": "Edit credential file",
     "edit_channel": "Edit API channel",
