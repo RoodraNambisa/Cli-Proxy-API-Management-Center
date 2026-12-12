@@ -189,6 +189,10 @@ function ApiVersion({ version, connected }: { version: string | null; connected:
   );
 }
 
+function hasBuildInfo(value: string | null | undefined): value is string {
+  return !!value?.trim() && !/^(none|unknown)$/i.test(value.trim());
+}
+
 export function VersionPanel({ canWrite }: { canWrite: boolean }) {
   const { t, i18n } = useTranslation();
   const apiBase = useAuthStore((s) => s.apiBase);
@@ -196,7 +200,6 @@ export function VersionPanel({ canWrite }: { canWrite: boolean }) {
   const serverVersion = useAuthStore((s) => s.serverVersion);
   const commit = useAuthStore((s) => s.serverCommit);
   const buildDate = useAuthStore((s) => s.serverBuildDate);
-  const unknown = t('system_info.version_unknown');
   return (
     <section className={styles.overview} aria-label={t('system_workspace.versions')}>
       <div className={styles.brand}>
@@ -216,14 +219,18 @@ export function VersionPanel({ canWrite }: { canWrite: boolean }) {
           connected={status === 'connected'}
         />
         <CenterVersion canWrite={canWrite} />
-        <div>
-          <span>{t('footer.api_commit')}</span>
-          <strong>{commit || unknown}</strong>
-        </div>
-        <div>
-          <span>{t('footer.build_date')}</span>
-          <strong>{buildDate ? formatDate(buildDate, i18n.language) : unknown}</strong>
-        </div>
+        {hasBuildInfo(commit) && (
+          <div>
+            <span>{t('footer.api_commit')}</span>
+            <strong>{commit}</strong>
+          </div>
+        )}
+        {hasBuildInfo(buildDate) && (
+          <div>
+            <span>{t('footer.build_date')}</span>
+            <strong>{formatDate(buildDate, i18n.language)}</strong>
+          </div>
+        )}
       </div>
     </section>
   );

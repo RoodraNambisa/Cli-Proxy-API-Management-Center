@@ -523,6 +523,14 @@ describe('usage workspace', () => {
     expect(screen.queryByText(cn.usage_workspace.cost_truncated)).toBeNull();
   });
 
+  it('keeps the exact total available when the cost headline rounds to cents', async () => {
+    const { costs } = mockUsage();
+    costs.mockResolvedValue({ total: { amount_micros: 14007260 } });
+    render(<UsagePage />);
+    const total = await screen.findByTitle(formatCost(14.00726, 'zh-CN'));
+    expect(total.textContent).toBe(formatCost(14.01, 'zh-CN'));
+  });
+
   it('keeps missing amounts distinct from real zero and supports older cost servers', async () => {
     const { costs } = mockUsage();
     costs

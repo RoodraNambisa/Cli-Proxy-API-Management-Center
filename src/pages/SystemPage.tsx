@@ -31,7 +31,7 @@ export function SystemPage() {
 
   return (
     <div className={styles.container} key={key + status}>
-      <h1 className={styles.pageTitle}>{t('system_info.title')}</h1>
+      <h1 className={styles.pageTitle}>{t('console_find.system')}</h1>
       <VersionPanel canWrite={canWrite} />
       <StartupHistoryPanel connected={connected} connectionKey={key}>
         <SystemMetricsPanel connected={connected} canWrite={canWrite} />

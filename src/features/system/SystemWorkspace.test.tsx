@@ -143,6 +143,18 @@ afterEach(() => {
 });
 
 describe('system workspace', () => {
+  it('uses the sidebar title and displays only reported build information', async () => {
+    useAuthStore.setState({ serverCommit: 'none', serverBuildDate: 'unknown' });
+    render(<SystemPage />);
+    await screen.findByText(labels.image_runtime.tasks_title);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(cn.console_find.system);
+    expect(screen.queryByText(cn.footer.api_commit)).toBeNull();
+    expect(screen.queryByText(cn.footer.build_date)).toBeNull();
+    act(() => useAuthStore.setState({ serverCommit: 'ab1234', serverBuildDate: '2026-06-08' }));
+    expect(screen.getByText('ab1234')).toBeTruthy();
+    expect(screen.getByText(cn.footer.build_date)).toBeTruthy();
+  });
+
   it('shares startup state and keeps image reads opt-in without restarting runtime polling', async () => {
     await useStartupStatusStore.getState().load(systemConnectionKey(useAuthStore.getState()));
     const timers = vi.spyOn(window, 'setInterval');

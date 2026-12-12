@@ -48,13 +48,13 @@ export function usdAmount(cost?: UsageMoney) {
   return readUsdAmount(cost) ?? 0;
 }
 
-export function formatCost(value: number, locale: string) {
+export function formatCost(value: number, locale: string, maximumFractionDigits = 6) {
   return value.toLocaleString(locale, {
     style: 'currency',
     currency: 'USD',
     currencyDisplay: 'narrowSymbol',
     minimumFractionDigits: 2,
-    maximumFractionDigits: 6,
+    maximumFractionDigits,
   });
 }
 

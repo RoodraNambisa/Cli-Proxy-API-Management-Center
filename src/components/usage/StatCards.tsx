@@ -75,7 +75,9 @@ export function StatCards({
       </button>
       <button type="button" aria-pressed={metric === 'cost'} onClick={() => onSelect('cost')}>
         <span>{t('usage_workspace.cost')}</span>
-        <strong>{hasCost ? formatCost(amount, i18n.language) : '—'}</strong>
+        <strong title={hasCost ? formatCost(amount, i18n.language) : undefined}>
+          {hasCost ? formatCost(amount, i18n.language, Math.abs(amount) >= 1 ? 2 : 6) : '—'}
+        </strong>
         <span className={styles.statMeta}>
           {costsResource.status === 'loading'
             ? t('common.loading')
