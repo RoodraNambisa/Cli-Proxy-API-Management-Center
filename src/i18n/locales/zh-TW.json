@@ -1,4 +1,11 @@
 {
+  "openai_videos": {
+    "title": "OpenAI 相容影片介面",
+    "description": "使用 /openai/v1/videos 建立、查詢及下載 Grok 影片。原生 /v1/videos 路徑仍可使用。",
+    "ttl": "影片憑證綁定時間",
+    "hint": "影片 ID 預設在建立或查詢成功後沿用原憑證和模型 3 小時。可填 30m 或 2h。",
+    "invalid": "請輸入正時長，例如 30m 或 3h。"
+  },
   "vertex_arguments": {
     "label": "串流接收 Vertex 函式參數",
     "hint": "僅套用至帶函式宣告的 Responses 和原生 Gemini 串流請求。預設關閉。"
@@ -3255,6 +3262,7 @@
         "validation_blocked": "請先修復表單驗證錯誤再儲存",
         "port_range": "請輸入 1 到 65535 之間的有效連接埠",
         "management_access_path": "請輸入合法的單一路徑段：最多 128 個字元，僅支援字母、數字、點、底線和連字符，不能是 . 或 ..",
+        "video_binding_ttl": "請輸入正時長，例如 30m 或 3h。",
         "network_settings_invalid": "請檢查連線限制與信任的代理位址。",
         "non_negative_integer": "請輸入非負整數",
         "positive_integer": "請輸入大於 0 的整數",

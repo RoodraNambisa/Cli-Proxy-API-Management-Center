@@ -3,6 +3,7 @@ import { ChatGptWebImageAggregation } from '@/features/chatgptWeb/components/Cha
 import { ChatGptWebGIFAspectRatio } from '@/features/chatgptWeb/components/ChatGptWebGIFAspectRatio';
 import { ChatGptWebImageFormatsEditor } from '@/features/chatgptWeb/components/ChatGptWebImageFormatsEditor';
 import { NetworkSettingsEditor } from '@/features/network/NetworkSettingsEditor';
+import { useOpenAIVideoSupport } from '@/features/network/useNetworkSupport';
 import { useNetworkSupport } from '@/features/network/useNetworkSupport';
 import { CodexIdentityEditor, useCodexIdentitySupport } from '@/features/codexIdentity/CodexIdentityEditor';
 import trafficStyles from '@/features/traffic/Traffic.module.scss';
@@ -1101,6 +1102,7 @@ export function VisualConfigEditor({
   const admissionOptions = useAdmissionOptions();
   const admissionSupported = admissionOptions?.admission === true;
   const networkSupported = useNetworkSupport();
+  const videosSupported = useOpenAIVideoSupport();
   const codexIdentitySupported = useCodexIdentitySupport();
   const spilloverSupported = useConfigStore(state => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true);
   const imagePrioritySupported = useConfigStore(state => state.config?.raw?.[AUTH_IMAGE_PRIORITY_CAPABILITY] === true);
@@ -1865,7 +1867,7 @@ export function VisualConfigEditor({
           'chatgptWebImageBootstrapRetries',
           'chatgptWebImageMemoryFinalizerConcurrency',
         ]),
-      'provider-grok': 0,
+      'provider-grok': countErrors(['videoBindingTTL']),
       'advanced-payload': hasPayloadValidationErrors ? 1 : 0,
     }),
     [
@@ -1974,7 +1976,8 @@ export function VisualConfigEditor({
     if (!normalizedConfigSearchQuery) return [];
     const pageMap = new Map(pages.map((page) => [page.id, page]));
     return CONFIG_SEARCH_DEFINITIONS.flatMap((item) => {
-      if(item.id==='config-network-settings' && !networkSupported)return [];
+      if (item.id === 'config-network-settings' && !networkSupported) return [];
+      if (item.id === 'config-grok-videos' && !videosSupported) return [];
       const page = pageMap.get(item.pageId);
       if (!page) return [];
       const label = t(item.labelKey);
@@ -1989,7 +1992,7 @@ export function VisualConfigEditor({
     })
       .sort((a, b) => a.rank - b.rank || (a.rank === 3 ? b.yamlKey.length - a.yamlKey.length : 0))
       .slice(0, 12);
-  }, [normalizedConfigSearchQuery, pages, t, networkSupported]);
+  }, [normalizedConfigSearchQuery, pages, t, networkSupported, videosSupported]);
 
   const mobilePageOptions = pages.map((page) => {
     const status = [
@@ -3196,6 +3199,19 @@ export function VisualConfigEditor({
               className={styles.providerHub}
               hidden={activePageId !== 'provider-grok'}
             >
+              {videosSupported && (
+                <SettingsDisclosure
+                  id="config-grok-videos" title={t('openai_videos.title')}
+                  description={t('openai_videos.description')} focusTarget={focusTarget}
+                  dirty={hasDirtyConfigField(dirtyFields, ['videoBindingTTL'])}
+                  errorCount={countErrors(['videoBindingTTL'])}
+                >
+                  <Input label={t('openai_videos.ttl')} hint={t('openai_videos.hint')}
+                    placeholder="3h" disabled={disabled} value={values.videoBindingTTL}
+                    error={getValidationMessage(t, validationErrors?.videoBindingTTL)}
+                    onChange={(event) => onChange({ videoBindingTTL: event.target.value })} />
+                </SettingsDisclosure>
+              )}
               <SettingsDisclosure
                 id="config-grok-auth"
                 title={t('config_management.grok.login_diagnostics')}

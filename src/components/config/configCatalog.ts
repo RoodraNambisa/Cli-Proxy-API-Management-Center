@@ -219,7 +219,7 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
     group: 'providers',
     titleKey: 'config_management.settings_center.pages.provider_grok.title',
     descriptionKey: 'config_management.settings_center.pages.provider_grok.description',
-    dirtyPrefixes: ['grok'],
+    dirtyPrefixes: ['grok', 'videoBindingTTL'],
   },
   {
     id: 'advanced-payload',
@@ -1299,6 +1299,13 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
   },
   {
     id: 'config-grok-parameters', pageId: 'provider-grok', labelKey: 'config_management.grok.parameters', yamlKeys: ['xai.request-defaults', 'xai.inject-web-search', 'xai.inject-x-search'], aliases: ['grok'],
+  },
+  {
+    id: 'config-grok-videos',
+    pageId: 'provider-grok',
+    labelKey: 'openai_videos.title',
+    yamlKeys: ['video-result-auth-cache-ttl'],
+    aliases: ['/openai/v1/videos', 'xai', 'sora-2'],
   },
   {
     id: 'config-grok-auth',

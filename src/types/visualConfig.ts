@@ -29,6 +29,7 @@ export type PayloadParamValidationErrorCode =
   | 'payload_invalid_json';
 
 export type VisualConfigFieldPath =
+  | 'videoBindingTTL'
   | 'network'
   | 'codexBaseUrl'
   | 'codexServiceTierRules'
@@ -110,6 +111,7 @@ export type VisualConfigFieldPath =
   | 'streaming.nonstreamKeepaliveInterval';
 
 export type VisualConfigValidationErrorCode =
+  | 'video_binding_ttl'
   | 'network_settings_invalid'
   | 'image_output_formats'
   | 'image_usage_profiles'
@@ -354,6 +356,7 @@ export type CodexCustomModelValidationErrors = Record<
 >;
 
 export type VisualConfigValues = {
+  videoBindingTTL: string;
   network:NetworkSettings;
   grok: GrokVisualConfig;
   host: string;
@@ -554,7 +557,8 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   codexBaseUrl: '',
   codexAllowClientServiceTier: false,
   codexServiceTierRules: [],
-  network:defaultNetwork,
+  videoBindingTTL: '3h',
+  network: defaultNetwork,
   codexUpstreamRequestCompression: 'off',
   codexLiveEnabled: false,
   codexLiveMediaRelay: DEFAULT_CODEX_LIVE_MEDIA,

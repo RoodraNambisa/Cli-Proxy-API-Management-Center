@@ -1,4 +1,11 @@
 {
+  "openai_videos": {
+    "title": "OpenAI 兼容视频接口",
+    "description": "通过 /openai/v1/videos 创建、查询和下载 Grok 视频。原生 /v1/videos 路径继续可用。",
+    "ttl": "视频凭证绑定时长",
+    "hint": "视频 ID 默认在创建或查询成功后沿用原凭证和模型 3 小时。可填 30m 或 2h。",
+    "invalid": "请输入正时长，例如 30m 或 3h。"
+  },
   "vertex_arguments": {
     "label": "流式接收 Vertex 函数参数",
     "hint": "仅用于带函数声明的 Responses 和原生 Gemini 流式请求。默认关闭。"
@@ -3261,6 +3268,7 @@
         "validation_blocked": "请先修复表单校验错误再保存",
         "port_range": "请输入 1 到 65535 之间的有效端口",
         "management_access_path": "请输入合法的单一路径段：最多 128 个字符，仅支持字母、数字、点、下划线和连字符，不能是 . 或 ..",
+        "video_binding_ttl": "请输入正时长，例如 30m 或 3h。",
         "network_settings_invalid": "请检查连接限制和可信反代地址。",
         "non_negative_integer": "请输入非负整数",
         "positive_integer": "请输入大于 0 的整数",

@@ -1,4 +1,11 @@
 {
+  "openai_videos": {
+    "title": "OpenAI-compatible video API",
+    "description": "Use /openai/v1/videos to create, check and download Grok videos. Native /v1/videos routes remain available.",
+    "ttl": "Video credential binding time",
+    "hint": "By default the video ID uses the same credential and model for 3h after creation or a successful lookup. Enter a duration such as 30m or 2h.",
+    "invalid": "Enter a positive duration such as 30m or 3h."
+  },
   "vertex_arguments": {
     "label": "Stream Vertex function arguments",
     "hint": "Applies to Responses and native Gemini streams with function declarations. Off by default."
@@ -3261,6 +3268,7 @@
         "validation_blocked": "Fix validation errors before saving",
         "port_range": "Enter a valid port between 1 and 65535",
         "management_access_path": "Enter a valid single path segment: at most 128 characters, letters, digits, dot, underscore, and hyphen only, and not . or ..",
+        "video_binding_ttl": "Enter a positive duration such as 30m or 3h.",
         "network_settings_invalid": "Check connection limits and trusted proxy addresses.",
         "non_negative_integer": "Enter a non-negative whole number",
         "positive_integer": "Enter a whole number greater than 0",

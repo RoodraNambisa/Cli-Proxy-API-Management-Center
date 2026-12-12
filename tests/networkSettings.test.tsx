@@ -91,3 +91,22 @@ it('keeps a zero idle limit and validates ranges and IP addresses', () => {
   for (const locale of [cn, tw, ru])
     expect(Object.keys(locale.network_settings)).toEqual(Object.keys(en.network_settings));
 });
+
+it('loads and saves the video credential lifetime independently of Grok settings', () => {
+  const raw = 'xai: {extension: true}\n';
+  const { result } = renderHook(() => useVisualConfig());
+  act(() => {
+    result.current.loadVisualValuesFromYaml(raw);
+  });
+  expect(result.current.visualValues.videoBindingTTL).toBe('3h');
+  for (const value of ['0s', '-3h', 'invalid', '']) {
+    act(() => result.current.setVisualValues({ videoBindingTTL: value }));
+    expect(result.current.visualValidationErrors.videoBindingTTL).toBe('video_binding_ttl');
+  }
+  act(() => result.current.setVisualValues({ videoBindingTTL: '1h30m' }));
+  expect(result.current.visualValidationErrors.videoBindingTTL).toBeUndefined();
+  expect(parse(result.current.applyVisualChangesToYaml(raw))).toEqual({
+    xai: { extension: true },
+    'video-result-auth-cache-ttl': '1h30m',
+  });
+});

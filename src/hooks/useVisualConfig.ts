@@ -3,7 +3,7 @@ import { readImageAggregationConcurrency } from '@/features/chatgptWeb/imageAggr
 import { readImageUsageMode, readImageUsageModelProfiles, imageUsageProfilesInvalid } from '@/features/chatgptWeb/imageUsageProfiles';
 import { readGIFRatioException, readGIFRatioTolerance } from '@/features/chatgptWeb/gifAspectRatio';
 import { readModelOutputFormats, imageFormatsInvalid } from '@/features/chatgptWeb/imageOutputFormats';
-import {networkErrors, readNetwork, writeNetwork} from '@/features/network/settings';
+import { networkErrors, readNetwork, writeNetwork, validVideoBindingTTL } from '@/features/network/settings';
 import { readCodexIdentityOverride } from '@/types/codexIdentity';
 import { defaultRoutingAdmission, emptyQueue, type QueueSettings } from '@/features/traffic/types';
 import { readTrafficVisibility } from '@/features/traffic/visibility';
@@ -1821,7 +1821,8 @@ export function getVisualConfigValidationErrors(
     ...fixedErrorCooldownErrors,
     ...errorResponseRewriteErrors,
     ...codexLiveMediaErrors(values.codexLiveMediaRelay),
-    network:networkErrors(values.network).size?'network_settings_invalid':undefined,
+    videoBindingTTL: validVideoBindingTTL(values.videoBindingTTL) ? undefined : 'video_binding_ttl',
+    network: networkErrors(values.network).size ? 'network_settings_invalid' : undefined,
     ...grokConfigErrors(values.grok),
     codexTimeContext: validTimeContext(values.codexTimeContext) ? undefined : 'codex_time_context',
     codexAutoCookie: values.codexAutoCookie && autoCookieConflict(values.codexStateOverride)
@@ -2346,6 +2347,9 @@ function getNextDirtyFields(
     }
   };
 
+  if (patch.videoBindingTTL !== undefined) {
+    updateDirty('videoBindingTTL', nextValues.videoBindingTTL === baselineValues.videoBindingTTL);
+  }
   if (patch.network) updateDirty('network',JSON.stringify(nextValues.network)===JSON.stringify(baselineValues.network));
   if (Object.prototype.hasOwnProperty.call(patch, 'grok')) {
     updateDirty('grok', JSON.stringify(nextValues.grok) === JSON.stringify(baselineValues.grok));
@@ -3689,7 +3693,8 @@ export function useVisualConfig() {
         codexBaseUrl,
         codexAllowClientServiceTier,
         codexServiceTierRules: readCodexServiceTiers(codex?.['service-tier-rules']),
-        network: readNetwork(document,preciseParsed,codex ?? undefined),
+        videoBindingTTL: String(parsed['video-result-auth-cache-ttl'] || '3h'),
+        network: readNetwork(document, preciseParsed, codex ?? undefined),
         codexUpstreamRequestCompression,
         codexLiveEnabled: codexLiveEnabled ?? false,
         codexLiveMediaRelay: readCodexLiveMediaYaml(yamlContent),
@@ -4147,6 +4152,10 @@ export function useVisualConfig() {
           doc.contents = doc.createNode({}) as unknown as typeof doc.contents;
         }
         const values = visualValues;
+        if (state.dirtyFields.has('videoBindingTTL')) {
+          doc.setIn(['video-result-auth-cache-ttl'], values.videoBindingTTL.trim());
+          if (state.dirtyFields.size === 1) return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+        }
         if (state.dirtyFields.has('network')) {
           writeNetwork(doc,values.network,baselineValues.network);
           if(state.dirtyFields.size===1) return doc.toString({indent:2,lineWidth:120,minContentWidth:0});

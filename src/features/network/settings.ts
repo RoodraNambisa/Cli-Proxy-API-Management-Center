@@ -124,6 +124,9 @@ export function validPool(pool?: PoolSettings | null) {
   const duration = pool['idle-conn-timeout'] ?? '300s';
   if (!Number.isInteger(count) || count < 0 || count > 100) return false;
   if (duration === '0') return true;
+  return durationSeconds(duration) <= 3600;
+}
+function durationSeconds(duration: string) {
   const unit = { h: 3600, m: 60, s: 1, ms: 0.001, us: 1e-6, µs: 1e-6, μs: 1e-6, ns: 1e-9 };
   let seconds = 0;
   const rest = duration.replace(
@@ -133,5 +136,9 @@ export function validPool(pool?: PoolSettings | null) {
       return '';
     }
   );
-  return duration !== '' && !rest && seconds <= 3600;
+  return duration !== '' && !rest ? seconds : NaN;
+}
+export function validVideoBindingTTL(duration: string) {
+  const seconds = durationSeconds(duration.trim());
+  return seconds >= 1e-9 && seconds <= 9223372036.854775;
 }
