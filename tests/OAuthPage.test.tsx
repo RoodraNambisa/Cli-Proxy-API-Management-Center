@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { OAuthPage } from '@/pages/OAuthPage';
 
 const mocks = vi.hoisted(() => ({
+  raw: {} as Record<string, unknown>,
+  saveGoogleUltra: vi.fn(),
   startAuth: vi.fn(),
   getAuthStatus: vi.fn(),
   cancelAuth: vi.fn(),
@@ -16,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/services/api/oauth', () => ({
   oauthApi: {
+    saveGoogleUltra: mocks.saveGoogleUltra,
     startAuth: mocks.startAuth,
     getAuthStatus: mocks.getAuthStatus,
     cancelAuth: mocks.cancelAuth,
@@ -40,6 +43,8 @@ vi.mock('@/utils/clipboard', () => ({
 }));
 
 vi.mock('@/stores', () => ({
+  useConfigStore: (select: (state: unknown) => unknown) =>
+    select({ config: { raw: mocks.raw }, fetchConfig: vi.fn() }),
   useNotificationStore: () => ({ showNotification: mocks.showNotification }),
   useThemeStore: (selector: (state: { resolvedTheme: 'light' }) => unknown) =>
     selector({ resolvedTheme: 'light' }),
@@ -176,10 +181,7 @@ describe('xAI device OAuth', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2500);
     });
-    expect(mocks.showNotification).toHaveBeenCalledWith(
-      'auth_login.xai_oauth_timeout',
-      'error'
-    );
+    expect(mocks.showNotification).toHaveBeenCalledWith('auth_login.xai_oauth_timeout', 'error');
     expect(mocks.cancelAuth).toHaveBeenCalledWith('short-lived-state');
 
     await act(async () => {
@@ -201,4 +203,50 @@ describe('xAI device OAuth', () => {
     });
     expect(mocks.getAuthStatus).not.toHaveBeenCalled();
   });
+});
+
+test('Google Ultra waits for client configuration and cancels pending logins', async () => {
+  mocks.raw = {};
+  const old = renderPage();
+  expect(screen.queryByText('auth_login.google_ultra_oauth_button')).toBeNull();
+  old.unmount();
+  mocks.raw = { 'google-ultra-supported': true };
+  const disabled = renderPage();
+  expect(
+    (
+      screen
+        .getByText('auth_login.google_ultra_oauth_button')
+        .closest('button') as HTMLButtonElement
+    ).disabled
+  ).toBe(true);
+  fireEvent.change(screen.getByLabelText('google_ultra.id'), { target: { value: 'fixture' } });
+  fireEvent.change(screen.getByLabelText('google_ultra.secret'), {
+    target: { value: 'example-secret' },
+  });
+  fireEvent.change(screen.getByLabelText('google_ultra.version'), { target: { value: 'test/1' } });
+  await act(async () => {
+    fireEvent.click(screen.getByText('common.save'));
+  });
+  expect(mocks.saveGoogleUltra).toHaveBeenCalledWith({
+    'client-id': 'fixture',
+    'client-secret': 'example-secret',
+    'client-version': 'test/1',
+  });
+  disabled.unmount();
+  mocks.raw = { 'google-ultra-supported': true, 'google-ultra-configured': true };
+  mocks.startAuth.mockResolvedValue({
+    url: 'https://example.invalid/oauth',
+    state: 'state-ultra',
+    expires_in: 600,
+  });
+  mocks.cancelAuth.mockResolvedValue({ status: 'ok' });
+  const view = renderPage();
+  await act(async () => {
+    fireEvent.click(screen.getByText('auth_login.google_ultra_oauth_button'));
+  });
+  expect(mocks.startAuth).toHaveBeenCalledWith('google-ultra', undefined);
+  expect(screen.getByLabelText('auth_login.oauth_callback_label')).toBeTruthy();
+  view.unmount();
+  expect(mocks.cancelAuth).toHaveBeenCalledWith('state-ultra');
+  mocks.raw = {};
 });

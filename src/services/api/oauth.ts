@@ -1,10 +1,10 @@
 /**
- * OAuth 与设备码登录相关 API
+ * OAuth and device authorization APIs.
  */
 
 import { apiClient } from './client';
 
-export type OAuthProvider = 'codex' | 'anthropic' | 'antigravity' | 'kimi' | 'xai';
+export type OAuthProvider = 'codex' | 'anthropic' | 'antigravity' | 'kimi' | 'xai' | 'google-ultra';
 
 export interface OAuthStartResponse {
   status?: 'ok';
@@ -24,9 +24,14 @@ export interface OAuthCancelResponse {
   cancelled: boolean;
 }
 
-const WEBUI_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity'];
+const WEBUI_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity', 'google-ultra'];
 
 export const oauthApi = {
+  saveGoogleUltra: (settings: {
+    'client-id': string;
+    'client-secret'?: string;
+    'client-version': string;
+  }) => apiClient.patch('/google-ultra', settings),
   startAuth: (provider: OAuthProvider, flow?: 'device' | 'pkce') => {
     const params: Record<string, string | boolean> = {};
     if (provider === 'xai' && flow) params.flow = flow;

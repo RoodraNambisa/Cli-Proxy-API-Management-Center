@@ -60,6 +60,7 @@ export const OAUTH_CARD_IDS = [
   'codex-oauth-card',
   'anthropic-oauth-card',
   'antigravity-oauth-card',
+  'google-ultra-oauth-card',
   'kimi-oauth-card',
   'xai-oauth-card',
 ];

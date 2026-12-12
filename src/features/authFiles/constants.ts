@@ -105,6 +105,7 @@ export const TYPE_COLORS: Record<string, TypeColorSet> = {
 
 export const AUTH_FILE_ICONS: Record<string, AuthFileIconAsset> = {
   antigravity: iconAntigravity,
+  'google-ultra': iconGemini,
   aistudio: iconGemini,
   claude: iconClaude,
   codex: iconCodex,
