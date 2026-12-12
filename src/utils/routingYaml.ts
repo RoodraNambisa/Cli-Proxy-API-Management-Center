@@ -12,6 +12,7 @@ const priorityFields = [
   'fillFirstRange',
   'fill-first-per-auth-rpm',
   'fillFirstPerAuthRpm',
+  'service-tier-policy',
   'session-affinity-capacity-spillover',
   'per-auth-concurrency',
   'perAuthConcurrency',

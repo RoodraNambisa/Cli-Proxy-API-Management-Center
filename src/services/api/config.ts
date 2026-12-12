@@ -1,3 +1,4 @@
+import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import type { ConfigWriteVersion } from './configVersion';
 import { readCodexIdentityOverride } from '@/types/codexIdentity';
 import { requireRoutingCredentialSupport } from './routingCredentials';
@@ -271,6 +272,8 @@ const normalizeRoutingPriorityOverrides = (value: unknown): RoutingPriorityOverr
       ? source['max-retry-credentials']
       : source.maxRetryCredentials;
     const entry: RoutingPriorityOverrideConfig = { priority, codex:readCodexIdentityOverride(source.codex) };
+    const tier = readTierPolicy(source['service-tier-policy'] ?? source.serviceTierPolicy);
+    if(tier) entry.serviceTierPolicy=tier;
 
     if (strategyRaw && ROUTING_PRIORITY_OVERRIDE_STRATEGIES.has(strategyRaw)) {
       entry.strategy = strategyRaw;
@@ -424,6 +427,8 @@ const serializeRoutingPriorityOverrides = (
 ): Array<Record<string, unknown>> =>
   overrides.map((override) => {
     const entry: Record<string, unknown> = { priority: override.priority };
+    if (override.serviceTierPolicy && override.serviceTierPolicy !== 'inherit')
+      entry['service-tier-policy']=override.serviceTierPolicy;
     if(override.codex) entry.codex=override.codex;
     if (override.strategy) entry.strategy = override.strategy;
     if (override.maxRetryCredentials !== undefined) {

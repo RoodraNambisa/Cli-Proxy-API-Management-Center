@@ -1,0 +1,51 @@
+.editor {
+  min-width: 0;
+  grid-column: 1/-1;
+  display: grid;
+  gap: 8px;
+  :global(.form-group) {
+    margin-bottom: 0;
+  }
+  summary {
+    width: fit-content;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    padding-block: 4px;
+  }
+}
+.row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 10px;
+  align-items: center;
+  margin-block: 8px;
+  > span {
+    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+  > div {
+    min-width: 0;
+  }
+}
+.summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 500;
+  span {
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+}
+@media (max-width: 640px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}

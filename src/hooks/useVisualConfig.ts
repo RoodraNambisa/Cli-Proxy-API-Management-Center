@@ -1,3 +1,4 @@
+import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import { readOAuthSettings, serializeOAuthSettings, validOAuthWindow } from '@/utils/oauthSettings';
 import { readImageRefillRetries, readImageReturnPartial } from '@/features/chatgptWeb/imageRefill';
 import { readImageAggregationConcurrency } from '@/features/chatgptWeb/imageAggregation';
@@ -970,6 +971,7 @@ function parseRoutingPriorityOverrides(raw: unknown): RoutingPriorityOverrideVis
         record['fill-first-per-auth-rpm'] === undefined && record.fillFirstPerAuthRpm === undefined
           ? ''
           : String(record['fill-first-per-auth-rpm'] ?? record.fillFirstPerAuthRpm ?? ''),
+      serviceTierPolicy: readTierPolicy(record['service-tier-policy']),
       sessionAffinityCapacitySpillover: record['session-affinity-capacity-spillover'] as boolean | undefined,
       perAuthConcurrency: String(record['per-auth-concurrency'] ?? record.perAuthConcurrency ?? ''),
       perAuthRequestLimit:
@@ -1003,6 +1005,7 @@ function areRoutingPriorityOverridesEqual(
       Boolean(other) &&
       entry.priority === other.priority &&
       entry.strategy === other.strategy &&
+      entry.serviceTierPolicy === other.serviceTierPolicy &&
       entry.sessionAffinityCapacitySpillover === other.sessionAffinityCapacitySpillover &&
       JSON.stringify(entry.codex) === JSON.stringify(other.codex) &&
       entry.maxRetryCredentials === other.maxRetryCredentials &&
@@ -1211,6 +1214,7 @@ function serializeRoutingPriorityOverridesForYaml(
     }
     if (rule.perAuthConcurrency?.trim()) entry['per-auth-concurrency'] = Number(rule.perAuthConcurrency);
     if (rule.queue !== undefined) entry.queue = rule.queue;
+    if (rule.serviceTierPolicy && rule.serviceTierPolicy !== 'inherit') entry['service-tier-policy'] = rule.serviceTierPolicy;
     if (rule.sessionAffinityCapacitySpillover !== undefined) entry['session-affinity-capacity-spillover'] = rule.sessionAffinityCapacitySpillover;
     if (rule.perAuthRequestLimit.trim()) {
       const perAuthRequestLimit = parseNonNegativeIntegerString(rule.perAuthRequestLimit);
@@ -3292,6 +3296,9 @@ function getNextDirtyFields(
         baselineValues.routingSessionAffinityAcrossPriorities
     );
   }
+  if (Object.prototype.hasOwnProperty.call(patch, 'routingServiceTierPolicy')) {
+    updateDirty('routingServiceTierPolicy', nextValues.routingServiceTierPolicy === baselineValues.routingServiceTierPolicy);
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'routingSessionAffinityCapacitySpillover')) {
     updateDirty(
       'routingSessionAffinityCapacitySpillover',
@@ -4146,6 +4153,7 @@ export function useVisualConfig() {
           routing?.['session-affinity'] ?? routing?.sessionAffinity ?? routing?.['sessionAffinity']
         ),
         routingSessionAffinityAcrossPriorities: routingSessionAffinityAcrossPriorities ?? false,
+        routingServiceTierPolicy: readTierPolicy(routing?.['service-tier-policy']) ?? 'inherit',
         routingSessionAffinityCapacitySpillover: routingSessionAffinityCapacitySpillover ?? false,
         routingSessionAffinitySubagents: routingSessionAffinitySubagents ?? false,
         routingSessionAffinityLCP: routingSessionAffinityLCP ?? false,
@@ -5386,6 +5394,7 @@ export function useVisualConfig() {
           docHas(doc, ['routing']) ||
           inheritedRouting ||
           state.dirtyFields.has('routingRebind') || state.dirtyFields.has('routingNeverModels') ||
+          values.routingServiceTierPolicy !== 'inherit' ||
           values.routingStrategy !== 'round-robin' ||
           values.routingPerAuthRequestLimit !== DEFAULT_VISUAL_VALUES.routingPerAuthRequestLimit ||
           values.routingPerAuthRequestWindowMinutes !==
@@ -5433,6 +5442,10 @@ export function useVisualConfig() {
             parsePositiveIntegerString(values.routingPerAuthRequestWindowMinutes) ??
               Number(DEFAULT_VISUAL_VALUES.routingPerAuthRequestWindowMinutes)
           );
+          if (values.routingServiceTierPolicy !== baselineValues.routingServiceTierPolicy) {
+            if (values.routingServiceTierPolicy === 'inherit') doc.deleteIn(['routing','service-tier-policy']);
+            else doc.setIn(['routing','service-tier-policy'], values.routingServiceTierPolicy);
+          }
           if (values.routingPriorityOverrides.length > 0) {
             doc.setIn(
               ['routing', 'priority-overrides'],

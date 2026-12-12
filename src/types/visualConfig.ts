@@ -341,6 +341,7 @@ export interface RoutingSubscriptionOverrideVisualEntry {
 }
 
 export interface RoutingPriorityOverrideVisualEntry {
+  serviceTierPolicy?: import('@/utils/serviceTierPolicy').TierPolicy;
   sessionAffinityCapacitySpillover?: boolean;
   codex?: CodexIdentityOverride;
   queue?: QueueSettings;
@@ -524,6 +525,7 @@ export type VisualConfigValues = {
   routingSessionAffinity: boolean;
   routingSessionAffinityUseHistory: boolean;
   routingSessionAffinityAcrossPriorities: boolean;
+  routingServiceTierPolicy: import('@/utils/serviceTierPolicy').TierPolicy;
   routingSessionAffinityCapacitySpillover: boolean;
   routingSessionAffinitySubagents: boolean;
   routingSessionAffinityLCP: boolean;
@@ -771,6 +773,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   routingSessionAffinity: false,
   routingSessionAffinityUseHistory: true,
   routingSessionAffinityAcrossPriorities: false,
+  routingServiceTierPolicy: 'inherit',
   routingSessionAffinityCapacitySpillover: false,
   routingSessionAffinitySubagents: false,
   routingSessionAffinityLCP: false,

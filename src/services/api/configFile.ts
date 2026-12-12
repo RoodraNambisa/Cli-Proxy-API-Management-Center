@@ -1,3 +1,4 @@
+import { hasTierSettings, tierCapability } from '@/utils/serviceTierPolicy';
 import { strongConfigETag, type ConfigWriteVersion } from './configVersion';
 import { CODEX_IMAGE_FIELD, hasCodexImageCapability, normalizeCodexImageMode } from '@/utils/codexImageGeneration';
 import { IMAGE_REFILL_KEYS, readImageRefillRetries, readImageReturnPartial, supportsImageRefill } from '@/features/chatgptWeb/imageRefill';
@@ -95,7 +96,9 @@ export const configFileApi = {
     const needsCooling = ['model-level-cooling', 'save-cooldown-status', 'transient-error-cooldown-seconds'].some(key => merged?.[key] !== undefined);
     const needsSpillover = routing?.['session-affinity-capacity-spillover'] !== undefined ||
       Array.isArray(routing?.['priority-overrides']) && routing['priority-overrides'].some((rule: Record<string,unknown>)=>rule?.['session-affinity-capacity-spillover'] !== undefined);
-    const policyConnection = needsRebind || needsCooling || needsSpillover || needsCredentialImages ? profileConnectionAtStart : undefined;
+    const needsTier = hasTierSettings(routing) ||
+      [codexChannels, merged?.['openai-compatibility']].some(entries => Array.isArray(entries) && entries.some(hasTierSettings));
+    const policyConnection = needsTier || needsRebind || needsCooling || needsSpillover || needsCredentialImages ? profileConnectionAtStart : undefined;
     if (policyConnection) {
       let capabilities: Record<string, unknown> = {};
       try {
@@ -106,6 +109,7 @@ export const configFileApi = {
         if (!needsCredentialImages || ![404, 405, 501].includes((error as { status?: number }).status ?? 0))
           throw error;
       }
+      if (needsTier && capabilities[tierCapability] !== true) throw new Error(i18n.t('tier_policy.upgrade'));
       if (needsCredentialImages && !hasCodexImageCapability(capabilities))
         throw new Error(i18n.t('codex_image_policy.upgrade'));
       if ((needsRebind && capabilities['session-affinity-rebind-supported'] !== true) ||

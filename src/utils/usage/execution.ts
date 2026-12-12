@@ -10,6 +10,7 @@ export const executionFields = [
 export const tierFields = [
   'request_service_tier',
   'effective_service_tier',
+  'service_tier_source',
   'response_service_tier',
 ] as const;
 
@@ -51,7 +52,8 @@ export function normalizeModalities(tokens: Record<string, unknown>): UsageModal
 export function formatExecutionValue(
   field: string, value: string | undefined, t: (key: string) => string
 ) {
-  if (field === 'work_mode' && value === 'persistent') return t('usage_stats.persistent');
+  if (field === 'service_tier_source' && value && ['global','priority','credential','model','channel','channel-model'].includes(value)) return t('tier_policy.source_'+value);
+ if (field === 'work_mode' && value === 'persistent') return t('usage_stats.persistent');
   if (field === 'work_mode' && value === 'ultra') return 'Ultra';
   return value || '—';
 }

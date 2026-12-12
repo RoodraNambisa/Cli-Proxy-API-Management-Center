@@ -920,7 +920,7 @@ export function RequestEventsDetailsCard({
                         {hasFirstPacketData && (
                           <td className={styles.durationCell}>{formatDurationMs(row.firstPacketMs)}</td>
                         )}
-                        {columns.tiers.map((field) => <td key={field}>{row.execution[field] || '—'}</td>)}
+                        {columns.tiers.map((field) => <td key={field}>{formatExecutionValue(field, row.execution[field], t)}</td>)}
                         <td>{row.inputTokens.toLocaleString()}</td>
                         <td>{row.outputTokens.toLocaleString()}</td>
                         <td>{row.reasoningTokens.toLocaleString()}</td>

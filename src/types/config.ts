@@ -74,6 +74,7 @@ export interface RoutingSubscriptionOverrideConfig {
 }
 
 export interface RoutingPriorityOverrideConfig {
+  serviceTierPolicy?: import('@/utils/serviceTierPolicy').TierPolicy;
   codex?: CodexIdentityOverride;
   priority: number;
   strategy?: RoutingStrategy | string;

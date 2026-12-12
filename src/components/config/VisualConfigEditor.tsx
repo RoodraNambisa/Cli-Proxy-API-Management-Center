@@ -1,3 +1,5 @@
+import { useTierSupport } from '@/hooks/useTierSupport';
+import { TierSelect } from '@/components/providers/ServiceTierPolicy';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { ChatGptWebImageRefill } from '@/features/chatgptWeb/components/ChatGptWebImageRefill';
 import { ChatGptWebImageAggregation } from '@/features/chatgptWeb/components/ChatGptWebImageAggregation';
@@ -1126,6 +1128,7 @@ export function VisualConfigEditor({
   const usageIdsSupported = useConfigStore(
     (state) => typeof state.config?.raw?.['usage-correlation-id-mode'] === 'string'
   );
+  const tierSupported = useTierSupport();
   const spilloverSupported = useConfigStore(state => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true);
   const catalogSourcesSupported = useConfigStore(state => state.config?.raw?.['model-catalog-management-supported'] === true);
   const credentialImagesSupported = useCodexImageSupport();
@@ -1278,6 +1281,7 @@ export function VisualConfigEditor({
     'maxRetryInterval',
   ]);
   const routingSettingsDirty = hasDirtyConfigField(dirtyFields, [
+    'routingServiceTierPolicy',
     'routingStrategy',
     'routingFillFirstRange',
     'routingFillFirstPerAuthRpm',
@@ -4336,6 +4340,7 @@ export function VisualConfigEditor({
                     )}
                     focusTarget={focusTarget}
                     targetIds={[
+                      'config-service-tier-policy',
                       'config-routing',
                       'config-routing-per-auth-request-limit',
                       'config-routing-per-auth-request-window-minutes',
@@ -4344,6 +4349,15 @@ export function VisualConfigEditor({
                     errorCount={routingSettingsErrorCount}
                   >
                     <SectionGrid>
+                      {tierSupported && (
+                        <div id="config-service-tier-policy" className={styles.pageGroup}>
+                          <FieldShell label={t('tier_policy.title')} labelId="routing-tier-title" hint={t('tier_policy.global_hint')} hintId="routing-tier-hint">
+                            <TierSelect value={values.routingServiceTierPolicy} disabled={disabled}
+                              inheritLabel={t('tier_policy.inherit_legacy')}
+                              onChange={routingServiceTierPolicy => onChange({routingServiceTierPolicy})} />
+                          </FieldShell>
+                        </div>
+                      )}
                       <div id="config-routing" className={styles.pageGroup}>
                         <FieldShell
                           label={t('config_management.visual.sections.network.routing_strategy')}
@@ -4561,6 +4575,7 @@ export function VisualConfigEditor({
                                   <ConfigSummary entries={[['priority', rule.priority]]} />,
                                   <ConfigSummary empty={t('config_management.visual.common.inherit_global')} entries={[
                                     ['strategy', rule.strategy],
+                                    [t('tier_policy.title'), tierSupported && rule.serviceTierPolicy ? t('tier_policy.' + rule.serviceTierPolicy) : ''],
                                     [t('fill_order.spillover'), rule.sessionAffinityCapacitySpillover === undefined ? '' : t(rule.sessionAffinityCapacitySpillover ? 'codex_identity.on' : 'codex_identity.off')],
                                     ['Codex', codexIdentitySupported && rule.codex && Object.keys(rule.codex).length ? t('codex_identity.overridden', {count:Object.keys(rule.codex).length}) : ''],
                                     ['max-retry-credentials', rule.maxRetryCredentials],
@@ -4634,6 +4649,16 @@ export function VisualConfigEditor({
                                   disabled={disabled}
                                   error={maxRetryCredentialsError}
                                 />
+                                {tierSupported && (
+                                  <FieldShell label={t('tier_policy.title')} labelId={'tier-' + rule.clientId}>
+                                    <TierSelect disabled={disabled} value={rule.serviceTierPolicy}
+                                      inheritLabel={values.routingServiceTierPolicy === 'inherit' ? t('tier_policy.inherit_legacy') : t('tier_policy.inherit')+' · '+t('tier_policy.'+values.routingServiceTierPolicy)}
+                                      onChange={(value) => updateRoutingPriorityOverride(rule.clientId, {
+                                        serviceTierPolicy: value === 'inherit' ? undefined : value,
+                                      })}
+                                    />
+                                  </FieldShell>
+                                )}
                                 {spilloverSupported && <FieldShell label={t('fill_order.spillover')} labelId={`spillover-${rule.clientId}`}><Select ariaLabelledBy={`spillover-${rule.clientId}`} value={rule.sessionAffinityCapacitySpillover === undefined ? '' : String(rule.sessionAffinityCapacitySpillover)} options={[{value:'',label:t('traffic.inherit')},{value:'true',label:t('codex_identity.on')},{value:'false',label:t('codex_identity.off')}]} disabled={disabled} onChange={value => updateRoutingPriorityOverride(rule.clientId,{sessionAffinityCapacitySpillover:value === '' ? undefined : value === 'true'})}/></FieldShell>}
                                 {admissionSupported && <><Input label={t('traffic.credential_limit')} type="number" min={0} value={rule.perAuthConcurrency ?? ''} placeholder={t('traffic.inherit')} disabled={disabled} onChange={e => updateRoutingPriorityOverride(rule.clientId, { perAuthConcurrency: e.target.value })} /><QueueFields inherit value={rule.queue} disabled={disabled} onChange={queue => updateRoutingPriorityOverride(rule.clientId, { queue })} /></>}
 <Input
