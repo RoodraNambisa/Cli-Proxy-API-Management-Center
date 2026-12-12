@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
-import { ModelInputList } from '@/components/ui/ModelInputList';
+import { CompatibleModelInputList } from '@/components/config/CompatibleModelInputList';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
@@ -402,11 +402,10 @@ export function AiProvidersClaudeEditPage() {
 
               <div className={styles.sectionHint}>{t('ai_providers.claude_models_hint')}</div>
 
-              <ModelInputList
+              <CompatibleModelInputList
                 showDisplayName
                 showContextLength
                 showThinking
-                showCompatibility
                 entries={form.modelEntries}
                 onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
                 namePlaceholder={t('common.model_name_placeholder')}

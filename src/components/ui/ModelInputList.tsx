@@ -1,5 +1,4 @@
 import { Fragment, useId } from 'react';
-import { useConfigStore } from '@/stores/useConfigStore';
 import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 import { Input } from './Input';
@@ -22,6 +21,7 @@ interface ModelInputListProps {
   showThinking?: boolean;
   showInputModalities?: boolean;
   showCompatibility?: boolean;
+  compactionSupported?: boolean;
   hideAddButton?: boolean;
   onAdd?: () => void;
   className?: string;
@@ -44,6 +44,7 @@ export function ModelInputList({
   showThinking = false,
   showInputModalities = false,
   showCompatibility = false,
+  compactionSupported = false,
   hideAddButton = false,
   onAdd,
   className = '',
@@ -54,9 +55,6 @@ export function ModelInputList({
   removeButtonAriaLabel = 'Remove',
 }: ModelInputListProps) {
   const { t } = useTranslation();
-  const compactionSupported = useConfigStore(
-    (state) => state.config?.raw?.['codex-compat-compaction-supported'] === true
-  );
   const displayNameId = useId();
   const currentEntries = entries.length ? entries : [{ name: '', alias: '' }];
   const containerClassName = ['header-input-list', className].filter(Boolean).join(' ');

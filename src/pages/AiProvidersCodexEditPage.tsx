@@ -18,7 +18,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
-import { ModelInputList } from '@/components/ui/ModelInputList';
+import { CompatibleModelInputList } from '@/components/config/CompatibleModelInputList';
 import { Modal } from '@/components/ui/Modal';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
@@ -788,11 +788,10 @@ export function AiProvidersCodexEditPage({
               </div>
               <div className={styles.sectionHint}>{t(`ai_providers.${provider}_models_hint`)}</div>
 
-              <ModelInputList
+              <CompatibleModelInputList
                 showDisplayName
                 showContextLength
                 showThinking
-                showCompatibility
                 entries={form.modelEntries}
                 onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
                 namePlaceholder={t('common.model_name_placeholder')}
