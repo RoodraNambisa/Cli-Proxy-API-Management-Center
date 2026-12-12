@@ -38,6 +38,20 @@
     "remove": "移除失效选择",
     "upgrade": "当前后端不支持按优先级限定禁图范围，请先升级后端，避免忽略范围后扩大禁图对象。"
   },
+  "codex_client_tools": {
+    "title": "客户端工具与搜索历史",
+    "description": "设置 Codex 客户端可发现的工具和搜索结果保留时间。",
+    "search": "声明工具搜索能力",
+    "search_hint": "仅对所有路由都支持客户端搜索的文本模型声明 tool_search。",
+    "patch": "声明自由格式补丁能力",
+    "patch_hint": "为支持的文本模型声明 apply_patch。默认保留模型原生声明。",
+    "cache": "回放网页搜索结果",
+    "cache_hint": "仅为同一调用方、凭证、会话和模型补全缺失结果。优先使用请求自带的结果。",
+    "ttl": "缓存有效期",
+    "ttl_hint": "填写时长，例如 30m 或 24h。",
+    "limit": "缓存条数上限",
+    "limit_hint": "所有会话共用，缓存总量另有 32 MiB 上限。"
+  },
   "codex_service_tiers": {
     "title": "模型速度档位",
     "description": "设置 Codex App 可选的速度档位和初始默认项。",
@@ -3182,6 +3196,8 @@
       },
       "validation": {
         "codex_base_url": "请输入 HTTP(S) 基地址，不得包含用户名、密码、查询参数或片段。",
+        "codex_cache_duration": "请填写正时长，例如 30m 或 24h。",
+        "codex_cache_limit": "请填写 1 至 65536 之间的整数。",
         "codex_service_tiers": "请填写不重复的完整模型名或 *，默认档位必须属于所选档位。最多 64 条规则，每条最多 64 个模型。",
         "grok_image_tool_policy": "请选择移除、报错或允许。",
         "grok_headers": "请求头名称和值必须合法，同名头不能重复，最多 64 项。",

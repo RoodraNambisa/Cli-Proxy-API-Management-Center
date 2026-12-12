@@ -10,6 +10,7 @@ import { readTrafficVisibility } from '@/features/traffic/visibility';
 import { defaultRoutingAdmission, emptyQueue } from '@/features/traffic/types';
 import { CodexServiceTiersEditor } from './CodexServiceTiersEditor';
 import { AuthImagePriorityFields } from './AuthImagePriorityFields';
+import { clientToolSupported, type CodexClientTools } from '@/utils/codexClientTools';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { AUTH_IMAGE_PRIORITY_CAPABILITY, authImagePriorityScope } from '@/utils/authModelExclusions';
 import { GlobalProxyRegionEditor } from '@/features/proxyIp/ProxyRegionFields';
@@ -1099,6 +1100,13 @@ export function VisualConfigEditor({
   const admissionOptions = useAdmissionOptions();
   const admissionSupported = admissionOptions?.admission === true;
   const codexIdentitySupported = useCodexIdentitySupport();
+  const clientRaw = useConfigStore((state) => state.config?.raw);
+  const showToolSearch = clientToolSupported(clientRaw, 'toolSearch');
+  const showApplyPatch = clientToolSupported(clientRaw, 'applyPatch');
+  const showSearchCache = clientToolSupported(clientRaw, 'cacheEnabled');
+  const clientTools = values.codexClientTools;
+  const changeClientTools = (patch: Partial<CodexClientTools>) =>
+    onChange({ codexClientTools: { ...clientTools, ...patch } });
   const spilloverSupported = useConfigStore(state => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true);
   const imagePrioritySupported = useConfigStore(state => state.config?.raw?.[AUTH_IMAGE_PRIORITY_CAPABILITY] === true);
   const routingAdmission = values.routingAdmission ?? defaultRoutingAdmission();
@@ -1817,6 +1825,8 @@ export function VisualConfigEditor({
       'provider-codex':
         authSectionErrorCount +
         countErrors([
+          'codexClientTools.cacheTTL',
+          'codexClientTools.cacheLimit',
           'codexServiceTierRules',
           'codexQuotaAutoDisable',
           'codexAutoCookie',
@@ -1970,6 +1980,9 @@ export function VisualConfigEditor({
     if (!normalizedConfigSearchQuery) return [];
     const pageMap = new Map(pages.map((page) => [page.id, page]));
     return CONFIG_SEARCH_DEFINITIONS.flatMap((item) => {
+      if (item.id === 'config-codex-tool-search' && !showToolSearch) return [];
+      if (item.id === 'config-codex-apply-patch' && !showApplyPatch) return [];
+      if (item.id === 'config-codex-search-cache' && !showSearchCache) return [];
       const page = pageMap.get(item.pageId);
       if (!page) return [];
       const label = t(item.labelKey);
@@ -1984,7 +1997,7 @@ export function VisualConfigEditor({
     })
       .sort((a, b) => a.rank - b.rank || (a.rank === 3 ? b.yamlKey.length - a.yamlKey.length : 0))
       .slice(0, 12);
-  }, [normalizedConfigSearchQuery, pages, t]);
+  }, [normalizedConfigSearchQuery, pages, t, showToolSearch, showApplyPatch, showSearchCache]);
 
   const mobilePageOptions = pages.map((page) => {
     const status = [
@@ -5545,6 +5558,59 @@ export function VisualConfigEditor({
                     />
                   </SettingsDisclosure>
                 </PageGroup>
+
+                {(showToolSearch || showApplyPatch || showSearchCache) && (
+                  <PageGroup active={activePageId === 'provider-codex'}>
+                    <SettingsDisclosure
+                      id="config-codex-client-tools"
+                      title={t('codex_client_tools.title')}
+                      description={t('codex_client_tools.description')}
+                      focusTarget={focusTarget}
+                      targetIds={['config-codex-tool-search', 'config-codex-apply-patch', 'config-codex-search-cache']}
+                      dirty={hasDirtyConfigField(dirtyFields, ['codexClientTools'])}
+                      errorCount={countErrors(['codexClientTools.cacheTTL', 'codexClientTools.cacheLimit'])}
+                    >
+                      <SectionGrid>
+                        {showToolSearch && (
+                          <div id="config-codex-tool-search">
+                            <ToggleRow title={t('codex_client_tools.search')}
+                              description={t('codex_client_tools.search_hint')}
+                              checked={clientTools.toolSearch} disabled={disabled}
+                              onChange={(toolSearch) => changeClientTools({ toolSearch })} />
+                          </div>
+                        )}
+                        {showApplyPatch && (
+                          <div id="config-codex-apply-patch">
+                            <ToggleRow title={t('codex_client_tools.patch')}
+                              description={t('codex_client_tools.patch_hint')}
+                              checked={clientTools.applyPatch} disabled={disabled}
+                              onChange={(applyPatch) => changeClientTools({ applyPatch })} />
+                          </div>
+                        )}
+                        {showSearchCache && (
+                          <div id="config-codex-search-cache">
+                            <ToggleRow title={t('codex_client_tools.cache')}
+                              description={t('codex_client_tools.cache_hint')}
+                              checked={clientTools.cacheEnabled} disabled={disabled}
+                              onChange={(cacheEnabled) => changeClientTools({ cacheEnabled })} />
+                          </div>
+                        )}
+                      </SectionGrid>
+                      {showSearchCache && (clientTools.cacheEnabled || validationErrors?.['codexClientTools.cacheTTL'] || validationErrors?.['codexClientTools.cacheLimit']) && (
+                        <SectionGrid>
+                          <Input label={t('codex_client_tools.ttl')} hint={t('codex_client_tools.ttl_hint')}
+                            value={clientTools.cacheTTL} disabled={disabled} placeholder="24h"
+                            error={getValidationMessage(t, validationErrors?.['codexClientTools.cacheTTL'])}
+                            onChange={(event) => changeClientTools({ cacheTTL: event.target.value })} />
+                          <Input label={t('codex_client_tools.limit')} hint={t('codex_client_tools.limit_hint')}
+                            type="number" min={1} max={65536} value={clientTools.cacheLimit} disabled={disabled}
+                            error={getValidationMessage(t, validationErrors?.['codexClientTools.cacheLimit'])}
+                            onChange={(event) => changeClientTools({ cacheLimit: event.target.value })} />
+                        </SectionGrid>
+                      )}
+                    </SettingsDisclosure>
+                  </PageGroup>
+                )}
 
                 <PageGroup active={activePageId === 'provider-codex'}>
                   <SettingsDisclosure id="config-codex-collaboration"

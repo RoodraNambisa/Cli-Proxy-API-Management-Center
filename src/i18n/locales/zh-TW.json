@@ -43,6 +43,20 @@
     "remove": "移除失效選擇",
     "upgrade": "目前後端不支援按優先級限定禁圖範圍，請先升級後端，避免忽略範圍後擴大禁圖對象。"
   },
+  "codex_client_tools": {
+    "title": "用戶端工具與搜尋歷史",
+    "description": "設定 Codex 用戶端可探索的工具與搜尋結果保留時間。",
+    "search": "宣告工具搜尋能力",
+    "search_hint": "僅對所有路由均支援用戶端搜尋的文字模型宣告 tool_search。",
+    "patch": "宣告自由格式修補能力",
+    "patch_hint": "為支援的文字模型宣告 apply_patch。預設保留模型原生宣告。",
+    "cache": "重播網頁搜尋結果",
+    "cache_hint": "僅為同一呼叫端、憑證、工作階段與模型補齊遺漏的結果。優先採用請求附帶的結果。",
+    "ttl": "快取有效期",
+    "ttl_hint": "填寫時長，例如 30m 或 24h。",
+    "limit": "快取筆數上限",
+    "limit_hint": "所有工作階段共用，快取總量另有 32 MiB 上限。"
+  },
   "codex_service_tiers": {
     "title": "模型速度層級",
     "description": "設定 Codex App 可選的速度層級與初始預設值。",
@@ -3176,6 +3190,8 @@
       },
       "validation": {
         "codex_base_url": "請輸入 HTTP(S) 基底位址，不得包含使用者名稱、密碼、查詢參數或片段。",
+        "codex_cache_duration": "請填寫正時長，例如 30m 或 24h。",
+        "codex_cache_limit": "請填寫 1 至 65536 之間的整數。",
         "codex_service_tiers": "請填寫不重複的完整模型名或 *，且預設層級須屬於所選層級。最多 64 條規則，每條最多 64 個模型。",
         "grok_image_tool_policy": "請選擇移除、報錯或允許。",
         "grok_headers": "請求頭名稱和值必須合法，同名頭不能重複，最多 64 項。",

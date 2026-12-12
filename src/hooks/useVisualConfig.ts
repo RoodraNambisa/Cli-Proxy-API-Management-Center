@@ -6,6 +6,7 @@ import { readModelOutputFormats, imageFormatsInvalid } from '@/features/chatgptW
 import { readCodexIdentityOverride } from '@/types/codexIdentity';
 import { defaultRoutingAdmission, emptyQueue, type QueueSettings } from '@/features/traffic/types';
 import { readTrafficVisibility } from '@/features/traffic/visibility';
+import { clientToolsEqual, readClientTools, validSearchDuration, validSearchLimit, writeClientTools } from '@/utils/codexClientTools';
 import { readCodexServiceTiers, writeCodexServiceTiers, codexServiceTiersEqual, codexServiceTiersError } from '@/utils/codexServiceTiers';
 import { readTLSTrustAnchors } from '@/features/chatgptWeb/tlsTrustAnchors';
 import { readTimeContext, validTimeContext } from '@/features/proxyIp/settings';
@@ -1676,6 +1677,8 @@ export function getVisualConfigValidationErrors(
     requestRetry: getNonNegativeIntegerError(values.requestRetry),
     maxRetryCredentials: getNonNegativeIntegerError(values.maxRetryCredentials),
     maxRetryInterval: getNonNegativeIntegerError(values.maxRetryInterval),
+    'codexClientTools.cacheTTL': validSearchDuration(values.codexClientTools.cacheTTL) ? undefined : 'codex_cache_duration',
+    'codexClientTools.cacheLimit': validSearchLimit(values.codexClientTools.cacheLimit) ? undefined : 'codex_cache_limit',
     codexServiceTierRules: codexServiceTiersError(values.codexServiceTierRules) ? 'codex_service_tiers' : undefined,
     codexBaseUrl: normalizeCodexBaseUrl(values.codexBaseUrl) === null ? 'codex_base_url' : undefined,
     codexFingerprintSessionIdentityPoolSize: getIntegerRangeError(
@@ -2498,6 +2501,9 @@ function getNextDirtyFields(
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'codexServiceTierRules')) {
     updateDirty('codexServiceTierRules', codexServiceTiersEqual(nextValues.codexServiceTierRules, baselineValues.codexServiceTierRules));
+  }
+  if (patch.codexClientTools) {
+    updateDirty('codexClientTools', clientToolsEqual(nextValues.codexClientTools, baselineValues.codexClientTools));
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'codexBaseUrl')) {
     updateDirty('codexBaseUrl', nextValues.codexBaseUrl === baselineValues.codexBaseUrl);
@@ -3683,6 +3689,7 @@ export function useVisualConfig() {
         codexIdentityConfuse: Boolean(codex?.['identity-confuse'] ?? codex?.identityConfuse),
         codexIdentityConfuseRequireSessionAffinity: codex?.['identity-confuse-require-session-affinity'] !== false,
         codexIdentityConfuseRestoreResponse: codex?.['identity-confuse-restore-response'] !== false,
+        codexClientTools: readClientTools(readMergedYamlField(document, ['client'])),
         codexBaseUrl,
         codexAllowClientServiceTier,
         codexServiceTierRules: readCodexServiceTiers(codex?.['service-tier-rules']),
@@ -4143,6 +4150,12 @@ export function useVisualConfig() {
           doc.contents = doc.createNode({}) as unknown as typeof doc.contents;
         }
         const values = visualValues;
+        if (state.dirtyFields.has('codexClientTools')) {
+          writeClientTools(doc, values.codexClientTools, baselineValues.codexClientTools);
+          if (state.dirtyFields.size === 1) {
+            return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+          }
+        }
         if (state.dirtyFields.size === 1 && state.dirtyFields.has('grok')) {
           writeGrokConfig(doc, values.grok, baselineValues.grok);
           return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
@@ -5476,7 +5489,7 @@ export function useVisualConfig() {
         return currentYaml;
       }
     },
-    [state.dirtyFields, baselineValues.codexTimeContext, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues]
+    [state.dirtyFields, baselineValues.codexClientTools, baselineValues.codexTimeContext, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues]
   );
 
   const setVisualValues = useCallback((newValues: Partial<VisualConfigValues>) => {
