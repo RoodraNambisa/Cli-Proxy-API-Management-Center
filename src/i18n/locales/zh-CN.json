@@ -1,4 +1,27 @@
 {
+  "provider_workspace": {
+    "updated_refresh_failed": "状态已更新，但未能读取最新配置。请刷新列表后再操作。",
+    "key_models": "独立模型",
+    "changed": "提供商配置已变化，请刷新后重试。",
+    "ambiguous_delete": "多项配置匹配同一删除条件，当前服务端无法单独删除。",
+    "all": "全部",
+    "search": "搜索渠道、模型、前缀或地址",
+    "clear_search": "清空搜索",
+    "status": "全部状态",
+    "failures": "有失败记录",
+    "models": "模型",
+    "sort": "排序方式",
+    "name": "名称",
+    "success": "成功次数",
+    "clear_filters": "清除筛选",
+    "results": "匹配 {{count}} 项",
+    "details": "更多设置",
+    "more_models": "另有 {{count}} 个模型及设置",
+    "endpoints": "接口地址",
+    "key_tiers": "单独设置档位的密钥 {{count}}",
+    "show_values": "显示请求头值",
+    "hide_values": "隐藏请求头值"
+  },
   "config_diff_privacy": {
     "show": "显示敏感值",
     "hide": "隐藏敏感值",

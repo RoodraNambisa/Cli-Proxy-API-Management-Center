@@ -1,4 +1,27 @@
 {
+  "provider_workspace": {
+    "updated_refresh_failed": "Status updated. Refresh the list to load the latest settings before making more changes.",
+    "key_models": "Model overrides",
+    "changed": "Provider settings changed. Refresh and try again.",
+    "ambiguous_delete": "Multiple entries match. This server cannot delete just one of them.",
+    "all": "All",
+    "search": "Search channels, models, prefixes or URLs",
+    "clear_search": "Clear search",
+    "status": "All statuses",
+    "failures": "Has failures",
+    "models": "Models",
+    "sort": "Sort by",
+    "name": "Name",
+    "success": "Successes",
+    "clear_filters": "Clear filters",
+    "results": "Matches: {{count}}",
+    "details": "Details",
+    "more_models": "More models ({{count}}) and settings",
+    "endpoints": "Endpoints",
+    "key_tiers": "Keys with tier settings: {{count}}",
+    "show_values": "Show header values",
+    "hide_values": "Hide header values"
+  },
   "config_diff_privacy": {
     "show": "Show sensitive values",
     "hide": "Hide sensitive values",
