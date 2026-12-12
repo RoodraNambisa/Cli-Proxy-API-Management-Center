@@ -340,6 +340,11 @@ export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
                       </span>
                     </>
                   ) : null}
+                  {model.supports_decisions === true && (
+                    <span className={styles.modelType} title="/v1/decisions">
+                      {t('auth_files.decisions_only')}
+                    </span>
+                  )}
                   {model.type && <span className={styles.modelType}>{model.type}</span>}
                 </div>
               );

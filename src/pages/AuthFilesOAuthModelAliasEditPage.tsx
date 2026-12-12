@@ -1,3 +1,4 @@
+import { useChannelProviders } from '@/hooks/useChannelProviders';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -15,7 +16,6 @@ import { useAuthStore, useNotificationStore } from '@/stores';
 import { authFilesApi } from '@/services/api';
 import type { OAuthModelAliasEntry } from '@/types';
 import { generateId } from '@/utils/helpers';
-import { OAUTH_PROVIDER_OPTIONS } from '@/utils/providers';
 import styles from './AuthFilesOAuthModelAliasEditPage.module.scss';
 
 type AuthFileModelItem = { id: string; display_name?: string; type?: string; owned_by?: string };
@@ -23,8 +23,6 @@ type AuthFileModelItem = { id: string; display_name?: string; type?: string; own
 type LocationState = { fromAuthFiles?: boolean } | null;
 
 type OAuthModelMappingFormEntry = OAuthModelAliasEntry & { id: string };
-
-const providerOptions = OAUTH_PROVIDER_OPTIONS.map((provider) => provider.value);
 
 const normalizeProviderKey = (value: string) => value.trim().toLowerCase();
 
@@ -57,6 +55,8 @@ const mappingSignature = (entries: OAuthModelAliasEntry[]) => JSON.stringify(ent
 
 export function AuthFilesOAuthModelAliasEditPage() {
   const { t } = useTranslation();
+  const { oauth } = useChannelProviders();
+  const providerOptions = oauth.map((channel) => channel.value);
   const navigate = useNavigate();
   const location = useLocation();
   const { showNotification } = useNotificationStore();
@@ -88,11 +88,11 @@ export function AuthFilesOAuthModelAliasEditPage() {
       const key = `auth_files.filter_${type}`;
       const translated = t(key);
       if (translated !== key) return translated;
-      const preset = OAUTH_PROVIDER_OPTIONS.find((option) => option.value === normalizeProviderKey(type));
+      const preset = oauth.find((option) => option.value === normalizeProviderKey(type));
       if (preset) return preset.label;
       return type.charAt(0).toUpperCase() + type.slice(1);
     },
-    [t]
+    [t, oauth]
   );
 
   const resolvedProviderKey = useMemo(() => normalizeProviderKey(provider), [provider]);

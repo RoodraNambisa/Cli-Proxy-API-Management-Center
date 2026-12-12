@@ -2,9 +2,11 @@
  * OAuth 与设备码登录相关 API
  */
 
-import { apiClient } from './client';
+import { apiClient, type ApiClientConnectionSnapshot } from './client';
 
-export type OAuthProvider = 'codex' | 'anthropic' | 'antigravity' | 'kimi' | 'xai';
+import type { OAuthProvider } from '@/types/oauth';
+
+export type { OAuthProvider };
 
 export interface OAuthStartResponse {
   status?: 'ok';
@@ -24,7 +26,7 @@ export interface OAuthCancelResponse {
   cancelled: boolean;
 }
 
-const WEBUI_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity'];
+const WEBUI_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity', 'devin'];
 
 export const oauthApi = {
   startAuth: (provider: OAuthProvider, flow?: 'device' | 'pkce') => {
@@ -43,10 +45,12 @@ export const oauthApi = {
       params: { state },
     }),
 
-  cancelAuth: (state: string) =>
-    apiClient.delete<OAuthCancelResponse>('/oauth-session', {
-      params: { state },
-    }),
+  cancelAuth: (state: string, connection?: ApiClientConnectionSnapshot) =>
+    apiClient.deleteAtConnection<OAuthCancelResponse>(
+      connection ?? apiClient.captureConnection(),
+      '/oauth-session',
+      { params: { state } }
+    ),
 
   submitCallback: (provider: OAuthProvider, redirectUrl: string) => {
     return apiClient.post<OAuthCallbackResponse>('/oauth-callback', {

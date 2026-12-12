@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { OAuthPage } from '@/pages/OAuthPage';
 
 const mocks = vi.hoisted(() => ({
+  generation: 1,
+  getModelDefinitions: vi.fn(),
   startAuth: vi.fn(),
   getAuthStatus: vi.fn(),
   cancelAuth: vi.fn(),
@@ -12,6 +14,15 @@ const mocks = vi.hoisted(() => ({
   copyToClipboard: vi.fn(),
   showNotification: vi.fn(),
   open: vi.fn(),
+}));
+
+vi.mock('@/stores/useAuthStore', () => ({
+  useAuthStore: (select: (state: object) => unknown) =>
+    select({
+      connectionStatus: 'connected',
+      apiBase: 'https://fixture.invalid',
+      connectionGeneration: mocks.generation,
+    }),
 }));
 
 vi.mock('@/services/api/oauth', () => ({
@@ -26,6 +37,7 @@ vi.mock('@/services/api/oauth', () => ({
 vi.mock('@/services/api/authFiles', () => ({
   authFilesApi: {
     list: mocks.listAuthFiles,
+    getModelDefinitions: mocks.getModelDefinitions,
   },
 }));
 
@@ -66,9 +78,11 @@ const startXaiLogin = async () => {
   });
 };
 
-describe('xAI device OAuth', () => {
+describe('OAuth provider sessions', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    mocks.generation = 1;
+    mocks.getModelDefinitions.mockReset().mockResolvedValue([]);
     mocks.startAuth.mockReset();
     mocks.getAuthStatus.mockReset();
     mocks.cancelAuth.mockReset().mockResolvedValue({ status: 'ok', cancelled: true });
@@ -176,10 +190,7 @@ describe('xAI device OAuth', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2500);
     });
-    expect(mocks.showNotification).toHaveBeenCalledWith(
-      'auth_login.xai_oauth_timeout',
-      'error'
-    );
+    expect(mocks.showNotification).toHaveBeenCalledWith('auth_login.xai_oauth_timeout', 'error');
     expect(mocks.cancelAuth).toHaveBeenCalledWith('short-lived-state');
 
     await act(async () => {
@@ -194,11 +205,123 @@ describe('xAI device OAuth', () => {
     await startXaiLogin();
 
     view.unmount();
-    expect(mocks.cancelAuth).toHaveBeenCalledWith('xai-state');
+    expect(mocks.cancelAuth).toHaveBeenCalledWith('xai-state', expect.any(Object));
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6000);
     });
     expect(mocks.getAuthStatus).not.toHaveBeenCalled();
+  });
+
+  test('hides unavailable channels without opening login sessions', async () => {
+    mocks.getModelDefinitions.mockRejectedValue({ status: 404 });
+    await act(async () => {
+      renderPage();
+    });
+    expect(mocks.getModelDefinitions).toHaveBeenCalledTimes(3);
+    expect(mocks.startAuth).not.toHaveBeenCalled();
+    for (const provider of ['copilot', 'meta', 'devin']) {
+      expect(screen.queryByText('auth_login.' + provider + '_oauth_title')).toBeNull();
+    }
+  });
+
+  test.each(['copilot', 'meta'])(
+    'starts and cancels a %s device login independently',
+    async (provider) => {
+      mocks.getModelDefinitions.mockImplementation(async (name) =>
+        name === provider ? [{ id: 'example' }] : []
+      );
+      mocks.startAuth.mockResolvedValue({
+        status: 'ok',
+        state: 'state-' + provider,
+        flow: 'device',
+        user_code: 'USER-123',
+        url: 'https://example.invalid/device',
+        expires_in: 120,
+      });
+      await act(async () => {
+        renderPage();
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByText('auth_login.' + provider + '_oauth_button'));
+      });
+      expect(screen.queryByText('auth_login.devin_oauth_title')).toBeNull();
+      expect(screen.getByText('USER-123')).toBeTruthy();
+      expect(screen.getByText('auth_login.xai_expires_in 02:00')).toBeTruthy();
+      expect(screen.queryByText('auth_login.oauth_callback_button')).toBeNull();
+      await act(async () => {
+        fireEvent.click(screen.getByText('auth_login.xai_copy_user_code'));
+      });
+      expect(mocks.copyToClipboard).toHaveBeenCalledWith('USER-123');
+      await act(async () => {
+        fireEvent.click(screen.getByText('auth_login.xai_oauth_cancel'));
+      });
+      expect(mocks.cancelAuth).toHaveBeenCalledWith('state-' + provider);
+      expect(screen.queryByText('USER-123')).toBeNull();
+    }
+  );
+
+  test('discards a device response received after switching backends', async () => {
+    mocks.getModelDefinitions.mockResolvedValue([{ id: 'example' }]);
+    let finish!: (res: object) => void;
+    mocks.startAuth.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    const view = renderPage();
+    await act(async () => {});
+    fireEvent.click(screen.getByText('auth_login.copilot_oauth_button'));
+    mocks.generation += 1;
+    await act(async () => {
+      view.rerender(
+        <MemoryRouter>
+          <OAuthPage />
+        </MemoryRouter>
+      );
+    });
+    await act(async () => {
+      finish({
+        state: 'old-state',
+        url: 'https://mock.invalid',
+        user_code: 'OLD-CODE',
+        expires_in: 90,
+      });
+    });
+    expect(mocks.cancelAuth).toHaveBeenCalledWith('old-state', expect.any(Object));
+    expect(screen.queryByText('OLD-CODE')).toBeNull();
+    expect(mocks.open).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(mocks.getAuthStatus).not.toHaveBeenCalled();
+  });
+
+  test('accepts a Devin callback without device controls', async () => {
+    mocks.getModelDefinitions.mockImplementation(async (name) =>
+      name === 'devin' ? [{ id: 'devin/test' }] : []
+    );
+    mocks.startAuth.mockResolvedValue({
+      status: 'ok',
+      state: 'devin-state',
+      url: 'https://example.invalid/authorize',
+    });
+    mocks.submitCallback.mockResolvedValue({ status: 'ok' });
+    await act(async () => {
+      renderPage();
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText('auth_login.devin_oauth_button'));
+    });
+    expect(screen.queryByText('auth_login.xai_user_code_label')).toBeNull();
+    const redirect = 'http://127.0.0.1:8317/callback?code=fake&state=devin-state';
+    fireEvent.change(screen.getByPlaceholderText('http://127.0.0.1:8317/callback?code=…&state=…'), {
+      target: { value: redirect },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText('auth_login.oauth_callback_button'));
+    });
+    expect(mocks.submitCallback).toHaveBeenCalledWith('devin', redirect);
   });
 });

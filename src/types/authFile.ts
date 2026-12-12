@@ -75,6 +75,9 @@ export interface CodexStateSnapshot {
 
 export type AuthFileType =
   | 'kimi'
+  | 'copilot'
+  | 'devin'
+  | 'meta'
   | 'gemini'
   | 'gemini-cli'
   | 'aistudio'
@@ -101,6 +104,7 @@ export type ChatGptWebAccountInfoRecoveryState =
   | 'interaction_required';
 
 export interface AuthFileModelItem {
+  supports_decisions?: boolean;
   catalog_sources?: string[] | null;
   upstream_url?: string;
   websocket_upstream_url?: string;
@@ -212,6 +216,12 @@ export interface CodexObservedQuotaWindow {
 }
 
 export interface AuthFileItem {
+  user_name?: string;
+  quota_signals?: Record<string, string>;
+  subs_tier_name?: string;
+  subs_tier_id?: string;
+  is_subs_active?: boolean;
+  dca_expired?: string;
   entry_kind?: 'file' | 'api';
   display_name?: string;
   config_ref?: import('@/features/providerCredentials/api').ConfigRef;

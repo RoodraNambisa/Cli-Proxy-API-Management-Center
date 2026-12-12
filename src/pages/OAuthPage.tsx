@@ -1,3 +1,9 @@
+import { apiClient } from '@/services/api/client';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { useChannelProviders } from '@/hooks/useChannelProviders';
+import iconCopilot from '@/assets/icons/copilot.svg';
+import iconDevin from '@/assets/icons/devin.svg';
+import iconMeta from '@/assets/icons/meta.svg';
 import { Select } from '@/components/ui/Select';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -109,9 +115,33 @@ const PROVIDERS: {
     urlLabelKey: 'auth_login.xai_oauth_url_label',
     icon: { light: iconGrok, dark: iconGrokDark },
   },
+  {
+    id: 'copilot',
+    titleKey: 'auth_login.copilot_oauth_title',
+    hintKey: 'auth_login.copilot_oauth_hint',
+    urlLabelKey: 'auth_login.copilot_oauth_url_label',
+    icon: iconCopilot,
+  },
+  {
+    id: 'devin',
+    titleKey: 'auth_login.devin_oauth_title',
+    hintKey: 'auth_login.devin_oauth_hint',
+    urlLabelKey: 'auth_login.devin_oauth_url_label',
+    icon: iconDevin,
+  },
+  {
+    id: 'meta',
+    titleKey: 'auth_login.meta_oauth_title',
+    hintKey: 'auth_login.meta_oauth_hint',
+    urlLabelKey: 'auth_login.meta_oauth_url_label',
+    icon: iconMeta,
+  },
 ];
 
-const CALLBACK_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity'];
+const CALLBACK_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity', 'devin'];
+const cancellable = (id: OAuthProvider) =>
+  id === 'xai' || id === 'copilot' || id === 'devin' || id === 'meta';
+const deviceFlow = (id: OAuthProvider) => id === 'xai' || id === 'copilot' || id === 'meta';
 const SUCCESS_RESET_DELAY_MS = 5000;
 const getProviderI18nPrefix = (provider: OAuthProvider) => provider.replace('-', '_');
 const getAuthKey = (provider: OAuthProvider, suffix: string) =>
@@ -129,12 +159,19 @@ const formatCountdown = (seconds: number): string => {
 };
 
 export function OAuthPage() {
+  const generation = useAuthStore((state) => state.connectionGeneration);
+  return <OAuthSessions key={generation} />;
+}
+
+function OAuthSessions() {
+  const [connection] = useState(() => apiClient.captureConnection());
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedProvider = searchParams.get('provider')?.trim().toLowerCase();
   const { showNotification } = useNotificationStore();
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
+  const { supports } = useChannelProviders();
   const [xaiFlow, setXaiFlow] = useState<'device' | 'pkce'>('device');
   const [states, setStates] = useState<Record<OAuthProvider, ProviderState>>(
     {} as Record<OAuthProvider, ProviderState>
@@ -147,6 +184,7 @@ export function OAuthPage() {
   const pollingTimers = useRef<Partial<Record<OAuthProvider, number>>>({});
   const countdownTimers = useRef<Partial<Record<OAuthProvider, number>>>({});
   const successResetTimers = useRef<Partial<Record<OAuthProvider, number>>>({});
+  const attempts = useRef<Partial<Record<OAuthProvider, symbol>>>({});
   const activeSessions = useRef<Partial<Record<OAuthProvider, string>>>({});
   const vertexFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -172,23 +210,25 @@ export function OAuthPage() {
         Boolean(state)
       );
       activeSessions.current = {};
+      attempts.current = {};
       pendingStates.forEach((state) => {
-        void oauthApi.cancelAuth(state).catch(() => {});
+        void oauthApi.cancelAuth(state, connection).catch(() => {});
       });
     };
-  }, [clearTimers]);
+  }, [clearTimers, connection]);
 
   useEffect(() => {
     if (!requestedProvider) return undefined;
     const provider = requestedProvider === 'grok' ? 'xai' : requestedProvider;
     if (!PROVIDERS.some((item) => item.id === provider)) return undefined;
+    if (!supports(provider)) return undefined;
     const timer = window.setTimeout(() => {
       const target = document.getElementById(`oauth-provider-${provider}`);
       target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [requestedProvider]);
+  }, [requestedProvider, supports]);
 
   const updateProviderState = (provider: OAuthProvider, next: Partial<ProviderState>) => {
     setStates((prev) => ({
@@ -233,6 +273,7 @@ export function OAuthPage() {
   };
 
   const completeProviderAuth = (provider: OAuthProvider) => {
+    delete attempts.current[provider];
     delete activeSessions.current[provider];
     clearPollingTimer(provider);
     clearCountdownTimer(provider);
@@ -252,7 +293,7 @@ export function OAuthPage() {
       remainingSeconds: undefined,
       cancelling: false,
     });
-    if (provider === 'xai') {
+    if (cancellable(provider)) {
       void authFilesApi.list().catch(() => {});
     }
     successResetTimers.current[provider] = window.setTimeout(() => {
@@ -266,6 +307,7 @@ export function OAuthPage() {
     options?: { cancelPending?: boolean }
   ) => {
     const pendingState = activeSessions.current[provider];
+    delete attempts.current[provider];
     delete activeSessions.current[provider];
     clearProviderTimers(provider);
     updateProviderState(provider, {
@@ -300,8 +342,8 @@ export function OAuthPage() {
         return;
       }
 
-      failProviderAuth(provider, t('auth_login.xai_oauth_timeout'), { cancelPending: true });
-      showNotification(t('auth_login.xai_oauth_timeout'), 'error');
+      failProviderAuth(provider, t(getAuthKey(provider, 'oauth_timeout')), { cancelPending: true });
+      showNotification(t(getAuthKey(provider, 'oauth_timeout')), 'error');
     }, 1000);
   };
 
@@ -310,6 +352,7 @@ export function OAuthPage() {
     const timer = window.setInterval(async () => {
       try {
         const res = await oauthApi.getAuthStatus(state);
+        if (cancellable(provider) && activeSessions.current[provider] !== state) return;
         if (res.status === 'ok') {
           completeProviderAuth(provider);
           showNotification(t(getAuthKey(provider, 'oauth_status_success')), 'success');
@@ -322,8 +365,9 @@ export function OAuthPage() {
           );
         }
       } catch (err: unknown) {
+        if (cancellable(provider) && activeSessions.current[provider] !== state) return;
         const message = getErrorMessage(err) || t(getAuthKey(provider, 'oauth_polling_error'));
-        failProviderAuth(provider, message, { cancelPending: provider === 'xai' });
+        failProviderAuth(provider, message, { cancelPending: cancellable(provider) });
         showNotification(`${t(getAuthKey(provider, 'oauth_polling_error'))} ${message}`, 'error');
       }
     }, 3000);
@@ -332,9 +376,11 @@ export function OAuthPage() {
 
   const startAuth = async (provider: OAuthProvider) => {
     clearProviderTimers(provider);
+    const attempt = Symbol(provider);
+    attempts.current[provider] = attempt;
     const previousState = activeSessions.current[provider];
     delete activeSessions.current[provider];
-    if (provider === 'xai' && previousState) {
+    if (cancellable(provider) && previousState) {
       void oauthApi.cancelAuth(previousState).catch(() => {});
     }
     updateProviderState(provider, {
@@ -353,6 +399,11 @@ export function OAuthPage() {
     });
     try {
       const res = await oauthApi.startAuth(provider, provider === 'xai' ? xaiFlow : undefined);
+      if (attempts.current[provider] !== attempt) {
+        if (res.state && cancellable(provider))
+          void oauthApi.cancelAuth(res.state, connection).catch(() => {});
+        return;
+      }
       if (!res.state) {
         const message = t('auth_login.missing_state');
         updateProviderState(provider, {
@@ -365,7 +416,7 @@ export function OAuthPage() {
         showNotification(message, 'error');
         return;
       }
-      if (provider === 'xai') {
+      if (cancellable(provider)) {
         activeSessions.current[provider] = res.state;
       }
       updateProviderState(provider, {
@@ -376,12 +427,13 @@ export function OAuthPage() {
         flow: res.flow,
         userCode: typeof res.user_code === 'string' ? res.user_code.trim() : undefined,
       });
-      if (provider === 'xai') {
+      if (deviceFlow(provider)) {
         window.open(res.url, '_blank', 'noopener,noreferrer');
         startCountdown(provider, res.state, res.expires_in);
       }
       startPolling(provider, res.state);
     } catch (err: unknown) {
+      if (attempts.current[provider] !== attempt) return;
       const message = getErrorMessage(err);
       updateProviderState(provider, { status: 'error', error: message, polling: false });
       showNotification(
@@ -415,13 +467,14 @@ export function OAuthPage() {
 
     updateProviderState(provider, { cancelling: true });
     clearProviderTimers(provider);
+    delete attempts.current[provider];
     delete activeSessions.current[provider];
     try {
       await oauthApi.cancelAuth(state);
       resetProviderAttempt(provider);
-      showNotification(t('auth_login.xai_oauth_cancelled'), 'success');
+      showNotification(t(getAuthKey(provider, 'oauth_cancelled')), 'success');
     } catch (err: unknown) {
-      const message = getErrorMessage(err) || t('auth_login.xai_oauth_cancel_failed');
+      const message = getErrorMessage(err) || t(getAuthKey(provider, 'oauth_cancel_failed'));
       updateProviderState(provider, {
         status: 'error',
         error: message,
@@ -429,11 +482,12 @@ export function OAuthPage() {
         cancelling: false,
         remainingSeconds: undefined,
       });
-      showNotification(`${t('auth_login.xai_oauth_cancel_failed')} ${message}`, 'error');
+      showNotification(`${t(getAuthKey(provider, 'oauth_cancel_failed'))} ${message}`, 'error');
     }
   };
 
   const submitCallback = async (provider: OAuthProvider) => {
+    const attempt = attempts.current[provider];
     const redirectUrl = (states[provider]?.callbackUrl || '').trim();
     if (!redirectUrl) {
       showNotification(t('auth_login.oauth_callback_required'), 'warning');
@@ -446,9 +500,11 @@ export function OAuthPage() {
     });
     try {
       await oauthApi.submitCallback(provider, redirectUrl);
+      if (attempts.current[provider] !== attempt) return;
       updateProviderState(provider, { callbackSubmitting: false, callbackStatus: 'success' });
       showNotification(t('auth_login.oauth_callback_success'), 'success');
     } catch (err: unknown) {
+      if (attempts.current[provider] !== attempt) return;
       const status = getErrorStatus(err);
       const message = getErrorMessage(err);
       const errorMessage =
@@ -533,8 +589,12 @@ export function OAuthPage() {
 
       <div className={styles.content}>
         {PROVIDERS.map((provider) => {
+          if (!supports(provider.id)) return null;
           const state = states[provider.id] || {};
-          const canSubmitCallback = (CALLBACK_SUPPORTED.includes(provider.id) || (provider.id === 'xai' && state.flow === 'pkce')) && Boolean(state.url);
+          const canSubmitCallback =
+            (CALLBACK_SUPPORTED.includes(provider.id) ||
+              (provider.id === 'xai' && state.flow === 'pkce')) &&
+            Boolean(state.url);
           const loginButtonLabel =
             state.status === 'success'
               ? t('auth_login.login_another_account')
@@ -572,8 +632,25 @@ export function OAuthPage() {
               >
                 <div className={styles.cardContent}>
                   <div className={styles.cardHint}>{t(provider.hintKey)}</div>
-                  {provider.id === 'xai' && <Select ariaLabel={t('config_management.grok.login_flow')} value={xaiFlow} disabled={state.polling} onChange={(value) => setXaiFlow(value as 'device' | 'pkce')} options={[{value: 'device', label: t('config_management.grok.device')}, {value: 'pkce', label: t('config_management.grok.pkce')}]} />}
-                  {provider.id === 'xai' && state.flow === 'pkce' && state.status === 'waiting' && <p className={styles.cardHint}>{t('config_management.grok.pkce_hint')} {typeof state.remainingSeconds === 'number' && formatCountdown(state.remainingSeconds)}</p>}
+                  {provider.id === 'xai' && (
+                    <Select
+                      ariaLabel={t('config_management.grok.login_flow')}
+                      value={xaiFlow}
+                      disabled={state.polling}
+                      onChange={(value) => setXaiFlow(value as 'device' | 'pkce')}
+                      options={[
+                        { value: 'device', label: t('config_management.grok.device') },
+                        { value: 'pkce', label: t('config_management.grok.pkce') },
+                      ]}
+                    />
+                  )}
+                  {provider.id === 'xai' && state.flow === 'pkce' && state.status === 'waiting' && (
+                    <p className={styles.cardHint}>
+                      {t('config_management.grok.pkce_hint')}{' '}
+                      {typeof state.remainingSeconds === 'number' &&
+                        formatCountdown(state.remainingSeconds)}
+                    </p>
+                  )}
                   {state.url && (
                     <div className={styles.authUrlBox}>
                       <div className={styles.authUrlLabel}>{t(provider.urlLabelKey)}</div>
@@ -589,7 +666,7 @@ export function OAuthPage() {
                         >
                           {t(getAuthKey(provider.id, 'open_link'))}
                         </Button>
-                        {provider.id === 'xai' && state.status === 'waiting' && (
+                        {cancellable(provider.id) && state.status === 'waiting' && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -602,7 +679,7 @@ export function OAuthPage() {
                       </div>
                     </div>
                   )}
-                  {provider.id === 'xai' && state.userCode && state.status === 'waiting' && (
+                  {deviceFlow(provider.id) && state.userCode && state.status === 'waiting' && (
                     <div className={styles.deviceCodeBox}>
                       <div className={styles.deviceCodeContent}>
                         <span className={styles.deviceCodeLabel}>
@@ -632,7 +709,11 @@ export function OAuthPage() {
                     <div className={styles.callbackSection}>
                       <Input
                         label={t('auth_login.oauth_callback_label')}
-                        hint={t('auth_login.oauth_callback_hint')}
+                        hint={t(
+                          provider.id === 'devin'
+                            ? 'auth_login.devin_callback_hint'
+                            : 'auth_login.oauth_callback_hint'
+                        )}
                         value={state.callbackUrl || ''}
                         onChange={(e) =>
                           updateProviderState(provider.id, {
@@ -641,7 +722,11 @@ export function OAuthPage() {
                             callbackError: undefined,
                           })
                         }
-                        placeholder={t('auth_login.oauth_callback_placeholder')}
+                        placeholder={
+                          provider.id === 'devin'
+                            ? 'http://127.0.0.1:8317/callback?code=…&state=…'
+                            : t('auth_login.oauth_callback_placeholder')
+                        }
                       />
                       <div className={styles.callbackActions}>
                         <Button

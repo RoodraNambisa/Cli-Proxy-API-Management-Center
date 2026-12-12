@@ -7,6 +7,7 @@ export type ProviderKind =
   | 'gemini'
   | 'interactions'
   | 'xai'
+  | 'meta'
   | 'vertex'
   | 'openai';
 export type CredentialValues = Record<string, unknown> & {

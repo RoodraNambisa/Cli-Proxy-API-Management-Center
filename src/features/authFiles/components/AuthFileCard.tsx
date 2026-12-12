@@ -19,6 +19,7 @@ import {
   IconTimer,
   IconTrash2,
 } from '@/components/ui/icons';
+import { ChannelAccountDetails } from './ChannelAccountDetails';
 import { ProviderStatusBar } from '@/components/providers/ProviderStatusBar';
 import type { XaiAuthFileField } from '@/services/api';
 import type { AuthFileItem, CodexAuthMode } from '@/types';
@@ -519,6 +520,10 @@ export function AuthFileCard(props: AuthFileCardProps) {
               <span className={styles.fileName} title={file.name}>
                 {file.name}
               </span>
+              {!compact &&
+                (providerKey === 'devin' || providerKey === 'meta' || providerKey === 'copilot') && (
+                  <ChannelAccountDetails provider={providerKey} file={file} />
+                )}
               {!compact && noteValue && (
                 <div className={styles.noteText} title={noteValue}>
                   <span className={styles.noteLabel}>{t('auth_files.note_display')}</span>
