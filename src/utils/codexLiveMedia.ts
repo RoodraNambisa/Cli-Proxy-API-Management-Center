@@ -48,12 +48,25 @@ export function normalizeCodexLiveMedia(value: unknown, yamlIntegers = false): C
 
 export function readCodexLiveMediaYaml(content: string): CodexLiveMediaVisualConfig {
   const doc = parseDocument(content, { intAsBigInt: true });
-  const codex = record(readMergedYamlField(doc, ['codex']));
-  const cfg = normalizeCodexLiveMedia(codexMediaField(codex, 'live-media-relay', 'liveMediaRelay'), true);
+  return readLiveMedia(record(readMergedYamlField(doc, ['codex'])) ?? null);
+}
+
+export function readLiveMedia(
+  codex: Record<string, unknown> | null
+): CodexLiveMediaVisualConfig {
+  const raw = codexMediaField(codex ?? undefined, 'live-media-relay', 'liveMediaRelay');
+  const media = normalizeCodexLiveMedia(raw, true);
   return {
-    ...cfg, maxSessions: String(cfg.maxSessions), udpPortMin: String(cfg.udpPortMin), udpPortMax: String(cfg.udpPortMax),
-    iceServers: cfg.iceServers.map((server, index) => ({
-      id: `ice-${index}`, sourceIndex: index, urls: server.urls.join('\n'), username: server.username ?? '', credential: server.credential ?? '',
+    ...media,
+    maxSessions: String(media.maxSessions),
+    udpPortMin: String(media.udpPortMin),
+    udpPortMax: String(media.udpPortMax),
+    iceServers: media.iceServers.map((server, index) => ({
+      id: `ice-${index}`,
+      sourceIndex: index,
+      urls: server.urls.join('\n'),
+      username: server.username ?? '',
+      credential: server.credential ?? '',
     })),
   };
 }

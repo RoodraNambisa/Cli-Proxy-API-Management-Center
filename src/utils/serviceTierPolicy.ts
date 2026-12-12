@@ -26,6 +26,12 @@ export function readTierFields(value?: Record<string, unknown> | null): TierFiel
       : {}),
   };
 }
+// Match the executor: resolve the final reasoning suffix before policy lookup.
+export function tierModelId(value: string) {
+  const model = value.trim(),
+    open = model.lastIndexOf('(');
+  return open >= 0 && model.endsWith(')') ? model.slice(0, open) : model;
+}
 export function validTierModel(model: string) {
   return (
     !!model &&

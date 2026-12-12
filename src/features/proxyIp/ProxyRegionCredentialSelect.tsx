@@ -1,14 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
-import {
-  proxyIPApi,
-  type ProxyRegionCredential,
-  type RegionPagination,
-} from '@/services/api/proxyIp';
+import { proxyIPApi } from '@/services/api/proxyIp';
 import styles from './ProxyRegionStatus.module.scss';
+
+type Filters = { scope: string; search: string; page: number };
+type Credentials = Awaited<ReturnType<typeof proxyIPApi.credentials>>;
 
 export function ProxyRegionCredentialSelect({
   connection,
@@ -26,55 +25,58 @@ export function ProxyRegionCredentialSelect({
   active?: boolean;
 }) {
   const { t } = useTranslation();
-  const [scope, setScope] = useState('bound');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [items, setItems] = useState<ProxyRegionCredential[]>([]);
-  const [pagination, setPagination] = useState<RegionPagination | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [unsupported, setUnsupported] = useState(false);
+  // Each connection gets fresh filter defaults, even when its URL hasn't changed.
+  const view = useMemo(
+    () => ({ connection, initial: { scope: 'bound', search: '', page: 1 } }),
+    [connection]
+  );
+  const [edit, setEdit] = useState<{ initial: Filters; filters: Filters }>();
+  const filters = edit?.initial === view.initial ? edit.filters : view.initial;
+  const { scope, search } = filters;
+  const changeFilters = (patch: Partial<Filters>) => {
+    setEdit({ initial: view.initial, filters: { ...filters, ...patch } });
+    onChange('');
+  };
+  const query = useMemo(
+    () => (active ? { ...filters, provider, page_size: 20 } : null),
+    [active, filters, provider]
+  );
+  const [result, setResult] = useState<{
+    query: NonNullable<typeof query>;
+    data?: Credentials;
+    error?: 'region_status.selector_upgrade' | 'proxy_ip.failed';
+  }>();
+  const current = result?.query === query ? result : undefined;
+  const loading = active && !current;
+  const items = current?.data?.credentials ?? [];
+  const pagination = current?.data?.pagination;
+  const page = pagination?.page ?? filters.page;
+  const error = current?.error;
+  const unsupported = error === 'region_status.selector_upgrade';
+
   useEffect(() => {
-    setScope('bound');
-    setSearch('');
-    setPage(1);
-    setItems([]);
-    setPagination(null);
-    setUnsupported(false);
-    setError('');
-  }, [connection]);
-  useEffect(() => {
-    if (!active) return;
+    if (!query) return;
     const abort = new AbortController();
-    setLoading(true);
-    setItems([]);
-    setPagination(null);
-    setError('');
     const timer = setTimeout(() => {
       void proxyIPApi
-        .credentials(connection, { scope, provider, search, page, page_size: 20 }, abort.signal)
-        .then((r) => {
-          if (abort.signal.aborted) return;
-          setItems(r.credentials);
-          setPagination(r.pagination);
-          setPage(r.pagination.page);
-          setUnsupported(false);
+        .credentials(view.connection, query, abort.signal)
+        .then((data) => {
+          if (!abort.signal.aborted) setResult({ query, data });
         })
         .catch((e) => {
           if (abort.signal.aborted) return;
           const unavailable = [404, 405, 501].includes((e as { status?: number })?.status ?? 0);
-          setUnsupported(unavailable);
-          setError(t(unavailable ? 'region_status.selector_upgrade' : 'proxy_ip.failed'));
-        })
-        .finally(() => {
-          if (!abort.signal.aborted) setLoading(false);
+          setResult({
+            query,
+            error: unavailable ? 'region_status.selector_upgrade' : 'proxy_ip.failed',
+          });
         });
     }, 250);
     return () => {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [active, connection, provider, scope, search, page, t]);
+  }, [view, query]);
   return (
     <div className={styles.selector}>
       <div className={styles.filters}>
@@ -84,11 +86,7 @@ export function ProxyRegionCredentialSelect({
             className="input"
             value={scope}
             disabled={disabled || unsupported}
-            onChange={(e) => {
-              setScope(e.target.value);
-              setPage(1);
-              onChange('');
-            }}
+            onChange={(e) => changeFilters({ scope: e.target.value, page: 1 })}
           >
             {['bound', 'custom', 'all'].map((k) => (
               <option key={k} value={k}>
@@ -102,16 +100,12 @@ export function ProxyRegionCredentialSelect({
           value={search}
           placeholder={t('region_status.search_hint')}
           disabled={disabled || unsupported}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-            onChange('');
-          }}
+          onChange={(e) => changeFilters({ search: e.target.value, page: 1 })}
         />
       </div>
       {error && (
         <p role="alert" className={styles.hint}>
-          {error}
+          {t(error)}
         </p>
       )}
       {unsupported ? (
@@ -154,10 +148,7 @@ export function ProxyRegionCredentialSelect({
               size="sm"
               variant="secondary"
               disabled={disabled || loading || page <= 1}
-              onClick={() => {
-                setPage(page - 1);
-                onChange('');
-              }}
+              onClick={() => changeFilters({ page: page - 1 })}
             >
               {t('proxy_ip.previous_page')}
             </Button>
@@ -168,10 +159,7 @@ export function ProxyRegionCredentialSelect({
               size="sm"
               variant="secondary"
               disabled={disabled || loading || !pagination || page >= pagination.total_pages}
-              onClick={() => {
-                setPage(page + 1);
-                onChange('');
-              }}
+              onClick={() => changeFilters({ page: page + 1 })}
             >
               {t('proxy_ip.next_page')}
             </Button>

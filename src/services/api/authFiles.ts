@@ -4,6 +4,7 @@ import type { GrokModelRoute } from '@/utils/grokModelRouting';
  */
 
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
+import { normalizeOauthExcluded, readOauthProviderMap } from './transformers';
 import type {
   AuthFileModelItem,
   AuthFilesResponse,
@@ -911,54 +912,16 @@ const saveAuthFileText = async (name: string, text: string) => {
 export const isAuthFileInvalidJsonObjectError = (err: unknown): boolean =>
   err instanceof Error && err.message === AUTH_FILE_INVALID_JSON_OBJECT_ERROR;
 
-const normalizeOauthExcludedModels = (payload: unknown): Record<string, string[]> => {
-  if (!payload || typeof payload !== 'object') return {};
-
-  const record = payload as Record<string, unknown>;
-  const source = record['oauth-excluded-models'] ?? record.items ?? payload;
-  if (!source || typeof source !== 'object') return {};
-
-  const result: Record<string, string[]> = {};
-
-  Object.entries(source as Record<string, unknown>).forEach(([provider, models]) => {
-    const key = String(provider ?? '')
-      .trim()
-      .toLowerCase();
-    if (!key) return;
-
-    const rawList = Array.isArray(models)
-      ? models
-      : typeof models === 'string'
-        ? models.split(/[\n,]+/)
-        : [];
-
-    const seen = new Set<string>();
-    const normalized: string[] = [];
-    rawList.forEach((item) => {
-      const trimmed = String(item ?? '').trim();
-      if (!trimmed) return;
-      const modelKey = trimmed.toLowerCase();
-      if (seen.has(modelKey)) return;
-      seen.add(modelKey);
-      normalized.push(trimmed);
-    });
-
-    result[key] = normalized;
-  });
-
-  return result;
-};
+const normalizeOauthExcludedModels = (payload: unknown): Record<string, string[]> =>
+  normalizeOauthExcluded(payload) ?? {};
 
 const normalizeOauthModelAlias = (payload: unknown): Record<string, OAuthModelAliasEntry[]> => {
-  if (!payload || typeof payload !== 'object') return {};
-
-  const record = payload as Record<string, unknown>;
-  const source = record['oauth-model-alias'] ?? record.items ?? payload;
-  if (!source || typeof source !== 'object') return {};
+  const source = readOauthProviderMap(payload, 'oauth-model-alias');
+  if (!source) return {};
 
   const result: Record<string, OAuthModelAliasEntry[]> = {};
 
-  Object.entries(source as Record<string, unknown>).forEach(([channel, mappings]) => {
+  Object.entries(source).forEach(([channel, mappings]) => {
     const key = String(channel ?? '')
       .trim()
       .toLowerCase();
@@ -1381,19 +1344,22 @@ export const authFilesApi = {
     return normalizeCodexPlanTypeRefreshTask(response.data);
   },
 
-  downloadText: async (name: string): Promise<string> => {
+  downloadText: async (name: string, signal?: AbortSignal): Promise<string> => {
     const response = await apiClient.getRaw(
       `/auth-files/download?name=${encodeURIComponent(name)}`,
       {
         responseType: 'blob',
+        ...(signal ? { signal } : {}),
       }
     );
     const blob = response.data as Blob;
     return blob.text();
   },
 
-  async downloadJsonObject(name: string): Promise<Record<string, unknown>> {
-    const rawText = await authFilesApi.downloadText(name);
+  async downloadJsonObject(name: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+    const rawText = signal
+      ? await authFilesApi.downloadText(name, signal)
+      : await authFilesApi.downloadText(name);
     return parseAuthFileJsonObject(rawText);
   },
 

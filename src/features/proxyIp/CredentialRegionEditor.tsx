@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
-import { proxyIPApi } from '@/services/api/proxyIp';
+import type { ApiClientConnectionSnapshot } from '@/services/api/client';
+import { useRegionCapability } from './useRegionCapability';
 import { TimeContextFields } from './TimeContextEditor';
 import { readTimeContext } from './settings';
 import styles from './RegionSettings.module.scss';
@@ -19,18 +18,7 @@ export function CredentialRegionEditor({
   connection?: ApiClientConnectionSnapshot;
 }) {
   const { t } = useTranslation();
-  const [supported, setSupported] = useState(false);
-  useEffect(() => {
-    const abort = new AbortController();
-    setSupported(false);
-    void proxyIPApi
-      .get(connection ?? apiClient.captureConnection(), abort.signal)
-      .then((r) => {
-        if (!abort.signal.aborted) setSupported(r.capabilities.credential_region === true);
-      })
-      .catch(() => {});
-    return () => abort.abort();
-  }, [connection]);
+  const supported = useRegionCapability('credential_region', connection);
   let raw: Record<string, unknown> = {};
   try {
     raw = JSON.parse(value || '{}');
@@ -46,7 +34,9 @@ export function CredentialRegionEditor({
   return (
     <section className={styles.credential}>
       <h3>{t('time_context.credential')}</h3>
-      {!supported && <p>{t('proxy_ip.upgrade')}</p>}
+      {!supported && (
+        <p role="status">{t(supported === undefined ? 'common.loading' : 'proxy_ip.upgrade')}</p>
+      )}
       {codex ? (
         <TimeContextFields
           value={readTimeContext({ mode: 'inherit', ...raw })}

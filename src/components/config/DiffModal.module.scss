@@ -14,6 +14,9 @@ $diff-hunk-color: #388bfd;
 
 .diffModal {
   :global(.modal-body) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     padding: 0;
     max-height: none;
     overflow: hidden;
@@ -24,7 +27,7 @@ $diff-hunk-color: #388bfd;
   display: flex;
   flex-direction: column;
   height: 70vh;
-  min-height: 420px;
+  min-height: 0;
 }
 
 .emptyState {
@@ -54,11 +57,34 @@ $diff-hunk-color: #388bfd;
 .fileHeader {
   display: flex;
   align-items: center;
-  gap: $spacing-sm;
+  flex-wrap: wrap;
+  gap: $spacing-xs $spacing-sm;
   padding: 10px $spacing-md;
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
+}
+
+.fileHeader .privacyToggle {
+  padding: $spacing-xs $spacing-sm;
+  font-size: 13px;
+  font-weight: 500;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 1px;
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
 }
 
 .fileIcon {
@@ -120,6 +146,11 @@ $diff-hunk-color: #388bfd;
   font-family: $diff-mono;
   font-size: $diff-font-size;
   line-height: $diff-line-height;
+
+  &:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: -2px;
+  }
 }
 
 // ── Hunk ────────────────────────────────────────────────
@@ -262,7 +293,6 @@ $diff-hunk-color: #388bfd;
 @include mobile {
   .content {
     height: 65vh;
-    min-height: 360px;
   }
 
   .lineNum {
@@ -289,11 +319,28 @@ $diff-hunk-color: #388bfd;
     line-height: 18px;
   }
 
+  .fileHeader {
+    padding: $spacing-sm;
+    column-gap: $spacing-xs;
+  }
+
+  .fileHeader .privacyToggle {
+    min-height: 36px;
+    margin-inline-start: auto;
+  }
+
   .fileName {
     font-size: 12px;
   }
 
   .fileStats {
+    gap: $spacing-xs;
     font-size: 11px;
+  }
+}
+
+@media (max-width: 480px) {
+  .fileHeader:has(.privacyToggle) .statBar {
+    display: none;
   }
 }

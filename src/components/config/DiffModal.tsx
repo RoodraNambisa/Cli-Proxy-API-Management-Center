@@ -1,16 +1,18 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text } from '@codemirror/state';
 import { Chunk } from '@codemirror/merge';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { IconEye, IconEyeOff } from '@/components/ui/icons';
+import { configDiffPrivacy } from './configDiffPrivacy';
 import styles from './DiffModal.module.scss';
 
 type DiffModalProps = {
   open: boolean;
   original: string;
   modified: string;
-  onConfirm: () => void;
+  onConfirm?: () => void;
   onCancel: () => void;
   loading?: boolean;
 };
@@ -22,6 +24,7 @@ type UnifiedLine = {
   oldNum: number | null;
   newNum: number | null;
   text: string;
+  maskedText?: string;
 };
 
 type Hunk = {
@@ -130,7 +133,7 @@ function computeUnifiedDiff(original: string, modified: string): DiffResult {
           type: 'context',
           oldNum,
           newNum,
-          text: oldDoc.line(oldNum).text
+          text: oldDoc.line(oldNum).text,
         });
       }
     }
@@ -164,7 +167,7 @@ function computeUnifiedDiff(original: string, modified: string): DiffResult {
           type: 'context',
           oldNum,
           newNum,
-          text: oldDoc.line(oldNum).text
+          text: oldDoc.line(oldNum).text,
         });
       }
     }
@@ -205,19 +208,37 @@ export function DiffModal({
   modified,
   onConfirm,
   onCancel,
-  loading = false
+  loading = false,
 }: DiffModalProps) {
   const { t } = useTranslation();
 
-  const diff = useMemo<DiffResult>(
-    () => computeUnifiedDiff(original, modified),
-    [original, modified]
-  );
+  const bodyId = useId();
+  const [revealedFor, setRevealedFor] = useState<symbol>();
+  const diff = useMemo(() => {
+    if (!open) return null;
+    const result = computeUnifiedDiff(original, modified);
+    if (!result.hunks.length) return { ...result, hasSensitive: false, id: Symbol() };
+    const masks = configDiffPrivacy(original, modified);
+    let hasSensitive = false;
+    for (const hunk of result.hunks) {
+      for (const line of hunk.lines) {
+        // Context may enter a sensitive list when only its parent key changes.
+        const before = line.oldNum === null ? undefined : masks.original.get(line.oldNum);
+        const after = line.newNum === null ? undefined : masks.modified.get(line.newNum);
+        line.maskedText = before && after && before !== after ? '••••' : (before ?? after);
+        if (line.maskedText !== undefined) hasSensitive = true;
+      }
+    }
+    return { ...result, hasSensitive, id: Symbol() };
+  }, [open, original, modified]);
+
+  // A reveal applies only to the current pair of documents in this opening.
+  const revealed = diff !== null && revealedFor === diff.id;
 
   return (
     <Modal
       open={open}
-      title={t('config_management.diff.title')}
+      title={t(onConfirm ? 'config_management.diff.title' : 'config_diff_privacy.title')}
       onClose={onCancel}
       width="min(1200px, 90vw)"
       className={styles.diffModal}
@@ -225,16 +246,18 @@ export function DiffModal({
       footer={
         <>
           <Button variant="secondary" onClick={onCancel} disabled={loading}>
-            {t('common.cancel')}
+            {t(onConfirm ? 'common.cancel' : 'common.close')}
           </Button>
-          <Button onClick={onConfirm} loading={loading} disabled={loading}>
-            {t('config_management.diff.confirm')}
-          </Button>
+          {onConfirm && (
+            <Button onClick={onConfirm} loading={loading} disabled={loading}>
+              {t('config_management.diff.confirm')}
+            </Button>
+          )}
         </>
       }
     >
       <div className={styles.content}>
-        {diff.hunks.length === 0 ? (
+        {!diff ? null : diff.hunks.length === 0 ? (
           <div className={styles.emptyState}>{t('config_management.diff.no_changes')}</div>
         ) : (
           <div className={styles.diffContainer}>
@@ -252,9 +275,34 @@ export function DiffModal({
                 <span className={styles.statDeletions}>-{diff.deletions}</span>
                 <StatBar additions={diff.additions} deletions={diff.deletions} />
               </span>
+              {diff.hasSensitive && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={styles.privacyToggle}
+                  aria-controls={bodyId}
+                  aria-pressed={revealed}
+                  title={t('config_diff_privacy.hint')}
+                  onClick={() => setRevealedFor(revealed ? undefined : diff.id)}
+                >
+                  {revealed ? (
+                    <IconEyeOff size={15} aria-hidden />
+                  ) : (
+                    <IconEye size={15} aria-hidden />
+                  )}
+                  {t(revealed ? 'config_diff_privacy.hide' : 'config_diff_privacy.show')}
+                </Button>
+              )}
             </div>
 
-            <div className={styles.diffBody}>
+            <div
+              className={styles.diffBody}
+              id={bodyId}
+              role="region"
+              aria-label="config.yaml"
+              tabIndex={0}
+            >
               {diff.hunks.map((hunk, hunkIdx) => (
                 <div key={hunkIdx} className={styles.hunk}>
                   <div className={styles.hunkHeader}>
@@ -295,7 +343,9 @@ export function DiffModal({
                       <span className={styles.linePrefix}>
                         {line.type === 'deletion' ? '-' : line.type === 'addition' ? '+' : ' '}
                       </span>
-                      <code className={styles.lineText}>{line.text || ' '}</code>
+                      <code className={styles.lineText}>
+                        {(revealed ? line.text : (line.maskedText ?? line.text)) || ' '}
+                      </code>
                     </div>
                   ))}
                 </div>

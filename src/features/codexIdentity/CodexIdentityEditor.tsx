@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import { useConfigStore } from '@/stores/useConfigStore';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
@@ -7,9 +6,6 @@ import { Button } from '@/components/ui/Button';
 import { codexIdentityBooleans, type CodexIdentityOverride } from '@/types/codexIdentity';
 import styles from './CodexIdentity.module.scss';
 
-export function useCodexIdentitySupport() {
-  return useConfigStore((s) => s.config?.raw?.['codex-identity-policy-supported'] === true);
-}
 export function CodexIdentityEditor({
   id,
   value,

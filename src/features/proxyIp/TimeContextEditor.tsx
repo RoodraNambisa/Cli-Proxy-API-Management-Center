@@ -1,11 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
-import { useAuthStore } from '@/stores';
-import { apiClient } from '@/services/api/client';
-import { proxyIPApi } from '@/services/api/proxyIp';
+import { useRegionCapability } from './useRegionCapability';
 import type { TimeContext } from './settings';
 import { validTimeContext } from './settings';
 import styles from './RegionSettings.module.scss';
@@ -110,22 +107,7 @@ export function TimeContextEditor({
   focusTarget?: string;
 }) {
   const { t } = useTranslation();
-  const key = useAuthStore((s) =>
-    JSON.stringify([s.apiBase, s.managementAccessPath, s.connectionGeneration, s.connectionStatus])
-  );
-  const connection = useMemo(() => apiClient.captureConnection(), [key]);
-  const [supported, setSupported] = useState(false);
-  useEffect(() => {
-    setSupported(false);
-    const a = new AbortController();
-    void proxyIPApi
-      .timeContext(connection, a.signal)
-      .then((r) => {
-        if (!a.signal.aborted) setSupported(r.capabilities.codex_time_context === true);
-      })
-      .catch(() => {});
-    return () => a.abort();
-  }, [connection]);
+  const supported = useRegionCapability('codex_time_context');
   return (
     <SettingsDisclosure
       id="config-codex-time-context"
@@ -138,7 +120,7 @@ export function TimeContextEditor({
     >
       {!supported && (
         <p className={styles.hint} role="status">
-          {t('proxy_ip.upgrade')}
+          {t(supported === undefined ? 'common.loading' : 'proxy_ip.upgrade')}
         </p>
       )}
       <TimeContextFields value={value} onChange={onChange} disabled={disabled || !supported} />

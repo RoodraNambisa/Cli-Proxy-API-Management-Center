@@ -11,7 +11,8 @@ import type {
   UsagePruneTaskStatus,
   UsageStorageFileSnapshot,
 } from '@/types';
-import { apiClient } from './client';
+import { apiClient, type ApiClientConnectionSnapshot } from './client';
+import { normalizeManagementTask, readTaskSnapshot, type TaskSnapshot } from './taskAdapter';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -99,11 +100,14 @@ const usagePruneTaskStatus = (value: unknown): UsagePruneTaskStatus => {
   return 'completed';
 };
 
-export const normalizeUsagePruneTask = (value: unknown): UsagePruneTask => {
+export const normalizeUsagePruneTask = (value: unknown): TaskSnapshot<UsagePruneTask> => {
   const source = record(value);
   const policy = record(source.policy);
   const legacySize = numberValue(source.size_bytes);
   return {
+    ...(isRecord(source.task_summary)
+      ? { task_summary: normalizeManagementTask({ kind: 'usage_prune' }, source) }
+      : {}),
     task_id: stringValue(source.task_id),
     status: source.task_id ? usagePruneTaskStatus(source.status) : 'completed',
     created_at: nullableDate(source.created_at),
@@ -114,7 +118,9 @@ export const normalizeUsagePruneTask = (value: unknown): UsagePruneTask => {
       max_storage_megabytes: numberValue(policy.max_storage_megabytes),
     },
     safe_error_code: stringValue(source.safe_error_code),
-    processed: numberValue(source.processed),
+    processed: numberValue(
+      source.processed ?? (!source.task_id ? source.detail_count_before : undefined)
+    ),
     pruned: numberValue(source.pruned),
     saved: source.saved === true,
     storage_bytes_before: numberValue(source.storage_bytes_before),
@@ -127,6 +133,13 @@ export const normalizeUsagePruneTask = (value: unknown): UsagePruneTask => {
     total_requests_before: numberValue(source.total_requests_before),
     total_requests_after: numberValue(source.total_requests_after),
   };
+};
+
+// Validate the original wire status even when the legacy storage defaults fill in missing fields.
+const readUsagePruneTask = (value: unknown): TaskSnapshot<UsagePruneTask> => {
+  const task = normalizeUsagePruneTask(value);
+  task.task_summary ??= normalizeManagementTask({ kind: 'usage_prune' }, value);
+  return task;
 };
 
 const normalizeUsagePruneTaskHistory = (value: unknown): UsagePruneTaskHistory => {
@@ -207,18 +220,32 @@ export const historyStorageApi = {
   async getStartupStatus(): Promise<StartupStatusSnapshot> {
     return normalizeStartupStatus(await apiClient.get('/startup/status'));
   },
-  async getStorageHistory(): Promise<StorageHistorySnapshot> {
-    return normalizeStorageHistory(await apiClient.get('/storage/history'));
+  async getStorageHistory(
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+  ): Promise<StorageHistorySnapshot> {
+    return normalizeStorageHistory(await apiClient.getAtConnection(connection, '/storage/history'));
   },
-  async pruneUsage(request: HistoryPruneRequest): Promise<UsagePruneTask> {
-    return normalizeUsagePruneTask(await apiClient.post('/usage/prune', request));
-  },
-  async getUsagePruneTask(taskId: string): Promise<UsagePruneTask> {
-    return normalizeUsagePruneTask(
-      await apiClient.get(`/usage/prune/${encodeURIComponent(taskId)}`)
+  async pruneUsage(
+    request: HistoryPruneRequest,
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+  ): Promise<TaskSnapshot<UsagePruneTask>> {
+    return readUsagePruneTask(
+      await apiClient.postAtConnection(connection, '/usage/prune', request)
     );
   },
-  async pruneLogs(request: HistoryPruneRequest): Promise<LogPruneResult> {
-    return normalizeLogPrune(await apiClient.post('/logs/prune', request));
+  async getUsagePruneTask(
+    taskId: string,
+    signal?: AbortSignal,
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<TaskSnapshot<UsagePruneTask>> {
+    return readUsagePruneTask(
+      await readTaskSnapshot(`/usage/prune/${encodeURIComponent(taskId)}`, signal, connection)
+    );
+  },
+  async pruneLogs(
+    request: HistoryPruneRequest,
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+  ): Promise<LogPruneResult> {
+    return normalizeLogPrune(await apiClient.postAtConnection(connection, '/logs/prune', request));
   },
 };

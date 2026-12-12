@@ -1,11 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { HttpMethod, ParsedLogLine, StatusGroup } from './logTypes';
 import { resolveStatusGroup } from './logTypes';
+
+export const emptyLiveFilters = {
+  level: '',
+  provider: '',
+  authIndex: '',
+  stage: '',
+  code: '',
+  status: '',
+  method: '',
+  path: '',
+};
+
+export const liveFields = Object.keys(emptyLiveFilters) as (keyof typeof emptyLiveFilters)[];
 
 const PATH_FILTER_LIMIT = 12;
 
 interface UseLogFiltersOptions {
   parsedLines: ParsedLogLine[];
+  expanded?: boolean;
 }
 
 interface UseLogFiltersReturn {
@@ -26,7 +40,7 @@ interface UseLogFiltersReturn {
 }
 
 export function useLogFilters(options: UseLogFiltersOptions): UseLogFiltersReturn {
-  const { parsedLines } = options;
+  const { parsedLines, expanded = true } = options;
 
   const [methodFilters, setMethodFilters] = useState<HttpMethod[]>([]);
   const [statusFilters, setStatusFilters] = useState<StatusGroup[]>([]);
@@ -40,44 +54,42 @@ export function useLogFilters(options: UseLogFiltersOptions): UseLogFiltersRetur
 
   const methodCounts = useMemo(() => {
     const counts: Partial<Record<HttpMethod, number>> = {};
+    if (!expanded) return counts;
     parsedLines.forEach((line) => {
       if (!line.method) return;
       counts[line.method] = (counts[line.method] ?? 0) + 1;
     });
     return counts;
-  }, [parsedLines]);
+  }, [expanded, parsedLines]);
 
   const statusCounts = useMemo(() => {
     const counts: Partial<Record<StatusGroup, number>> = {};
+    if (!expanded) return counts;
     parsedLines.forEach((line) => {
       const statusGroup = resolveStatusGroup(line.statusCode);
       if (!statusGroup) return;
       counts[statusGroup] = (counts[statusGroup] ?? 0) + 1;
     });
     return counts;
-  }, [parsedLines]);
+  }, [expanded, parsedLines]);
 
   const pathOptions = useMemo(() => {
+    if (!expanded) return [];
     const counts = new Map<string, number>();
     parsedLines.forEach((line) => {
       if (!line.path) return;
       counts.set(line.path, (counts.get(line.path) ?? 0) + 1);
     });
-    return Array.from(counts.entries())
+    const popular = Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, PATH_FILTER_LIMIT)
-      .map(([path, count]) => ({ path, count }));
-  }, [parsedLines]);
-
-  useEffect(() => {
-    const validPathSet = new Set(pathOptions.map((item) => item.path));
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPathFilters((prev) => {
-      if (prev.length === 0) return prev;
-      const next = prev.filter((path) => validPathSet.has(path));
-      return next.length === prev.length ? prev : next;
-    });
-  }, [pathOptions]);
+      .map(([path]) => path);
+    // A selected path stays removable even when new logs change the top twelve.
+    return [...new Set([...pathFilters, ...popular])].map((path) => ({
+      path,
+      count: counts.get(path) ?? 0,
+    }));
+  }, [expanded, parsedLines, pathFilters]);
 
   const toggleMethodFilter = (method: HttpMethod) => {
     setMethodFilters((prev) =>

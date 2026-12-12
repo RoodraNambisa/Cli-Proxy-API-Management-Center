@@ -26,8 +26,8 @@ test.each([
     <Route path="/ai-providers" element={<div>API models</div>} />
     <Route path="/auth-files/oauth-model-alias" element={<div>OAuth aliases</div>} />
   </Routes></MemoryRouter>);
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } });
-  fireEvent.click(screen.getByRole('button', { name: /common.model_catalog_label/ }));
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: query } });
+  fireEvent.click(screen.getByRole('option', { name: /common.model_catalog_label/ }));
   expect(document.getElementById('config-model-catalog-fields')?.closest('[hidden]')).toBeNull();
   expect(document.getElementById('config-model-catalog-fields')?.closest('#auth')?.id).toBe('auth');
   const oauth = query.startsWith('oauth-model-alias');

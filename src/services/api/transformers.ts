@@ -870,14 +870,28 @@ const normalizeOpenAIProvider = (provider: unknown): OpenAIProviderConfig | null
   return result;
 };
 
-const normalizeOauthExcluded = (payload: unknown): Record<string, string[]> | undefined => {
+export function readOauthProviderMap(
+  payload: unknown,
+  field: 'oauth-excluded-models' | 'oauth-model-alias'
+): Record<string, unknown> | undefined {
   if (!isRecord(payload)) return undefined;
-  const source = payload['oauth-excluded-models'] ?? payload.items ?? payload;
-  if (!isRecord(source)) return undefined;
+  const alternate = field === 'oauth-excluded-models' ? 'oauthExcludedModels' : 'oauthModelAlias';
+  // A present but empty wrapper means no configuration, not a provider name.
+  for (const key of [field, alternate, 'items']) {
+    if (!Object.prototype.hasOwnProperty.call(payload, key)) continue;
+    const value = payload[key];
+    return isRecord(value) ? value : undefined;
+  }
+  return payload;
+}
+
+export const normalizeOauthExcluded = (payload: unknown): Record<string, string[]> | undefined => {
+  const source = readOauthProviderMap(payload, 'oauth-excluded-models');
+  if (!source) return undefined;
   const map: Record<string, string[]> = {};
   Object.entries(source).forEach(([provider, models]) => {
-    const key = String(provider || '').trim();
-    if (!key) return;
+    const key = provider.trim();
+    if (!key || (!Array.isArray(models) && typeof models !== 'string')) return;
     const normalized = normalizeExcludedModels(models);
     map[key.toLowerCase()] = normalized;
   });
@@ -1498,7 +1512,9 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
   }
 
   const oauthExcluded = normalizeOauthExcluded(
-    raw['oauth-excluded-models'] ?? raw.oauthExcludedModels
+    Object.prototype.hasOwnProperty.call(raw, 'oauth-excluded-models')
+      ? raw['oauth-excluded-models']
+      : raw.oauthExcludedModels
   );
   if (oauthExcluded) {
     config.oauthExcludedModels = oauthExcluded;
@@ -1537,6 +1553,7 @@ function providerManagement(record: Record<string, unknown> | null) {
     'channel-name',
     'models-mode',
     'models-endpoint',
+    'connection-pool',
     'disabled',
   ];
   return {

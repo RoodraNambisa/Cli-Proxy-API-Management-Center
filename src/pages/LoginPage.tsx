@@ -202,7 +202,6 @@ export function LoginPage() {
         }
       );
       if (abortController.signal.aborted) return;
-      showNotification(t('common.connected_status'), 'success');
       navigate(loginDestination(location.state), { replace: true });
     } catch (err: unknown) {
       if (abortController.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {

@@ -5,6 +5,7 @@
 import axios from 'axios';
 import { normalizeModelList } from '@/utils/models';
 import { normalizeApiBase } from '@/utils/connection';
+import { REQUEST_TIMEOUT_MS } from '@/utils/constants';
 import { apiCallApi, getApiCallErrorMessage } from './apiCall';
 
 const DEFAULT_CLAUDE_BASE_URL = 'https://api.anthropic.com';
@@ -83,7 +84,12 @@ export const modelsApi = {
   /**
    * Fetch available models from /v1/models endpoint (for system info page)
    */
-  async fetchModels(baseUrl: string, apiKey?: string, headers: Record<string, string> = {}) {
+  async fetchModels(
+    baseUrl: string,
+    apiKey?: string,
+    headers: Record<string, string> = {},
+    signal?: AbortSignal
+  ) {
     const endpoint = buildV1ModelsEndpoint(baseUrl);
     if (!endpoint) {
       throw new Error('Invalid base url');
@@ -95,6 +101,8 @@ export const modelsApi = {
     }
 
     const response = await axios.get(endpoint, {
+      signal,
+      timeout: REQUEST_TIMEOUT_MS,
       headers: Object.keys(resolvedHeaders).length ? resolvedHeaders : undefined
     });
     const payload = response.data?.data ?? response.data?.models ?? response.data;

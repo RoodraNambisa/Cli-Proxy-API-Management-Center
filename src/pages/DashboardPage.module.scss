@@ -1,573 +1,275 @@
-@use 'sass:color';
-@use '../styles/variables.scss' as *;
-
-// ─── Container ──────────────────────────────────────────
+@use '../styles/mixins' as *;
 
 .dashboard {
   display: flex;
   flex-direction: column;
-  gap: $spacing-xl;
-  max-width: 1000px;
-  margin: 0 auto;
-  position: relative;
-}
-
-// ─── Decorative Background Orbs ─────────────────────────
-
-.backgroundOrbs {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  overflow: hidden;
-  opacity: 0.42;
-  filter: blur(16px);
-}
-
-.orb1 {
-  position: absolute;
-  width: 420px;
-  height: 420px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--primary-color) 6%, transparent),
-    transparent 70%
-  );
-  top: -140px;
-  right: -80px;
-  animation: orbFloat 22s ease-in-out infinite alternate;
-}
-
-.orb2 {
-  position: absolute;
-  width: 320px;
-  height: 320px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--success-color) 4%, transparent),
-    transparent 70%
-  );
-  bottom: 18%;
-  left: -100px;
-  animation: orbFloat 28s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes orbFloat {
-  0% {
-    transform: translate(0, 0) scale(1);
-  }
-  100% {
-    transform: translate(30px, -20px) scale(1.1);
-  }
-}
-
-// ─── Hero Welcome Section ───────────────────────────────
-
-.hero {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
   gap: $spacing-lg;
-  padding: $spacing-2xl $spacing-xl;
-  border-radius: $radius-lg;
-  --glass-blur: 12px;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--bg-primary) 92%, transparent),
-    color-mix(in srgb, var(--bg-secondary) 80%, transparent)
-  );
-  border: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
-  backdrop-filter: var(--glass-backdrop-filter);
-  -webkit-backdrop-filter: var(--glass-backdrop-filter);
-  overflow: hidden;
-  animation: heroEnter 0.6s ease-out both;
-
-  @media (max-width: $breakpoint-mobile) {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: $spacing-xl $spacing-lg;
-  }
-}
-
-// Large watermark text behind hero content
-.heroWatermark {
-  position: absolute;
-  top: 50%;
-  left: $spacing-xl;
-  transform: translateY(-50%);
-  font-size: 104px;
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: 0;
-  text-transform: uppercase;
-  color: var(--text-primary);
-  opacity: 0.04;
-  white-space: nowrap;
-  pointer-events: none;
-  user-select: none;
-  animation: watermarkEnter 0.8s ease-out 0.1s both;
-
-  @media (max-width: $breakpoint-mobile) {
-    font-size: 58px;
-    left: $spacing-lg;
-  }
-}
-
-@keyframes watermarkEnter {
-  from {
-    opacity: 0;
-    transform: translateY(-50%) translateX(-20px);
-  }
-  to {
-    opacity: 0.04;
-    transform: translateY(-50%) translateX(0);
-  }
-}
-
-.heroContent {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-xs;
-}
-
-.heroGreeting {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: uppercase;
-  color: var(--primary-color);
-  animation: fadeSlideUp 0.5s ease-out 0.1s both;
-}
-
-.heroTitle {
-  margin: 0;
-  font-size: 44px;
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: 0;
-  color: var(--text-primary);
-  animation: fadeSlideUp 0.5s ease-out 0.2s both;
-
-  @media (max-width: $breakpoint-mobile) {
-    font-size: 34px;
-  }
-}
-
-.heroCaring {
-  margin: $spacing-xs 0 0;
-  font-size: 15px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-  animation: fadeSlideUp 0.5s ease-out 0.3s both;
-}
-
-// ─── Hero Meta (right side) ─────────────────────────────
-
-.heroMeta {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: $spacing-sm;
-  flex-shrink: 0;
-  animation: fadeSlideUp 0.5s ease-out 0.35s both;
-
-  @media (max-width: $breakpoint-mobile) {
-    align-items: flex-start;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: $spacing-sm;
-  }
-}
-
-.dateTimeBlock {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-
-  @media (max-width: $breakpoint-mobile) {
-    align-items: flex-start;
-  }
-}
-
-.time {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--text-primary);
+  min-width: 0;
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
+  overflow-wrap: anywhere;
+
+  h1 {
+    font-size: 26px;
+    line-height: 1.3;
+  }
+
+  h2 {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  svg {
+    flex: none;
+  }
+  :is(a, button, summary):focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+    border-radius: $radius-sm;
+  }
 }
 
-.date {
-  font-size: 12px;
-  color: var(--text-secondary);
+.header,
+.heading,
+.links,
+.links a,
+.version,
+.sectionHeader,
+.issues,
+.issues a,
+.updated,
+.updated button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-sm;
 }
 
-// ─── Connection Pill ────────────────────────────────────
+.header,
+.sectionHeader {
+  justify-content: space-between;
+}
 
-.connectionPill {
+.heading {
+  column-gap: 14px;
+}
+
+.status {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
-  border-radius: $radius-full;
-  --glass-blur: 8px;
-  background: var(--glass-bg-secondary);
-  border: 1px solid var(--glass-border);
-  backdrop-filter: var(--glass-backdrop-filter);
-  -webkit-backdrop-filter: var(--glass-backdrop-filter);
-  font-size: 12px;
-}
-
-.statusDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: $gray-400;
-  flex-shrink: 0;
-
-  &.connected {
-    background: $success-color;
-    box-shadow: 0 0 6px rgba($success-color, 0.5);
-  }
-
-  &.connecting {
-    background: $warning-color;
-    animation: pulse 1s ease-in-out infinite;
-  }
-
-  &.disconnected {
-    background: $error-color;
-  }
-}
-
-.pillText {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.buildDate {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  text-align: right;
-
-  @media (max-width: $breakpoint-mobile) {
-    text-align: left;
-  }
-}
-
-// ─── Bento Stats Grid ───────────────────────────────────
-
-.statsSection {
-  position: relative;
-  z-index: 1;
-}
-
-.sectionHeading {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0;
-  color: var(--text-tertiary);
-  margin: 0 0 $spacing-md;
-}
-
-.bentoGrid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: auto auto;
-  gap: $spacing-md;
-
-  @media (max-width: 900px) {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  @media (max-width: 500px) {
-    grid-template-columns: 1fr;
-  }
-}
-
-.bentoCard {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
-  padding: $spacing-lg;
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--bg-primary) 86%, transparent),
-    color-mix(in srgb, var(--bg-secondary) 72%, transparent)
-  );
-  border: 1px solid color-mix(in srgb, var(--border-color) 66%, transparent);
-  border-radius: $radius-lg;
-  --glass-blur: 12px;
-  backdrop-filter: var(--glass-backdrop-filter);
-  -webkit-backdrop-filter: var(--glass-backdrop-filter);
-  box-shadow:
-    0 18px 42px rgb(0 0 0 / 0.12),
-    inset 0 1px 0 rgb(255 255 255 / 0.03);
-  text-decoration: none;
-  transition:
-    border-color $transition-fast,
-    box-shadow $transition-fast,
-    transform $transition-fast;
-  animation: cardEnter 0.4s ease-out both;
-
-  &:hover {
-    border-color: color-mix(in srgb, var(--border-hover) 82%, transparent);
-    box-shadow:
-      0 22px 48px rgb(0 0 0 / 0.16),
-      inset 0 1px 0 rgb(255 255 255 / 0.04);
-    transform: translateY(-2px);
-  }
-}
-
-// First card spans 2 rows — the "hero stat"
-.bentoLarge {
-  grid-row: 1 / 3;
-  justify-content: center;
-  background: linear-gradient(
-    160deg,
-    color-mix(in srgb, var(--primary-color) 8%, var(--bg-primary)),
-    color-mix(in srgb, var(--bg-primary) 84%, transparent)
-  );
-
-  .bentoValue {
-    font-size: 44px;
-  }
-
-  .bentoIcon {
-    width: 56px;
-    height: 56px;
-  }
-
-  @media (max-width: 900px) {
-    grid-row: auto;
-
-    .bentoValue {
-      font-size: 32px;
-    }
-
-    .bentoIcon {
-      width: 44px;
-      height: 44px;
-    }
-  }
-}
-
-.bentoIcon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: $radius-md;
-  background: color-mix(in srgb, var(--primary-color) 10%, var(--bg-secondary));
-  color: var(--primary-color);
-  transition: background $transition-fast;
-}
-
-.bentoCard:hover .bentoIcon {
-  background: color-mix(in srgb, var(--primary-color) 16%, var(--bg-secondary));
-}
-
-.bentoContent {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.bentoValue {
-  font-size: 28px;
-  font-weight: 800;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.bentoLabel {
+  color: var(--failure-badge-text);
   font-size: 13px;
-  color: var(--text-secondary);
-}
 
-.bentoSublabel {
-  font-size: 11px;
-  color: var(--text-secondary);
-  opacity: 0.7;
-  margin-top: 2px;
-}
-
-// ─── Config Pills Section ───────────────────────────────
-
-.configSection {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
-  animation: cardEnter 0.4s ease-out 0.5s both;
-}
-
-.configPillGrid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-sm;
-}
-
-.configPill {
-  display: inline-flex;
-  align-items: center;
-  gap: $spacing-sm;
-  padding: 6px 14px;
-  background: color-mix(in srgb, var(--bg-primary) 68%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border-color) 68%, transparent);
-  border-radius: $radius-full;
-  --glass-blur: 10px;
-  backdrop-filter: var(--glass-backdrop-filter);
-  -webkit-backdrop-filter: var(--glass-backdrop-filter);
-  font-size: 13px;
-  transition: border-color $transition-fast;
-
-  &:hover {
-    border-color: color-mix(in srgb, var(--border-hover) 82%, transparent);
-  }
-}
-
-.configPillWide {
-  flex-basis: 100%;
-  border-radius: $radius-md;
-}
-
-.configPillLabel {
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.configPillValue {
-  font-weight: 600;
-  color: var(--text-primary);
-
-  &.on {
-    color: $success-color;
+  &::before {
+    content: '';
+    background: currentColor;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
   }
 
-  &.off {
+  &[data-state='connected'] {
+    color: var(--success-badge-text);
+  }
+  &[data-state='connecting'] {
     color: var(--text-secondary);
   }
 }
 
-.configPillMono {
-  font-size: 12px;
-  font-family: $font-mono;
+.version,
+.muted,
+.updated {
   color: var(--text-secondary);
-  word-break: break-all;
-}
-
-// Config badges (routing strategy)
-.configBadge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 8px;
-  border-radius: $radius-full;
-  border: 1px solid var(--border-color);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.configBadgeRoundRobin {
-  color: var(--primary-color);
-  border-color: rgba($primary-color, 0.24);
-  background: rgba($primary-color, 0.12);
-}
-
-.configBadgeFillFirst {
-  color: $success-color;
-  border-color: rgba($success-color, 0.3);
-  background: rgba($success-color, 0.12);
-}
-
-.configBadgeRandom {
-  color: #9a5a00;
-  border-color: rgba(#d58a00, 0.32);
-  background: rgba(#d58a00, 0.12);
-}
-
-.configBadgeUnknown {
-  color: var(--text-secondary);
-  background: var(--bg-primary);
-}
-
-// ─── View More Link ─────────────────────────────────────
-
-.viewMoreLink {
-  display: inline-flex;
-  align-items: center;
   font-size: 13px;
-  color: var(--primary-color);
-  text-decoration: none;
-  margin-top: $spacing-xs;
-  transition: color $transition-fast;
+}
+
+.links a,
+.sectionHeader a,
+.details summary,
+.updated button {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  padding-block: 8px;
+  cursor: pointer;
 
   &:hover {
+    color: var(--text-primary);
     text-decoration: underline;
-    color: var(--primary-hover);
+    text-underline-offset: 3px;
   }
 }
 
-// ─── Animations ─────────────────────────────────────────
+.links {
+  column-gap: $spacing-md;
+}
 
-@keyframes heroEnter {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+.issues {
+  margin-block: -$spacing-sm;
+  column-gap: $spacing-lg;
+  padding: 8px 14px;
+  border-left: 3px solid var(--danger-color);
+  border-radius: $radius-sm;
+  background: var(--failure-badge-bg);
+  color: var(--failure-badge-text);
+  font-size: 14px;
+
+  a {
+    gap: 4px;
+    font-weight: 600;
+    min-height: 28px;
   }
 }
 
-@keyframes fadeSlideUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
+.issues a:hover,
+.version:hover {
+  text-decoration: underline;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+  background: var(--bg-primary);
+
+  a {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px clamp(14px, 2vw, 28px);
+    border-radius: $radius-md;
+
+    &:hover {
+      background: var(--bg-hover);
+      span {
+        color: var(--text-primary);
+      }
+    }
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+
+  span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $spacing-xs;
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+
+  strong {
+    display: block;
+    margin-top: 6px;
+    font-size: 28px;
+    line-height: 1.25;
+    font-weight: 600;
   }
 }
 
-@keyframes cardEnter {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.98);
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: clamp(24px, 4vw, 60px);
+}
+
+.sectionHeader {
+  border-bottom: 1px solid var(--border-primary);
+  padding-bottom: 5px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
+  min-height: 44px;
+  padding: 9px 0;
+  font-size: 14px;
+  border-bottom: 1px solid var(--border-color);
+
+  dd,
+  strong {
+    margin-left: auto;
+    text-align: right;
+    font-weight: 500;
+    max-width: 60%;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+
+  svg,
+  span {
+    color: var(--text-secondary);
   }
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
+a.row:hover {
+  background: var(--bg-hover);
+
+  span {
+    color: var(--text-primary);
   }
-  50% {
-    opacity: 0.5;
+}
+
+.details summary {
+  width: fit-content;
+}
+
+.updated {
+  margin-top: auto;
+  justify-content: flex-end;
+
+  button {
+    background: transparent;
+    border: 0;
+    padding-inline: $spacing-sm;
+
+    &:disabled {
+      cursor: wait;
+    }
+  }
+}
+
+@include tablet {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@include mobile {
+  .dashboard {
+    gap: $spacing-md;
+    h1 {
+      font-size: 23px;
+    }
+  }
+
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    a {
+      padding: 12px;
+    }
+    strong {
+      font-size: 24px;
+    }
+    span {
+      font-size: 13px;
+    }
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: $spacing-md;
+  }
+
+  .links {
+    column-gap: 12px;
+  }
+  .links a {
+    gap: 5px;
+  }
+  .row {
+    font-size: 13px;
+  }
+  .issues {
+    margin-block: 0;
   }
 }

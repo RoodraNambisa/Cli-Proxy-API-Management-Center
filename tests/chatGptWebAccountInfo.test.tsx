@@ -430,31 +430,33 @@ describe('ChatGPT Web account info and image quota', () => {
       managementKey: 'secret',
       timeout: 30_000,
     };
-    vi.spyOn(apiClient, 'captureConnection').mockReturnValue(connection);
+    const next = { ...connection, apiBase: 'https://new.example/v0/management' };
+    vi.spyOn(apiClient, 'captureConnection').mockReturnValue(next);
     vi.spyOn(apiClient, 'postAtConnection')
       .mockResolvedValueOnce({ ...createCompletedTask(), id: 'failed-task', state: 'running' })
       .mockResolvedValueOnce({ ...createCompletedTask(), id: 'missing-task', state: 'running' });
     const getAtConnection = vi
       .spyOn(apiClient, 'getAtConnection')
       .mockResolvedValueOnce({ ...createCompletedTask(), id: 'failed-task', state: 'failed' })
-      .mockRejectedValueOnce(Object.assign(new Error('not found'), { status: 404 }));
-    const get = vi
-      .spyOn(apiClient, 'get')
-      .mockResolvedValue({ ...createCompletedTask(), state: 'failed' });
+      .mockResolvedValueOnce({ ...createCompletedTask(), id: 'failed-task', state: 'failed' })
+      .mockRejectedValueOnce(Object.assign(new Error('not found'), { status: 404 }))
+      .mockResolvedValueOnce({ ...createCompletedTask(), id: 'missing-task', state: 'failed' });
 
-    await chatGptWebApi.startAccountInfoRefreshTask(['failed.json'], false);
+    await chatGptWebApi.startAccountInfoRefreshTask(['failed.json'], false, connection);
     await chatGptWebApi.getAccountInfoRefreshTask('failed-task');
     await chatGptWebApi.getAccountInfoRefreshTask('failed-task');
-    expect(getAtConnection).toHaveBeenCalledTimes(1);
-    expect(get).toHaveBeenCalledWith('/chatgpt-web/account-info/refresh-tasks/failed-task');
+    const failedPath = '/chatgpt-web/account-info/refresh-tasks/failed-task';
+    expect(getAtConnection).toHaveBeenNthCalledWith(1, connection, failedPath);
+    expect(getAtConnection).toHaveBeenNthCalledWith(2, next, failedPath);
 
-    await chatGptWebApi.startAccountInfoRefreshTask(['missing.json'], false);
+    await chatGptWebApi.startAccountInfoRefreshTask(['missing.json'], false, connection);
     await expect(chatGptWebApi.getAccountInfoRefreshTask('missing-task')).rejects.toMatchObject({
       status: 404,
     });
     await chatGptWebApi.getAccountInfoRefreshTask('missing-task');
-    expect(getAtConnection).toHaveBeenCalledTimes(2);
-    expect(get).toHaveBeenCalledWith('/chatgpt-web/account-info/refresh-tasks/missing-task');
+    const missingPath = '/chatgpt-web/account-info/refresh-tasks/missing-task';
+    expect(getAtConnection).toHaveBeenNthCalledWith(3, connection, missingPath);
+    expect(getAtConnection).toHaveBeenNthCalledWith(4, next, missingPath);
   });
 
   test('refreshes only eligible ChatGPT Web credentials', () => {
@@ -2360,7 +2362,13 @@ describe('ChatGPT Web account info and image quota', () => {
     );
     rerender({ visibleScopeKey: 'page-2', visibleNames: ['new-web.json'] });
 
-    await waitFor(() => expect(cancel).toHaveBeenCalledWith('old-auto-task'));
+    await waitFor(() =>
+      expect(cancel).toHaveBeenCalledWith(
+        'old-auto-task',
+        { followCanceling: false },
+        expect.any(Object)
+      )
+    );
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith(['new-web.json'], false, expect.any(Object))
     );
@@ -2420,12 +2428,20 @@ describe('ChatGPT Web account info and image quota', () => {
         await vi.advanceTimersByTimeAsync(300);
         await vi.advanceTimersByTimeAsync(1500);
       });
-      expect(getTask).toHaveBeenCalledWith(runningTask.id, expect.any(AbortSignal));
+      expect(getTask).toHaveBeenCalledWith(
+        runningTask.id,
+        expect.any(AbortSignal),
+        expect.any(Object)
+      );
       expect(pollSignal?.aborted).toBe(false);
 
       rerender({ visibleScopeKey: 'page-2', visibleNames: [] });
       expect(pollSignal?.aborted).toBe(true);
-      expect(cancel).toHaveBeenCalledWith(runningTask.id);
+      expect(cancel).toHaveBeenCalledWith(
+        runningTask.id,
+        { followCanceling: false },
+        expect.any(Object)
+      );
       await act(async () => {
         await Promise.resolve();
       });
@@ -2474,7 +2490,11 @@ describe('ChatGPT Web account info and image quota', () => {
       });
       expect(chatGptWebApi.startAccountInfoRefreshTask).toHaveBeenCalledTimes(1);
       rerender({ active: false });
-      expect(cancel).toHaveBeenCalledWith('manual-task');
+      expect(cancel).toHaveBeenCalledWith(
+        'manual-task',
+        { followCanceling: false },
+        expect.any(Object)
+      );
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1500);
         await refreshPromise;
@@ -2547,7 +2567,11 @@ describe('ChatGPT Web account info and image quota', () => {
     });
 
     expect(cancel).toHaveBeenCalledTimes(1);
-    expect(cancel).toHaveBeenCalledWith(runningTask.id);
+    expect(cancel).toHaveBeenCalledWith(
+      runningTask.id,
+      { followCanceling: false },
+      expect.any(Object)
+    );
     expect(getTask).not.toHaveBeenCalled();
     expect(reloadFiles).not.toHaveBeenCalled();
     expect(result.current.manualRefreshing).toBe(false);
@@ -2603,15 +2627,18 @@ describe('ChatGPT Web account info and image quota', () => {
     vi.useFakeTimers();
     try {
       vi.spyOn(chatGptWebApi, 'getAccountInfo').mockResolvedValue(createSnapshot());
+      const first = { apiBase: 'https://first.invalid', managementKey: '', timeout: 1000 };
+      const second = { ...first, apiBase: 'https://second.invalid' };
+      const capture = vi.spyOn(apiClient, 'captureConnection').mockReturnValue(first);
       const staleManualTask: ChatGptWebAccountInfoRefreshTask = {
-        id: 'stale-manual-task',
+        id: 'shared-id',
         state: 'running',
         total: 1,
         processed: 0,
         results: [{ name: 'old-selected.json', status: 'running' }],
       };
       const currentAutomaticTask: ChatGptWebAccountInfoRefreshTask = {
-        id: 'current-automatic-task',
+        id: staleManualTask.id,
         state: 'running',
         total: 1,
         processed: 0,
@@ -2640,12 +2667,7 @@ describe('ChatGPT Web account info and image quota', () => {
         .mockResolvedValue(completedAutomaticTask);
       const cancel = vi
         .spyOn(chatGptWebApi, 'cancelAccountInfoRefreshTask')
-        .mockImplementation(async (taskId) => ({
-          ...(taskId === staleManualTask.id ? staleManualTask : currentAutomaticTask),
-          state: 'canceled',
-          processed: 1,
-          canceled: 1,
-        }));
+        .mockResolvedValue({ ...staleManualTask, state: 'canceled', processed: 1, canceled: 1 });
       const reloadFiles = vi.fn().mockResolvedValue(undefined);
       const { result, rerender } = renderHook(
         ({ connectionGenerationKey, visibleNames, selectedNames }) =>
@@ -2673,8 +2695,9 @@ describe('ChatGPT Web account info and image quota', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(start).toHaveBeenCalledWith(['old-selected.json'], true, expect.any(Object));
+      expect(start).toHaveBeenCalledWith(['old-selected.json'], true, first);
 
+      capture.mockReturnValue(second);
       rerender({
         connectionGenerationKey: 'connection-2',
         visibleNames: ['new-visible.json'],
@@ -2683,21 +2706,121 @@ describe('ChatGPT Web account info and image quota', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(300);
       });
-      expect(start).toHaveBeenCalledWith(['new-visible.json'], false, expect.any(Object));
+      expect(start).toHaveBeenCalledWith(['new-visible.json'], false, second);
 
       await act(async () => {
         resolveStaleStart(staleManualTask);
         await staleRefresh;
       });
-      expect(cancel).toHaveBeenCalledWith(staleManualTask.id);
-      expect(cancel).not.toHaveBeenCalledWith(currentAutomaticTask.id);
+      expect(cancel).toHaveBeenCalledWith(staleManualTask.id, { followCanceling: false }, first);
+      expect(cancel).toHaveBeenCalledTimes(1);
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1500);
       });
-      expect(getTask).toHaveBeenCalledWith(currentAutomaticTask.id, expect.any(AbortSignal));
-      expect(cancel).not.toHaveBeenCalledWith(currentAutomaticTask.id);
+      expect(getTask).toHaveBeenCalledWith(
+        currentAutomaticTask.id,
+        expect.any(AbortSignal),
+        second
+      );
+      expect(cancel).toHaveBeenCalledTimes(1);
       expect(reloadFiles).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('does not repeat cancellation when the summary marks a refresh non-cancelable', async () => {
+    const id = 'already-canceling';
+    vi.spyOn(chatGptWebApi, 'getAccountInfo').mockResolvedValue(createSnapshot());
+    vi.spyOn(chatGptWebApi, 'startAccountInfoRefreshTask').mockResolvedValue({
+      id,
+      state: 'running',
+      task_summary: {
+        kind: 'account_info_refresh',
+        id,
+        status: 'running',
+        cancelable: false,
+        terminal: false,
+        progress: { processed: 0, total: 1 },
+      },
+    });
+    const cancel = vi.spyOn(chatGptWebApi, 'cancelAccountInfoRefreshTask');
+    const get = vi.spyOn(chatGptWebApi, 'getAccountInfoRefreshTask');
+    const { result, unmount } = renderHook(() =>
+      useChatGptWebAccountInfoRefresh({
+        active: true,
+        disabled: false,
+        selectedNames: ['web.json'],
+        reloadFiles: vi.fn(),
+      })
+    );
+    let refresh!: Promise<void>;
+    await act(async () => {
+      refresh = result.current.refreshSelected();
+      await Promise.resolve();
+    });
+    unmount();
+    await refresh;
+    expect(get).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  test('a late poll and failed cleanup on one server cannot disturb a new run with the same ID', async () => {
+    vi.useFakeTimers();
+    try {
+      const first = { apiBase: 'https://first.invalid', managementKey: '', timeout: 1000 };
+      const second = { ...first, apiBase: 'https://second.invalid' };
+      const capture = vi.spyOn(apiClient, 'captureConnection').mockReturnValue(first);
+      vi.spyOn(chatGptWebApi, 'getAccountInfo').mockResolvedValue(createSnapshot());
+      const running = { id: 'same-id', state: 'running' };
+      vi.spyOn(chatGptWebApi, 'startAccountInfoRefreshTask').mockResolvedValue(running);
+      let resolveOld!: (task: ChatGptWebAccountInfoRefreshTask) => void;
+      const get = vi
+        .spyOn(chatGptWebApi, 'getAccountInfoRefreshTask')
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          })
+        )
+        .mockResolvedValueOnce({ ...createCompletedTask(), id: running.id });
+      const cancel = vi
+        .spyOn(chatGptWebApi, 'cancelAccountInfoRefreshTask')
+        .mockRejectedValue(new Error('offline'));
+      const reloadFiles = vi.fn().mockResolvedValue(undefined);
+      const { result, rerender } = renderHook(
+        (connectionGenerationKey) =>
+          useChatGptWebAccountInfoRefresh({
+            active: true,
+            disabled: false,
+            connectionGenerationKey,
+            selectedNames: ['web.json'],
+            reloadFiles,
+          }),
+        { initialProps: 'old' }
+      );
+      let oldRun!: Promise<void>;
+      await act(async () => {
+        oldRun = result.current.refreshSelected();
+        await vi.advanceTimersByTimeAsync(1500);
+      });
+      capture.mockReturnValue(second);
+      rerender('new');
+      let newRun!: Promise<void>;
+      await act(async () => {
+        newRun = result.current.refreshSelected();
+        await vi.advanceTimersByTimeAsync(0);
+        resolveOld(running);
+        await oldRun;
+        await vi.advanceTimersByTimeAsync(1500);
+        await newRun;
+      });
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(cancel.mock.calls[0][2]).toBe(first);
+      expect(get.mock.calls.map(([, , scope]) => scope)).toEqual([first, second]);
+      expect(reloadFiles).toHaveBeenCalledOnce();
+      expect(useNotificationStore.getState().showNotification).toHaveBeenCalledOnce();
+      expect(result.current.manualLiveMessage).toContain('account_refresh_success');
     } finally {
       vi.useRealTimers();
     }
@@ -2760,8 +2883,16 @@ describe('ChatGPT Web account info and image quota', () => {
       expect(start).toHaveBeenCalledWith(['selected-web.json'], true, expect.any(Object));
 
       rerender({ disabled: true });
-      expect(cancel).toHaveBeenCalledWith(automaticTask.id);
-      expect(cancel).toHaveBeenCalledWith(manualTask.id);
+      expect(cancel).toHaveBeenCalledWith(
+        automaticTask.id,
+        { followCanceling: false },
+        expect.any(Object)
+      );
+      expect(cancel).toHaveBeenCalledWith(
+        manualTask.id,
+        { followCanceling: false },
+        expect.any(Object)
+      );
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(6000);
@@ -2891,7 +3022,11 @@ describe('ChatGPT Web account info and image quota', () => {
       resolveStart(runningTask);
       await refresh;
     });
-    expect(cancel).toHaveBeenCalledWith('unmount-manual-task');
+    expect(cancel).toHaveBeenCalledWith(
+      'unmount-manual-task',
+      { followCanceling: false },
+      expect.any(Object)
+    );
     expect(getTask).not.toHaveBeenCalled();
     expect(reloadFiles).not.toHaveBeenCalled();
   });
@@ -3201,7 +3336,7 @@ describe('ChatGPT Web account info and image quota', () => {
       const getTask = vi
         .spyOn(chatGptWebApi, 'getAccountInfoRefreshTask')
         .mockRejectedValueOnce(new Error('temporary disconnect'))
-        .mockResolvedValueOnce(createCompletedTask());
+        .mockResolvedValueOnce({ ...createCompletedTask(), id: runningTask.id });
       const cancel = vi.spyOn(chatGptWebApi, 'cancelAccountInfoRefreshTask');
       const reloadFiles = vi.fn().mockResolvedValue(undefined);
       const { result } = renderHook(() =>
@@ -3224,6 +3359,66 @@ describe('ChatGPT Web account info and image quota', () => {
       expect(getTask).toHaveBeenCalledTimes(2);
       expect(cancel).not.toHaveBeenCalled();
       expect(reloadFiles).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('checks the original connection once after a lost cancellation and trusts the terminal summary', async () => {
+    vi.useFakeTimers();
+    try {
+      const connection = { apiBase: 'https://first.invalid', managementKey: '', timeout: 1000 };
+      const capture = vi.spyOn(apiClient, 'captureConnection').mockReturnValue(connection);
+      vi.spyOn(chatGptWebApi, 'getAccountInfo').mockResolvedValue(createSnapshot());
+      const id = 'lost-cancel';
+      const start = vi
+        .spyOn(chatGptWebApi, 'startAccountInfoRefreshTask')
+        .mockResolvedValue({ id, state: 'running' });
+      const get = vi
+        .spyOn(chatGptWebApi, 'getAccountInfoRefreshTask')
+        .mockRejectedValueOnce(new Error('temporary'))
+        .mockRejectedValueOnce(new Error('temporary'))
+        .mockRejectedValueOnce(new Error('temporary'))
+        .mockResolvedValueOnce({
+          ...createCompletedTask(),
+          id,
+          state: 'running',
+          task_summary: {
+            id,
+            kind: 'account_info_refresh',
+            status: 'completed',
+            terminal: true,
+            cancelable: false,
+            progress: { processed: 1, total: 1, succeeded: 1 },
+          },
+        });
+      const cancel = vi
+        .spyOn(chatGptWebApi, 'cancelAccountInfoRefreshTask')
+        .mockRejectedValueOnce(new Error('response lost'));
+      const reloadFiles = vi.fn().mockResolvedValue(undefined);
+      const { result } = renderHook(() =>
+        useChatGptWebAccountInfoRefresh({
+          active: true,
+          disabled: false,
+          selectedNames: ['web.json'],
+          reloadFiles,
+        })
+      );
+      await act(async () => {
+        const refresh = result.current.refreshSelected();
+        capture.mockReturnValue({ ...connection, apiBase: 'https://second.invalid' });
+        await vi.advanceTimersByTimeAsync(4500);
+        await refresh;
+      });
+      expect(start).toHaveBeenCalledOnce();
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(cancel.mock.calls[0][2]).toBe(connection);
+      expect(get).toHaveBeenCalledTimes(4);
+      expect(get.mock.calls.every(([key, , scope]) => key === id && scope === connection)).toBe(
+        true
+      );
+      expect(reloadFiles).toHaveBeenCalledOnce();
+      expect(result.current.manualLiveMessage).toContain('account_refresh_success');
     } finally {
       vi.useRealTimers();
     }
@@ -3269,7 +3464,11 @@ describe('ChatGPT Web account info and image quota', () => {
       });
 
       expect(getTask).toHaveBeenCalledTimes(400);
-      expect(cancel).toHaveBeenCalledWith(runningTask.id);
+      expect(cancel).toHaveBeenCalledWith(
+        runningTask.id,
+        { followCanceling: false },
+        expect.any(Object)
+      );
       expect(result.current.manualRefreshing).toBe(false);
       expect(useNotificationStore.getState().showNotification).toHaveBeenCalledWith(
         'auth_files.chatgpt_web_account_refresh_failed',

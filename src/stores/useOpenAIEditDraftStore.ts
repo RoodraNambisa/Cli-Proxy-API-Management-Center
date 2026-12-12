@@ -5,13 +5,14 @@
  * - The app uses `PageTransition` with iOS-style stacked routes for `/ai-providers/*`.
  * - Entering `/ai-providers/openai/.../models` creates a new route layer, so component-local state
  *   inside the OpenAI edit layout is not shared between the edit screen and the model picker screen.
- * - This store makes the OpenAI edit draft shared across route layers keyed by provider index/new.
+ * - This store makes the OpenAI edit draft shared across route layers bound to the original connection and route target.
  */
 
 import type { SetStateAction } from 'react';
 import { create } from 'zustand';
 import type { OpenAIFormState } from '@/components/providers/types';
-import type { ModelInputModality } from '@/types/provider';
+import type { ModelInputModality, OpenAIProviderConfig } from '@/types/provider';
+import type { DraftSource } from '@/features/providers/editorDraft';
 import { buildApiKeyEntry } from '@/components/providers/utils';
 
 export type OpenAITestStatus = 'idle' | 'loading' | 'success' | 'error';
@@ -33,15 +34,23 @@ export type OpenAIEditBaseline = {
   apiKeyEntries: Array<{
     tiers?: string;
     apiKey: string;
+    credentialId?: string;
     weight: number | null;
     proxyUrl: string;
     headers: Array<{ key: string; value: string }>;
   }>;
-  models: Array<{ name: string; alias: string; displayName?: string; maxContextLength?: number; inputModalities?: ModelInputModality[] }>;
+  models: Array<{
+    name: string;
+    alias: string;
+    displayName?: string;
+    maxContextLength?: number;
+    inputModalities?: ModelInputModality[];
+  }>;
   testModel: string;
 };
 
 export type OpenAIEditDraft = {
+  source?: DraftSource<OpenAIProviderConfig>;
   initialized: boolean;
   baseline: OpenAIEditBaseline | null;
   form: OpenAIFormState;
@@ -68,7 +77,7 @@ interface OpenAIEditDraftState {
   clearDraft: (key: string) => void;
 }
 
-const resolveAction = <T,>(action: SetStateAction<T>, prev: T): T =>
+const resolveAction = <T>(action: SetStateAction<T>, prev: T): T =>
   typeof action === 'function' ? (action as (previous: T) => T)(prev) : action;
 
 const buildEmptyForm = (): OpenAIFormState => ({
@@ -135,7 +144,7 @@ export const useOpenAIEditDraftStore = create<OpenAIEditDraftState>((set, get) =
   initDraft: (key, draft) => {
     if (!key) return;
     const existing = get().drafts[key];
-    if (existing?.initialized) return;
+    if (!existing || existing.initialized) return;
     set((state) => ({
       drafts: {
         ...state.drafts,
@@ -147,7 +156,8 @@ export const useOpenAIEditDraftStore = create<OpenAIEditDraftState>((set, get) =
   setDraftBaseline: (key, baseline) => {
     if (!key) return;
     set((state) => {
-      const existing = state.drafts[key] ?? buildEmptyDraft();
+      const existing = state.drafts[key];
+      if (!existing) return state;
       return {
         drafts: {
           ...state.drafts,
@@ -160,7 +170,8 @@ export const useOpenAIEditDraftStore = create<OpenAIEditDraftState>((set, get) =
   setDraftForm: (key, action) => {
     if (!key) return;
     set((state) => {
-      const existing = state.drafts[key] ?? buildEmptyDraft();
+      const existing = state.drafts[key];
+      if (!existing) return state;
       const nextForm = resolveAction(action, existing.form);
       return {
         drafts: {
@@ -174,7 +185,8 @@ export const useOpenAIEditDraftStore = create<OpenAIEditDraftState>((set, get) =
   setDraftTestModel: (key, action) => {
     if (!key) return;
     set((state) => {
-      const existing = state.drafts[key] ?? buildEmptyDraft();
+      const existing = state.drafts[key];
+      if (!existing) return state;
       const nextValue = resolveAction(action, existing.testModel);
       return {
         drafts: {
@@ -188,7 +200,8 @@ export const useOpenAIEditDraftStore = create<OpenAIEditDraftState>((set, get) =
   setDraftTestStatus: (key, action) => {
     if (!key) return;
     set((state) => {
-      const existing = state.drafts[key] ?? buildEmptyDraft();
+      const existing = state.drafts[key];
+      if (!existing) return state;
       const nextValue = resolveAction(action, existing.testStatus);
       return {
         drafts: {
@@ -202,7 +215,8 @@ export const useOpenAIEditDraftStore = create<OpenAIEditDraftState>((set, get) =
   setDraftTestMessage: (key, action) => {
     if (!key) return;
     set((state) => {
-      const existing = state.drafts[key] ?? buildEmptyDraft();
+      const existing = state.drafts[key];
+      if (!existing) return state;
       const nextValue = resolveAction(action, existing.testMessage);
       return {
         drafts: {
@@ -216,7 +230,8 @@ export const useOpenAIEditDraftStore = create<OpenAIEditDraftState>((set, get) =
   setDraftKeyTestStatus: (draftKey, keyIndex, status) => {
     if (!draftKey) return;
     set((state) => {
-      const existing = state.drafts[draftKey] ?? buildEmptyDraft();
+      const existing = state.drafts[draftKey];
+      if (!existing) return state;
       const nextStatuses = [...existing.keyTestStatuses];
       nextStatuses[keyIndex] = status;
       return {
@@ -231,7 +246,8 @@ export const useOpenAIEditDraftStore = create<OpenAIEditDraftState>((set, get) =
   resetDraftKeyTestStatuses: (draftKey, count) => {
     if (!draftKey) return;
     set((state) => {
-      const existing = state.drafts[draftKey] ?? buildEmptyDraft();
+      const existing = state.drafts[draftKey];
+      if (!existing) return state;
       return {
         drafts: {
           ...state.drafts,

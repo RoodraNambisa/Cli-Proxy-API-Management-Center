@@ -428,6 +428,58 @@ describe('lightweight usage management API', () => {
     expect(patch).toHaveBeenCalledWith('/usage/prices', { models: prices }, { timeout: 60_000 });
   });
 
+  test('pins usage actions to their original connection and forwards the lifetime signal', async () => {
+    const get = vi.spyOn(apiClient, 'getAtConnection').mockResolvedValue({});
+    const post = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({});
+    const put = vi.spyOn(apiClient, 'putAtConnection').mockResolvedValue({});
+    const patch = vi.spyOn(apiClient, 'patchAtConnection').mockResolvedValue({});
+    const remove = vi.spyOn(apiClient, 'deleteAtConnection').mockResolvedValue({});
+    const connection = Object.freeze({ apiBase: 'fixture', managementKey: '', timeout: 500 });
+    const controller = new AbortController();
+    const request = { connection, signal: controller.signal };
+    const payload = { version: 1, usage: {} };
+    const models = {
+      alpha: { 'input-per-million': 1, 'output-per-million': 2, 'cached-input-per-million': 0 },
+    };
+    await usageApi.exportUsage(request);
+    await usageApi.importUsage(payload, request);
+    await usageApi.replaceUsagePrices(models, request);
+    await usageApi.patchUsagePrices(models, request);
+    await usageApi.deleteUsagePrice('alpha/beta', request);
+    await usageApi.clearUsagePrices(request);
+    await usageApi.clearUsage(request);
+
+    const target = { ...connection, timeout: 60_000 };
+    const options = { signal: controller.signal };
+    expect(get).toHaveBeenCalledWith(target, '/usage/export', options);
+    expect(post).toHaveBeenCalledWith(target, '/usage/import', payload, options);
+    expect(put).toHaveBeenCalledWith(target, '/usage/prices', { models }, options);
+    expect(patch).toHaveBeenCalledWith(target, '/usage/prices', { models }, options);
+    expect(remove).toHaveBeenNthCalledWith(1, target, '/usage/prices/alpha%2Fbeta', options);
+    expect(remove).toHaveBeenNthCalledWith(2, target, '/usage/prices', options);
+    expect(remove).toHaveBeenNthCalledWith(3, target, '/usage', options);
+    controller.abort();
+    expect(remove.mock.calls[2][2]?.signal?.aborted).toBe(true);
+  });
+
+  test('keeps legacy import, export and clear signatures and timeouts', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({});
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({});
+    const remove = vi.spyOn(apiClient, 'delete').mockResolvedValue({});
+    const payload = { version: 1, usage: {} };
+    const options = { timeout: 60_000 };
+    await usageApi.exportUsage();
+    await usageApi.importUsage(payload);
+    await usageApi.clearUsage();
+    await usageApi.clearUsagePrices();
+    await usageApi.deleteUsagePrice('alpha/beta');
+    expect(get).toHaveBeenCalledWith('/usage/export', options);
+    expect(post).toHaveBeenCalledWith('/usage/import', payload, options);
+    expect(remove).toHaveBeenNthCalledWith(1, '/usage', options);
+    expect(remove).toHaveBeenNthCalledWith(2, '/usage/prices', options);
+    expect(remove).toHaveBeenNthCalledWith(3, '/usage/prices/alpha%2Fbeta', options);
+  });
+
   test('maps legacy browser prices to shared server pricing fields', () => {
     expect(
       buildSharedModelPricesFromLegacy({

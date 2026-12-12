@@ -2,9 +2,12 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { IconTrash2 } from '@/components/ui/icons';
 
 interface ProviderListProps<T> {
   items: T[];
+  indices?: readonly number[];
+  rowLabel?: (item: T, index: number) => string;
   loading: boolean;
   keyField: (item: T, index: number) => string;
   renderContent: (item: T, index: number) => ReactNode;
@@ -24,6 +27,8 @@ interface ProviderListProps<T> {
 
 export function ProviderList<T>({
   items,
+  indices,
+  rowLabel,
   loading,
   keyField,
   renderContent,
@@ -52,13 +57,17 @@ export function ProviderList<T>({
 
   return (
     <div className={listClassName ?? 'item-list'}>
-      {items.map((item, index) => {
+      {(indices ?? items.map((_, index) => index)).map((index) => {
+        const item = items[index];
+        const label = rowLabel?.(item, index);
         const rowDisabled = getRowDisabled ? getRowDisabled(item, index) : false;
         return (
           <div
             key={keyField(item, index)}
             className={rowClassName ?? 'item-row'}
-            style={rowDisabled ? { opacity: 0.6 } : undefined}
+            role={label ? 'group' : undefined}
+            aria-label={label}
+            data-disabled={rowDisabled || undefined}
           >
             <div className={metaClassName ?? 'item-meta'}>{renderContent(item, index)}</div>
             <div className={actionsClassName ?? 'item-actions'}>
@@ -70,15 +79,17 @@ export function ProviderList<T>({
               >
                 {t('common.edit')}
               </Button>
+              {renderExtraActions ? renderExtraActions(item, index) : null}
               <Button
-                variant="danger"
+                variant="ghost"
+                title={deleteLabel || t('common.delete')}
+                aria-label={[deleteLabel || t('common.delete'), label].filter(Boolean).join(' ')}
                 size="sm"
                 onClick={() => onDelete(item, index)}
                 disabled={actionsDisabled}
               >
-                {deleteLabel || t('common.delete')}
+                <IconTrash2 size={16} />
               </Button>
-              {renderExtraActions ? renderExtraActions(item, index) : null}
             </div>
           </div>
         );

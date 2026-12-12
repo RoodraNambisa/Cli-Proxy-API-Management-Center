@@ -217,10 +217,10 @@ describe('configuration settings center', () => {
 
   test('opens Grok fields from search and keeps the login links behind a disclosure', () => {
     renderEditor('/config?section=provider-grok');
-    const search = screen.getByRole('searchbox', { name: 'Search configuration' });
+    const search = screen.getByRole('combobox', { name: 'Search configuration' });
     expect(screen.queryByRole('textbox', { name: 'max_output_tokens' })).toBeNull();
     fireEvent.change(search, { target: { value: 'xai.request-defaults' } });
-    fireEvent.click(within(search.parentElement!).getByRole('button', { name: /config_management.grok.parameters/ }));
+    fireEvent.click(within(search.parentElement!).getByRole('option', { name: /config_management.grok.parameters/ }));
     expect(screen.getByRole('textbox', { name: 'max_output_tokens' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /config_management.settings_center.grok.oauth/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /config_management.grok.login_diagnostics/ }));
@@ -286,7 +286,7 @@ describe('configuration settings center', () => {
   test('finds frontend visibility controls without treating them as backend YAML', () => {
     renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'Agent Identity' },
     });
     fireEvent.click(screen.getByText('Frontend feature visibility'));
@@ -299,7 +299,7 @@ describe('configuration settings center', () => {
   test('searches YAML keys and navigates across pages', () => {
     renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'request-body-audit' },
     });
     fireEvent.click(screen.getByText('request-body-audit'));
@@ -321,9 +321,9 @@ describe('configuration settings center', () => {
     const onChange = vi.fn();
     renderEditor('/config?section=global-basics', { onChange });
 
-    const search = screen.getByRole('searchbox', { name: 'Search configuration' });
+    const search = screen.getByRole('combobox', { name: 'Search configuration' });
     fireEvent.change(search, { target: { value: query } });
-    const results = within(search.parentElement!).getAllByRole('button');
+    const results = within(search.parentElement!).getAllByRole('option');
     expect(results[0].querySelector('code')?.textContent).toBe(path);
     expect(results[0].textContent).toContain(
       'config_management.visual.sections.network.priority_overrides'
@@ -349,7 +349,7 @@ describe('configuration settings center', () => {
     ['allow-remote', 'remote-management.allow-remote', 'config-remote-management'],
   ])('shows the matching YAML field %s for grouped settings', (query, path, target) => {
     renderEditor('/config?section=global-basics');
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: query },
     });
     fireEvent.click(screen.getByText(path, { selector: 'code' }));
@@ -359,7 +359,7 @@ describe('configuration settings center', () => {
   test('shows the matched capacity field and focuses its input inside the collapsed group', async () => {
     const onChange = vi.fn();
     renderEditor('/config?section=global-basics', { onChange });
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'max-in-flight' },
     });
 
@@ -380,7 +380,7 @@ describe('configuration settings center', () => {
 
   test('scrolls to the same field again when its search result is selected repeatedly', async () => {
     renderEditor('/config?section=global-basics');
-    const search = screen.getByRole('searchbox', { name: 'Search configuration' });
+    const search = screen.getByRole('combobox', { name: 'Search configuration' });
     for (let selection = 1; selection <= 2; selection += 1) {
       fireEvent.change(search, { target: { value: 'max-in-flight' } });
       fireEvent.click(screen.getByText('images.chatgpt-web.max-in-flight', { selector: 'code' }));
@@ -421,7 +421,7 @@ describe('configuration settings center', () => {
   test('searches fully qualified nested YAML keys', () => {
     renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'routing.fill-first-per-auth-rpm' },
     });
     fireEvent.click(screen.getByText('config_management.visual.sections.network.routing_strategy'));
@@ -432,7 +432,7 @@ describe('configuration settings center', () => {
   test('finds the error response rewrite editor by its nested YAML key', () => {
     renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'error-response-rewrites[].response-body' },
     });
     fireEvent.click(
@@ -447,7 +447,7 @@ describe('configuration settings center', () => {
   test('searches the generic request limiter by its displayed label', () => {
     renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'Request limit per credential' },
     });
     fireEvent.click(screen.getByText('Request limit per credential'));
@@ -460,7 +460,7 @@ describe('configuration settings center', () => {
   test('uses a catalog parent key to find newly added nested keys', () => {
     renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'auth-maintenance.scan-interval-seconds' },
     });
     fireEvent.click(screen.getByText('config_management.visual.sections.maintenance.title'));
@@ -473,7 +473,7 @@ describe('configuration settings center', () => {
   test('scrolls a concrete control when a search target uses display contents', async () => {
     renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'routing.strategy' },
     });
     fireEvent.click(screen.getByText('routing.strategy'));
@@ -883,7 +883,7 @@ describe('configuration settings center', () => {
         active ? <div id="config-chatgpt-web-sentinel">Sentinel configuration panel</div> : null,
     });
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'chatgpt-web.sentinel.sdk-workers' },
     });
     fireEvent.click(screen.getByText('chatgpt_web.sentinel.title'));
@@ -897,7 +897,7 @@ describe('configuration settings center', () => {
   test('searches account-info diagnostics keys and opens the ChatGPT Web config page', () => {
     renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'chatgpt-web.account-info.diagnostics-enabled' },
     });
     fireEvent.click(screen.getByText('chatgpt_web.account_info.title'));
@@ -910,7 +910,7 @@ describe('configuration settings center', () => {
   test('searches ChatGPT Web image resize leaf keys', () => {
     renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'images.chatgpt-web.max-image-response-megabytes' },
     });
     fireEvent.click(screen.getAllByText('Image aspect ratio and output size')[0]!);
@@ -928,7 +928,7 @@ describe('configuration settings center', () => {
   test('searches the remote image download mode and opens its disclosure', () => {
     renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'images.chatgpt-web.remote-image-url-download-mode' },
     });
     fireEvent.click(screen.getAllByText('Remote image URLs')[0]!);
@@ -944,7 +944,7 @@ describe('configuration settings center', () => {
   test('searches login proxy and fallback Usage keys on the ChatGPT Web config page', () => {
     const view = renderEditor('/config?section=global-basics');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'chatgpt-web.login-proxy.url-template' },
     });
     fireEvent.click(screen.getByText('chatgpt_web.login_proxy.title'));
@@ -954,7 +954,7 @@ describe('configuration settings center', () => {
 
     view.unmount();
     renderEditor('/config?section=global-basics');
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search configuration' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search configuration' }), {
       target: { value: 'chatgpt-web.image-usage.fallback-usage.output-image-tokens' },
     });
     fireEvent.click(screen.getByText('chatgpt_web.usage_cache.title'));

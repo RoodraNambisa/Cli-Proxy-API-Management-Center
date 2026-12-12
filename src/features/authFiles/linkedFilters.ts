@@ -1,6 +1,6 @@
 import type { AuthFileItem } from '@/types';
 import { resolveCodexPlanType } from '@/utils/quota';
-import { parsePriorityValue } from './constants';
+import { normalizeProviderKey, parsePriorityValue } from './constants';
 
 export const ALL_PLAN_FILTER = 'all';
 export const ALL_PRIORITY_FILTER = 'all';
@@ -42,5 +42,24 @@ export const getAvailablePriorityFilters = (files: readonly AuthFileItem[]): str
     priorities.add(priority);
   });
 
-  return Array.from(priorities).sort((a, b) => b - a).map(String);
+  return Array.from(priorities)
+    .sort((a, b) => b - a)
+    .map(String);
 };
+
+export function matchesAuthFileRecovery(
+  file: AuthFileItem,
+  state: string,
+  prefiltered = false
+): boolean {
+  if (state === 'all') return true;
+  if (normalizeProviderKey(String(file.provider || file.type || '')) !== 'chatgpt-web')
+    return false;
+  // Selection descriptors may omit recovery state after server-side filtering.
+  if (prefiltered && file.account_info_recovery_state == null) return true;
+  return (
+    (String(file.account_info_recovery_state ?? '')
+      .trim()
+      .toLowerCase() || 'idle') === state
+  );
+}

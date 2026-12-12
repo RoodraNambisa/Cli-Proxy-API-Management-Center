@@ -5,12 +5,15 @@ import {
   LATENCY_SOURCE_FIELD,
   formatCompactNumber,
   formatDurationMs,
-  formatUsd,
   type ModelStatsSummary,
 } from '@/utils/usage';
+import { formatDetailCost, type CostStatus } from '@/utils/usage/costs';
 import styles from '@/pages/UsagePage.module.scss';
 
-export type ModelStat = ModelStatsSummary;
+export type ModelStat = Omit<ModelStatsSummary, 'cost'> & {
+  cost: number | null;
+  costStatus?: CostStatus;
+};
 
 export interface ModelStatsCardProps {
   modelStats: ModelStat[];
@@ -33,7 +36,7 @@ interface ModelStatWithRate extends ModelStat {
 }
 
 export function ModelStatsCard({ modelStats, loading, hasPrices }: ModelStatsCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [sortKey, setSortKey] = useState<SortKey>('requests');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const latencyHint = t('usage_stats.latency_unit_hint', {
@@ -96,7 +99,7 @@ export function ModelStatsCard({ modelStats, loading, hasPrices }: ModelStatsCar
         <>
           {hasLatencyData && <div className={styles.detailsNote}>{latencyHint}</div>}
           <div className={styles.detailsScroll}>
-            <div className={styles.tableWrapper}>
+            <div className={styles.tableWrapper} role="region" tabIndex={0} aria-label={t('usage_stats.models')}>
               <table className={styles.table}>
                 <thead>
                   <tr>
@@ -210,7 +213,9 @@ export function ModelStatsCard({ modelStats, loading, hasPrices }: ModelStatsCar
                           '--'
                         )}
                       </td>
-                      {hasPrices && <td>{stat.cost > 0 ? formatUsd(stat.cost) : '--'}</td>}
+                      {hasPrices && (
+                        <td>{formatDetailCost(stat.cost, stat.costStatus, i18n.language, t)}</td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

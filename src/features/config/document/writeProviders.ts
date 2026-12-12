@@ -1,0 +1,334 @@
+import { isAlias, isMap, isScalar, type YAMLMap } from 'yaml';
+import { timeContextDefaults } from '@/features/proxyIp/settings';
+import { writeCodexServiceTiers } from '@/utils/codexServiceTiers';
+import { normalizeCodexBaseUrl } from '@/utils/codexUpstream';
+import { writeResponseGuard } from '@/utils/codexResponseGuard';
+import { writeCodexState } from '@/utils/codexStateOverride';
+import { writeCodexQuotaAutoDisable } from '@/utils/codexQuotaAutoDisable';
+import { writeGrokConfig } from '@/utils/grokConfig';
+import { writeCodexLiveMediaYaml } from '@/utils/codexLiveMedia';
+import { detachErrorRuleAliases, readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
+import {
+  asRecord,
+  deleteIfMapEmpty,
+  setBooleanInDoc,
+  setStringInDoc,
+  setIntFromStringInDoc,
+  type YamlDocument,
+} from '@/features/config/document/yaml';
+import { catalogSourceFields } from '@/features/config/document/modelCatalog';
+import type { WriteContext } from '@/features/config/document/writeContext';
+
+// Rename only an edited legacy key, keeping the pair and its comments in place.
+function canonicalKey(doc: YamlDocument, parent: string[], key: string, alias: string) {
+  const map = doc.getIn(parent, true);
+  if (!isMap(map) || !map.has(alias)) return;
+  if (map.has(key)) {
+    const previous = map.get(alias, true);
+    if (!isScalar(previous) || previous.anchor) detachErrorRuleAliases(doc, previous);
+    map.delete(alias);
+  } else {
+    const pair = map.items.find((item) => isScalar(item.key) && item.key.value === alias);
+    if (pair && isScalar(pair.key)) pair.key.value = key;
+  }
+}
+
+// A deleted override must not fall back to its old value from a merge.
+function expandMerge(doc: YamlDocument, map: YAMLMap, inherited: unknown) {
+  detachErrorRuleAliases(doc, map.get('<<', true));
+  map.delete('<<');
+  for (const [field, value] of Object.entries(asRecord(inherited) ?? {})) {
+    if (!map.has(field)) map.set(field, doc.createNode(value));
+  }
+}
+
+// YAML merges are shallow. Only materialize inherited maps when editing them.
+function prepareMap(doc: YamlDocument, key: string, alias?: string) {
+  if (alias && !doc.hasIn([key])) canonicalKey(doc, [], key, alias);
+  const node = doc.getIn([key], true);
+  if (isMap(node)) {
+    if (node.anchor) detachErrorRuleAliases(doc, node);
+    if (key === 'codex' && node.has('<<')) {
+      expandMerge(doc, node, readMergedYamlField(doc, [key]));
+    }
+    return;
+  }
+  const inherited = isAlias(node) || doc.hasIn(['<<']) ? readMergedYamlField(doc, [key]) : null;
+  doc.setIn([key], doc.createNode(asRecord(inherited) ?? {}));
+}
+
+const booleanPolicies = [
+  ['codexAllowClientServiceTier', 'allow-client-service-tier', 'allowClientServiceTier'],
+  ['codexPassthroughPromptCacheKey', 'passthrough-prompt-cache-key', 'passthroughPromptCacheKey'],
+  ['codexStreamBootstrapBuffering', 'stream-bootstrap-buffering', 'streamBootstrapBuffering'],
+  ['codexResponseSteering', 'response-steering', 'responseSteering'],
+  ['codexEstimateClaudeInputTokens', 'estimate-claude-input-tokens', 'estimateClaudeInputTokens'],
+  ['codexObserveQuota', 'observe-quota', 'observeQuota'],
+  [
+    'codexOrphanDelegationCompatibility',
+    'orphan-delegation-compatibility',
+    'orphanDelegationCompatibility',
+  ],
+  ['codexOptimizeMultiAgentV2', 'optimize-multi-agent-v2', 'optimizeMultiAgentV2'],
+] as const;
+
+export function writeProviders({ doc, values, baselineValues, dirtyFields }: WriteContext) {
+  // setIn updates anchored scalars in place. Keep existing consumers on the old value.
+  const scalarPath = (...path: string[]) => {
+    const node = doc.getIn(path, true);
+    if (isScalar(node) && node.anchor) detachErrorRuleAliases(doc, node);
+    return path;
+  };
+
+  if (dirtyFields.has('grok')) writeGrokConfig(doc, values.grok, baselineValues.grok);
+  if (dirtyFields.has('proxyUrl')) setStringInDoc(doc, scalarPath('proxy-url'), values.proxyUrl);
+  if (dirtyFields.has('forceModelPrefix'))
+    setBooleanInDoc(doc, scalarPath('force-model-prefix'), values.forceModelPrefix);
+  if (dirtyFields.has('requestRetry'))
+    setIntFromStringInDoc(doc, scalarPath('request-retry'), values.requestRetry);
+  if (dirtyFields.has('maxRetryCredentials'))
+    setIntFromStringInDoc(doc, scalarPath('max-retry-credentials'), values.maxRetryCredentials);
+  if (dirtyFields.has('maxRetryInterval'))
+    setIntFromStringInDoc(doc, scalarPath('max-retry-interval'), values.maxRetryInterval);
+
+  const changedSources = catalogSourceFields.filter(([field]) => dirtyFields.has(field));
+  if (changedSources.length) {
+    prepareMap(doc, 'models');
+    for (const [field, key] of changedSources) {
+      doc.setIn(scalarPath('models', key), values[field].trim());
+    }
+  }
+
+  let codexReady = false;
+  const prepareCodex = () => {
+    if (!codexReady) prepareMap(doc, 'codex');
+    codexReady = true;
+  };
+  const setCodex = (key: string, value: boolean | string | undefined, alias?: string) => {
+    prepareCodex();
+    if (alias) canonicalKey(doc, ['codex'], key, alias);
+    const path = scalarPath('codex', key);
+    if (value === undefined) doc.deleteIn(path);
+    else doc.setIn(path, value);
+  };
+
+  // A null canonical value means false. Remove a contradictory legacy key
+  // so older readers cannot accidentally enable the option on the next save.
+  for (const [field, name, alias] of booleanPolicies) {
+    if (
+      dirtyFields.has(field) ||
+      (doc.getIn(['codex', name]) === null && doc.hasIn(['codex', alias]))
+    ) {
+      setCodex(name, values[field], alias);
+    }
+  }
+
+  // Reuse each section's validation and conversion, but retain the original
+  // YAML nodes (including comments) for fields the user did not edit.
+  function writeSection<T extends object>(key: string, before: T, after: T, write: () => void) {
+    prepareCodex();
+    if (key === 'live-media-relay' && !doc.hasIn(['codex', key]))
+      canonicalKey(doc, ['codex'], key, 'liveMediaRelay');
+    const path = ['codex', key];
+    const original = doc.getIn(path, true);
+    const inherited =
+      isAlias(original) || (isMap(original) && original.has('<<'))
+        ? asRecord(readMergedYamlField(doc, ['codex']))?.[key]
+        : null;
+    write();
+    const converted = doc.getIn(path, true);
+    doc.setIn(path, isMap(original) ? original : doc.createNode(asRecord(inherited) ?? {}));
+    for (const name of Object.keys({ ...before, ...after })) {
+      const field = name as keyof T;
+      if (
+        before[field] === after[field] ||
+        JSON.stringify(before[field]) === JSON.stringify(after[field])
+      )
+        continue;
+      const yamlKey =
+        key === 'live-media-relay' ? name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) : name;
+      if (name !== yamlKey) canonicalKey(doc, path, yamlKey, name);
+      const value = isMap(converted) ? converted.get(yamlKey) : asRecord(converted)?.[yamlKey];
+      if (value === undefined) {
+        if (isMap(original) && original.has('<<')) expandMerge(doc, original, inherited);
+        doc.deleteIn([...path, yamlKey]);
+      } else doc.setIn([...path, yamlKey], value);
+    }
+    deleteIfMapEmpty(doc, path);
+  }
+
+  if (dirtyFields.has('codexTimeContext')) {
+    const context = values.codexTimeContext;
+    const keys = Object.keys(timeContextDefaults) as (keyof typeof context)[];
+    const changed = keys.filter((key) => context[key] !== baselineValues.codexTimeContext[key]);
+    if (changed.length) {
+      prepareCodex();
+      const path = ['codex', 'time-context'];
+      const node = doc.getIn(path, true);
+      if (isMap(node) && node.anchor) detachErrorRuleAliases(doc, node);
+      if (!isMap(node)) {
+        const codex = isAlias(node) ? asRecord(readMergedYamlField(doc, ['codex'])) : null;
+        doc.setIn(path, doc.createNode(asRecord(codex?.['time-context']) ?? {}));
+      }
+      for (const key of changed) doc.setIn(scalarPath(...path, key), context[key]);
+    }
+  }
+  if (dirtyFields.has('codexServiceTierRules')) {
+    prepareCodex();
+    writeCodexServiceTiers(doc, values.codexServiceTierRules);
+  }
+  if (dirtyFields.has('codexUpstreamRequestCompression'))
+    setCodex(
+      'upstream-request-compression',
+      values.codexUpstreamRequestCompression,
+      'upstreamRequestCompression'
+    );
+  if (dirtyFields.has('codexBaseUrl'))
+    setCodex(
+      'base-url',
+      normalizeCodexBaseUrl(values.codexBaseUrl) ?? values.codexBaseUrl,
+      'baseUrl'
+    );
+  if (dirtyFields.has('codexLiveEnabled'))
+    setCodex('live-enabled', values.codexLiveEnabled, 'liveEnabled');
+  if (dirtyFields.has('codexResponseGuard')) {
+    writeSection(
+      'response-guard',
+      baselineValues.codexResponseGuard,
+      values.codexResponseGuard,
+      () => writeResponseGuard(doc, values.codexResponseGuard)
+    );
+  }
+  if (dirtyFields.has('codexStateOverride')) {
+    writeSection(
+      'state-override',
+      baselineValues.codexStateOverride,
+      values.codexStateOverride,
+      () => writeCodexState(doc, values.codexStateOverride)
+    );
+  }
+  if (dirtyFields.has('codexAutoCookie')) setCodex('auto-cookie', values.codexAutoCookie);
+  if (dirtyFields.has('codexAutoCookieOverride'))
+    setCodex('auto-cookie-override', values.codexAutoCookieOverride);
+  if (dirtyFields.has('codexQuotaAutoDisable')) {
+    writeSection(
+      'quota-auto-disable',
+      baselineValues.codexQuotaAutoDisable,
+      values.codexQuotaAutoDisable,
+      () => writeCodexQuotaAutoDisable(doc, values.codexQuotaAutoDisable)
+    );
+  }
+  if (dirtyFields.has('codexLiveMediaRelay')) {
+    writeSection(
+      'live-media-relay',
+      baselineValues.codexLiveMediaRelay,
+      values.codexLiveMediaRelay,
+      () => writeCodexLiveMediaYaml(doc, values.codexLiveMediaRelay)
+    );
+  }
+  if (dirtyFields.has('codexIdentityConfuse'))
+    setCodex('identity-confuse', values.codexIdentityConfuse, 'identityConfuse');
+  if (dirtyFields.has('codexIdentityConfuseRequireSessionAffinity'))
+    setCodex(
+      'identity-confuse-require-session-affinity',
+      values.codexIdentityConfuseRequireSessionAffinity
+    );
+  if (dirtyFields.has('codexIdentityConfuseRestoreResponse'))
+    setCodex('identity-confuse-restore-response', values.codexIdentityConfuseRestoreResponse);
+  if (dirtyFields.has('codexStreamBootstrapTimeout'))
+    setCodex(
+      'stream-bootstrap-timeout',
+      values.codexStreamBootstrapTimeout.trim() || undefined,
+      'streamBootstrapTimeout'
+    );
+  if (dirtyFields.has('codexSpoofSessionIdentity'))
+    setCodex('spoof-session-identity', values.codexSpoofSessionIdentity, 'spoofSessionIdentity');
+  if (dirtyFields.has('codexTurnStatePolicy'))
+    setCodex('turn-state-policy', values.codexTurnStatePolicy, 'turnStatePolicy');
+  if (dirtyFields.has('codexEnforceSoftwareIdentity'))
+    setCodex(
+      'enforce-software-identity',
+      values.codexEnforceSoftwareIdentity,
+      'enforceSoftwareIdentity'
+    );
+  if (codexReady) {
+    deleteIfMapEmpty(doc, ['codex']);
+  }
+
+  const fingerprint = ['codex-fingerprint'];
+  const ja3Changed = dirtyFields.has('codexFingerprintJA3');
+  const forceChanged = dirtyFields.has('codexFingerprintForceHTTP1');
+  const imagesChanged = dirtyFields.has('codexFingerprintImagesForceHTTP1');
+  const poolChanged = dirtyFields.has('codexFingerprintSessionIdentityPoolSize');
+  const modeChanged = dirtyFields.has('codexFingerprintDefaultMode');
+  if (ja3Changed || forceChanged || imagesChanged || poolChanged || modeChanged) {
+    prepareMap(doc, fingerprint[0], 'codexFingerprint');
+    const ja3 = values.codexFingerprintJA3;
+    if (ja3Changed) {
+      canonicalKey(doc, fingerprint, 'ja3', 'JA3');
+      doc.setIn(scalarPath(...fingerprint, 'ja3'), ja3);
+      doc.deleteIn(scalarPath(...fingerprint, 'browser-headers'));
+      doc.deleteIn(scalarPath(...fingerprint, 'stabilize-per-account'));
+    }
+    if (forceChanged || (ja3Changed && ja3 && baselineValues.codexFingerprintForceHTTP1)) {
+      canonicalKey(doc, fingerprint, 'force-http1', 'forceHTTP1');
+      canonicalKey(doc, fingerprint, 'force-http1', 'forceHttp1');
+      doc.setIn(
+        scalarPath(...fingerprint, 'force-http1'),
+        !ja3 && values.codexFingerprintForceHTTP1
+      );
+    }
+    if (imagesChanged || (ja3Changed && ja3 && baselineValues.codexFingerprintImagesForceHTTP1)) {
+      canonicalKey(doc, fingerprint, 'images-force-http1', 'imagesForceHTTP1');
+      canonicalKey(doc, fingerprint, 'images-force-http1', 'imagesForceHttp1');
+      doc.setIn(
+        scalarPath(...fingerprint, 'images-force-http1'),
+        !ja3 && values.codexFingerprintImagesForceHTTP1
+      );
+    }
+    if (poolChanged) {
+      canonicalKey(doc, fingerprint, 'session-identity-pool-size', 'sessionIdentityPoolSize');
+      setIntFromStringInDoc(
+        doc,
+        scalarPath(...fingerprint, 'session-identity-pool-size'),
+        values.codexFingerprintSessionIdentityPoolSize
+      );
+    }
+    if (modeChanged) {
+      canonicalKey(doc, fingerprint, 'default-mode', 'defaultMode');
+      doc.setIn(scalarPath(...fingerprint, 'default-mode'), values.codexFingerprintDefaultMode);
+    }
+    deleteIfMapEmpty(doc, fingerprint);
+  }
+
+  const headers = ['codex-header-defaults'];
+  const userAgent = dirtyFields.has('codexHeaderDefaultsUserAgent');
+  const beta = dirtyFields.has('codexHeaderDefaultsBetaFeatures');
+  const originator = dirtyFields.has('codexHeaderDefaultsOriginator');
+  if (userAgent || beta || originator) {
+    prepareMap(doc, headers[0], 'codexHeaderDefaults');
+    if (userAgent) {
+      canonicalKey(doc, headers, 'user-agent', 'userAgent');
+      setStringInDoc(
+        doc,
+        scalarPath(...headers, 'user-agent'),
+        values.codexHeaderDefaultsUserAgent
+      );
+    }
+    if (beta) {
+      canonicalKey(doc, headers, 'beta-features', 'betaFeatures');
+      setStringInDoc(
+        doc,
+        scalarPath(...headers, 'beta-features'),
+        values.codexHeaderDefaultsBetaFeatures
+      );
+    }
+    if (originator)
+      setStringInDoc(
+        doc,
+        scalarPath(...headers, 'originator'),
+        values.codexHeaderDefaultsOriginator
+      );
+    deleteIfMapEmpty(doc, headers);
+  }
+}

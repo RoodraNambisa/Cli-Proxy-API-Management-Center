@@ -12,7 +12,7 @@ import type { RequestScopedErrorRule } from '@/types/requestScopedErrors';
  * AI provider management APIs.
  */
 
-import { apiClient } from './client';
+import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import {
   normalizeCodexAlphaSearch,
   normalizeCodexKeyConfig,
@@ -316,17 +316,38 @@ const updateManagedProvider = (
   });
 };
 
+const readList = (path: string, signal?: AbortSignal, connection?: ApiClientConnectionSnapshot) => {
+  if (connection) return apiClient.getAtConnection(connection, path, { signal });
+  return signal ? apiClient.get(path, { signal }) : apiClient.get(path);
+};
+
+type ProviderWrite = { connection: ApiClientConnectionSnapshot; signal: AbortSignal };
+
+const replaceList = (path: string, payload: unknown[], request?: ProviderWrite) =>
+  request
+    ? apiClient.putAtConnection(request.connection, path, payload, { signal: request.signal })
+    : apiClient.put(path, payload);
+
+const removeEntry = (path: string, request?: ProviderWrite) =>
+  request
+    ? apiClient.deleteAtConnection(request.connection, path, { signal: request.signal })
+    : apiClient.delete(path);
+
 export const providersApi = {
-  async getGeminiKeys(): Promise<GeminiKeyConfig[]> {
-    const data = await apiClient.get('/gemini-api-key');
+  async getGeminiKeys(
+    signal?: AbortSignal,
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<GeminiKeyConfig[]> {
+    const data = await readList('/gemini-api-key', signal, connection);
     const list = extractArrayPayload(data, 'gemini-api-key');
     return list.map((item) => normalizeGeminiKeyConfig(item)).filter(Boolean) as GeminiKeyConfig[];
   },
 
-  saveGeminiKeys: (configs: GeminiKeyConfig[]) =>
-    apiClient.put(
+  saveGeminiKeys: (configs: GeminiKeyConfig[], request?: ProviderWrite) =>
+    replaceList(
       '/gemini-api-key',
-      configs.map((item) => serializeGeminiKey(item))
+      configs.map((item) => serializeGeminiKey(item)),
+      request
     ),
 
   updateGeminiKey: (index: number, value: GeminiKeyConfig) =>
@@ -334,19 +355,23 @@ export const providersApi = {
       apiClient.patch('/gemini-api-key', { index, value: serializeGeminiKey(value, true) })
     ),
 
-  deleteGeminiKey: (apiKey: string, baseUrl?: string) =>
-    apiClient.delete(`/gemini-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`),
+  deleteGeminiKey: (apiKey: string, baseUrl?: string, request?: ProviderWrite) =>
+    removeEntry(`/gemini-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`, request),
 
-  async getInteractionsKeys(): Promise<GeminiKeyConfig[]> {
-    const data = await apiClient.get('/interactions-api-key');
+  async getInteractionsKeys(
+    signal?: AbortSignal,
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<GeminiKeyConfig[]> {
+    const data = await readList('/interactions-api-key', signal, connection);
     const list = extractArrayPayload(data, 'interactions-api-key');
     return list.map((item) => normalizeGeminiKeyConfig(item)).filter(Boolean) as GeminiKeyConfig[];
   },
 
-  saveInteractionsKeys: (configs: GeminiKeyConfig[]) =>
-    apiClient.put(
+  saveInteractionsKeys: (configs: GeminiKeyConfig[], request?: ProviderWrite) =>
+    replaceList(
       '/interactions-api-key',
-      configs.map((item) => serializeGeminiKey(item))
+      configs.map((item) => serializeGeminiKey(item)),
+      request
     ),
 
   updateInteractionsKey: (index: number, value: GeminiKeyConfig) =>
@@ -354,19 +379,23 @@ export const providersApi = {
       apiClient.patch('/interactions-api-key', { index, value: serializeGeminiKey(value, true) })
     ),
 
-  deleteInteractionsKey: (apiKey: string, baseUrl?: string) =>
-    apiClient.delete(`/interactions-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`),
+  deleteInteractionsKey: (apiKey: string, baseUrl?: string, request?: ProviderWrite) =>
+    removeEntry(`/interactions-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`, request),
 
-  async getCodexConfigs(): Promise<ProviderKeyConfig[]> {
-    const data = await apiClient.get('/codex-api-key');
+  async getCodexConfigs(
+    signal?: AbortSignal,
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<ProviderKeyConfig[]> {
+    const data = await readList('/codex-api-key', signal, connection);
     const list = extractArrayPayload(data, 'codex-api-key');
     return list.map((item) => normalizeCodexKeyConfig(item)).filter(Boolean) as ProviderKeyConfig[];
   },
 
-  saveCodexConfigs: (configs: ProviderKeyConfig[]) =>
-    apiClient.put(
+  saveCodexConfigs: (configs: ProviderKeyConfig[], request?: ProviderWrite) =>
+    replaceList(
       '/codex-api-key',
-      configs.map((item) => serializeCodexKey(item))
+      configs.map((item) => serializeCodexKey(item)),
+      request
     ),
 
   updateCodexConfig: (index: number, value: ProviderKeyConfig) =>
@@ -374,8 +403,8 @@ export const providersApi = {
       apiClient.patch('/codex-api-key', { index, value: serializeCodexKey(value, true) })
     ),
 
-  deleteCodexConfig: (apiKey: string, baseUrl?: string) =>
-    apiClient.delete(`/codex-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`),
+  deleteCodexConfig: (apiKey: string, baseUrl?: string, request?: ProviderWrite) =>
+    removeEntry(`/codex-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`, request),
 
   async getXaiConfigs(): Promise<ProviderKeyConfig[]> {
     const data = await apiClient.getAtConnection(apiClient.captureConnection(), '/xai-api-key');
@@ -404,18 +433,22 @@ export const providersApi = {
       `/xai-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`
     ),
 
-  async getClaudeConfigs(): Promise<ProviderKeyConfig[]> {
-    const data = await apiClient.get('/claude-api-key');
+  async getClaudeConfigs(
+    signal?: AbortSignal,
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<ProviderKeyConfig[]> {
+    const data = await readList('/claude-api-key', signal, connection);
     const list = extractArrayPayload(data, 'claude-api-key');
     return list
       .map((item) => normalizeProviderKeyConfig(item))
       .filter(Boolean) as ProviderKeyConfig[];
   },
 
-  saveClaudeConfigs: (configs: ProviderKeyConfig[]) =>
-    apiClient.put(
+  saveClaudeConfigs: (configs: ProviderKeyConfig[], request?: ProviderWrite) =>
+    replaceList(
       '/claude-api-key',
-      configs.map((item) => serializeProviderKey(item))
+      configs.map((item) => serializeProviderKey(item)),
+      request
     ),
 
   updateClaudeConfig: (index: number, value: ProviderKeyConfig) =>
@@ -423,21 +456,25 @@ export const providersApi = {
       apiClient.patch('/claude-api-key', { index, value: serializeProviderKey(value, true) })
     ),
 
-  deleteClaudeConfig: (apiKey: string, baseUrl?: string) =>
-    apiClient.delete(`/claude-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`),
+  deleteClaudeConfig: (apiKey: string, baseUrl?: string, request?: ProviderWrite) =>
+    removeEntry(`/claude-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`, request),
 
-  async getVertexConfigs(): Promise<ProviderKeyConfig[]> {
-    const data = await apiClient.get('/vertex-api-key');
+  async getVertexConfigs(
+    signal?: AbortSignal,
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<ProviderKeyConfig[]> {
+    const data = await readList('/vertex-api-key', signal, connection);
     const list = extractArrayPayload(data, 'vertex-api-key');
     return list
       .map((item) => normalizeProviderKeyConfig(item, { preserveMatchingAliases: true }))
       .filter(Boolean) as ProviderKeyConfig[];
   },
 
-  saveVertexConfigs: (configs: ProviderKeyConfig[]) =>
-    apiClient.put(
+  saveVertexConfigs: (configs: ProviderKeyConfig[], request?: ProviderWrite) =>
+    replaceList(
       '/vertex-api-key',
-      configs.map((item) => serializeVertexKey(item))
+      configs.map((item) => serializeVertexKey(item)),
+      request
     ),
 
   updateVertexConfig: (index: number, value: ProviderKeyConfig) =>
@@ -445,11 +482,14 @@ export const providersApi = {
       apiClient.patch('/vertex-api-key', { index, value: serializeVertexKey(value, true) })
     ),
 
-  deleteVertexConfig: (apiKey: string, baseUrl?: string) =>
-    apiClient.delete(`/vertex-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`),
+  deleteVertexConfig: (apiKey: string, baseUrl?: string, request?: ProviderWrite) =>
+    removeEntry(`/vertex-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`, request),
 
-  async getOpenAIProviders(): Promise<OpenAIProviderConfig[]> {
-    const data = await apiClient.get('/openai-compatibility');
+  async getOpenAIProviders(
+    signal?: AbortSignal,
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<OpenAIProviderConfig[]> {
+    const data = await readList('/openai-compatibility', signal, connection);
     const list = extractArrayPayload(data, 'openai-compatibility');
     return list
       .map((item) => normalizeOpenAIProvider(item))
@@ -486,6 +526,6 @@ export const providersApi = {
     });
   },
 
-  deleteOpenAIProvider: (name: string) =>
-    apiClient.delete(`/openai-compatibility?name=${encodeURIComponent(name)}`),
+  deleteOpenAIProvider: (name: string, request?: ProviderWrite) =>
+    removeEntry(`/openai-compatibility?name=${encodeURIComponent(name)}`, request),
 };

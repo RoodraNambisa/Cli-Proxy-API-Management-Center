@@ -1,477 +1,269 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { IconKey, IconBot, IconFileText, IconSatellite } from '@/components/ui/icons';
-import { useAuthStore, useConfigStore, useModelsStore } from '@/stores';
-import { apiKeysApi, providersApi, authFilesApi } from '@/services/api';
+import { shouldShowLogsNavigation } from '@/components/layout/navigation';
+import {
+  IconChevronRight,
+  IconChartLine,
+  IconRefreshCw,
+  IconScrollText,
+  IconSidebarQuota,
+} from '@/components/ui/icons';
+import { useDashboardStats } from '@/features/dashboard/useDashboardStats';
+import { useAuthStore, useConfigStore } from '@/stores';
+import type { Config } from '@/types';
 import styles from './DashboardPage.module.scss';
 
-interface QuickStat {
-  label: string;
-  value: number | string;
-  icon: React.ReactNode;
-  path: string;
-  loading?: boolean;
-  sublabel?: string;
-}
+const AUTH_FILE_PATH = '/auth-files?source=file';
 
-interface ProviderStats {
-  gemini: number | null;
-  codex: number | null;
-  claude: number | null;
-  openai: number | null;
-}
+const strategyKeys = new Map([
+  [
+    'weighted-round-robin',
+    'config_management.visual.sections.network.strategy_weighted_round_robin',
+  ],
+  ['round-robin', 'config_management.visual.sections.network.strategy_round_robin'],
+  ['fill-first', 'config_management.visual.sections.network.strategy_fill_first'],
+  ['random', 'config_management.visual.sections.network.strategy_random'],
+]);
 
-type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
+function CurrentConfig({ config }: { config: Config }) {
+  const { t } = useTranslation();
+  const strategy = config.routingStrategy?.trim();
+  const strategyKey = strategy && strategyKeys.get(strategy);
+  const onOff = (enabled?: boolean) => t(enabled ? 'common.enabled' : 'common.disabled');
+  const seconds = (value?: number) =>
+    value === undefined ? '—' : `${value}${t('dashboard.seconds_short')}`;
+  const interval = config.usageStatisticsPersistIntervalSeconds;
+  const persistence =
+    config.usageStatisticsPersistenceEnabled === false
+      ? t('common.disabled')
+      : interval !== undefined && interval <= 0
+        ? t('dashboard.usage_statistics_shutdown_only')
+        : seconds(interval);
+  const visible = [
+    [
+      'config-routing',
+      t('dashboard.routing_strategy'),
+      strategyKey ? t(strategyKey) : strategy || '—',
+    ],
+    [
+      'config-auth-maintenance',
+      t('config_management.visual.sections.maintenance.title'),
+      onOff(config.authMaintenance?.enable),
+    ],
+    ['config-usage-statistics', t('nav.usage_stats'), onOff(config.usageStatisticsEnabled)],
+    ['config-logging', t('console_overview.file_logging'), onOff(config.loggingToFile)],
+  ];
+  const more = [
+    ['config-system-mode', t('console_overview.debug'), onOff(config.debug)],
+    ['config-ws-auth', t('console_overview.ws_auth'), onOff(config.wsAuth)],
+    ['config-usage-statistics', t('dashboard.usage_statistics_persist_interval'), persistence],
+    ['config-request-retry', t('console_overview.retries'), String(config.requestRetry ?? 0)],
+    [
+      'config-max-retry-credentials',
+      t('console_overview.retry_credentials'),
+      config.maxRetryCredentials === 0
+        ? t('dashboard.max_retry_credentials_legacy')
+        : String(config.maxRetryCredentials ?? '—'),
+    ],
+    [
+      'config-max-retry-interval',
+      t('console_overview.retry_interval'),
+      seconds(config.maxRetryInterval),
+    ],
+  ];
+  if (config.proxyUrl) {
+    let proxy = t('common.enabled');
+    try {
+      const url = new URL(config.proxyUrl);
+      if (url.host) proxy = `${url.protocol}//${url.host}`;
+    } catch {
+      // Keep unparsed proxy credentials out of the overview.
+    }
+    more.push(['config-proxy-url', t('common.proxy_url'), proxy]);
+  }
 
-function getTimeOfDay(): TimeOfDay {
-  const hour = new Date().getHours();
-  if (hour >= 5 && hour < 12) return 'morning';
-  if (hour >= 12 && hour < 17) return 'afternoon';
-  if (hour >= 17 && hour < 21) return 'evening';
-  return 'night';
+  const row = ([id, label, value]: string[]) => (
+    <Link key={id} className={styles.row} to={`/config?section=${id}`}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+      <IconChevronRight size={14} />
+    </Link>
+  );
+
+  return (
+    <section>
+      <div className={styles.sectionHeader}>
+        <h2>{t('dashboard.current_config')}</h2>
+        <Link to="/config">{t('dashboard.edit_settings')}</Link>
+      </div>
+      {visible.map(row)}
+      <details className={styles.details}>
+        <summary>{t('console_overview.more_settings')}</summary>
+        {more.map(row)}
+      </details>
+    </section>
+  );
 }
 
 export function DashboardPage() {
   const { t, i18n } = useTranslation();
-  const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const serverVersion = useAuthStore((state) => state.serverVersion);
-  const serverBuildDate = useAuthStore((state) => state.serverBuildDate);
-  const apiBase = useAuthStore((state) => state.apiBase);
+  const connection = useAuthStore((state) => state.connectionStatus);
+  const version = useAuthStore((state) => state.serverVersion);
+  const buildDate = useAuthStore((state) => state.serverBuildDate);
   const config = useConfigStore((state) => state.config);
+  const configError = useConfigStore((state) => state.error);
+  const configLoading = useConfigStore((state) => state.loading);
+  const fetchConfig = useConfigStore((state) => state.fetchConfig);
+  const { stats, refreshing, refresh } = useDashboardStats();
+  const refreshOverview = () => refresh(fetchConfig(undefined, true));
+  const connected = connection === 'connected';
+  const status = connected
+    ? 'connected'
+    : connection === 'connecting'
+      ? 'connecting'
+      : 'disconnected';
 
-  const models = useModelsStore((state) => state.models);
-  const modelsLoading = useModelsStore((state) => state.loading);
-  const fetchModelsFromStore = useModelsStore((state) => state.fetchModels);
-
-  const [stats, setStats] = useState<{
-    apiKeys: number | null;
-    authFiles: number | null;
-  }>({
-    apiKeys: null,
-    authFiles: null,
-  });
-
-  const [providerStats, setProviderStats] = useState<ProviderStats>({
-    gemini: null,
-    codex: null,
-    claude: null,
-    openai: null,
-  });
-
-  const [loading, setLoading] = useState(true);
-
-  // Time-of-day state for dynamic greeting
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(getTimeOfDay);
-  const [currentTime, setCurrentTime] = useState(() => new Date());
-
-  const apiKeysCache = useRef<string[]>([]);
-
-  useEffect(() => {
-    apiKeysCache.current = [];
-  }, [apiBase, config?.apiKeys]);
-
-  // Update time every 60 seconds
-  useEffect(() => {
-    const id = setInterval(() => {
-      setTimeOfDay(getTimeOfDay());
-      setCurrentTime(new Date());
-    }, 60_000);
-    return () => clearInterval(id);
-  }, []);
-
-  const normalizeApiKeyList = (input: unknown): string[] => {
-    if (!Array.isArray(input)) return [];
-    const seen = new Set<string>();
-    const keys: string[] = [];
-
-    input.forEach((item) => {
-      const record =
-        item !== null && typeof item === 'object' && !Array.isArray(item)
-          ? (item as Record<string, unknown>)
-          : null;
-      const value =
-        typeof item === 'string'
-          ? item
-          : record
-            ? (record['api-key'] ?? record['apiKey'] ?? record.key ?? record.Key)
-            : '';
-      const trimmed = String(value ?? '').trim();
-      if (!trimmed || seen.has(trimmed)) return;
-      seen.add(trimmed);
-      keys.push(trimmed);
-    });
-
-    return keys;
+  const providers: Record<string, number | null> = {
+    ...stats?.providers,
+    ...(config?.interactionsApiKeys?.length && { Interactions: config.interactionsApiKeys.length }),
+    ...(config?.vertexApiKeys?.length && { Vertex: config.vertexApiKeys.length }),
+    ...(config?.xaiApiKeys?.length && { Grok: config.xaiApiKeys.length }),
   };
-
-  const resolveApiKeysForModels = useCallback(async () => {
-    if (apiKeysCache.current.length) {
-      return apiKeysCache.current;
-    }
-
-    const configKeys = normalizeApiKeyList(config?.apiKeys);
-    if (configKeys.length) {
-      apiKeysCache.current = configKeys;
-      return configKeys;
-    }
-
-    try {
-      const list = await apiKeysApi.list();
-      const normalized = normalizeApiKeyList(list);
-      if (normalized.length) {
-        apiKeysCache.current = normalized;
-      }
-      return normalized;
-    } catch {
-      return [];
-    }
-  }, [config?.apiKeys]);
-
-  const fetchModels = useCallback(async () => {
-    if (connectionStatus !== 'connected' || !apiBase) {
-      return;
-    }
-
-    try {
-      const apiKeys = await resolveApiKeysForModels();
-      const primaryKey = apiKeys[0];
-      await fetchModelsFromStore(apiBase, primaryKey);
-    } catch {
-      // Ignore model fetch errors on dashboard
-    }
-  }, [connectionStatus, apiBase, resolveApiKeysForModels, fetchModelsFromStore]);
-
-  useEffect(() => {
-    const fetchStats = async () => {
-      setLoading(true);
-      try {
-        const [keysRes, filesRes, geminiRes, codexRes, claudeRes, openaiRes] =
-          await Promise.allSettled([
-            apiKeysApi.list(),
-            authFilesApi.list(),
-            providersApi.getGeminiKeys(),
-            providersApi.getCodexConfigs(),
-            providersApi.getClaudeConfigs(),
-            providersApi.getOpenAIProviders(),
-          ]);
-
-        setStats({
-          apiKeys: keysRes.status === 'fulfilled' ? keysRes.value.length : null,
-          authFiles: filesRes.status === 'fulfilled' ? filesRes.value.files.length : null,
-        });
-
-        setProviderStats({
-          gemini: geminiRes.status === 'fulfilled' ? geminiRes.value.length : null,
-          codex: codexRes.status === 'fulfilled' ? codexRes.value.length : null,
-          claude: claudeRes.status === 'fulfilled' ? claudeRes.value.length : null,
-          openai: openaiRes.status === 'fulfilled' ? openaiRes.value.length : null,
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (connectionStatus === 'connected') {
-      fetchStats();
-      fetchModels();
-    } else {
-      setLoading(false);
-    }
-  }, [connectionStatus, fetchModels]);
-
-  // Calculate total provider keys only when all provider stats are available.
-  const providerStatsReady =
-    providerStats.gemini !== null &&
-    providerStats.codex !== null &&
-    providerStats.claude !== null &&
-    providerStats.openai !== null;
-  const hasProviderStats =
-    providerStats.gemini !== null ||
-    providerStats.codex !== null ||
-    providerStats.claude !== null ||
-    providerStats.openai !== null;
-  const totalProviderKeys = providerStatsReady
-    ? (providerStats.gemini ?? 0) +
-      (providerStats.codex ?? 0) +
-      (providerStats.claude ?? 0) +
-      (providerStats.openai ?? 0)
-    : 0;
-
-  const quickStats: QuickStat[] = [
-    {
-      label: t('dashboard.management_keys'),
-      value: stats.apiKeys ?? '-',
-      icon: <IconKey size={24} />,
-      path: '/config',
-      loading: loading && stats.apiKeys === null,
-      sublabel: t('nav.config_management'),
-    },
-    {
-      label: t('nav.ai_providers'),
-      value: loading ? '-' : providerStatsReady ? totalProviderKeys : '-',
-      icon: <IconBot size={24} />,
-      path: '/ai-providers',
-      loading: loading,
-      sublabel: hasProviderStats
-        ? t('dashboard.provider_keys_detail', {
-            gemini: providerStats.gemini ?? '-',
-            codex: providerStats.codex ?? '-',
-            claude: providerStats.claude ?? '-',
-            openai: providerStats.openai ?? '-',
-          })
-        : undefined,
-    },
-    {
-      label: t('nav.auth_files'),
-      value: stats.authFiles ?? '-',
-      icon: <IconFileText size={24} />,
-      path: '/auth-files',
-      loading: loading && stats.authFiles === null,
-      sublabel: t('dashboard.oauth_credentials'),
-    },
-    {
-      label: t('dashboard.available_models'),
-      value: modelsLoading ? '-' : models.length,
-      icon: <IconSatellite size={24} />,
-      path: '/system',
-      loading: modelsLoading,
-      sublabel: t('dashboard.available_models_desc'),
-    },
+  const counts = Object.values(providers);
+  const total = !stats
+    ? undefined
+    : counts.includes(null)
+      ? null
+      : counts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  const metrics = [
+    { label: t('nav.auth_files'), value: stats?.authFiles, path: AUTH_FILE_PATH },
+    { label: t('dashboard.available_models'), value: stats?.models, path: '/system' },
+    { label: t('console_overview.provider_configs'), value: total, path: '/ai-providers' },
+    { label: t('nav.api_keys'), value: stats?.apiKeys, path: '/config?section=config-api-keys' },
   ];
-
-  const routingStrategyRaw = config?.routingStrategy?.trim() || '';
-  const routingStrategyDisplay = !routingStrategyRaw
-    ? '-'
-    : routingStrategyRaw === 'weighted-round-robin'
-      ? t('basic_settings.routing_strategy_weighted_round_robin')
-    : routingStrategyRaw === 'round-robin'
-      ? t('basic_settings.routing_strategy_round_robin')
-      : routingStrategyRaw === 'fill-first'
-        ? t('basic_settings.routing_strategy_fill_first')
-        : routingStrategyRaw === 'random'
-          ? t('basic_settings.routing_strategy_random')
-          : routingStrategyRaw;
-  const routingStrategyBadgeClass = !routingStrategyRaw
-    ? styles.configBadgeUnknown
-    : routingStrategyRaw === 'round-robin' || routingStrategyRaw === 'weighted-round-robin'
-      ? styles.configBadgeRoundRobin
-      : routingStrategyRaw === 'fill-first'
-        ? styles.configBadgeFillFirst
-        : routingStrategyRaw === 'random'
-          ? styles.configBadgeRandom
-          : styles.configBadgeUnknown;
-  const authMaintenanceEnabled = config?.authMaintenance?.enable === true;
-  const usageStatisticsPersistenceEnabled =
-    config?.usageStatisticsPersistenceEnabled === undefined
-      ? true
-      : config.usageStatisticsPersistenceEnabled;
-  const usageStatisticsPersistInterval = config?.usageStatisticsPersistIntervalSeconds;
-  const usageStatisticsPersistDisplay = !usageStatisticsPersistenceEnabled
-    ? t('dashboard.setting_disabled')
-    : usageStatisticsPersistInterval === undefined
-      ? '-'
-      : usageStatisticsPersistInterval > 0
-        ? `${usageStatisticsPersistInterval}${t('dashboard.seconds_short')}`
-        : t('dashboard.usage_statistics_shutdown_only');
-  const maxRetryCredentials = config?.maxRetryCredentials;
-  const maxRetryCredentialsDisplay =
-    maxRetryCredentials === undefined
-      ? '-'
-      : maxRetryCredentials === 0
-        ? t('dashboard.max_retry_credentials_legacy')
-        : String(maxRetryCredentials);
-  const maxRetryInterval = config?.maxRetryInterval;
-  const maxRetryIntervalDisplay =
-    maxRetryInterval === undefined ? '-' : `${maxRetryInterval}${t('dashboard.seconds_short')}`;
-
-  // Derived time-based values
-  const greetingKey = `dashboard.greeting_${timeOfDay}`;
-  const caringKey = `dashboard.caring_${timeOfDay}`;
-
-  const formattedDate = currentTime.toLocaleDateString(i18n.language, {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
+  const failed = metrics.filter(({ value }) => value === null).map(({ label }) => label);
+  if (configError) failed.push(t('dashboard.current_config'));
+  const built = buildDate && new Date(buildDate);
+  const updated = stats?.updatedAt.toLocaleString(i18n.language, {
+    month: 'short',
     day: 'numeric',
-  });
-
-  const formattedTime = currentTime.toLocaleTimeString(i18n.language, {
     hour: '2-digit',
     minute: '2-digit',
   });
 
   return (
     <div className={styles.dashboard}>
-      {/* Decorative background orbs */}
-      <div className={styles.backgroundOrbs} aria-hidden="true">
-        <div className={styles.orb1} />
-        <div className={styles.orb2} />
-      </div>
-
-      {/* Hero welcome section */}
-      <section className={styles.hero}>
-        <span className={styles.heroWatermark} aria-hidden="true">
-          OVERVIEW
-        </span>
-        <div className={styles.heroContent}>
-          <span className={styles.heroGreeting}>{t(greetingKey)}</span>
-          <h1 className={styles.heroTitle}>{t('dashboard.welcome_back')}</h1>
-          <p className={styles.heroCaring}>{t(caringKey)}</p>
+      <header className={styles.header}>
+        <div className={styles.heading}>
+          <h1>{t('dashboard.title')}</h1>
+          <span className={styles.status} data-state={status} role="status">
+            {t(`common.${status}`)}
+          </span>
+          {(version || (built && Number.isFinite(built.getTime()))) && (
+            <Link to="/system" className={styles.version}>
+              {version && `v${version.trim().replace(/^[vV]+/, '')}`}
+              {built && Number.isFinite(built.getTime()) && (
+                <span>
+                  {t('console_overview.built', { date: built.toLocaleDateString(i18n.language) })}
+                </span>
+              )}
+            </Link>
+          )}
         </div>
-        <div className={styles.heroMeta}>
-          <div className={styles.dateTimeBlock}>
-            <span className={styles.time}>{formattedTime}</span>
-            <span className={styles.date}>{formattedDate}</span>
-          </div>
-          <div className={styles.connectionPill}>
-            <span
-              className={`${styles.statusDot} ${
-                connectionStatus === 'connected'
-                  ? styles.connected
-                  : connectionStatus === 'connecting'
-                    ? styles.connecting
-                    : styles.disconnected
-              }`}
-            />
-            <span className={styles.pillText}>
-              {serverVersion
-                ? `v${serverVersion.trim().replace(/^[vV]+/, '')}`
-                : t(
-                    connectionStatus === 'connected'
-                      ? 'common.connected'
-                      : connectionStatus === 'connecting'
-                        ? 'common.connecting'
-                        : 'common.disconnected'
-                  )}
-            </span>
-          </div>
-          {serverBuildDate && (
-            <span className={styles.buildDate}>
-              {new Date(serverBuildDate).toLocaleDateString(i18n.language)}
+        <nav className={styles.links} aria-label={t('dashboard.quick_actions')}>
+          <Link to="/quota">
+            <IconSidebarQuota size={16} />
+            {t('nav.quota_management')}
+          </Link>
+          <Link to="/usage">
+            <IconChartLine size={16} />
+            {t('nav.usage_stats')}
+          </Link>
+          {shouldShowLogsNavigation(config) && (
+            <Link to="/logs">
+              <IconScrollText size={16} />
+              {t('nav.logs')}
+            </Link>
+          )}
+        </nav>
+      </header>
+
+      {connected && (failed.length > 0 || stats?.attention || stats?.models === 0) ? (
+        <div className={styles.issues} role="status">
+          {Boolean(stats?.attention) && (
+            <Link to={AUTH_FILE_PATH}>
+              {t('console_overview.auth_issues', { count: stats?.attention })}
+              <IconChevronRight size={16} />
+            </Link>
+          )}
+          {stats?.models === 0 && (
+            <Link to="/system">
+              {t('console_overview.no_models')}
+              <IconChevronRight size={16} />
+            </Link>
+          )}
+          {failed.length > 0 && (
+            <span>
+              {t('console_overview.unavailable', {
+                sections: failed.join(i18n.language?.startsWith('zh') ? '、' : ', '),
+              })}
             </span>
           )}
         </div>
-      </section>
+      ) : null}
 
-      {/* Bento stats grid */}
-      <section className={styles.statsSection}>
-        <h2 className={styles.sectionHeading}>{t('dashboard.system_overview')}</h2>
-        <div className={styles.bentoGrid}>
-          {quickStats.map((stat, index) => (
-            <Link
-              key={stat.path}
-              to={stat.path}
-              className={`${styles.bentoCard} ${index === 0 ? styles.bentoLarge : ''}`}
-              style={{ animationDelay: `${index * 80}ms` }}
-            >
-              <div className={styles.bentoIcon}>{stat.icon}</div>
-              <div className={styles.bentoContent}>
-                <span className={styles.bentoValue}>{stat.loading ? '...' : stat.value}</span>
-                <span className={styles.bentoLabel}>{stat.label}</span>
-                {stat.sublabel && !stat.loading && (
-                  <span className={styles.bentoSublabel}>{stat.sublabel}</span>
-                )}
-              </div>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* Config pills section */}
-      {config && (
-        <section className={styles.configSection}>
-          <h2 className={styles.sectionHeading}>{t('dashboard.current_config')}</h2>
-          <div className={styles.configPillGrid}>
-            <div className={styles.configPill}>
-              <span className={styles.configPillLabel}>{t('basic_settings.debug_enable')}</span>
-              <span
-                className={`${styles.configPillValue} ${config.debug ? styles.on : styles.off}`}
-              >
-                {config.debug ? t('common.yes') : t('common.no')}
-              </span>
-            </div>
-            <div className={styles.configPill}>
-              <span className={styles.configPillLabel}>
-                {t('basic_settings.usage_statistics_enable')}
-              </span>
-              <span
-                className={`${styles.configPillValue} ${config.usageStatisticsEnabled ? styles.on : styles.off}`}
-              >
-                {config.usageStatisticsEnabled ? t('common.yes') : t('common.no')}
-              </span>
-            </div>
-            <div className={styles.configPill}>
-              <span className={styles.configPillLabel}>
-                {t('dashboard.usage_statistics_persist_interval')}
-              </span>
-              <span className={styles.configPillValue}>{usageStatisticsPersistDisplay}</span>
-            </div>
-            <div className={styles.configPill}>
-              <span className={styles.configPillLabel}>
-                {t('basic_settings.logging_to_file_enable')}
-              </span>
-              <span
-                className={`${styles.configPillValue} ${config.loggingToFile ? styles.on : styles.off}`}
-              >
-                {config.loggingToFile ? t('common.yes') : t('common.no')}
-              </span>
-            </div>
-            <div className={styles.configPill}>
-              <span className={styles.configPillLabel}>
-                {t('basic_settings.retry_count_label')}
-              </span>
-              <span className={styles.configPillValue}>{config.requestRetry ?? 0}</span>
-            </div>
-            <div className={styles.configPill}>
-              <span className={styles.configPillLabel}>
-                {t('basic_settings.max_retry_credentials_label')}
-              </span>
-              <span className={styles.configPillValue}>{maxRetryCredentialsDisplay}</span>
-            </div>
-            <div className={styles.configPill}>
-              <span className={styles.configPillLabel}>
-                {t('basic_settings.max_retry_interval_label')}
-              </span>
-              <span className={styles.configPillValue}>{maxRetryIntervalDisplay}</span>
-            </div>
-            <div className={styles.configPill}>
-              <span className={styles.configPillLabel}>{t('basic_settings.ws_auth_enable')}</span>
-              <span
-                className={`${styles.configPillValue} ${config.wsAuth ? styles.on : styles.off}`}
-              >
-                {config.wsAuth ? t('common.yes') : t('common.no')}
-              </span>
-            </div>
-            <div className={styles.configPill}>
-              <span className={styles.configPillLabel}>{t('dashboard.auth_maintenance')}</span>
-              <span
-                className={`${styles.configPillValue} ${
-                  authMaintenanceEnabled ? styles.on : styles.off
-                }`}
-              >
-                {authMaintenanceEnabled ? t('common.yes') : t('common.no')}
-              </span>
-            </div>
-            <div className={styles.configPill}>
-              <span className={styles.configPillLabel}>{t('dashboard.routing_strategy')}</span>
-              <span className={`${styles.configBadge} ${routingStrategyBadgeClass}`}>
-                {routingStrategyDisplay}
-              </span>
-            </div>
-            {config.proxyUrl && (
-              <div className={`${styles.configPill} ${styles.configPillWide}`}>
-                <span className={styles.configPillLabel}>
-                  {t('basic_settings.proxy_url_label')}
-                </span>
-                <span className={styles.configPillMono}>{config.proxyUrl}</span>
-              </div>
-            )}
-          </div>
-          <Link to="/config" className={styles.viewMoreLink}>
-            {t('dashboard.edit_settings')} →
+      <section
+        className={styles.metrics}
+        aria-label={t('dashboard.system_overview')}
+        aria-busy={refreshing}
+      >
+        {metrics.map(({ label, value, path }) => (
+          <Link key={path} to={path}>
+            <span>
+              {label}
+              <IconChevronRight size={15} />
+            </span>
+            <strong>
+              {value?.toLocaleString(i18n.language) ??
+                (value === undefined && refreshing ? '…' : '—')}
+            </strong>
           </Link>
+        ))}
+      </section>
+
+      <div className={styles.columns}>
+        <section>
+          <div className={styles.sectionHeader}>
+            <h2>{t('nav.ai_providers')}</h2>
+            <Link to="/ai-providers">{t('console_overview.manage')}</Link>
+          </div>
+          {stats ? (
+            <dl>
+              {Object.entries(providers).map(([provider, value]) => (
+                <div key={provider} className={styles.row}>
+                  <dt>{provider}</dt>
+                  <dd>{value?.toLocaleString(i18n.language) ?? '—'}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <span className={styles.muted}>{refreshing ? t('common.loading') : '—'}</span>
+          )}
         </section>
+        {config && <CurrentConfig config={config} />}
+      </div>
+      {connected && (
+        <div className={styles.updated}>
+          {stats && updated && (
+            <time dateTime={stats.updatedAt.toISOString()}>
+              {t('console_overview.updated', { date: updated })}
+            </time>
+          )}
+          <button type="button" onClick={refreshOverview} disabled={refreshing || configLoading}>
+            <IconRefreshCw size={14} />
+            {refreshing || configLoading ? t('common.loading') : t('common.refresh')}
+          </button>
+        </div>
       )}
     </div>
   );

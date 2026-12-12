@@ -64,8 +64,18 @@ const createSystemSnapshot = (): SystemMetricsSnapshot => ({
     heap_inuse_bytes: 2048,
     stack_inuse_bytes: 512,
     runtime_sys_bytes: 4096,
+    resident_set_bytes: 0,
+    resident_set_available: false,
     total_alloc_bytes: 8192,
+    allocation_bytes_per_second: 0,
     gc_cycles: 5,
+    gc_cycles_per_second: 0,
+    gc_pause_percent: 0,
+    process_cpu_percent: 0,
+    process_cpu_normalized_percent: 0,
+    process_cpu_available: false,
+    rate_sample_seconds: 0,
+    rates_available: false,
     last_gc_at: '2026-07-29T11:59:00Z',
   },
   filesystems: {
@@ -250,6 +260,13 @@ const createSystemSnapshot = (): SystemMetricsSnapshot => ({
     handler_scope: 'all_image_routes',
     chatgpt_web_scope: 'chatgpt_web_only_after_executor_selection',
     response_write_count_semantics: 'write_operations',
+    rolling: {
+      available: false,
+      requested_window_seconds: 0,
+      sample_seconds: 0,
+      history_samples: 0,
+      metrics: {},
+    },
     metrics: {
       route_request_total: {
         count: 10,
@@ -813,7 +830,8 @@ describe('system metrics and filesystem capacity', () => {
     vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockResolvedValue({} as never);
     vi.spyOn(useModelsStore.getState(), 'fetchModels').mockResolvedValue([]);
     render(<SystemPage />);
-    await screen.findByTestId('image-runtime-metrics');
+    await screen.findByTestId('image-task-diagnostics');
+    expect(screen.queryByTestId('image-runtime-metrics')).toBeNull();
     for (const key of ['startup.title', 'history_storage.title', 'metrics_title', 'control_panel_update_title', 'quick_links_title', 'models_title', 'clear_login_title']) {
       const title = screen.getByText(`system_info.${key}`);
       const card = title.closest('details')!;
@@ -822,6 +840,10 @@ describe('system metrics and filesystem capacity', () => {
       await waitFor(() => expect(card.open).toBe(true));
     }
     expect(screen.getByText('system_info.about_title').closest('details')).toBeNull();
+    await screen.findByTestId('image-runtime-metrics');
+    fireEvent.click(screen.getByText('system_info.metrics_title'));
+    await waitFor(() => expect(screen.queryByTestId('image-runtime-metrics')).toBeNull());
+    expect(screen.getByTestId('image-task-diagnostics')).toBeTruthy();
   });
 
   test('shows bounded image runtime capacity and compact phase diagnostics', async () => {
@@ -839,8 +861,12 @@ describe('system metrics and filesystem capacity', () => {
     render(<SystemPage />);
     expect(screen.getByText('v7.2.136-fork.1')).toBeTruthy();
     expect(screen.getByText('abcdef123456')).toBeTruthy();
+    fireEvent.click(screen.getByText('system_info.metrics_title'));
     const runtime = await screen.findByTestId('image-runtime-metrics');
     expect(within(runtime).getByText('system_info.image_runtime.title')).toBeTruthy();
+    expect(within(runtime).queryByText('system_info.image_runtime.bypassed_reservations')).toBeNull();
+    fireEvent.click(within(runtime).getByText('system_workspace.image_capacity'));
+    await within(runtime).findByText('system_info.image_runtime.bypassed_reservations');
     expect(within(runtime).getByText('128.0 MiB')).toBeTruthy();
     expect(within(runtime).getByText('/ 512.0 MiB')).toBeTruthy();
     expect(within(runtime).getAllByText('55 / 64').length).toBeGreaterThan(0);
@@ -901,7 +927,7 @@ describe('system metrics and filesystem capacity', () => {
     ).toBeTruthy();
     fireEvent.click(within(protocol).getByText('system_info.image_runtime.protocol_convergence'));
     expect(
-      within(protocol).getByText('system_info.image_runtime.protocol_metrics.task_ids_observed')
+      (await within(protocol).findByText('system_info.image_runtime.protocol_metrics.task_ids_observed'))
         .parentElement?.textContent
     ).toContain('41');
     expect(
@@ -922,7 +948,7 @@ describe('system metrics and filesystem capacity', () => {
 
     fireEvent.click(within(runtime).getByText('system_info.image_runtime.phases'));
     expect(
-      within(runtime).getByText('system_info.image_runtime.phase_names.route_request_total')
+      await within(runtime).findByText('system_info.image_runtime.phase_names.route_request_total')
     ).toBeTruthy();
     expect(within(runtime).getByText('system_info.image_runtime.phase_note')).toBeTruthy();
   });
@@ -980,7 +1006,11 @@ describe('system metrics and filesystem capacity', () => {
       const confirmation = useNotificationStore.getState().confirmation.options;
       expect(confirmation?.message).toBe('system_info.image_runtime.task_cancel_confirm_message');
       await act(async () => confirmation?.onConfirm());
-      expect(cancelTask).toHaveBeenCalledWith('task-safe-id');
+      const connection = vi.mocked(chatGptWebApi.getImageTasks).mock.calls[0][1];
+      expect(connection).toEqual(apiClient.captureConnection());
+      expect(cancelTask).toHaveBeenCalledWith('task-safe-id', connection);
+      expect(cancelTask.mock.calls[0][1]).toBe(connection);
+      expect(vi.mocked(chatGptWebApi.getImageTasks).mock.calls[1][1]).toBe(connection);
     }
   );
 
@@ -998,6 +1028,7 @@ describe('system metrics and filesystem capacity', () => {
     vi.spyOn(useModelsStore.getState(), 'fetchModels').mockResolvedValue([]);
 
     render(<SystemPage />);
+    fireEvent.click(screen.getByText('system_info.metrics_title'));
     const runtime = await screen.findByTestId('image-runtime-metrics');
     expect(within(runtime).getByText('system_info.image_runtime.unavailable')).toBeTruthy();
     expect(within(runtime).queryByTestId('image-protocol-convergence')).toBeNull();
@@ -1026,10 +1057,13 @@ describe('system metrics and filesystem capacity', () => {
     vi.spyOn(useModelsStore.getState(), 'fetchModels').mockResolvedValue([]);
 
     render(<SystemPage />);
+    fireEvent.click(screen.getByText('system_info.metrics_title'));
     const runtime = await screen.findByTestId('image-runtime-metrics');
-    const pollHeading = within(runtime)
-      .getAllByText('system_info.image_runtime.poll_slots')
-      .find((element) => element.tagName === 'H4');
+    fireEvent.click(within(runtime).getByText('system_workspace.image_capacity'));
+    const pollHeading = await within(runtime).findByRole('heading', {
+      name: 'system_info.image_runtime.poll_slots',
+      level: 4,
+    });
     expect(pollHeading).toBeTruthy();
     const pollPanel = pollHeading.closest('article');
     expect(pollPanel).not.toBeNull();
@@ -1066,7 +1100,7 @@ describe('system metrics and filesystem capacity', () => {
     vi.spyOn(useModelsStore.getState(), 'fetchModels').mockResolvedValue([]);
     let poll: (() => void) | undefined;
     const setInterval = vi.spyOn(window, 'setInterval').mockImplementation((handler) => {
-      if (typeof handler === 'function') poll = handler;
+      if (typeof handler === 'function') poll = () => handler();
       return 17;
     });
     const clearInterval = vi.spyOn(window, 'clearInterval').mockImplementation(() => undefined);
@@ -1106,11 +1140,15 @@ describe('system metrics and filesystem capacity', () => {
     expect(await screen.findByText('system_info.metrics_unsupported')).toBeTruthy();
     expect(getMetrics).toHaveBeenCalledTimes(1);
 
-    useAuthStore.setState((state) => ({
-      apiBase: 'http://new-metrics.test',
-      connectionGeneration: state.connectionGeneration + 1,
-    }));
+    await act(async () => {
+      useAuthStore.setState((state) => ({
+        apiBase: 'http://new-metrics.test',
+        connectionGeneration: state.connectionGeneration + 1,
+      }));
+    });
 
+    expect(screen.queryByText('system_info.metrics_unsupported')).toBeNull();
+    fireEvent.click(screen.getByText('system_info.metrics_title'));
     expect(await screen.findByText('/app')).toBeTruthy();
     expect(getMetrics).toHaveBeenCalledTimes(2);
   });

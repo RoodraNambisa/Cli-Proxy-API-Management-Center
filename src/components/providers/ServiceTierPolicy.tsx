@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { authFilesApi } from '@/services/api/authFiles';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import { useTranslation } from 'react-i18next';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
@@ -9,23 +10,29 @@ import {
   tierPolicies,
   inheritedTier,
   validTierModel,
+  tierModelId,
   setModelTier,
   type TierFields,
   type TierPolicy,
 } from '@/utils/serviceTierPolicy';
+import { ServiceTierPreview } from './ServiceTierPreview';
+import { IconChevronRight } from '@/components/ui/icons';
+import type { TierRows } from '@/hooks/useTierModelRows';
 import styles from './ServiceTierPolicy.module.scss';
 
 type Selection = {
+  id?: string;
   value?: TierPolicy | null;
   onChange: (value: TierPolicy) => void;
   disabled?: boolean;
   inheritLabel?: string;
   label?: string;
 };
-export function TierSelect({ value, onChange, disabled, inheritLabel, label }: Selection) {
+export function TierSelect({ id, value, onChange, disabled, inheritLabel, label }: Selection) {
   const { t } = useTranslation();
   return (
     <Select
+      id={id}
       fullWidth
       ariaLabel={label ?? t('tier_policy.title')}
       disabled={disabled}
@@ -40,6 +47,7 @@ export function TierSelect({ value, onChange, disabled, inheritLabel, label }: S
 }
 
 type Props = {
+  rows?: TierRows;
   fields: TierFields;
   parent?: TierFields;
   priority?: number | null;
@@ -61,11 +69,16 @@ function useInheritLabel({ fields, parent, priority }: Props, model?: string) {
   ].join(' · ');
 }
 
-export function TierModelSelect({ model, ...props }: Props & { model: string }) {
+export function TierModelSelect({
+  model,
+  index,
+  ...props
+}: Props & { model: string; index?: number }) {
   const { t } = useTranslation();
-  const name = model.trim();
+  const name = tierModelId(model);
+  const row = props.rows?.get(name);
   const inherit = useInheritLabel(props, name);
-  if (!validTierModel(name)) return null;
+  if (!validTierModel(name) || (row && row.index !== index)) return null;
   const value = props.fields['service-tier-models']?.[name];
   return (
     <div className={styles.row}>
@@ -73,6 +86,7 @@ export function TierModelSelect({ model, ...props }: Props & { model: string }) 
         {t('tier_policy.model')} · {name}
       </span>
       <TierSelect
+        id={row?.id}
         label={t('tier_policy.title') + ' · ' + name}
         disabled={props.disabled}
         inheritLabel={inherit}
@@ -83,23 +97,40 @@ export function TierModelSelect({ model, ...props }: Props & { model: string }) 
   );
 }
 
-export function TierEditor({
-  suggestions = [],
-  authName,
-  connection,
-  ...props
-}: Props & {
+type TierEditorProps = Props & {
   suggestions?: string[];
   authName?: string;
+  configId?: string;
   connection?: ApiClientConnectionSnapshot;
-}) {
+};
+
+export function TierEditor(props: TierEditorProps) {
+  const generation = useAuthStore((s) => s.connectionGeneration);
+  const key = JSON.stringify([generation, props.authName, props.configId]);
+  return <CredentialTierEditor key={key} {...props} />;
+}
+
+function CredentialTierEditor({
+  suggestions = [],
+  authName,
+  configId,
+  connection,
+  ...props
+}: TierEditorProps) {
   const { t } = useTranslation();
   const list = useId();
   const [draft, setDraft] = useState('');
   const [expanded, setExpanded] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const supported = useConfigStore(
+    (s) => s.config?.raw?.['service-tier-preview-supported'] === true
+  );
+  const target =
+    supported && (configId ? { config_id: configId } : authName ? { name: authName } : undefined);
+  const active = Boolean(expanded || (target && previewing));
   const [catalog, setCatalog] = useState<{ name: string; models: string[] }>();
   useEffect(() => {
-    if (!expanded || !authName || catalog?.name === authName) return;
+    if (!active || !authName || catalog?.name === authName) return;
     const controller = new AbortController();
     authFilesApi
       .getModelsForAuthFile(authName, connection, controller.signal)
@@ -114,13 +145,13 @@ export function TierEditor({
         /* Manual IDs remain available for credentials without a registered catalog. */
       });
     return () => controller.abort();
-  }, [expanded, authName, connection, catalog?.name]);
+  }, [active, authName, connection, catalog?.name]);
   const { fields, disabled, onChange } = props;
   const models = Object.keys(fields['service-tier-models'] ?? {});
   const policy = fields['service-tier-policy'];
   const inherit = useInheritLabel(props);
-  const model = draft.trim();
-  const invalid = !!model && !validTierModel(model);
+  const model = tierModelId(draft);
+  const invalid = Boolean(draft.trim()) && (!validTierModel(model) || /\s/.test(draft.trim()));
   const exists = models.includes(model);
   return (
     <div className={styles.editor}>
@@ -140,9 +171,48 @@ export function TierEditor({
         {expanded && (
           <>
             <div className="hint">{t('tier_policy.hint')}</div>
-            {models.map((id) => (
-              <TierModelSelect key={id} model={id} {...props} />
-            ))}
+            {models.map((id) => {
+              const base = tierModelId(id);
+              const value = fields['service-tier-models']?.[id];
+              if (base !== id)
+                return (
+                  <div key={id} className={styles.legacy}>
+                    <span>{t('tier_model.original', { id, base })}</span>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onChange(setModelTier(fields, id, 'inherit'))}
+                    >
+                      {t('common.delete')}
+                    </button>
+                  </div>
+                );
+              const row = props.rows?.get(id);
+              if (!row) return <TierModelSelect key={id} model={id} {...props} />;
+              return (
+                <button
+                  type="button"
+                  className={styles.modelLink}
+                  key={id}
+                  disabled={disabled}
+                  aria-controls={row.id}
+                  onClick={() => {
+                    const control = document.getElementById(row.id);
+                    if (!control) return;
+                    for (let node = control.parentElement; node; node = node.parentElement) {
+                      if (node instanceof HTMLDetailsElement) node.open = true;
+                    }
+                    control.focus({ preventScroll: true });
+                    control.scrollIntoView?.({ block: 'center' });
+                  }}
+                >
+                  <span>{id}</span>
+                  <span>
+                    {t('tier_policy.' + value)} <IconChevronRight size={14} aria-hidden="true" />
+                  </span>
+                </button>
+              );
+            })}
             <div className={styles.row}>
               <Input
                 list={list}
@@ -152,26 +222,19 @@ export function TierEditor({
                 placeholder={t('tier_policy.search')}
                 onChange={(e) => setDraft(e.target.value)}
                 error={invalid ? t('tier_policy.invalid') : undefined}
+                hint={
+                  !invalid && draft.trim() !== model
+                    ? t('tier_model.resolved', { model })
+                    : undefined
+                }
               />
-              <datalist id={list}>
-                {[
-                  ...new Set(
-                    [
-                      ...suggestions,
-                      ...(catalog && catalog.name === authName ? catalog.models : []),
-                    ].filter(Boolean)
-                  ),
-                ].map((m) => (
-                  <option value={m} key={m} />
-                ))}
-              </datalist>
               <TierSelect
                 disabled={disabled || !model || invalid || exists}
                 label={t('tier_policy.add')}
                 inheritLabel={exists ? t('tier_policy.exists') : t('tier_policy.add')}
                 value="inherit"
                 onChange={(v) => {
-                  if (v !== 'inherit' && validTierModel(model) && !exists) {
+                  if (v !== 'inherit' && !invalid && validTierModel(model) && !exists) {
                     onChange(setModelTier(fields, model, v));
                     setDraft('');
                   }
@@ -181,6 +244,37 @@ export function TierEditor({
           </>
         )}
       </details>
+      {target && (
+        <details onToggle={(e) => setPreviewing(e.currentTarget.open)}>
+          <summary>{t('tier_preview.title')}</summary>
+          {previewing && (
+            <ServiceTierPreview
+              target={target}
+              draft={{ fields, parent: props.parent, priority: props.priority }}
+              list={list}
+              connection={connection}
+              initialModel={
+                validTierModel(model) ? model : models.length === 1 ? models[0] : undefined
+              }
+            />
+          )}
+        </details>
+      )}
+      {active && (
+        <datalist id={list}>
+          {[
+            ...new Set(
+              [
+                ...models,
+                ...suggestions,
+                ...(catalog && catalog.name === authName ? catalog.models : []),
+              ].filter(Boolean)
+            ),
+          ].map((m) => (
+            <option value={m} key={m} />
+          ))}
+        </datalist>
+      )}
     </div>
   );
 }

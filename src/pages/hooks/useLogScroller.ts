@@ -15,7 +15,7 @@ interface UseLogScrollerOptions {
   logState: LogState;
   setLogState: Dispatch<SetStateAction<LogState>>;
   loading: boolean;
-  isSearching: boolean;
+  canLoadMore: boolean;
   filteredLineCount: number;
   hasStructuredFilters: boolean;
   showRawLogs: boolean;
@@ -34,7 +34,7 @@ export function useLogScroller(options: UseLogScrollerOptions): UseLogScrollerRe
     logState,
     setLogState,
     loading,
-    isSearching,
+    canLoadMore,
     filteredLineCount,
     hasStructuredFilters,
     showRawLogs,
@@ -43,8 +43,6 @@ export function useLogScroller(options: UseLogScrollerOptions): UseLogScrollerRe
   const logViewerRef = useRef<HTMLDivElement | null>(null);
   const pendingScrollToBottomRef = useRef(false);
   const pendingPrependScrollRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
-
-  const canLoadMore = !isSearching && logState.visibleFrom > 0;
 
   const scrollToBottom = useCallback(() => {
     const node = logViewerRef.current;
@@ -60,7 +58,6 @@ export function useLogScroller(options: UseLogScrollerOptions): UseLogScrollerRe
     const node = logViewerRef.current;
     if (!node) return;
     if (pendingPrependScrollRef.current) return;
-    if (isSearching) return;
 
     setLogState((prev) => {
       if (prev.visibleFrom <= 0) {
@@ -77,20 +74,19 @@ export function useLogScroller(options: UseLogScrollerOptions): UseLogScrollerRe
         visibleFrom: Math.max(prev.visibleFrom - LOAD_MORE_LINES, 0),
       };
     });
-  }, [isSearching, setLogState]);
+  }, [setLogState]);
 
   const handleLogScroll = useCallback(
     (_e: UIEvent<HTMLDivElement>) => {
       const node = logViewerRef.current;
       if (!node) return;
-      if (isSearching) return;
       if (!canLoadMore) return;
       if (pendingPrependScrollRef.current) return;
       if (node.scrollTop > LOAD_MORE_THRESHOLD_PX) return;
 
       prependVisibleLines();
     },
-    [canLoadMore, isSearching, prependVisibleLines]
+    [canLoadMore, prependVisibleLines]
   );
 
   useLayoutEffect(() => {
@@ -107,14 +103,13 @@ export function useLogScroller(options: UseLogScrollerOptions): UseLogScrollerRe
     const node = logViewerRef.current;
     if (!node) return;
     if (!canLoadMore) return;
-    if (isSearching) return;
     if (pendingPrependScrollRef.current) return;
 
     const hasVerticalOverflow = node.scrollHeight > node.clientHeight + 1;
     if (hasVerticalOverflow) return;
 
     prependVisibleLines();
-  }, [canLoadMore, isSearching, prependVisibleLines]);
+  }, [canLoadMore, prependVisibleLines]);
 
   useEffect(() => {
     if (loading) return;

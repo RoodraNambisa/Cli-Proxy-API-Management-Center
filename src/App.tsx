@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Outlet, RouterProvider, createHashRouter } from 'react-router-dom';
+import {installManualNavigation} from '@/router/manualHash';
 import { LoginPage } from '@/pages/LoginPage';
 import { NotificationContainer } from '@/components/common/NotificationContainer';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
@@ -16,6 +17,9 @@ function RootShell() {
     </>
   );
 }
+
+const removeManualNavigation = installManualNavigation();
+if (import.meta.hot) import.meta.hot.dispose(removeManualNavigation);
 
 const router = createHashRouter([
   {

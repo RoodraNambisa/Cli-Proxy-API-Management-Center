@@ -17,3 +17,56 @@
 .floatingSaveButton {
   min-width: 88px;
 }
+
+.keyLabel {
+  display: none;
+}
+
+@container openai-keys (max-width: 920px) {
+  .keyTable .keyHeader {
+    display: none;
+  }
+
+  .keyTable .keyRow {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    min-width: 0;
+    padding: 12px;
+    gap: 8px;
+    border-top: 1px solid var(--border-color);
+    border-radius: 8px;
+
+    & + .keyRow {
+      margin-top: 8px;
+    }
+  }
+
+  .keyRow .keyActions {
+    grid-area: 1 / 3;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .keyRow .keyField {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    min-width: 0;
+
+    input {
+      text-align: start;
+      min-width: 0;
+    }
+  }
+
+  .keyLabel {
+    display: block;
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+}
+
+.keyTable {
+  container: openai-keys / inline-size;
+  min-width: 0;
+}

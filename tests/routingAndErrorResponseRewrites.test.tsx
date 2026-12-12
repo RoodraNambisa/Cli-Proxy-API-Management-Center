@@ -97,7 +97,9 @@ describe('routing request limits and error response rewrites', () => {
       });
     });
 
-    const merged = parse(result.current.applyVisualChangesToYaml(initialYaml));
+    const saved = result.current.applyVisualChangesToYaml(initialYaml);
+    const merged = parse(saved);
+    expect(merged.routing['priority-overrides']).toEqual(parse(initialYaml).routing['priority-overrides']);
     expect(merged.routing).toMatchObject({
       'per-auth-request-limit': 120,
       'per-auth-request-window-minutes': 5,
@@ -110,13 +112,16 @@ describe('routing request limits and error response rewrites', () => {
           'subscription-overrides': [
             {
               providers: ['codex'],
-              'plan-types': ['pro', 'plus', 'team'],
+              'plan-types': ['ChatGPTProPlan', 'plus', 'ChatGPTBusinessPlan'],
               'per-auth-request-limit': 20,
             },
           ],
         },
       ],
     });
+    act(() => result.current.loadVisualValuesFromYaml(saved));
+    expect(result.current.visualValues.routingPriorityOverrides[0].subscriptionOverrides[0].planTypes)
+      .toEqual(['pro', 'plus', 'team']);
     expect(merged['error-response-rewrites'][0]).not.toHaveProperty('response-body');
     expect(merged['error-response-rewrites'][1]['response-body']).toEqual({
       error: { message: 'busy' },

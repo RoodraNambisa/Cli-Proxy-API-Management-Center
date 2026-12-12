@@ -72,7 +72,7 @@ test('all credential retry fields are searchable and lead to provider management
       </Routes>
     </MemoryRouter>
   );
-  const search = screen.getByRole('searchbox', {
+  const search = screen.getByRole('combobox', {
     name: 'config_management.settings_center.search_placeholder',
   });
   const entry = CONFIG_SEARCH_DEFINITIONS.find(
@@ -83,9 +83,9 @@ test('all credential retry fields are searchable and lead to provider management
     ...entry.aliases!,
   ]) {
     fireEvent.change(search, { target: { value: query } });
-    expect(screen.getByRole('button', { name: /ai_providers.request_retry_label/ })).toBeTruthy();
+    expect(screen.getByRole('option', { name: /ai_providers.request_retry_label/ })).toBeTruthy();
   }
-  fireEvent.click(screen.getByRole('button', { name: /ai_providers.request_retry_label/ }));
+  fireEvent.click(screen.getByRole('option', { name: /ai_providers.request_retry_label/ }));
   expect(document.getElementById(entry.id)).not.toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'ai_providers.request_retry_manage' }));
   expect(screen.getByText('provider management')).toBeTruthy();

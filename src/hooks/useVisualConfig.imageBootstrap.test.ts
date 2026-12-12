@@ -20,10 +20,12 @@ describe('image homepage timeout and retries', () => {
     expect(output).toContain('# keep');
     expect(parseYaml(output).images['chatgpt-web']).toMatchObject({
       'request-timeout-seconds': 120,
-      'bootstrap-timeout-seconds': 0,
       'bootstrap-retries': 1,
     });
+    expect(parseYaml(output).images['chatgpt-web']).not.toHaveProperty('bootstrap-timeout-seconds');
     act(() => result.current.loadVisualValuesFromYaml(output));
+    expect(result.current.visualValues.chatgptWebImageBootstrapTimeoutSeconds).toBe('0');
+    expect(result.current.visualValues.chatgptWebImageBootstrapRetries).toBe('1');
     expect(result.current.visualDirty).toBe(false);
   });
   it.each(['yaml', 'camel'])('normalizes, saves, disables and reloads %s keys', (style) => {

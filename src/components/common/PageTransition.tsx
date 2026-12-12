@@ -16,8 +16,12 @@ interface PageTransitionProps {
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
 }
 
-const VERTICAL_TRANSITION_DURATION = 0.35;
-const VERTICAL_TRAVEL_DISTANCE = 60;
+// Direct hash edits can share the router's 'default' key across different pages.
+const pagePath = (location: Location) => location.pathname.replace(/\/+$/, '') || '/';
+const pageKey = (location: Location) => location.key + ':' + pagePath(location);
+const MAX_RESTORED_PAGES = 128;
+const VERTICAL_TRANSITION_DURATION = 0.2;
+const VERTICAL_TRAVEL_DISTANCE = 14;
 const IOS_TRANSITION_DURATION = 0.42;
 const IOS_ENTER_FROM_X_PERCENT = 100;
 const IOS_EXIT_TO_X_PERCENT_FORWARD = -30;
@@ -68,37 +72,45 @@ export function PageTransition({
   const [isAnimating, setIsAnimating] = useState(false);
   const [layers, setLayers] = useState<Layer[]>(() => [
     {
-      key: location.key,
+      key: pageKey(location),
       location,
       status: 'current',
     },
   ]);
   const currentLayer =
     layers.find((layer) => layer.status === 'current') ?? layers[layers.length - 1];
-  const currentLocationKey = currentLayer?.location.key ?? location.key;
-  const currentLayerPathname = currentLayer?.location.pathname;
+  const currentLocationKey = pageKey(currentLayer?.location ?? location);
+  const currentLayerPathname = currentLayer && pagePath(currentLayer.location);
 
   // Query-only updates derive the current snapshot without remounting or an effect cascade.
-  if (!isAnimating && currentLayerPathname === location.pathname && currentLayer?.location !== location) {
-    setLayers((prev) => prev.map((layer) => layer.status === 'current' ? { ...layer, location } : layer));
+  if (
+    !isAnimating &&
+    currentLayerPathname === pagePath(location) &&
+    currentLayer?.location !== location
+  ) {
+    setLayers((prev) =>
+      prev.map((layer) => (layer.status === 'current' ? { ...layer, location } : layer))
+    );
   }
 
   const resolveScrollContainer = useCallback(() => {
-    if (scrollContainerRef?.current) return scrollContainerRef.current;
     if (typeof document === 'undefined') return null;
+    const parent = scrollContainerRef?.current;
+    if (parent && getComputedStyle(parent).overflowY !== 'visible') return parent;
     return document.scrollingElement as HTMLElement | null;
   }, [scrollContainerRef]);
 
   useLayoutEffect(() => {
     if (isAnimating) return;
-    if (location.key === currentLocationKey) return;
-    if (currentLayerPathname === location.pathname) return;
+    if (currentLayerPathname === pagePath(location)) return;
     const scrollContainer = resolveScrollContainer();
     const exitScrollOffset = scrollContainer?.scrollTop ?? 0;
     exitScrollOffsetRef.current = exitScrollOffset;
-    scrollPositionsRef.current.set(currentLocationKey, exitScrollOffset);
-
-    enterScrollOffsetRef.current = scrollPositionsRef.current.get(location.key) ?? 0;
+    const positions = scrollPositionsRef.current;
+    positions.delete(currentLocationKey);
+    positions.set(currentLocationKey, exitScrollOffset);
+    if (positions.size > MAX_RESTORED_PAGES) positions.delete(positions.keys().next().value!);
+    enterScrollOffsetRef.current = positions.get(pageKey(location)) ?? 0;
     const resolveOrderIndex = (pathname?: string) => {
       if (!getRouteOrder || !pathname) return null;
       const index = getRouteOrder(pathname);
@@ -119,7 +131,10 @@ export function PageTransition({
 
     // When using iOS-style stacking, history POP within the same "section" can have equal route order.
     // In that case, prefer treating navigation to an existing layer as a backward (pop) transition.
-    if (nextVariant === 'ios' && layers.some((layer) => layer.location.key === location.key)) {
+    if (
+      nextVariant === 'ios' &&
+      layers.some((layer) => pageKey(layer.location) === pageKey(location))
+    ) {
       nextDirection = 'backward';
     }
 
@@ -150,7 +165,7 @@ export function PageTransition({
         .filter((_, idx) => idx !== resolvedCurrentIndex)
         .map((layer): Layer => ({ ...layer, status: 'stacked' }));
 
-      const nextCurrent: Layer = { key: location.key, location, status: 'current' };
+      const nextCurrent: Layer = { key: pageKey(location), location, status: 'current' };
 
       if (!previousCurrent) {
         nextLayersRef.current = [nextCurrent];
@@ -166,7 +181,9 @@ export function PageTransition({
           return [...previousStack, exitingLayer, nextCurrent];
         }
 
-        const targetIndex = prev.findIndex((layer) => layer.location.key === location.key);
+        const targetIndex = prev.findIndex(
+          (layer) => pageKey(layer.location) === pageKey(location)
+        );
         if (targetIndex !== -1) {
           const targetStack: Layer[] = prev.slice(0, targetIndex + 1).map((layer, idx): Layer => {
             const isTarget = idx === targetIndex;
@@ -251,6 +268,15 @@ export function PageTransition({
       clearLayerStyles(exitingLayerEl);
     };
 
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      // Commit asynchronously like a zero-duration Motion transition.
+      queueMicrotask(() => {
+        if (!cancelled) completeTransition();
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     if (transitionVariant === 'ios') {
       const exitToXPercent = isForward
         ? IOS_EXIT_TO_X_PERCENT_FORWARD
@@ -401,7 +427,11 @@ export function PageTransition({
                   isAnimating,
                 }}
               >
-                {render(layer.status === 'current' && layer.location.pathname === location.pathname ? location : layer.location)}
+                {render(
+                  layer.status === 'current' && pagePath(layer.location) === pagePath(location)
+                    ? location
+                    : layer.location
+                )}
               </PageTransitionLayerContext.Provider>
             </div>
           );

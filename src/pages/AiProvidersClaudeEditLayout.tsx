@@ -488,6 +488,7 @@ export function AiProvidersClaudeEditLayout() {
     editIndex,
     form,
     handleBack,
+    initialData,
     invalidIndex,
     invalidIndexParam,
     resolvedLoading,

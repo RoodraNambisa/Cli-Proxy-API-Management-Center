@@ -2,8 +2,13 @@ export const AUTH_FILES_SORT_MODES = ['default', 'az', 'priority', 'fill-order']
 
 export type AuthFilesSortMode = (typeof AUTH_FILES_SORT_MODES)[number];
 
+export type CredentialView = 'list' | 'regular' | 'compact';
+
 export type AuthFilesUiState = {
+  view?: CredentialView;
+  listPageSize?: number;
   filter?: string;
+  source?: 'all' | 'file' | 'api';
   planFilter?: string;
   priorityFilter?: string;
   recoveryFilter?: string;
@@ -81,3 +86,34 @@ export const writePersistedAuthFilesCompactMode = (compactMode: boolean) => {
     // ignore
   }
 };
+
+// Keep a short, tab-local history so a new deep link never inherits a previous visit's filters.
+const VISITS_KEY = 'authFilesPage.visits';
+
+function readVisits(): Record<string, AuthFilesUiState> {
+  try {
+    const visits = JSON.parse(window.sessionStorage.getItem(VISITS_KEY) || '{}');
+    if (visits && typeof visits === 'object' && !Array.isArray(visits)) return visits;
+  } catch {
+    // Storage may be unavailable.
+  }
+  return {};
+}
+
+export function readAuthFilesVisit(key: string): AuthFilesUiState | undefined {
+  return readVisits()[key];
+}
+
+export function writeAuthFilesVisit(key: string, state: AuthFilesUiState) {
+  try {
+    const visits = readVisits();
+    delete visits[key];
+    const recent = Object.entries(visits).slice(-9);
+    window.sessionStorage.setItem(
+      VISITS_KEY,
+      JSON.stringify({ ...Object.fromEntries(recent), [key]: state })
+    );
+  } catch {
+    // History restoration is optional when session storage is unavailable.
+  }
+}

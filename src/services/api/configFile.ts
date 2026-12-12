@@ -20,6 +20,15 @@ import { parseDocument } from 'yaml';
 import i18n from '@/i18n';
 import { AUTH_IMAGE_PRIORITY_CAPABILITY } from '@/utils/authModelExclusions';
 
+function readSaveYaml(content: string) {
+  const doc = parseDocument(content);
+  const root = doc.toJS();
+  if (!content.includes('<<')) return { root, merged: root };
+  // Only the capability checks that already support merge keys should see inherited fields.
+  doc.setSchema('1.2', { merge: true });
+  return { root, merged: doc.toJS() };
+}
+
 export const configFileApi = {
   async fetchConfigYaml(
     connection?: ApiClientConnectionSnapshot,
@@ -39,13 +48,22 @@ export const configFileApi = {
 
   async saveConfigYaml(content: string, options: {
     previousContent?: string;
+    // Exact server text for a final check on connections without a strong ETag.
+    expectedContent?: string;
     version?: ConfigWriteVersion;
     connection?: ApiClientConnectionSnapshot;
     signal?: AbortSignal;
   } = {}): Promise<void> {
-    const profileConnectionAtStart = options.connection ?? apiClient.captureConnection();
-    const root = parseDocument(content).toJS();
-    const merged = parseDocument(content, { merge: true }).toJS();
+    const {
+      previousContent,
+      expectedContent,
+      connection: suppliedConnection,
+      signal,
+      version,
+    } = options;
+    const snapshot = suppliedConnection ?? apiClient.captureConnection();
+    const current = readSaveYaml(content);
+    const { root, merged } = current;
     const codexChannels = merged?.['codex-api-key'];
     let needsCredentialImages = false;
     if (Array.isArray(codexChannels)) {
@@ -62,11 +80,12 @@ export const configFileApi = {
     const imageScopeRules = merged?.['auth-model-exclusions'];
     const idMode = merged?.['usage-correlation-id-mode'];
     const needsWindows = merged?.['oauth-settings'] !== undefined;
-    const settingsConnection = idMode !== undefined || needsWindows ? profileConnectionAtStart : undefined;
-    if (settingsConnection) {
-      const config = await apiClient.getAtConnection<Record<string, unknown>>(
-        settingsConnection, '/config', { signal: options.signal }
-      );
+    const needsSettings = idMode !== undefined || needsWindows;
+    let config: Record<string, unknown> | undefined;
+    if (needsSettings) {
+      config = await apiClient.getAtConnection<Record<string, unknown>>(snapshot, '/config', {
+        signal,
+      });
       if (needsWindows && config['oauth-settings-supported'] !== true) {
         throw new Error(i18n.t('oauth_model_alias.windows_upgrade'));
       }
@@ -78,12 +97,11 @@ export const configFileApi = {
       rule => rule && Array.isArray(rule['disable-image-generation-priorities']) &&
         rule['disable-image-generation-priorities'].length > 0
     );
-    const imagePriorityConnection = needsImagePriority ? options.connection ?? apiClient.captureConnection() : undefined;
-    if (imagePriorityConnection) {
+    if (needsImagePriority) {
       let supported = false;
       try {
         const capabilities = await apiClient.getAtConnection<Record<string, unknown>>(
-          imagePriorityConnection, '/auth-model-exclusions', { signal: options.signal }
+          snapshot, '/auth-model-exclusions', { signal }
         );
         supported = capabilities[AUTH_IMAGE_PRIORITY_CAPABILITY] === true;
       } catch (error) {
@@ -98,13 +116,14 @@ export const configFileApi = {
       Array.isArray(routing?.['priority-overrides']) && routing['priority-overrides'].some((rule: Record<string,unknown>)=>rule?.['session-affinity-capacity-spillover'] !== undefined);
     const needsTier = hasTierSettings(routing) ||
       [codexChannels, merged?.['openai-compatibility']].some(entries => Array.isArray(entries) && entries.some(hasTierSettings));
-    const policyConnection = needsTier || needsRebind || needsCooling || needsSpillover || needsCredentialImages ? profileConnectionAtStart : undefined;
-    if (policyConnection) {
+    const needsPolicy =
+      needsTier || needsRebind || needsCooling || needsSpillover || needsCredentialImages;
+    if (needsPolicy) {
       let capabilities: Record<string, unknown> = {};
       try {
-        capabilities = await apiClient.getAtConnection<Record<string, unknown>>(
-          policyConnection, '/config', { signal: options.signal }
-        );
+        capabilities =
+          config ??
+          (await apiClient.getAtConnection<Record<string, unknown>>(snapshot, '/config', { signal }));
       } catch (error) {
         if (!needsCredentialImages || ![404, 405, 501].includes((error as { status?: number }).status ?? 0))
           throw error;
@@ -118,91 +137,93 @@ export const configFileApi = {
       if (needsSpillover && capabilities['session-affinity-capacity-spillover-supported'] !== true)
         throw new Error(i18n.t('fill_order.unsupported'));
     }
-    const imageFormatsRoot = merged;
-    const imageUsage = imageFormatsRoot?.['chatgpt-web']?.['image-usage'];
-    const previousImageUsage = options.previousContent === undefined ? undefined : parseDocument(options.previousContent, {merge:true}).toJS()?.['chatgpt-web']?.['image-usage'];
-    readImageUsageMode(imageUsage?.['estimation-profile']);
-    readImageUsageModelProfiles(imageUsage?.['model-profiles'], effectiveImageAliases(imageFormatsRoot?.images?.['chatgpt-web']?.['image-models'] ?? [], imageFormatsRoot?.images?.['image-model'] ?? ''));
-    const needsUsageProfiles = ['estimation-profile', 'model-profiles'].some(key => options.previousContent === undefined ? imageUsage?.[key] !== undefined : JSON.stringify(imageUsage?.[key]) !== JSON.stringify(previousImageUsage?.[key]));
-    const usageProfilesConnection = needsUsageProfiles ? profileConnectionAtStart : undefined;
-    if (usageProfilesConnection) {
-      let supported = false;
-      try { supported = await supportsImageUsageProfiles(usageProfilesConnection, options.signal); }
-      catch (error) { if (![404,405,501].includes((error as {status?:number}).status ?? 0)) throw error; }
-      if (!supported) throw new Error(i18n.t('chatgpt_web.usage_profiles.unsupported'));
-    }
-    const gifSettings = imageFormatsRoot?.images?.['chatgpt-web'];
-    const previousGIFSettings = options.previousContent === undefined ? undefined
-      : parseDocument(options.previousContent, { merge: true }).toJS()?.images?.['chatgpt-web'];
-    readImageRefillRetries(gifSettings?.['n-aggregation-max-retries']);
-    readImageReturnPartial(gifSettings?.['n-aggregation-return-partial']);
-    const needsRefill = IMAGE_REFILL_KEYS.some((key) => options.previousContent === undefined
-      ? gifSettings?.[key] !== undefined
-      : gifSettings?.[key] !== previousGIFSettings?.[key]);
-    const refillConnection = needsRefill ? profileConnectionAtStart : undefined;
-    if (refillConnection) {
-      let supported = false;
+    // Keep the first applicable connection warning and check the snapshot once before writing.
+    let connectionError: string | undefined;
+    async function requireWebCapability<T>(
+      probe: (connection: ApiClientConnectionSnapshot, signal?: AbortSignal) => Promise<T>,
+      unsupported: string,
+      changed = 'chatgpt_web.image_formats.connection_changed'
+    ) {
       try {
-        supported = await supportsImageRefill(refillConnection, options.signal);
+        const result = await probe(snapshot, signal);
+        if (result) {
+          connectionError ??= changed;
+          return result;
+        }
       } catch (error) {
-        if (![404, 405, 501].includes((error as { status?: number }).status ?? 0)) throw error;
+        if (![404, 405, 501].includes((error as { status?: number })?.status ?? 0)) throw error;
       }
-      if (!supported) throw new Error(i18n.t('chatgpt_web.image_refill.unsupported'));
+      throw new Error(i18n.t(unsupported));
     }
-    readImageAggregationConcurrency(gifSettings?.[IMAGE_AGGREGATION_KEY]);
-    const needsAggregation = options.previousContent === undefined ? gifSettings?.[IMAGE_AGGREGATION_KEY] !== undefined : gifSettings?.[IMAGE_AGGREGATION_KEY] !== previousGIFSettings?.[IMAGE_AGGREGATION_KEY];
-    const aggregationConnection = needsAggregation ? profileConnectionAtStart : undefined;
-    if (aggregationConnection) {
-      let supported = false;
-      try { supported = await supportsImageAggregation(aggregationConnection, options.signal); }
-      catch (error) { if (![404,405,501].includes((error as { status?: number }).status ?? 0)) throw error; }
-      if (!supported) throw new Error(i18n.t('chatgpt_web.n_aggregation.unsupported'));
+
+    const previous =
+      previousContent === undefined
+        ? undefined
+        : previousContent === content
+          ? current
+          : readSaveYaml(previousContent);
+    const mappingChanged = (value: unknown, before: unknown) =>
+      previous === undefined ? value !== undefined : JSON.stringify(value) !== JSON.stringify(before);
+    const imageUsage = merged?.['chatgpt-web']?.['image-usage'];
+    const previousImageUsage = previous?.merged?.['chatgpt-web']?.['image-usage'];
+    const imageSettings = merged?.images?.['chatgpt-web'];
+    const previousSettings = previous?.merged?.images?.['chatgpt-web'];
+    const models = imageSettings?.['image-models'] ?? [];
+    const legacyModel = merged?.images?.['image-model'] ?? '';
+    readImageUsageMode(imageUsage?.['estimation-profile']);
+    readImageUsageModelProfiles(
+      imageUsage?.['model-profiles'],
+      effectiveImageAliases(models, legacyModel)
+    );
+    const needsUsageProfiles = ['estimation-profile', 'model-profiles'].some((key) =>
+      mappingChanged(imageUsage?.[key], previousImageUsage?.[key])
+    );
+    if (needsUsageProfiles) {
+      await requireWebCapability(supportsImageUsageProfiles, 'chatgpt_web.usage_profiles.unsupported');
     }
-    readGIFRatioException(gifSettings?.[GIF_RATIO_EXCEPTION_KEY]);
-    readGIFRatioTolerance(gifSettings?.[GIF_RATIO_TOLERANCE_KEY]);
-    const needsGIFRatio = [GIF_RATIO_EXCEPTION_KEY, GIF_RATIO_TOLERANCE_KEY].some(key =>
-      options.previousContent === undefined ? gifSettings?.[key] !== undefined : gifSettings?.[key] !== previousGIFSettings?.[key]);
-    const gifConnection = needsGIFRatio ? options.connection ?? apiClient.captureConnection() : undefined;
-    if (gifConnection) {
-      let supported = false;
-      try { supported = await supportsGIFAspectRatio(gifConnection, options.signal); }
-      catch (error) {
-        if (![404, 405, 501].includes((error as {status?: number}).status ?? 0)) throw error;
-      }
-      if (!supported) throw new Error(i18n.t('chatgpt_web.gif_aspect_ratio.unsupported'));
+
+    const imageChanged = (key: string) => imageSettings?.[key] !== previousSettings?.[key];
+    readImageRefillRetries(imageSettings?.['n-aggregation-max-retries']);
+    readImageReturnPartial(imageSettings?.['n-aggregation-return-partial']);
+    if (IMAGE_REFILL_KEYS.some(imageChanged)) {
+      await requireWebCapability(supportsImageRefill, 'chatgpt_web.image_refill.unsupported');
     }
-    const formats = imageFormatsRoot?.images?.['chatgpt-web']?.[IMAGE_FORMATS_KEY];
-    const previousFormats = options.previousContent === undefined ? undefined
-      : parseDocument(options.previousContent, { merge: true }).toJS()?.images?.['chatgpt-web']?.[IMAGE_FORMATS_KEY];
-    const needsImageFormats = options.previousContent === undefined ? formats !== undefined
-      : JSON.stringify(formats) !== JSON.stringify(previousFormats);
-    const formatsConnection = needsImageFormats ? options.connection ?? apiClient.captureConnection() : undefined;
-    if (formatsConnection) {
-      let capability = null;
-      try { capability = await fetchImageFormatsCapability(formatsConnection, options.signal); }
-      catch (error) {
-        if (![404, 405, 501].includes((error as { status?: number }).status ?? 0)) throw error;
-      }
-      if (!capability) throw new Error(i18n.t('chatgpt_web.image_formats.unsupported'));
+    readImageAggregationConcurrency(imageSettings?.[IMAGE_AGGREGATION_KEY]);
+    if (imageChanged(IMAGE_AGGREGATION_KEY)) {
+      await requireWebCapability(supportsImageAggregation, 'chatgpt_web.n_aggregation.unsupported');
+    }
+    readGIFRatioException(imageSettings?.[GIF_RATIO_EXCEPTION_KEY]);
+    readGIFRatioTolerance(imageSettings?.[GIF_RATIO_TOLERANCE_KEY]);
+    if ([GIF_RATIO_EXCEPTION_KEY, GIF_RATIO_TOLERANCE_KEY].some(imageChanged)) {
+      await requireWebCapability(
+        supportsGIFAspectRatio,
+        'chatgpt_web.gif_aspect_ratio.unsupported',
+        'chatgpt_web.gif_aspect_ratio.connection_changed'
+      );
+    }
+    const formats = imageSettings?.[IMAGE_FORMATS_KEY];
+    if (mappingChanged(formats, previousSettings?.[IMAGE_FORMATS_KEY])) {
+      const capability = await requireWebCapability(
+        fetchImageFormatsCapability,
+        'chatgpt_web.image_formats.unsupported'
+      );
       try {
-        readModelOutputFormats(formats, effectiveImageAliases(imageFormatsRoot?.images?.['chatgpt-web']?.['image-models'] ?? [], imageFormatsRoot?.images?.['image-model'] ?? '', capability.default_aliases));
-      } catch { throw new Error(i18n.t('config_management.visual.validation.image_output_formats')); }
+        readModelOutputFormats(
+          formats,
+          effectiveImageAliases(models, legacyModel, capability.default_aliases)
+        );
+      } catch {
+        throw new Error(i18n.t('config_management.visual.validation.image_output_formats'));
+      }
     }
     const tlsValue = root?.['chatgpt-web']?.[TLS_TRUST_ANCHORS_KEY];
-    const previousTLSValue = options.previousContent === undefined ? undefined
-      : parseDocument(options.previousContent).toJS()?.['chatgpt-web']?.[TLS_TRUST_ANCHORS_KEY];
-    const needsTLS = options.previousContent === undefined
-      ? tlsValue !== undefined
-      : tlsValue !== previousTLSValue;
     readTLSTrustAnchors(tlsValue);
-    const tlsConnection = needsTLS ? options.connection ?? apiClient.captureConnection() : undefined;
-    if (tlsConnection) {
-      let supported = false;
-      try { supported = await supportsTLSTrustAnchors(tlsConnection, options.signal); }
-      catch (error) {
-        if (![404, 405, 501].includes((error as { status?: number }).status ?? 0)) throw error;
-      }
-      if (!supported) throw new Error(i18n.t('chatgpt_web.tls_trust_anchors.unsupported'));
+    if (tlsValue !== previous?.root?.['chatgpt-web']?.[TLS_TRUST_ANCHORS_KEY]) {
+      await requireWebCapability(
+        supportsTLSTrustAnchors,
+        'chatgpt_web.tls_trust_anchors.unsupported',
+        'chatgpt_web.tls_trust_anchors.connection_changed'
+      );
     }
     const needsManualRegion = Boolean(
       root?.['proxy-region'] ||
@@ -215,11 +236,9 @@ export const configFileApi = {
     const needsRegion = Boolean(
       needsManualRegion || root?.['proxy-ip'] || root?.codex?.['time-context']?.enabled === true
     );
-    const saveConnection = options.connection ?? policyConnection ?? settingsConnection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
     if (needsRegion) {
       const caps = await apiClient.getAtConnection<{ capabilities?: Record<string, boolean> }>(
-        saveConnection!,
-        '/proxy-ip', {signal:options.signal}
+        snapshot, '/proxy-ip', { signal }
       );
       if (
         !caps.capabilities?.proxy_ip ||
@@ -228,7 +247,6 @@ export const configFileApi = {
         (root?.['proxy-ip'] && !caps.capabilities?.region_lifecycle)
       )
         throw new Error(i18n.t('proxy_ip.upgrade'));
-
     }
     const imageDeclarations =
       Array.isArray(root?.['xai-api-key']) &&
@@ -246,7 +264,10 @@ export const configFileApi = {
         (g: Record<string, unknown>) => g?.['credential-target-response-guard'] === true
       );
     const connection =
-      saveConnection ?? (needsGrok || needsGuard ? apiClient.captureConnection() : undefined);
+      needsSettings || needsImagePriority || needsPolicy || connectionError ||
+      needsRegion || needsGrok || needsGuard
+        ? snapshot
+        : suppliedConnection;
     if (needsGrok) {
       let supported = false;
       try {
@@ -256,7 +277,7 @@ export const configFileApi = {
             official_build_headers?: boolean;
             request_compression_diagnostics?: boolean;
           };
-        }>(connection!, '/auth-files/xai/options');
+        }>(snapshot, '/auth-files/xai/options');
         supported =
           (!imageDeclarations || options.capabilities?.image_capability_declarations === true) &&
           (!officialBuild || options.capabilities?.official_build_headers === true) &&
@@ -267,15 +288,13 @@ export const configFileApi = {
       }
       if (!supported) throw new Error(i18n.t('grok_diagnostics.upgrade'));
     }
-    if (connection)
-      await requireRoutingCredentialSupport(root?.routing?.['priority-overrides'], connection);
-    else await requireRoutingCredentialSupport(root?.routing?.['priority-overrides']);
+    await requireRoutingCredentialSupport(root?.routing?.['priority-overrides'], connection);
     if (needsGuard) {
       let supported = false;
       try {
         const options = await apiClient.getAtConnection<{
           features?: { response_guard?: boolean };
-        }>(connection!, '/auth-files/codex/response-guard/options');
+        }>(snapshot, '/auth-files/codex/response-guard/options');
         supported = options.features?.response_guard === true;
       } catch (error) {
         const status = (error as { status?: number })?.status;
@@ -380,45 +399,37 @@ export const configFileApi = {
       if (retryRounds && options.features?.state_retry_rounds !== true)
         throw new Error(i18n.t('codex_state.retry_round_upgrade'));
     }
-    if (refillConnection) {
-      const current = apiClient.captureConnection();
-      if (current.apiBase !== refillConnection.apiBase || current.managementKey !== refillConnection.managementKey) {
-        throw new Error(i18n.t('chatgpt_web.image_formats.connection_changed'));
+
+    const ensureWritable = () => {
+      if (connectionError) {
+        const active = apiClient.captureConnection();
+        if (active.apiBase !== snapshot.apiBase || active.managementKey !== snapshot.managementKey) {
+          throw new Error(i18n.t(connectionError));
+        }
+      }
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    };
+    ensureWritable();
+    // Older servers cannot enforce If-Match. Keep this check adjacent to the PUT.
+    if (!version && suppliedConnection && expectedContent !== undefined) {
+      let etag: string | undefined;
+      const latest = await configFileApi.fetchConfigYaml(suppliedConnection, signal, (tag) => {
+        etag = tag;
+      });
+      ensureWritable();
+      if (etag !== undefined || latest !== expectedContent) {
+        throw Object.assign(new Error('Config changed'), { status: 412 });
       }
     }
-    if (aggregationConnection) {
-      const current = apiClient.captureConnection();
-      if (current.apiBase !== aggregationConnection.apiBase || current.managementKey !== aggregationConnection.managementKey) throw new Error(i18n.t('chatgpt_web.image_formats.connection_changed'));
-    }
-    if (usageProfilesConnection) {
-      const current = apiClient.captureConnection();
-      if (current.apiBase !== usageProfilesConnection.apiBase || current.managementKey !== usageProfilesConnection.managementKey) throw new Error(i18n.t('chatgpt_web.image_formats.connection_changed'));
-    }
-    if (gifConnection) {
-      const current = apiClient.captureConnection();
-      if (current.apiBase !== gifConnection.apiBase || current.managementKey !== gifConnection.managementKey)
-        throw new Error(i18n.t('chatgpt_web.gif_aspect_ratio.connection_changed'));
-    }
-    if (formatsConnection) {
-      const current = apiClient.captureConnection();
-      if (current.apiBase !== formatsConnection.apiBase || current.managementKey !== formatsConnection.managementKey)
-        throw new Error(i18n.t('chatgpt_web.image_formats.connection_changed'));
-    }
-    if (tlsConnection) {
-      const current = apiClient.captureConnection();
-      if (current.apiBase !== tlsConnection.apiBase || current.managementKey !== tlsConnection.managementKey)
-        throw new Error(i18n.t('chatgpt_web.tls_trust_anchors.connection_changed'));
-    }
-    if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const request = {
-      signal: options.signal,
+      signal,
       headers: {
         'Content-Type': 'application/yaml',
         Accept: 'application/json, text/plain, */*',
       },
     };
-    if (options.version) {
-      await options.version.write('PUT', '/config.yaml', content, request);
+    if (version) {
+      await version.write('PUT', '/config.yaml', content, request);
     } else if (connection) {
       await apiClient.putAtConnection(connection, '/config.yaml', content, request);
     } else {

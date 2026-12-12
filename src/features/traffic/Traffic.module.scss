@@ -47,9 +47,23 @@
 }
 .editor {
   display: grid;
-  gap: 18px;
-  border-top: 1px solid var(--border-color, #ddd);
-  padding-top: 20px;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-color);
+  .fields {
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+    align-items: end;
+    :global(.form-group > label) {
+      min-height: 0;
+    }
+  }
+}
+.editorTitle,
+.editorActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 @media (max-width: 720px) {
   .fields {

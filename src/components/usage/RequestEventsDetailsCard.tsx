@@ -74,6 +74,7 @@ type RequestEventRow = {
 };
 
 export interface RequestEventsDetailsCardProps {
+  active?: boolean;
   loading: boolean;
   geminiKeys: GeminiKeyConfig[];
   interactionsKeys: GeminiKeyConfig[];
@@ -103,6 +104,7 @@ const encodeCsv = (value: string | number): string => {
 };
 
 export function RequestEventsDetailsCard({
+  active,
   loading,
   geminiKeys,
   interactionsKeys,
@@ -120,17 +122,18 @@ export function RequestEventsDetailsCard({
   const { t, i18n } = useTranslation();
   const loadUsageDetails = useUsageStatsStore((state) => state.loadUsageDetails);
   const detailsLoading = useUsageStatsStore((state) => state.detailsLoading);
-  const detailsError = useUsageStatsStore((state) => state.detailsError);
+  const loadError = useUsageStatsStore((state) => state.detailsError);
   const latencyHint = t('usage_stats.latency_unit_hint', {
     field: LATENCY_SOURCE_FIELD,
     unit: t('usage_stats.duration_unit_ms'),
   });
 
-  const [detailsOpened, setDetailsOpened] = useState(false);
+  const [opened, setDetailsOpened] = useState(false);
+  const detailsOpened = active ?? opened;
   const [selectedExecution, setSelectedExecution] = useState<RequestEventRow | null>(null);
   const [selectedError, setSelectedError] = useState<UsageFailureDetails | null>(null);
   const [detailsUnsupported, setDetailsUnsupported] = useState(false);
-  const [detailsPage, setDetailsPage] = useState<UsageDetailsPage | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; page: UsageDetailsPage } | null>(null);
   const [modelFilter, setModelFilter] = useState(ALL_FILTER);
   const [pathSearch, setPathSearch] = useState('');
   const [pathFilter, setPathFilter] = useState('');
@@ -141,12 +144,21 @@ export function RequestEventsDetailsCard({
   const [sourceFacetsUnsupported, setSourceFacetsUnsupported] = useState(false);
   const [authIndexFilter, setAuthIndexFilter] = useState(ALL_FILTER);
   const [resultFilter, setResultFilter] = useState(ALL_FILTER);
-  const sourceFilterValuesRef = useRef(new Map<string, string>());
+  const [sourceValue, setSourceValue] = useState<string>();
+  const queryKey = JSON.stringify([range.from, range.to, pathFilter, modelFilter, sourceFilter, authIndexFilter, resultFilter]);
+  const detailsPage = loaded?.key === queryKey ? loaded.page : null;
+  // A pending or failed filter query does not change the server's capabilities.
+  const pathSupported = loaded?.page.requestPathSupported === true;
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const detailsError = errorKey === queryKey ? loadError : null;
+  const canLoadDetails = availabilityStatus === 'ready' || availabilityStatus === 'empty';
+  const showDetails = detailsOpened && canLoadDetails && !detailsUnsupported;
   const detailsControllerRef = useRef<AbortController | null>(null);
   const sourceFacetsControllerRef = useRef<AbortController | null>(null);
 
   const authFileMap = useMemo(() => {
     const map = new Map<string, CredentialInfo>();
+    if (!showDetails) return map;
     authSummaries.forEach((auth) => {
       const key = normalizeAuthIndex(auth.auth_index ?? auth.authIndex);
       if (!key) return;
@@ -156,24 +168,32 @@ export function RequestEventsDetailsCard({
       });
     });
     return map;
-  }, [authSummaries]);
+  }, [authSummaries, showDetails]);
 
-  const sourceInfoMap = useMemo(
-    () =>
-      buildSourceInfoMap({
-        geminiApiKeys: geminiKeys,
-        interactionsApiKeys: interactionsKeys,
-        claudeApiKeys: claudeConfigs,
-        codexApiKeys: codexConfigs,
-        vertexApiKeys: vertexConfigs,
-        openaiCompatibility: openaiProviders,
-      }),
-    [claudeConfigs, codexConfigs, geminiKeys, interactionsKeys, openaiProviders, vertexConfigs]
-  );
+  const sourceInfoMap = useMemo(() => {
+    if (!showDetails) return null;
+    return buildSourceInfoMap({
+      geminiApiKeys: geminiKeys,
+      interactionsApiKeys: interactionsKeys,
+      claudeApiKeys: claudeConfigs,
+      codexApiKeys: codexConfigs,
+      vertexApiKeys: vertexConfigs,
+      openaiCompatibility: openaiProviders,
+    });
+  }, [
+    claudeConfigs,
+    codexConfigs,
+    geminiKeys,
+    interactionsKeys,
+    openaiProviders,
+    showDetails,
+    vertexConfigs,
+  ]);
 
   const details = detailsPage?.details ?? EMPTY_DETAILS;
 
   const rows = useMemo<RequestEventRow[]>(() => {
+    if (!sourceInfoMap) return [];
     const baseRows = details.map((detail: UsageDetail, index) => {
       const timestamp = detail.timestamp;
       const timestampMs =
@@ -268,6 +288,7 @@ export function RequestEventsDetailsCard({
   const columns = useMemo(() => executionColumns(rows), [rows]);
 
   const modelOptions = useMemo(() => {
+    if (!showDetails) return [];
     const values = new Set(
       [...availableModels, ...rows.map((row) => row.model)]
         .map((model) => model.trim())
@@ -278,21 +299,23 @@ export function RequestEventsDetailsCard({
       { value: ALL_FILTER, label: t('usage_stats.filter_all') },
       ...Array.from(values).map((model) => ({ value: model, label: model })),
     ];
-  }, [availableModels, modelFilter, rows, t]);
+  }, [availableModels, modelFilter, rows, showDetails, t]);
 
-  const sourceOptions = useMemo(() => {
+  const { sourceOptions, sourceValues } = useMemo(() => {
+    const sourceValues = new Map<string, string>();
+    if (!sourceInfoMap) return { sourceOptions: [], sourceValues };
     const optionMap = new Map<string, string>();
     [...availableSources, ...remoteSources].forEach((source) => {
       const sourceFilterValue = source.trim();
       const sourceFilterKey = normalizeUsageSourceId(sourceFilterValue);
       if (!sourceFilterValue || !sourceFilterKey) return;
-      sourceFilterValuesRef.current.set(sourceFilterKey, sourceFilterValue);
+      sourceValues.set(sourceFilterKey, sourceFilterValue);
       const sourceInfo = resolveSourceDisplay(sourceFilterKey, null, sourceInfoMap, authFileMap);
       optionMap.set(sourceFilterKey, sourceInfo.displayName);
     });
     rows.forEach((row) => {
       if (row.sourceFilterValue) {
-        sourceFilterValuesRef.current.set(row.sourceFilterKey, row.sourceFilterValue);
+        sourceValues.set(row.sourceFilterKey, row.sourceFilterValue);
       }
       if (row.sourceFilterValue && row.sourceFilterKey && !optionMap.has(row.sourceFilterKey)) {
         optionMap.set(row.sourceFilterKey, row.source);
@@ -305,16 +328,18 @@ export function RequestEventsDetailsCard({
     const labelCounts = new Map<string, number>();
     optionMap.forEach((label) => labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1));
 
-    return [
+    const sourceOptions = [
       { value: ALL_FILTER, label: t('usage_stats.filter_all') },
       ...Array.from(optionMap.entries()).map(([value, label]) => ({
         value,
         label: (labelCounts.get(label) ?? 0) > 1 ? `${label} · ${value}` : label,
       })),
     ];
+    return { sourceOptions, sourceValues };
   }, [authFileMap, availableSources, remoteSources, rows, sourceFilter, sourceInfoMap, t]);
 
   const authIndexOptions = useMemo(() => {
+    if (!showDetails) return [];
     const values = new Set(
       [
         ...authSummaries.map((auth) => auth.auth_index ?? auth.authIndex ?? ''),
@@ -331,7 +356,7 @@ export function RequestEventsDetailsCard({
         label: authIndex,
       })),
     ];
-  }, [authIndexFilter, authSummaries, rows, t]);
+  }, [authIndexFilter, authSummaries, rows, showDetails, t]);
 
   const resultOptions = useMemo(
     () => [
@@ -361,7 +386,7 @@ export function RequestEventsDetailsCard({
       const sourceFilterValue =
         filters.source === ALL_FILTER
           ? undefined
-          : sourceFilterValuesRef.current.get(filters.source);
+          : sourceValue;
       try {
         const page = await loadUsageDetails({
           query: { ...buildUsageDetailsQuery(filters, range, sourceFilterValue), offset },
@@ -370,7 +395,8 @@ export function RequestEventsDetailsCard({
         });
         if (!controller.signal.aborted) {
           setDetailsUnsupported(false);
-          setDetailsPage(page);
+          setErrorKey(null);
+          setLoaded({ key: queryKey, page });
         }
       } catch (error: unknown) {
         if (controller.signal.aborted) return;
@@ -382,6 +408,7 @@ export function RequestEventsDetailsCard({
           setDetailsUnsupported(true);
           return;
         }
+        setErrorKey(queryKey);
         throw error;
       } finally {
         if (detailsControllerRef.current === controller) {
@@ -389,7 +416,7 @@ export function RequestEventsDetailsCard({
         }
       }
     },
-    [loadUsageDetails, range]
+    [loadUsageDetails, queryKey, range, sourceValue]
   );
 
   useEffect(
@@ -401,7 +428,7 @@ export function RequestEventsDetailsCard({
   );
 
   useEffect(() => {
-    if (!detailsOpened || sourceFacetsUnsupported) return;
+    if (!detailsOpened || sourceFacetsUnsupported || (availabilityStatus !== 'ready' && availabilityStatus !== 'empty')) return;
     const timer = window.setTimeout(() => {
       sourceFacetsControllerRef.current?.abort();
       const controller = new AbortController();
@@ -437,17 +464,17 @@ export function RequestEventsDetailsCard({
       window.clearTimeout(timer);
       sourceFacetsControllerRef.current?.abort();
     };
-  }, [detailsOpened, range, sourceFacetsUnsupported, sourceSearch]);
+  }, [availabilityStatus, detailsOpened, range, sourceFacetsUnsupported, sourceSearch]);
 
   useEffect(() => {
-    if (!detailsPage?.requestPathSupported) return;
+    if (!pathSupported) return;
     const timer = window.setTimeout(() => setPathFilter(pathSearch.trim()), 300);
     return () => window.clearTimeout(timer);
-  }, [detailsPage?.requestPathSupported, pathSearch]);
+  }, [pathSupported, pathSearch]);
 
   useEffect(() => {
-    const canLoad = availabilityStatus === 'ready' || availabilityStatus === 'empty';
-    if (!detailsOpened || !canLoad || detailsUnsupported) return;
+    if (!showDetails) return;
+    if (detailsPage) return () => detailsControllerRef.current?.abort();
     let disposed = false;
     void Promise.resolve()
       .then(() => {
@@ -458,7 +485,7 @@ export function RequestEventsDetailsCard({
       disposed = true;
       detailsControllerRef.current?.abort();
     };
-  }, [availabilityStatus, currentFilters, detailsOpened, detailsUnsupported, loadDetailsPage]);
+  }, [currentFilters, detailsPage, loadDetailsPage, showDetails]);
 
   const handleOpenDetails = () => {
     setDetailsOpened(true);
@@ -470,6 +497,7 @@ export function RequestEventsDetailsCard({
 
   const handleSourceFilterChange = (value: string) => {
     setSourceFilter(value);
+    setSourceValue(sourceValues.get(value));
   };
 
   const handleAuthIndexFilterChange = (value: string) => {
@@ -483,7 +511,7 @@ export function RequestEventsDetailsCard({
   const renderedRows = useMemo(() => rows.slice(0, MAX_RENDERED_EVENTS), [rows]);
 
   const hasActiveFilters =
-    pathSearch !== '' || pathFilter !== '' ||
+    sourceSearch !== '' || pathSearch !== '' || pathFilter !== '' ||
     modelFilter !== ALL_FILTER ||
     sourceFilter !== ALL_FILTER ||
     authIndexFilter !== ALL_FILTER ||
@@ -494,6 +522,7 @@ export function RequestEventsDetailsCard({
     setPathFilter('');
     setModelFilter(ALL_FILTER);
     setSourceFilter(ALL_FILTER);
+    setSourceValue(undefined);
     setSourceSearch('');
     setAuthIndexFilter(ALL_FILTER);
     setResultFilter(ALL_FILTER);
@@ -614,9 +643,10 @@ export function RequestEventsDetailsCard({
     });
   };
 
+  if (active === false) return null;
+
   const totalMatched = detailsPage?.totalMatched;
   const loadedCount = rows.length;
-  const canLoadDetails = availabilityStatus === 'ready' || availabilityStatus === 'empty';
   const availabilityText =
     availabilityStatus === 'disabled'
       ? t('usage_stats.state_disabled')
@@ -693,9 +723,9 @@ export function RequestEventsDetailsCard({
                 value={pathSearch}
                 onChange={(event) => setPathSearch(event.target.value)}
                 placeholder={t('usage_stats.request_path_placeholder')}
-                disabled={!detailsPage?.requestPathSupported}
+                disabled={!pathSupported}
               />
-              {detailsPage && !detailsPage.requestPathSupported && (
+              {loaded && !pathSupported && (
                 <span className={styles.requestEventsFilterHint}>
                   {t('usage_stats.request_path_unsupported')}
                 </span>
@@ -765,14 +795,14 @@ export function RequestEventsDetailsCard({
             </div>
           </div>
 
-          {detailsError && <div className={styles.errorBox}>{detailsError}</div>}
+          {detailsError && <div role="alert" className={styles.errorBox}>{detailsError}</div>}
 
-          {detailsLoading && rows.length === 0 ? (
+          {detailsError && !rows.length ? null : (detailsLoading || !detailsPage) && rows.length === 0 ? (
             <div className={styles.hint}>{t('common.loading')}</div>
           ) : rows.length === 0 ? (
             <EmptyState
-              title={t('usage_stats.request_events_empty_title')}
-              description={t('usage_stats.request_events_empty_desc')}
+              title={t(hasActiveFilters ? 'usage_stats.request_events_no_result_title' : 'usage_stats.request_events_empty_title')}
+              description={t(hasActiveFilters ? 'usage_stats.request_events_no_result_desc' : 'usage_stats.request_events_empty_desc')}
             />
           ) : (
             <>
@@ -783,15 +813,12 @@ export function RequestEventsDetailsCard({
                     total: totalMatched ?? loadedCount,
                   })}
                 </span>
-                <span className={styles.requestEventsLimitHint}>{t('usage_stats.request_path_hint')}</span>
-                {hasLatencyData && (
-                  <span className={styles.requestEventsLimitHint}>{latencyHint}</span>
-                )}
-                {(hasTTFTData || hasFirstPacketData) && (
-                  <span className={styles.requestEventsLimitHint}>
-                    {t('usage_stats.response_timing_hint')}
-                  </span>
-                )}
+                <details className={styles.metricHints}>
+                  <summary>{t('usage_workspace.field_notes')}</summary>
+                  <p>{t('usage_stats.request_path_hint')}</p>
+                  {hasLatencyData && <p>{latencyHint}</p>}
+                  {(hasTTFTData || hasFirstPacketData) && <p>{t('usage_stats.response_timing_hint')}</p>}
+                </details>
                 {rows.length > MAX_RENDERED_EVENTS && (
                   <span className={styles.requestEventsLimitHint}>
                     {t('usage_stats.request_events_limit_hint', {
@@ -802,7 +829,8 @@ export function RequestEventsDetailsCard({
                 )}
               </div>
 
-              <div className={styles.requestEventsTableWrapper}>
+              <div className={styles.requestEventsTableWrapper} tabIndex={0} role="region"
+                aria-label={t('usage_stats.request_events_title')}>
                 <table className={styles.table}>
                   <thead>
                     <tr>

@@ -9,12 +9,19 @@ import { authFilesApi } from '@/services/api/authFiles';
 type Props = { names: string[]; disabled: boolean; reload: () => Promise<unknown> };
 type Outcome = { name: string; ok: boolean; code: string };
 
-export function CredentialRecovery({ names, disabled, reload }: Props) {
+export function CredentialRecovery({
+  names,
+  disabled,
+  reload,
+  menuItem,
+}: Props & { menuItem?: boolean }) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation();
   return (
     <>
       <Button
+        role={menuItem ? 'menuitem' : undefined}
+        tabIndex={menuItem ? -1 : undefined}
         variant="secondary"
         size="sm"
         disabled={disabled || !names.length}

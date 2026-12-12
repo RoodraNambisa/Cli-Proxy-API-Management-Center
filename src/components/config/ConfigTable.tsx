@@ -19,7 +19,8 @@ export function ConfigTable({ label, columns, children, numbered = false }: {
   );
 }
 
-export function ConfigTableRow({ title, cells, labels, actions, children, toggleLabel, initialExpanded = false, invalid = false, expanded: controlledExpanded, onExpandedChange }: {
+export function ConfigTableRow({ hidden, title, cells, labels, actions, children, toggleLabel, initialExpanded = false, reveal, invalid = false, expanded: controlledExpanded, onExpandedChange }: {
+  hidden?: boolean;
   title: string;
   cells: ReactNode[];
   labels: string[];
@@ -27,20 +28,26 @@ export function ConfigTableRow({ title, cells, labels, actions, children, toggle
   children: ReactNode;
   toggleLabel?: string;
   initialExpanded?: boolean;
+  reveal?: number;
   invalid?: boolean;
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const [localExpanded, setExpanded] = useState(initialExpanded || invalid);
+  const [localExpanded, setExpanded] = useState(initialExpanded || invalid || reveal !== undefined);
+  const [lastReveal, setLastReveal] = useState(reveal);
+  if (reveal !== lastReveal) {
+    setLastReveal(reveal);
+    if (reveal !== undefined) setExpanded(true);
+  }
   const expanded = controlledExpanded ?? localExpanded;
   const [visited, setVisited] = useState(expanded);
   if (expanded && !visited) setVisited(true);
   const editLabel = toggleLabel ?? t('config_management.visual.common.edit');
   return (
     <>
-      <tr role="row" className={`${styles.row} ${expanded ? styles.expanded : ''}`}>
+      <tr role="row" hidden={hidden} className={`${styles.row} ${expanded ? styles.expanded : ''}`}>
         {cells.map((cell, index) => <td role="cell" key={index} data-label={labels[index]}><div className={styles.cell}>{cell}</div></td>)}
         <td role="cell">
           <div className={styles.actions}>
@@ -55,7 +62,7 @@ export function ConfigTableRow({ title, cells, labels, actions, children, toggle
           </div>
         </td>
       </tr>
-      {visited && <tr role="row" hidden={!expanded} className={styles.detailRow}>
+      {visited && <tr role="row" hidden={hidden || !expanded} className={styles.detailRow}>
         <td role="cell" colSpan={cells.length + 1}><div id={id} className={styles.details}>{children}</div></td>
       </tr>}
     </>

@@ -1,4 +1,5 @@
 .container {
+  container: settings-table / inline-size;
   min-width: 0;
   border: 1px solid var(--border-color);
   border-radius: 8px;
@@ -12,6 +13,7 @@
   font-size: 13px;
 
   th {
+    overflow-wrap: anywhere;
     padding: 10px 12px;
     background: var(--bg-secondary);
     text-align: left;
@@ -20,8 +22,15 @@
     font-weight: 600;
   }
 
-  th:last-child { width: 220px; text-align: right; }
-  td { padding: 12px; border-top: 1px solid var(--border-color); vertical-align: middle; }
+  th:last-child {
+    width: 220px;
+    text-align: right;
+  }
+  td {
+    padding: 12px;
+    border-top: 1px solid var(--border-color);
+    vertical-align: middle;
+  }
 }
 
 .cell {
@@ -29,42 +38,159 @@
   overflow-wrap: anywhere;
   line-height: 1.6;
 
-  strong { font-weight: 650; }
-  code { font-size: 12px; color: var(--text-secondary); }
-  time { color: var(--text-secondary); font-size: 12px; }
+  strong {
+    font-weight: 650;
+  }
+  code {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  time {
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
 }
 
-.numbered th:first-child { width: 64px; }
-.numbered th:last-child { width: 160px; }
+.numbered th:first-child {
+  width: 64px;
+}
+.numbered th:last-child {
+  width: 160px;
+}
 .summary {
   margin: 0;
-  > div { display: flex; align-items: baseline; gap: 6px; }
-  dt { flex-shrink: 0; max-width: 48%; overflow-wrap: anywhere; color: var(--text-secondary); font-size: 11px; }
-  dd { min-width: 0; margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  > div {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  dt {
+    flex-shrink: 0;
+    max-width: 48%;
+    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+  dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
 }
 
 .row:hover,
-.expanded { background: color-mix(in srgb, var(--bg-secondary) 55%, transparent); }
+.expanded {
+  background: color-mix(in srgb, var(--bg-secondary) 55%, transparent);
+}
 
-.actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
-.actions :global(.btn) { white-space: nowrap; }
-.invalid { color: var(--danger-color); font-weight: 700; }
-.detailRow > td { padding: 0; }
-.detailRow[hidden] { display: none; }
-.details { padding: 16px; display: flex; flex-direction: column; gap: 14px; background: var(--bg-primary); }
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.actions :global(.btn) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.invalid {
+  color: var(--danger-color);
+  font-weight: 700;
+}
+.detailRow > td {
+  padding: 0;
+}
+.row[hidden],
+.detailRow[hidden] {
+  display: none;
+}
+.details {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--bg-primary);
+}
 
-@media (max-width: 900px) {
+// Two navigation rails and nested rule editors can leave a narrow table on a wide screen.
+@mixin stacked-table {
   .table,
-  .table tbody,
-  .table tr,
-  .table td { display: block; width: auto; }
-  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .row { padding: 10px 12px; border-top: 1px solid var(--border-color); }
-  .row:first-child { border-top: 0; }
-  .table .row td { padding: 3px 0; border: 0; }
-  .row td[data-label] { display: grid; grid-template-columns: minmax(90px, 30%) minmax(0, 1fr); gap: 10px; }
-  .row td[data-label]::before { content: attr(data-label); color: var(--text-secondary); font-size: 12px; }
-  .actions { margin-top: 6px; }
-  .details { padding: 12px; }
-  .detailRow[hidden] { display: none; }
+  .table > tbody,
+  .row,
+  .detailRow,
+  .row > td,
+  .detailRow > td {
+    display: block;
+    width: auto;
+  }
+  .table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .row {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border-color);
+  }
+  .row:first-child {
+    border-top: 0;
+  }
+  .table .row > td {
+    min-width: 0;
+    padding: 3px 0;
+    border: 0;
+  }
+  .row > td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(86px, 30%) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .row > td[data-label]::before {
+    content: attr(data-label);
+    color: var(--text-secondary);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .actions {
+    margin-top: 6px;
+  }
+  .details {
+    padding: 12px;
+  }
+}
+
+@container settings-table (width < 720px) {
+  @include stacked-table;
+}
+
+@container settings-table (460px <= width < 720px) {
+  .row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 18px;
+  }
+  .row > td[data-label] {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .row > td:last-child {
+    grid-column: 1 / -1;
+  }
+  .actions {
+    margin-top: 0;
+  }
+}
+
+@supports not (container-type: inline-size) {
+  @media (max-width: 1200px) {
+    @include stacked-table;
+  }
 }

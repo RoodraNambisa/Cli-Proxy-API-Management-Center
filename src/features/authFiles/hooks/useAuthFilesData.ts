@@ -5,6 +5,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -28,6 +29,8 @@ import type {
   CodexPlanTypeRefreshMode,
   CodexPlanTypeRefreshTask,
 } from '@/types';
+import { mapWithConcurrency } from '@/utils/concurrency';
+import { matchesAuthFileRecovery } from '../linkedFilters';
 import { formatFileSize } from '@/utils/format';
 import { MAX_AUTH_FILE_SIZE } from '@/utils/constants';
 import { downloadBlob } from '@/utils/download';
@@ -40,6 +43,7 @@ import {
   hasAuthFileStatusMessage,
   isRuntimeOnlyAuthFile,
   isXaiProvider,
+  normalizeProviderKey,
   readXaiAuthFileUsingApi,
   readXaiAuthFileWebsockets,
 } from '@/features/authFiles/constants';
@@ -47,6 +51,8 @@ import { captureAuthFileSnapshotOrder } from '@/features/authFiles/snapshotOrder
 
 const CODEX_PLAN_TYPE_REFRESH_POLL_INTERVAL_MS = 3000;
 const COOLDOWN_MISSING_PREVIEW_LIMIT = 5;
+const BATCH_STATUS_CONCURRENCY = 4;
+const EMPTY_FILES: AuthFileItem[] = [];
 
 const isRetainedCodexAuthFile = (file: AuthFileItem): boolean =>
   String(file.provider ?? file.type ?? '')
@@ -59,10 +65,18 @@ const readDependentCount = (file: AuthFileItem): number => {
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0;
 };
 
-const isBatchSelectableAuthFile = (file: AuthFileItem): boolean =>
-  !isRuntimeOnlyAuthFile(file) && file.retired !== true;
+export const isBatchSelectableAuthFile = (file: AuthFileItem): boolean =>
+  !isRuntimeOnlyAuthFile(file) &&
+  file.retired !== true &&
+  ![file.provider, file.type].some(
+    (value) => normalizeProviderKey(String(value ?? '')) === 'gemini-cli'
+  );
 
 export type AuthFileDependencyDeleteState = {
+  targets?: AuthFileItem[];
+  apiCount?: number;
+  retainedCount?: number;
+  unselectedDependents?: number;
   open: boolean;
   names: string[];
   sourceCount: number;
@@ -150,6 +164,7 @@ const formatMissingCooldownTargets = (missing: string[]): string => {
 };
 
 type DeleteAllOptions = {
+  filteredResult?: boolean;
   filter: string;
   recoveryState: string;
   problemOnly: boolean;
@@ -246,10 +261,16 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
     active = true,
     connectionGenerationKey = '',
     listParams,
-    operationFiles: suppliedOperationFiles = [],
+    operationFiles: suppliedOperationFiles = EMPTY_FILES,
     resolveFilteredFiles,
   } = options;
-  const listParamsKey = JSON.stringify(listParams ?? null);
+  const listParamsKey = JSON.stringify([connectionGenerationKey, listParams ?? null]);
+  const selectionScope = JSON.stringify([
+    connectionGenerationKey,
+    listParams?.source,
+    listParams?.includeConfig,
+  ]);
+  const selectionScopeRef = useRef(selectionScope);
   const listParamsRef = useRef(listParams);
   const listParamsKeyRef = useRef(listParamsKey);
   listParamsRef.current = listParams;
@@ -257,7 +278,10 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
   const { t } = useTranslation();
   const { showNotification, showConfirmation } = useNotificationStore();
 
-  const [files, setFiles] = useState<AuthFileItem[]>([]);
+  const [loadedKey, setLoadedKey] = useState<string>();
+  const [loadedFiles, setFiles] = useState<AuthFileItem[]>([]);
+  const hasCurrentList = loadedKey === listParamsKey;
+  const files = hasCurrentList ? loadedFiles : EMPTY_FILES;
   const [filesTotal, setFilesTotal] = useState(0);
   const [filesPagination, setFilesPagination] = useState<AuthFilesPagination | null>(null);
   const [filesFacets, setFilesFacets] = useState<AuthFilesFacets | null>(null);
@@ -297,32 +321,43 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
   });
   const [batchStatusUpdating, setBatchStatusUpdating] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
-  const operationFiles = useMemo(() => {
+  const operationByName = useMemo(() => {
     const byName = new Map<string, AuthFileItem>();
     suppliedOperationFiles.forEach((file) => byName.set(file.name, file));
     files.forEach((file) => byName.set(file.name, file));
-    return Array.from(byName.values());
+    return byName;
   }, [files, suppliedOperationFiles]);
+  const operationFiles = useMemo(() => Array.from(operationByName.values()), [operationByName]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const batchStatusPendingRef = useRef(false);
   const codexPlanRefreshTaskRef = useRef<CodexPlanTypeRefreshTask | null>(null);
   const codexPlanRefreshPollErrorNotifiedRef = useRef(false);
   const loadFilesRequestRef = useRef(0);
-  const loadFilesConnectionRef = useRef(connectionGenerationKey);
+  const loadFilesConnectionRef = useRef<string | null>(connectionGenerationKey);
   const loadFilesAbortRef = useRef<AbortController | null>(null);
-  loadFilesConnectionRef.current = connectionGenerationKey;
   const selectionCount = selectedFiles.size;
 
-  useEffect(() => {
-    loadFilesAbortRef.current?.abort();
-    loadFilesAbortRef.current = null;
+  useLayoutEffect(() => {
+    loadFilesConnectionRef.current = connectionGenerationKey;
+    selectionScopeRef.current = selectionScope;
     setSelectedFiles(new Set());
+    setDependencyDelete({
+      open: false,
+      names: [],
+      sourceCount: 0,
+      dependentCount: 0,
+      dependentNames: [],
+      submitting: false,
+    });
     return () => {
+      loadFilesConnectionRef.current = null;
+      selectionScopeRef.current = '';
+      loadFilesRequestRef.current += 1;
       loadFilesAbortRef.current?.abort();
       loadFilesAbortRef.current = null;
     };
-  }, [connectionGenerationKey]);
+  }, [connectionGenerationKey, selectionScope]);
 
   const toggleSelect = useCallback((name: string) => {
     setSelectedFiles((prev) => {
@@ -394,6 +429,12 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
 
   const loadFiles = useCallback(
     async (options?: LoadFilesOptions) => {
+      // A mutation started on an earlier page must not cancel the current page request.
+      if (
+        loadFilesConnectionRef.current !== connectionGenerationKey ||
+        listParamsKeyRef.current !== listParamsKey
+      )
+        return;
       const requestId = ++loadFilesRequestRef.current;
       const requestConnection = connectionGenerationKey;
       const requestListParamsKey = listParamsKey;
@@ -417,6 +458,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
           ? await authFilesApi.listPaged(currentListParams, connection, abortController.signal)
           : await authFilesApi.list(connection, abortController.signal);
         if (!isCurrentRequest()) return;
+        setLoadedKey(requestListParamsKey);
         setFiles(data?.files || []);
         setFilesTotal(
           typeof data?.total === 'number' && Number.isFinite(data.total)
@@ -431,7 +473,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         if (abortController.signal.aborted) return;
         if (!isCurrentRequest()) return;
         const errorMessage = err instanceof Error ? err.message : t('notification.refresh_failed');
-        setError(errorMessage);
+        setError(errorMessage || t('notification.refresh_failed'));
       } finally {
         if (loadFilesAbortRef.current === abortController) {
           loadFilesAbortRef.current = null;
@@ -776,42 +818,63 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
     [loadFiles, showNotification, t]
   );
 
-  const dependencyDeleteDetails = useCallback(
-    (names: string[]) => {
-      const nameSet = new Set(names);
-      const sources = operationFiles.filter(
-        (file) =>
-          nameSet.has(file.name) &&
-          String(file.provider ?? file.type ?? '')
-            .trim()
-            .toLowerCase() === 'codex' &&
-          readDependentCount(file) > 0
-      );
-      return {
-        sourceCount: sources.length,
-        dependentCount: sources.reduce((total, file) => total + readDependentCount(file), 0),
-        dependentNames: Array.from(
-          new Set(
-            sources.flatMap((file) =>
-              Array.isArray(file.dependent_names)
-                ? file.dependent_names.map((name) => String(name).trim()).filter(Boolean)
-                : []
-            )
+  const dependencyDeleteDetails = useCallback((names: string[], targets: AuthFileItem[]) => {
+    const nameSet = new Set(names);
+    const selected = targets.filter((file) => nameSet.has(file.name));
+    const sources = selected.filter(
+      (file) =>
+        !file.config_ref &&
+        String(file.provider ?? file.type ?? '')
+          .trim()
+          .toLowerCase() === 'codex' &&
+        readDependentCount(file) > 0
+    );
+    // The server also cascades when every dependent was explicitly selected.
+    let retainedCount = 0;
+    let unselectedDependents = 0;
+    for (const source of sources) {
+      const children = new Set(Array.isArray(source.dependent_names) ? source.dependent_names : []);
+      let remaining = readDependentCount(source);
+      for (const child of children) {
+        if (nameSet.has(String(child).trim())) remaining--;
+      }
+      if (remaining > 0) {
+        retainedCount++;
+        unselectedDependents += remaining;
+      }
+    }
+    return {
+      apiCount: selected.filter((file) => file.config_ref).length,
+      retainedCount,
+      unselectedDependents,
+      sourceCount: sources.length,
+      dependentCount: sources.reduce((total, file) => total + readDependentCount(file), 0),
+      dependentNames: Array.from(
+        new Set(
+          sources.flatMap((file) =>
+            Array.isArray(file.dependent_names)
+              ? file.dependent_names.map((name) => String(name).trim()).filter(Boolean)
+              : []
           )
-        ).sort(),
-      };
-    },
-    [operationFiles]
-  );
+        )
+      ).sort(),
+    };
+  }, []);
 
   const performDelete = useCallback(
-    async (names: string[], action: AuthFileDependencyAction): Promise<boolean> => {
+    async (
+      names: string[],
+      action: AuthFileDependencyAction,
+      targets = operationFiles
+    ): Promise<boolean> => {
+      if (selectionScopeRef.current !== selectionScope) return false;
       const uniqueNames = Array.from(new Set(names.map((name) => name.trim()).filter(Boolean)));
       if (uniqueNames.length === 0) return false;
       if (uniqueNames.length === 1) setDeleting(uniqueNames[0]);
 
       try {
-        const result = await deleteCredentialEntries(uniqueNames, operationFiles, action);
+        const result = await deleteCredentialEntries(uniqueNames, targets, action);
+        if (selectionScopeRef.current !== selectionScope) return false;
         applyDeletedFiles(result.files);
         await loadFiles({ background: true });
 
@@ -854,25 +917,24 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         if (uniqueNames.length === 1) setDeleting(null);
       }
     },
-    [applyDeletedFiles, loadFiles, showNotification, t]
+    [applyDeletedFiles, selectionScope, loadFiles, operationFiles, showNotification, t]
   );
 
   const openDependencyDelete = useCallback(
-    (names: string[]): boolean => {
+    (names: string[], targets = operationFiles): boolean => {
       const uniqueNames = Array.from(new Set(names.map((name) => name.trim()).filter(Boolean)));
-      const details = dependencyDeleteDetails(uniqueNames);
+      const details = dependencyDeleteDetails(uniqueNames, targets);
       if (details.dependentCount === 0) return false;
       setDependencyDelete({
         open: true,
         names: uniqueNames,
-        sourceCount: details.sourceCount,
-        dependentCount: details.dependentCount,
-        dependentNames: details.dependentNames,
+        targets,
+        ...details,
         submitting: false,
       });
       return true;
     },
-    [dependencyDeleteDetails]
+    [dependencyDeleteDetails, operationFiles]
   );
 
   const closeDependencyDelete = useCallback(() => {
@@ -894,7 +956,11 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
     async (action: AuthFileDependencyAction) => {
       if (!dependencyDelete.open || dependencyDelete.submitting) return;
       setDependencyDelete((previous) => ({ ...previous, submitting: true }));
-      const completed = await performDelete(dependencyDelete.names, action);
+      const completed = await performDelete(
+        dependencyDelete.names,
+        action,
+        dependencyDelete.targets
+      );
       setDependencyDelete((previous) =>
         completed
           ? {
@@ -916,7 +982,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
       if (openDependencyDelete([name])) return;
       showConfirmation({
         title: t('auth_files.delete_title', { defaultValue: 'Delete File' }),
-        message: `${t('auth_files.delete_confirm')} "${operationFiles.find((file) => file.name === name)?.display_name || name}" ?`,
+        message: `${t('auth_files.delete_confirm')} "${operationByName.get(name)?.display_name || name}" ?`,
         variant: 'danger',
         confirmText: t('common.confirm'),
         onConfirm: async () => {
@@ -924,7 +990,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         },
       });
     },
-    [openDependencyDelete, performDelete, showConfirmation, t, operationFiles]
+    [openDependencyDelete, performDelete, showConfirmation, t, operationByName]
   );
 
   const handleDeleteAll = useCallback(
@@ -947,88 +1013,80 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
       const isEnabledOnly = enabledOnly === true;
       const isDisabledOnly = disabledOnly === true;
       const isStatusFiltered = isEnabledOnly || isDisabledOnly;
+      const resultOnly =
+        isStatusFiltered ||
+        isProblemOnly ||
+        isRecoveryFiltered ||
+        deleteAllOptions.filteredResult === true;
+      const scoped = isFiltered || resultOnly;
       const typeLabel = isFiltered ? getTypeLabel(t, filter) : t('auth_files.filter_all');
       let filteredOperationFiles = operationFiles;
-      if (
-        (isFiltered || isRecoveryFiltered || isProblemOnly || isStatusFiltered) &&
-        resolveFilteredFiles
-      ) {
+      if (scoped && resolveFilteredFiles) {
+        setDeletingAll(true);
         try {
           filteredOperationFiles = await resolveFilteredFiles();
         } catch (error) {
           const message = error instanceof Error ? error.message : '';
           showNotification(`${t('notification.refresh_failed')}: ${message}`, 'error');
           return;
+        } finally {
+          setDeletingAll(false);
         }
       }
-      if (isFiltered || isRecoveryFiltered || isProblemOnly || isStatusFiltered) {
-        const names = filteredOperationFiles
-          .filter((file) => {
-            if (isRuntimeOnlyAuthFile(file)) return false;
+      if (listParamsKeyRef.current !== listParamsKey) return;
+      const filesToDelete = scoped
+        ? filteredOperationFiles.filter((file) => {
+            if (!isBatchSelectableAuthFile(file)) return false;
             if (isFiltered && file.type !== filter) return false;
-            if (
-              isRecoveryFiltered &&
-              String(file.account_info_recovery_state ?? 'idle').toLowerCase() !== recoveryState
-            ) {
+            if (!matchesAuthFileRecovery(file, recoveryState, Boolean(resolveFilteredFiles)))
               return false;
-            }
             if (isProblemOnly && !hasAuthFileStatusMessage(file)) return false;
             if (isEnabledOnly && file.disabled === true) return false;
             if (isDisabledOnly && file.disabled !== true) return false;
             return true;
           })
-          .map((file) => file.name);
-        if (openDependencyDelete(names)) return;
-      }
+        : [];
+      if (
+        scoped &&
+        openDependencyDelete(
+          filesToDelete.map((file) => file.name),
+          filesToDelete
+        )
+      )
+        return;
       let confirmMessage = t('auth_files.delete_all_confirm');
-      if (isStatusFiltered || isRecoveryFiltered) {
+      if (resultOnly) {
         confirmMessage = t('auth_files.delete_filtered_result_confirm');
-      } else if (isProblemOnly) {
-        confirmMessage = isFiltered
-          ? t('auth_files.delete_problem_filtered_confirm', { type: typeLabel })
-          : t('auth_files.delete_problem_confirm');
       } else if (isFiltered) {
         confirmMessage = t('auth_files.delete_filtered_confirm', { type: typeLabel });
       }
 
       showConfirmation({
         title: t('auth_files.delete_all_title', { defaultValue: 'Delete All Files' }),
-        message: confirmMessage,
+        message: filesToDelete.some((file) => file.config_ref)
+          ? t('credential_desk.delete_matching', {
+              count: filesToDelete.length,
+              api: filesToDelete.filter((file) => file.config_ref).length,
+            })
+          : confirmMessage,
         variant: 'danger',
         confirmText: t('common.confirm'),
         onConfirm: async () => {
+          if (listParamsKeyRef.current !== listParamsKey) return;
           setDeletingAll(true);
           try {
-            if (!isFiltered && !isRecoveryFiltered && !isProblemOnly && !isStatusFiltered) {
+            if (!scoped) {
               await authFilesApi.deleteAll();
+              if (listParamsKeyRef.current !== listParamsKey) return;
               showNotification(t('auth_files.delete_all_success'), 'success');
               setFiles((prev) => prev.filter((file) => isRuntimeOnlyAuthFile(file)));
               deselectAll();
               await loadFiles({ background: true });
             } else {
-              const filesToDelete = filteredOperationFiles.filter((file) => {
-                if (isRuntimeOnlyAuthFile(file)) return false;
-                if (isFiltered && file.type !== filter) return false;
-                if (
-                  isRecoveryFiltered &&
-                  String(file.account_info_recovery_state ?? 'idle').toLowerCase() !== recoveryState
-                ) {
-                  return false;
-                }
-                if (isProblemOnly && !hasAuthFileStatusMessage(file)) return false;
-                if (isEnabledOnly && file.disabled === true) return false;
-                if (isDisabledOnly && file.disabled !== true) return false;
-                return true;
-              });
-
               if (filesToDelete.length === 0) {
                 let emptyMessage = t('auth_files.delete_filtered_none', { type: typeLabel });
-                if (isStatusFiltered || isRecoveryFiltered) {
+                if (resultOnly) {
                   emptyMessage = t('auth_files.delete_filtered_result_none');
-                } else if (isProblemOnly) {
-                  emptyMessage = isFiltered
-                    ? t('auth_files.delete_problem_filtered_none', { type: typeLabel })
-                    : t('auth_files.delete_problem_none');
                 }
                 showNotification(emptyMessage, 'info');
                 setDeletingAll(false);
@@ -1037,13 +1095,15 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
 
               const result = await deleteCredentialEntries(
                 filesToDelete.map((file) => file.name),
-                operationFiles
+                filesToDelete
               );
               const success = result.deleted;
               const failed = result.failed.length;
 
+              if (listParamsKeyRef.current !== listParamsKey) return;
               applyDeletedFiles(result.files);
               await loadFiles({ background: true });
+              if (listParamsKeyRef.current !== listParamsKey) return;
 
               if (failed === 0 && result.retained > 0) {
                 showNotification(
@@ -1057,19 +1117,9 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
                   }),
                   'warning'
                 );
-              } else if (failed === 0 && (isStatusFiltered || isRecoveryFiltered)) {
+              } else if (failed === 0 && resultOnly) {
                 showNotification(
                   t('auth_files.delete_filtered_result_success', { count: success }),
-                  'success'
-                );
-              } else if (failed === 0 && isProblemOnly) {
-                showNotification(
-                  isFiltered
-                    ? t('auth_files.delete_problem_filtered_success', {
-                        count: success,
-                        type: typeLabel,
-                      })
-                    : t('auth_files.delete_problem_success', { count: success }),
                   'success'
                 );
               } else if (failed === 0) {
@@ -1077,20 +1127,9 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
                   t('auth_files.delete_filtered_success', { count: success, type: typeLabel }),
                   'success'
                 );
-              } else if (isStatusFiltered || isRecoveryFiltered) {
+              } else if (resultOnly) {
                 showNotification(
                   t('auth_files.delete_filtered_result_partial', { success, failed }),
-                  'warning'
-                );
-              } else if (isProblemOnly) {
-                showNotification(
-                  isFiltered
-                    ? t('auth_files.delete_problem_filtered_partial', {
-                        success,
-                        failed,
-                        type: typeLabel,
-                      })
-                    : t('auth_files.delete_problem_partial', { success, failed }),
                   'warning'
                 );
               } else {
@@ -1127,6 +1166,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
     },
     [
       applyDeletedFiles,
+      listParamsKey,
       deselectAll,
       loadFiles,
       openDependencyDelete,
@@ -1351,15 +1391,14 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
       if (uniqueNames.length === 0) return;
       if (uniqueNames.some((name) => statusUpdating[name] === true)) return;
 
-      const retainedSkipped = operationFiles.filter(
-        (file) => uniqueNames.includes(file.name) && isRetainedCodexAuthFile(file)
-      ).length;
-
-      const originalDisabled = new Map(
-        operationFiles
-          .filter((file) => uniqueNames.includes(file.name) && !isRetainedCodexAuthFile(file))
-          .map((file) => [file.name, file.disabled === true])
-      );
+      let retainedSkipped = 0;
+      const originalDisabled = new Map<string, boolean>();
+      for (const name of uniqueNames) {
+        const file = operationByName.get(name);
+        if (!file || !isBatchSelectableAuthFile(file)) continue;
+        if (isRetainedCodexAuthFile(file)) retainedSkipped++;
+        else originalDisabled.set(name, file.disabled === true);
+      }
       const targetNames = new Set(originalDisabled.keys());
       const targetNameList = Array.from(targetNames);
       if (targetNameList.length === 0) {
@@ -1387,15 +1426,17 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
       );
 
       try {
-        const results = await Promise.allSettled(
-          targetNameList.map((name) =>
-            setCredentialStatus(
-              operationFiles.find((file) => file.name === name),
-              name,
-              nextDisabled
-            )
-          )
+        const results = await mapWithConcurrency(
+          targetNameList,
+          BATCH_STATUS_CONCURRENCY,
+          async (name) => {
+            if (loadFilesConnectionRef.current !== connectionGenerationKey) {
+              throw new Error('Connection changed');
+            }
+            return setCredentialStatus(operationByName.get(name), name, nextDisabled);
+          }
         );
+        if (loadFilesConnectionRef.current !== connectionGenerationKey) return;
 
         let successCount = 0;
         let failCount = 0;
@@ -1444,7 +1485,13 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
           );
         }
 
-        deselectAll();
+        if (selectionScopeRef.current === selectionScope) {
+          setSelectedFiles((previous) => {
+            const next = new Set(previous);
+            uniqueNames.forEach((name) => next.delete(name));
+            return next;
+          });
+        }
         await loadFiles({ background: true });
       } finally {
         batchStatusPendingRef.current = false;
@@ -1458,13 +1505,23 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         });
       }
     },
-    [deselectAll, loadFiles, operationFiles, showNotification, statusUpdating, t]
+    [
+      connectionGenerationKey,
+      loadFiles,
+      operationByName,
+      selectionScope,
+      showNotification,
+      statusUpdating,
+      t,
+    ]
   );
 
   const batchDownload = useCallback(
     async (names: string[]) => {
       const uniqueNames = Array.from(new Set(names));
-      const downloadableNames = uniqueNames.filter(name => !operationFiles.find(file => file.name === name)?.config_ref);
+      const downloadableNames = uniqueNames.filter(
+        (name) => !operationByName.get(name)?.config_ref
+      );
       if (downloadableNames.length === 0) return;
 
       let successCount = 0;
@@ -1496,13 +1553,15 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         );
       }
     },
-    [showNotification, t, operationFiles]
+    [showNotification, t, operationByName]
   );
 
   const batchArchiveDownload = useCallback(
     async (names: string[]) => {
       const uniqueNames = Array.from(new Set(names.map((name) => name.trim()).filter(Boolean)));
-      const downloadableNames = uniqueNames.filter(name => !operationFiles.find(file => file.name === name)?.config_ref);
+      const downloadableNames = uniqueNames.filter(
+        (name) => !operationByName.get(name)?.config_ref
+      );
       if (downloadableNames.length === 0 || archiveDownloadingSelected) return;
 
       setArchiveDownloadingSelected(true);
@@ -1524,7 +1583,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         setArchiveDownloadingSelected(false);
       }
     },
-    [archiveDownloadingSelected, showNotification, t, operationFiles]
+    [archiveDownloadingSelected, showNotification, t, operationByName]
   );
 
   const downloadAllArchive = useCallback(async () => {
@@ -1642,9 +1701,12 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
       if (uniqueNames.length === 0) return;
       if (openDependencyDelete(uniqueNames)) return;
 
+      const apiCount = uniqueNames.filter((name) => operationByName.get(name)?.config_ref).length;
       showConfirmation({
         title: t('auth_files.batch_delete_title'),
-        message: t('auth_files.batch_delete_confirm', { count: uniqueNames.length }),
+        message: apiCount
+          ? t('credential_desk.delete_selected', { count: uniqueNames.length, api: apiCount })
+          : t('auth_files.batch_delete_confirm', { count: uniqueNames.length }),
         variant: 'danger',
         confirmText: t('common.confirm'),
         onConfirm: async () => {
@@ -1652,19 +1714,19 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         },
       });
     },
-    [openDependencyDelete, performDelete, showConfirmation, t]
+    [openDependencyDelete, operationByName, performDelete, showConfirmation, t]
   );
 
   return {
     files,
-    filesTotal,
-    filesPagination,
-    filesFacets,
-    filesLoadedAtMs,
-    filesSnapshotOrder,
+    filesTotal: hasCurrentList ? filesTotal : 0,
+    filesPagination: hasCurrentList ? filesPagination : null,
+    filesFacets: hasCurrentList ? filesFacets : null,
+    filesLoadedAtMs: hasCurrentList ? filesLoadedAtMs : 0,
+    filesSnapshotOrder: hasCurrentList ? filesSnapshotOrder : 0,
     selectedFiles,
     selectionCount,
-    loading,
+    loading: loading || (!hasCurrentList && !error),
     error,
     uploading,
     deleting,

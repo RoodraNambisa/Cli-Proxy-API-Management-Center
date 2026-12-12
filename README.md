@@ -1,157 +1,57 @@
 # CLI Proxy API Management Center
 
-A single-file Web UI (React + TypeScript) for operating and troubleshooting the **CLI Proxy API** via its **Management API** (config, credentials, logs, and usage).
+A single HTML page for managing [CLIProxyAPI](https://github.com/RoodraNambisa/CLIProxyAPI). This fork uses `/v0/management` and discovers available controls from the connected instance.
 
-[中文文档](README_CN.md)
+[中文文档](README_CN.md) · [Download management.html](https://github.com/RoodraNambisa/Cli-Proxy-API-Management-Center/releases/latest) · [Read-only OpenAPI](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/management-inspection.openapi.yaml) · [Task OpenAPI](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/management-tasks.openapi.yaml)
 
-**Main Project**: https://github.com/router-for-me/CLIProxyAPI  
-**Example URL**: https://remote.router-for.me/  
-**Minimum Required Version**: ≥ 6.8.0 (recommended ≥ 6.8.15)
+This project builds on the [upstream management center](https://github.com/router-for-me/Cli-Proxy-API-Management-Center). Extended controls require the corresponding fork APIs.
 
-Since version 6.0.19, the Web UI ships with the main program; access it via `/management.html` on the API port once the service is running.
+## Connect
 
-## What this is (and isn’t)
+Start CLIProxyAPI and open `/management.html` on its API port. If the instance sets `remote-management.access-path`, include that prefix before both the page and management API paths. Verify the suggested address and enter the management key. Configure keys for model clients separately under the client API key settings.
 
-- This repository is the Web UI only. It talks to the CLI Proxy API **Management API** (`/v0/management`) to read/update config, upload credentials, view logs, and inspect usage.
-- It is **not** a proxy and does not forward traffic.
+For remote access, check `remote-management.allow-remote`. Keep management credentials off shared browser profiles. Remove sensitive configuration, URLs and keys from reports.
 
-## Quick start
+## Find a setting
 
-### Option A: Use the Web UI bundled in CLI Proxy API (recommended)
+Press `Cmd K` or `Ctrl K` from the console. Use the arrow keys, Enter and Escape to navigate. Press `Cmd B` or `Ctrl B` to collapse the desktop sidebar.
 
-1. Start your CLI Proxy API service.
-2. Open: `http://<host>:<api_port>/management.html`
-3. Enter your **management key** and connect.
+| Task | Entry |
+| --- | --- |
+| Check service tiers across scopes | Search for `service_tier` or `routing.service-tier-policy`. Select a priority, credential or model to edit its policy. Catalog choices and outbound policy are separate controls. |
+| Jump to an override | Search for `priority 5 Fast` or `priority -5 concurrency`. Missing priorities require an explicit add action. |
+| Inspect credential activity | Search for `API channel` or `auth files`. Expand a row for details or use the pencil to edit it. List and card views are available. |
+| Verify a saved model policy | In the credential or channel editor, enter the upstream model ID. The preview shows the expected value and policy source without generating a response. |
+| Check limits | Search for `API Key` or `concurrency`. Key searches stay local and the live panel polls the current page only. |
+| Review usage | Choose a window for live traffic independently of the history range. Inspect request details, models, credentials, failures and costs. |
+| Manage providers and maintenance | Use the provider and OAuth pages for connections. System information includes version checks, storage and maintenance tasks. The logs page appears when file or live logging is enabled. |
 
-The address is auto-detected from the current page URL; manual override is supported.
+The form and YAML editor share a draft. Review the masked diff before saving. For a client key, use **Save limits** for concurrency, RPM and queue changes. Pending limits survive filters, pagination and section changes. Access changes save immediately. Save any manual source edits before updating key settings separately. On a version conflict, choose **Compare YAML** to review the server and draft in a read-only diff. Keep a copy of any edits before reloading. For servers without strong ETags, a final read narrows the race between review and submission. Atomic protection requires conditional writes on the server.
 
-### Option B: Run the dev server
+Credential rows use the selected date range. Expand a row to fetch all-time model totals and their reported input, output, cached and other token counts.
 
-```bash
-npm install
+Historical collection and persistence are independent. Live counters and queues reset on process restart. Supported instances store model prices through `/usage/prices`.
+
+## Develop and verify
+
+```sh
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`, then connect to your CLI Proxy API backend instance.
+Vite prints the local development address. The UI uses React, TypeScript, Zustand, React Router, SCSS Modules, Chart.js, CodeMirror and i18next. The top bar offers English, Simplified Chinese, Traditional Chinese and Russian.
 
-### Option C: Build a single HTML file
-
-```bash
-npm install
+```sh
+npm run type-check
+npm run lint -- --max-warnings 0
+npm test -- --maxWorkers=3 --testTimeout=20000
 npm run build
+npm run preview
 ```
 
-- Output: `dist/index.html` (all assets are inlined).
-- For CLI Proxy API bundling, the release workflow renames it to `management.html`.
-- To preview locally: `npm run preview`
+The build inlines assets in `dist/index.html`. [The release workflow](.github/workflows/release.yml) builds a tagged version as `management.html`. Include reproducible steps, versions and test results when reporting issues. For layout changes, attach redacted desktop and mobile screenshots.
 
-Tip: opening `dist/index.html` via `file://` may be blocked by browser CORS; serving it (preview/static server) is more reliable.
-
-## Connecting to the server
-
-### API address
-
-You can enter any of the following; the UI will normalize it:
-
-- `localhost:8317`
-- `http://192.168.1.10:8317`
-- `https://example.com:8317`
-- `http://example.com:8317/v0/management` (also accepted; the suffix is removed internally)
-
-### Management key (not the same as API keys)
-
-The management key is sent with every request as:
-
-- `Authorization: Bearer <MANAGEMENT_KEY>` (default)
-
-This is different from the proxy `api-keys` you manage inside the UI (those are for client requests to the proxy endpoints).
-
-### Remote management
-
-If you connect from a non-localhost browser, the server must allow remote management (e.g. `allow-remote-management: true`).  
-See `api.md` for the full authentication rules, server-side limits, and edge cases.
-
-## What you can manage (mapped to the UI pages)
-
-- **Dashboard**: connection status, server version/build date, quick counts, model availability snapshot.
-- **Basic Settings**: debug, proxy URL, request retry, quota fallback (switch project or preview models when limits reached), usage statistics, request logging, file logging, WebSocket auth.
-- **API Keys**: manage proxy `api-keys` (add/edit/delete).
-- **AI Providers**:
-  - Gemini/Google Interactions/Codex/Claude/Vertex key entries (base URL, headers, proxy, model aliases, excluded models, prefix).
-  - OpenAI-compatible providers (multiple API keys, custom headers, model alias import via `/v1/models`, optional browser-side "chat/completions" test).
-- **Auth Files**: upload/download/delete JSON credentials, filter/search/pagination, runtime-only indicators, view supported models per credential (when the server supports it), manage OAuth excluded models (supports `*` wildcards), configure OAuth model alias mappings.
-- **OAuth**: start OAuth/device flows for supported providers, poll status, optionally submit callback `redirect_url`; Grok also supports PKCE browser login and manual callback submission.
-- **Quota Management**: manage quota limits and usage for Claude, Antigravity, Codex, and other supported providers.
-- **Usage**: lightweight server-side summaries, paginated request details, health/RPM/TPM/token charts, and shared server-side model pricing and cost reports.
-- **Config**: edit `/config.yaml` in-browser with YAML highlighting + search, then save/reload.
-- **Logs**: tail logs with incremental polling, auto-refresh, search, hide management traffic, clear logs; download request error log files.
-- **System**: quick links + fetch `/v1/models` (grouped view). Requires at least one proxy API key to query models.
-
-## Tech Stack
-
-- React 19 + TypeScript 5.9
-- Vite 7 (single-file build)
-- Zustand (state management)
-- Axios (HTTP client)
-- react-router-dom v7 (HashRouter)
-- Chart.js (data visualization)
-- CodeMirror 6 (YAML editor)
-- SCSS Modules (styling)
-- i18next (internationalization)
-
-## Internationalization
-
-Currently supports three languages:
-
-- English (en)
-- Simplified Chinese (zh-CN)
-- Russian (ru)
-
-The UI language is automatically detected from browser settings and can be manually switched at the bottom of the page.
-
-## Browser Compatibility
-
-- Build target: `ES2020`
-- Supports modern browsers (Chrome, Firefox, Safari, Edge)
-- Responsive layout for mobile and tablet access
-
-## Build & release notes
-
-- Vite produces a **single HTML** output (`dist/index.html`) with all assets inlined (via `vite-plugin-singlefile`).
-- Tagging `vX.Y.Z` triggers `.github/workflows/release.yml` to publish `dist/management.html`.
-- The UI version shown in the footer is injected at build time (env `VERSION`, git tag, or `package.json` fallback).
-
-## Security notes
-
-- The management key is stored in browser `localStorage` using a lightweight obfuscation format (`enc::v1::...`) to avoid plaintext storage; treat it as sensitive.
-- Use a dedicated browser profile/device for management. Be cautious when enabling remote management and evaluate its exposure surface.
-
-## Troubleshooting
-
-- **Can’t connect / 401**: confirm the API address and management key; remote access may require enabling remote management in the server config.
-- **Repeated auth failures**: the server may temporarily block remote IPs.
-- **Logs page missing**: enable “Logging to file” in Basic Settings; the navigation item is shown only when file logging is enabled.
-- **Some features show “unsupported”**: the backend may be too old or the endpoint is disabled/absent (common for model lists per auth file, excluded models, logs).
-- **OpenAI provider test fails**: the test runs in the browser and depends on network/CORS of the provider endpoint; a failure here does not always mean the server cannot reach it.
-
-## Development
-
-```bash
-npm run dev        # Vite dev server
-npm run build      # tsc + Vite build
-npm run preview    # serve dist locally
-npm run lint       # ESLint (fails on warnings)
-npm run format     # Prettier
-npm run type-check # tsc --noEmit
-```
-
-## Contributing
-
-Issues and PRs are welcome. Please include:
-
-- Reproduction steps (server version + UI version)
-- Screenshots for UI changes
-- Verification notes (`npm run lint`, `npm run type-check`)
+[Contributor guide and source map in Chinese](docs/console_CN.md)
 
 ## License
 

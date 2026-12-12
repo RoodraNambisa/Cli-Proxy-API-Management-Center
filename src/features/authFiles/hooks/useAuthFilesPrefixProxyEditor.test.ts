@@ -69,3 +69,10 @@ describe('buildAuthFileFieldsPatch Codex fingerprint settings', () => {
     ).toEqual({});
   });
 });
+
+it('protects the original cooldown setting on malformed text and respects explicit false', () => {
+  const original = {disable_cooling:true};
+  expect(buildAuthFileFieldsPatch(original,{disable_cooling:'tru',note:'ok'},true,false)).toEqual({note:'ok'});
+  expect(buildAuthFileFieldsPatch(original,{disable_cooling:false},true,false)).toEqual({disable_cooling:false});
+  expect(buildAuthFileFieldsPatch(original,{},true,false)).toEqual({disable_cooling:false});
+});

@@ -7,12 +7,14 @@ import { usageApi } from '@/services/api/usage';
 import { useNotificationStore } from '@/stores';
 import type { UsageModelPriceConfig, UsageModelPrices, UsagePricesResponse } from '@/types';
 import { buildSharedModelPricesFromLegacy, loadModelPrices } from '@/utils/usage';
+import { useUsageAction } from './hooks/useUsageAction';
 import type { UsageResource } from './hooks/useUsageData';
 import styles from '@/pages/UsagePage.module.scss';
 
 const LEGACY_MODEL_PRICES_KEY = 'cli-proxy-model-prices-v2';
 
 export interface PriceSettingsCardProps {
+  active?: boolean;
   modelNames: string[];
   modelPrices: UsageModelPrices;
   resource: UsageResource<UsagePricesResponse>;
@@ -26,6 +28,7 @@ const parsePrice = (value: string): number | null => {
 };
 
 export function PriceSettingsCard({
+  active = true,
   modelNames,
   modelPrices,
   resource,
@@ -33,7 +36,9 @@ export function PriceSettingsCard({
   onChanged,
 }: PriceSettingsCardProps) {
   const { t } = useTranslation();
-  const { showNotification, showConfirmation } = useNotificationStore();
+  const beginAction = useUsageAction();
+  const showNotification = useNotificationStore((state) => state.showNotification);
+  const showConfirmation = useNotificationStore((state) => state.showConfirmation);
   const [model, setModel] = useState('');
   const [inputPrice, setInputPrice] = useState('');
   const [outputPrice, setOutputPrice] = useState('');
@@ -43,10 +48,11 @@ export function PriceSettingsCard({
   const [importingLegacy, setImportingLegacy] = useState(false);
 
   const suggestions = useMemo(
-    () => Array.from(new Set([...modelNames, ...Object.keys(modelPrices)])).sort(),
-    [modelNames, modelPrices]
+    () => active ? Array.from(new Set([...modelNames, ...Object.keys(modelPrices)])).sort() : [],
+    [active, modelNames, modelPrices]
   );
-  const controlsDisabled = resource.status === 'unsupported' || saving || importingLegacy;
+  if (!active) return null;
+  const controlsDisabled = !['ready', 'empty'].includes(resource.status) || saving || importingLegacy || Boolean(deletingModel);
 
   const resetForm = () => {
     setModel('');
@@ -72,19 +78,26 @@ export function PriceSettingsCard({
       return;
     }
 
+    const action = beginAction();
+    if (!action) return;
     setSaving(true);
     try {
-      await usageApi.patchUsagePrices({
-        [normalizedModel]: {
-          'input-per-million': input,
-          'output-per-million': output,
-          'cached-input-per-million': cachedInput,
+      await usageApi.patchUsagePrices(
+        {
+          [normalizedModel]: {
+            'input-per-million': input,
+            'output-per-million': output,
+            'cached-input-per-million': cachedInput,
+          },
         },
-      });
+        action.request
+      );
+      if (!action.current()) return;
       showNotification(t('usage_stats.price_saved'), 'success');
       resetForm();
       await onChanged();
     } catch (error: unknown) {
+      if (!action.current()) return;
       const message = error instanceof Error ? error.message : '';
       showNotification(
         `${t('usage_stats.price_save_failed')}${message ? `: ${message}` : ''}`,
@@ -96,13 +109,17 @@ export function PriceSettingsCard({
   };
 
   const deletePrice = async (name: string) => {
+    const action = beginAction();
+    if (!action) return;
     setDeletingModel(name);
     try {
-      await usageApi.deleteUsagePrice(name);
+      await usageApi.deleteUsagePrice(name, action.request);
+      if (!action.current()) return;
       showNotification(t('usage_stats.price_deleted'), 'success');
       if (model === name) resetForm();
       await onChanged();
     } catch (error: unknown) {
+      if (!action.current()) return;
       const message = error instanceof Error ? error.message : '';
       showNotification(
         `${t('usage_stats.price_delete_failed')}${message ? `: ${message}` : ''}`,
@@ -114,19 +131,24 @@ export function PriceSettingsCard({
   };
 
   const clearPrices = () => {
+    const action = beginAction();
+    if (!action) return;
     showConfirmation({
       title: t('usage_stats.price_clear_title'),
       message: t('usage_stats.price_clear_confirm'),
       variant: 'danger',
       confirmText: t('common.delete'),
       onConfirm: async () => {
+        if (!action.current()) return;
         setSaving(true);
         try {
-          await usageApi.clearUsagePrices();
+          await usageApi.clearUsagePrices(action.request);
+          if (!action.current()) return;
           resetForm();
           showNotification(t('usage_stats.price_cleared'), 'success');
           await onChanged();
         } catch (error: unknown) {
+          if (!action.current()) return;
           const message = error instanceof Error ? error.message : '';
           showNotification(
             `${t('usage_stats.price_delete_failed')}${message ? `: ${message}` : ''}`,
@@ -143,13 +165,17 @@ export function PriceSettingsCard({
     const models = buildSharedModelPricesFromLegacy(loadModelPrices());
     if (Object.keys(models).length === 0) return;
 
+    const action = beginAction();
+    if (!action) return;
     setImportingLegacy(true);
     try {
-      await usageApi.replaceUsagePrices(models);
+      await usageApi.replaceUsagePrices(models, action.request);
+      if (!action.current()) return;
       localStorage.removeItem(LEGACY_MODEL_PRICES_KEY);
       showNotification(t('usage_stats.legacy_prices_imported'), 'success');
       await onChanged();
     } catch (error: unknown) {
+      if (!action.current()) return;
       const message = error instanceof Error ? error.message : '';
       showNotification(
         `${t('usage_stats.legacy_prices_import_failed')}${message ? `: ${message}` : ''}`,
@@ -165,7 +191,7 @@ export function PriceSettingsCard({
       title={t('usage_stats.model_price_settings')}
       extra={
         Object.keys(modelPrices).length > 0 ? (
-          <Button variant="danger" size="sm" onClick={clearPrices} disabled={controlsDisabled}>
+          <Button variant="ghost" className={styles.destructive} size="sm" onClick={clearPrices} disabled={controlsDisabled}>
             {t('usage_stats.price_clear_all')}
           </Button>
         ) : null
@@ -176,7 +202,10 @@ export function PriceSettingsCard({
       ) : (
         <div className={styles.pricingSection}>
           {resource.status === 'error' && (
-            <div className={styles.errorBox}>{resource.error || t('usage_stats.state_error')}</div>
+            <div className={styles.errorBox} role="alert">
+              {resource.error || t('usage_stats.state_error')}
+              <Button variant="secondary" size="sm" onClick={() => void onChanged().catch(() => {})}>{t('usage_workspace.retry')}</Button>
+            </div>
           )}
           {legacyImportAvailable && (
             <div className={styles.legacyImportRow}>
@@ -195,8 +224,8 @@ export function PriceSettingsCard({
           <div className={styles.priceForm}>
             <div className={styles.formRow}>
               <div className={styles.formField}>
-                <label>{t('usage_stats.model_name')}</label>
                 <Input
+                  label={t('usage_stats.model_name')}
                   list="usage-model-price-options"
                   value={model}
                   onChange={(event) => setModel(event.target.value)}
@@ -211,8 +240,8 @@ export function PriceSettingsCard({
                 <span className={styles.formHint}>{t('usage_stats.model_price_exact_hint')}</span>
               </div>
               <div className={styles.formField}>
-                <label>{t('usage_stats.model_price_input')} ($/1M)</label>
                 <Input
+                  label={t('usage_stats.model_price_input') + ' ($)'}
                   type="number"
                   min="0"
                   value={inputPrice}
@@ -223,8 +252,8 @@ export function PriceSettingsCard({
                 />
               </div>
               <div className={styles.formField}>
-                <label>{t('usage_stats.model_price_output')} ($/1M)</label>
                 <Input
+                  label={t('usage_stats.model_price_output') + ' ($)'}
                   type="number"
                   min="0"
                   value={outputPrice}
@@ -235,8 +264,8 @@ export function PriceSettingsCard({
                 />
               </div>
               <div className={styles.formField}>
-                <label>{t('usage_stats.model_price_cached_input')} ($/1M)</label>
                 <Input
+                  label={t('usage_stats.model_price_cached_input') + ' ($)'}
                   type="number"
                   min="0"
                   value={cachedInputPrice}
@@ -254,7 +283,7 @@ export function PriceSettingsCard({
 
           <div className={styles.pricesList}>
             <h4 className={styles.pricesTitle}>{t('usage_stats.saved_prices')}</h4>
-            {resource.status === 'loading' ? (
+            {resource.status === 'error' ? null : resource.status === 'loading' ? (
               <div className={styles.hint}>{t('common.loading')}</div>
             ) : Object.keys(modelPrices).length > 0 ? (
               <div className={styles.pricesGrid}>
@@ -287,11 +316,12 @@ export function PriceSettingsCard({
                         {t('common.edit')}
                       </Button>
                       <Button
-                        variant="danger"
+                        variant="ghost"
+                        className={styles.destructive}
                         size="sm"
                         onClick={() => void deletePrice(name)}
                         loading={deletingModel === name}
-                        disabled={controlsDisabled || Boolean(deletingModel)}
+                        disabled={controlsDisabled}
                       >
                         {t('common.delete')}
                       </Button>

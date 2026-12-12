@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   BarElement,
   CategoryScale,
@@ -15,13 +15,12 @@ import {
   type TooltipItem,
 } from 'chart.js';
 import { Bar, Line } from 'react-chartjs-2';
-import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
+import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
-import { IconRefreshCw } from '@/components/ui/icons';
+import { IconChevronLeft, IconInfo, IconRefreshCw } from '@/components/ui/icons';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { authFilesApi, fetchCodexAnalytics } from '@/services/api';
@@ -331,16 +330,18 @@ function SeriesLegend({
   );
 }
 
-function MetricSegmentedControl<T extends string>({
+function SegmentedControl<T extends string>({
   value,
   options,
   onChange,
   ariaLabel,
+  disabled = false,
 }: {
   value: T;
   options: Array<{ value: T; label: string }>;
   onChange: (value: T) => void;
   ariaLabel: string;
+  disabled?: boolean;
 }) {
   return (
     <div className={styles.metricToggle} role="group" aria-label={ariaLabel}>
@@ -348,12 +349,8 @@ function MetricSegmentedControl<T extends string>({
         <button
           type="button"
           key={option.value}
-          className={[
-            styles.metricToggleButton,
-            value === option.value ? styles.metricToggleButtonActive : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
+          className={styles.metricToggleButton}
+          disabled={disabled}
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
         >
@@ -366,37 +363,72 @@ function MetricSegmentedControl<T extends string>({
 
 function ChartFrame({
   title,
-  children,
-  legend,
-  wide = false,
   description,
   action,
+  series,
+  activeKey,
+  onToggle,
+  minWidth,
+  emptyMessage,
+  children,
 }: {
   title: string;
-  children: ReactNode;
-  legend?: ReactNode;
-  wide?: boolean;
-  description?: string;
+  description: string;
   action?: ReactNode;
+  series: CodexAnalyticsSeriesDataset[];
+  activeKey: string | null;
+  onToggle: (key: string) => void;
+  minWidth?: string;
+  emptyMessage?: string;
+  children: ReactNode;
 }) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  const descriptionId = useId();
+  const [showInfo, setShowInfo] = useState(false);
+
   return (
-    <Card className={[styles.chartCard, wide ? styles.chartCardWide : ''].filter(Boolean).join(' ')}>
+    <section className={styles.chart} aria-labelledby={titleId}>
       <div className={styles.chartHeader}>
-        <div className={styles.chartTitleGroup}>
-          <h2>{title}</h2>
-          {description ? <p>{description}</p> : null}
+        <div className={styles.chartTitle}>
+          <h2 id={titleId}>{title}</h2>
+          <button
+            type="button"
+            className={styles.iconButton}
+            aria-label={`${title} · ${t('common.info')}`}
+            aria-controls={descriptionId}
+            aria-expanded={showInfo}
+            title={t('common.info')}
+            onClick={() => setShowInfo((open) => !open)}
+          >
+            <IconInfo size={15} aria-hidden />
+          </button>
         </div>
-        {action ? <div className={styles.chartActions}>{action}</div> : null}
+        {action}
       </div>
-      {children}
-      {legend}
-    </Card>
+      <p id={descriptionId} className={styles.description} hidden={!showInfo}>
+        {description}
+      </p>
+      {series.length ? (
+        <>
+          <SeriesLegend series={series} activeKey={activeKey} onToggle={onToggle} />
+          <div className={styles.chartScroller} tabIndex={minWidth ? 0 : undefined}>
+            <div className={styles.chartCanvas} style={{ minWidth }}>
+              {children}
+            </div>
+          </div>
+        </>
+      ) : (
+        <p className={styles.chartEmpty}>{emptyMessage ?? t('codex_analytics.no_data')}</p>
+      )}
+    </section>
   );
 }
 
 export function CodexAnalyticsPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const current = usePageTransitionLayer()?.isCurrentLayer ?? true;
+  const authDescriptionId = useId();
   const isMobile = useMediaQuery('(max-width: 768px)');
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
@@ -406,7 +438,8 @@ export function CodexAnalyticsPage() {
   const loadingRef = useRef(false);
 
   const [authFiles, setAuthFiles] = useState<AuthFileItem[]>([]);
-  const [selectedAuthKey, setSelectedAuthKey] = useState('');
+  const [allCodexDisabled, setAllCodexDisabled] = useState(false);
+  const [selectedAuthKey, setSelectedAuthKey] = useState(getStoredSelectedAuth);
   const [rangePreset, setRangePreset] = useState<RangePreset>(DEFAULT_RANGE_PRESET);
   const [customStartDate, setCustomStartDate] = useState(defaultRange.startDate);
   const [customEndDate, setCustomEndDate] = useState(defaultRange.endDate);
@@ -414,7 +447,7 @@ export function CodexAnalyticsPage() {
   const [loading, setLoading] = useState(false);
   const [filesLoading, setFilesLoading] = useState(true);
   const [error, setError] = useState('');
-  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
+  const [lastRefresh, setLastRefresh] = useState<{ authKey: string; time: Date } | null>(null);
   const [surfaceFilterKey, setSurfaceFilterKey] = useState<string | null>(null);
   const [modelFilterKey, setModelFilterKey] = useState<string | null>(null);
   const [tokenFilterKey, setTokenFilterKey] = useState<string | null>(null);
@@ -454,7 +487,7 @@ export function CodexAnalyticsPage() {
     [authFiles]
   );
 
-  const rangeOptions = useMemo<SelectOption[]>(
+  const rangeOptions = useMemo<Array<{ value: RangePreset; label: string }>>(
     () => [
       { value: '7d', label: t('codex_analytics.range_7d') },
       { value: '30d', label: t('codex_analytics.range_30d') },
@@ -463,8 +496,8 @@ export function CodexAnalyticsPage() {
     [t]
   );
 
-  const canRequestAnalytics =
-    connectionStatus === 'connected' && !rangeError && Boolean(selectedFile);
+  const connected = connectionStatus === 'connected';
+  const canRequestAnalytics = connected && !rangeError && Boolean(selectedFile);
   const refreshDisabled = loading || !canRequestAnalytics;
 
   const loadAuthFiles = useCallback(async () => {
@@ -472,9 +505,13 @@ export function CodexAnalyticsPage() {
     setError('');
     try {
       const response = await authFilesApi.list();
-      const nextFiles = (response?.files || []).filter(
-        (file) => isCodexFile(file) && !isDisabledAuthFile(file)
-      );
+      const files = response?.files ?? [];
+      const nextFiles = files.filter((file) => isCodexFile(file) && !isDisabledAuthFile(file));
+      const pagination = response?.pagination;
+      const complete =
+        (response?.total === undefined || response.total === files.length) &&
+        (!pagination?.enabled || (pagination.page === 1 && pagination.total_pages === 1));
+      setAllCodexDisabled(complete && nextFiles.length === 0 && files.some(isCodexFile));
       const nextKeys = new Set(nextFiles.map(getAuthFileKey));
       setAuthFiles(nextFiles);
       setSelectedAuthKey((current) => {
@@ -516,7 +553,7 @@ export function CodexAnalyticsPage() {
       });
       if (requestIdRef.current !== requestId) return;
       setData(nextData);
-      setLastRefreshedAt(new Date());
+      setLastRefresh({ authKey: getAuthFileKey(selectedFile), time: new Date() });
     } catch (err: unknown) {
       if (requestIdRef.current !== requestId) return;
       const message = err instanceof Error ? err.message : t('codex_analytics.load_failed');
@@ -529,11 +566,14 @@ export function CodexAnalyticsPage() {
     }
   }, [connectionStatus, dateRange.endDate, dateRange.startDate, rangeError, selectedFile, t]);
 
-  useHeaderRefresh(loadAnalytics, canRequestAnalytics);
+  useHeaderRefresh(
+    selectedFile ? loadAnalytics : loadAuthFiles,
+    current && connected && !filesLoading && !rangeError
+  );
 
   useEffect(() => {
-    loadAuthFiles();
-  }, [loadAuthFiles]);
+    if (connected) void loadAuthFiles();
+  }, [connected, loadAuthFiles]);
 
   useEffect(() => {
     storeSelectedAuth(selectedAuthKey);
@@ -762,7 +802,8 @@ export function CodexAnalyticsPage() {
   );
 
   const percentBarOptions = useMemo(
-    () => buildStackedBarOptions({ labels: data?.labels ?? [], isDark, isMobile, valueSuffix: '%' }),
+    () =>
+      buildStackedBarOptions({ labels: data?.labels ?? [], isDark, isMobile, valueSuffix: '%' }),
     [data?.labels, isDark, isMobile]
   );
 
@@ -800,7 +841,8 @@ export function CodexAnalyticsPage() {
   );
 
   const percentLineOptions = useMemo(
-    () => buildStackedLineOptions({ labels: data?.labels ?? [], isDark, isMobile, valueSuffix: '%' }),
+    () =>
+      buildStackedLineOptions({ labels: data?.labels ?? [], isDark, isMobile, valueSuffix: '%' }),
     [data?.labels, isDark, isMobile]
   );
 
@@ -876,23 +918,13 @@ export function CodexAnalyticsPage() {
     },
   ];
 
-  const renderChartContent = (
-    hasSeries: boolean,
-    chart: React.ReactNode,
-    emptyDescription = t('codex_analytics.no_data')
-  ) => {
-    if (!data || !hasSeries) {
-      return <div className={styles.chartEmpty}>{emptyDescription}</div>;
-    }
-    return (
-      <div className={styles.chartScroller}>
-        <div className={styles.chartCanvas} style={{ minWidth: chartMinWidth }}>
-          {chart}
-        </div>
-      </div>
-    );
-  };
-
+  // Keep the previous report while refreshing only if it belongs to these filters.
+  const lastRefreshedAt =
+    lastRefresh?.authKey === selectedAuthKey &&
+    data?.startDate === dateRange.startDate &&
+    data.endDate === dateRange.endDate
+      ? lastRefresh.time
+      : null;
   const lastUpdatedText = lastRefreshedAt
     ? t('codex_analytics.last_updated', {
         time: lastRefreshedAt.toLocaleTimeString(undefined, {
@@ -904,217 +936,246 @@ export function CodexAnalyticsPage() {
       })
     : '';
 
-  const rightAction = (
-    <Button
-      variant="secondary"
-      size="sm"
-      onClick={loadAnalytics}
-      loading={loading}
-      disabled={refreshDisabled}
-      className={styles.refreshButton}
-    >
-      <IconRefreshCw size={15} />
-      {t('codex_analytics.refresh')}
-    </Button>
+  const selectedAuthLabel = selectedFile ? buildAuthLabel(selectedFile) : '';
+  const filters = (
+    <div className={styles.filters}>
+      <div className={styles.filterRow}>
+        <div className={styles.authSelect} title={selectedAuthLabel}>
+          <Select
+            value={selectedAuthKey}
+            options={authOptions}
+            onChange={setSelectedAuthKey}
+            placeholder={t('codex_analytics.auth_placeholder')}
+            disabled={loading || filesLoading}
+            ariaLabel={t('codex_analytics.auth_label')}
+            ariaDescribedBy={authDescriptionId}
+          />
+          <span id={authDescriptionId} hidden>
+            {selectedAuthLabel}
+          </span>
+        </div>
+        <SegmentedControl
+          value={rangePreset}
+          options={rangeOptions}
+          onChange={setRangePreset}
+          disabled={loading || filesLoading}
+          ariaLabel={t('codex_analytics.range_label')}
+        />
+        <div className={styles.refresh}>
+          {lastUpdatedText && <span aria-live="polite">{lastUpdatedText}</span>}
+          <button
+            type="button"
+            className={styles.iconButton}
+            onClick={loadAnalytics}
+            disabled={refreshDisabled || filesLoading}
+            aria-label={t('codex_analytics.refresh')}
+            title={t('codex_analytics.refresh')}
+          >
+            {loading ? (
+              <span className="loading-spinner" aria-hidden />
+            ) : (
+              <IconRefreshCw size={16} aria-hidden />
+            )}
+          </button>
+        </div>
+      </div>
+      {rangePreset === 'custom' && (
+        <div className={styles.dateRow} title={t('codex_analytics.custom_range_hint')}>
+          <Input
+            type="date"
+            label={t('codex_analytics.start_date')}
+            value={customStartDate}
+            readOnly={loading}
+            onChange={(event) => setCustomStartDate(event.target.value)}
+          />
+          <Input
+            type="date"
+            label={t('codex_analytics.end_date')}
+            value={customEndDate}
+            readOnly={loading}
+            onChange={(event) => setCustomEndDate(event.target.value)}
+            error={rangeError || undefined}
+          />
+        </div>
+      )}
+    </div>
+  );
+
+  const hasTrends =
+    data &&
+    [
+      data.clientCreditSeries,
+      data.clientTokenSeries,
+      data.clientTurnSeries,
+      data.clientThreadSeries,
+      data.surfacePercentSeries,
+      data.modelPercentSeries,
+      data.modelActualCreditSeries,
+      data.modelTurnSeries,
+      data.modelThreadSeries,
+      tokenBreakdownSeries,
+      data.skillInvocationSeries,
+      data.pluginInvocationSeries,
+    ].some((series) => series.length > 0);
+
+  const report = data && lastRefreshedAt && (
+    <div className={styles.report} aria-busy={loading}>
+      <dl className={styles.summaryGrid}>
+        {summaryCards.map((card) => (
+          <div className={styles.summaryItem} key={card.key}>
+            <dt>{card.label}</dt>
+            <dd className={styles.summaryValue}>{card.value}</dd>
+            {card.detail && (
+              <dd className={styles.summaryDetail}>
+                <span>{card.detail}</span>
+                <span>{card.footnote}</span>
+              </dd>
+            )}
+          </div>
+        ))}
+      </dl>
+      {!hasTrends ? (
+        <p className={styles.noTrends} role="status">
+          {t('codex_analytics.no_data')}
+        </p>
+      ) : (
+        <>
+          <ChartFrame
+            title={t('codex_analytics.surface_usage')}
+            description={surfaceDescription}
+            series={surfaceAllSeries}
+            activeKey={surfaceFilterKey}
+            onToggle={toggleSurfaceFilter}
+            minWidth={chartMinWidth}
+            action={
+              <SegmentedControl
+                value={surfaceMetric}
+                options={surfaceMetricOptions}
+                onChange={setSurfaceMetric}
+                ariaLabel={t('codex_analytics.surface_metric_label')}
+              />
+            }
+          >
+            <Bar
+              aria-label={t('codex_analytics.surface_usage')}
+              data={surfaceChartData}
+              options={surfaceChartOptions}
+            />
+          </ChartFrame>
+          <ChartFrame
+            title={t('codex_analytics.model_usage')}
+            description={modelDescription}
+            series={modelAllSeries}
+            activeKey={modelFilterKey}
+            onToggle={toggleModelFilter}
+            minWidth={chartMinWidth}
+            emptyMessage={modelActualCreditsEmpty}
+            action={
+              <SegmentedControl
+                value={modelMetric}
+                options={modelMetricOptions}
+                onChange={setModelMetric}
+                ariaLabel={t('codex_analytics.model_metric_label')}
+              />
+            }
+          >
+            <Line
+              aria-label={t('codex_analytics.model_usage')}
+              data={modelChartData}
+              options={modelChartOptions}
+            />
+          </ChartFrame>
+          <ChartFrame
+            title={t('codex_analytics.token_breakdown')}
+            description={t('codex_analytics.token_breakdown_unit')}
+            series={tokenBreakdownSeries}
+            activeKey={tokenFilterKey}
+            onToggle={toggleTokenFilter}
+            minWidth={chartMinWidth}
+          >
+            <Bar
+              aria-label={t('codex_analytics.token_breakdown')}
+              data={tokenChartData}
+              options={tokenBarOptions}
+            />
+          </ChartFrame>
+          <ChartFrame
+            title={t('codex_analytics.skills_used')}
+            description={t('codex_analytics.skills_used_unit')}
+            series={data.skillInvocationSeries}
+            activeKey={skillFilterKey}
+            onToggle={toggleSkillFilter}
+            minWidth={chartMinWidth}
+          >
+            <Line
+              aria-label={t('codex_analytics.skills_used')}
+              data={skillChartData}
+              options={countLineOptions}
+            />
+          </ChartFrame>
+          <ChartFrame
+            title={t('codex_analytics.plugins_calls')}
+            description={t('codex_analytics.plugins_calls_unit')}
+            series={data.pluginInvocationSeries}
+            activeKey={pluginFilterKey}
+            onToggle={togglePluginFilter}
+            minWidth={chartMinWidth}
+            emptyMessage={t('codex_analytics.no_plugin_data')}
+          >
+            <Line
+              aria-label={t('codex_analytics.plugins_calls')}
+              data={pluginChartData}
+              options={countLineOptions}
+            />
+          </ChartFrame>
+        </>
+      )}
+    </div>
   );
 
   return (
-    <SecondaryScreenShell
-      title={t('codex_analytics.title')}
-      backLabel={t('codex_analytics.back_to_quota')}
-      onBack={() => navigate('/quota')}
-      rightAction={rightAction}
-    >
-      <div className={styles.container}>
-        <Card className={styles.toolbarCard}>
-          <div className={styles.toolbarHeader}>
-            <div>
-              <h1>{t('codex_analytics.title')}</h1>
-              <p>{t('codex_analytics.subtitle')}</p>
-            </div>
-            {lastUpdatedText && <span className={styles.lastUpdated}>{lastUpdatedText}</span>}
-          </div>
-
-          <div className={styles.toolbarGrid}>
-            <div className={styles.controlGroup}>
-              <label>{t('codex_analytics.auth_label')}</label>
-              <Select
-                value={selectedAuthKey}
-                options={authOptions}
-                onChange={setSelectedAuthKey}
-                placeholder={t('codex_analytics.auth_placeholder')}
-                disabled={filesLoading || authOptions.length === 0}
-                ariaLabel={t('codex_analytics.auth_label')}
-              />
-            </div>
-            <div className={styles.controlGroup}>
-              <label>{t('codex_analytics.range_label')}</label>
-              <Select
-                value={rangePreset}
-                options={rangeOptions}
-                onChange={(value) => setRangePreset(value as RangePreset)}
-                ariaLabel={t('codex_analytics.range_label')}
-              />
-            </div>
-            {rangePreset === 'custom' && (
-              <>
-                <Input
-                  type="date"
-                  label={t('codex_analytics.start_date')}
-                  value={customStartDate}
-                  onChange={(event) => setCustomStartDate(event.target.value)}
-                />
-                <Input
-                  type="date"
-                  label={t('codex_analytics.end_date')}
-                  value={customEndDate}
-                  onChange={(event) => setCustomEndDate(event.target.value)}
-                  error={rangeError || undefined}
-                />
-              </>
-            )}
-          </div>
-          {rangePreset === 'custom' && !rangeError && (
-            <div className={styles.toolbarHint}>{t('codex_analytics.custom_range_hint')}</div>
+    <div className={styles.container}>
+      <header className={styles.pageHeader}>
+        <h1>{t('codex_analytics.title')}</h1>
+        <Link to="/quota" title={t('common.back')}>
+          <IconChevronLeft size={16} aria-hidden />
+          {t('codex_analytics.back_to_quota')}
+        </Link>
+      </header>
+      {!connected ? (
+        <span role="status">{t('common.disconnected')}</span>
+      ) : filesLoading ? (
+        <span role="status">{t('common.loading')}</span>
+      ) : !selectedFile && !error ? (
+        <EmptyState
+          title={t(
+            allCodexDisabled
+              ? 'overview_file_scope.codex_disabled'
+              : 'codex_analytics.no_auth_title'
           )}
-        </Card>
-
-        {error && <div className={styles.errorBox}>{error}</div>}
-
-        {!filesLoading && authOptions.length === 0 ? (
-          <EmptyState
-            title={t('codex_analytics.no_auth_title')}
-            description={t('codex_analytics.no_auth_desc')}
-          />
-        ) : (
-          <>
-            <div className={styles.summaryGrid}>
-              {summaryCards.map((card) => (
-                <div className={styles.summaryCard} key={card.key}>
-                  <span className={styles.summaryLabel}>{card.label}</span>
-                  <span className={styles.summaryValue}>{card.value}</span>
-                  {'detail' in card && card.detail ? (
-                    <span className={styles.summaryDetail}>{card.detail}</span>
-                  ) : null}
-                  {'footnote' in card && card.footnote ? (
-                    <span className={styles.summaryFootnote}>{card.footnote}</span>
-                  ) : null}
-                </div>
-              ))}
+          action={
+            <Link className="btn btn-secondary btn-sm" to="/auth-files?provider=codex&source=file">
+              {t(allCodexDisabled ? 'overview_file_scope.manage_files' : 'nav.auth_files')}
+            </Link>
+          }
+        />
+      ) : (
+        <>
+          {selectedFile && filters}
+          {error && !rangeError && (
+            <div className={styles.errorBox} role="alert">
+              <span>{error}</span>
+              {!selectedFile && (
+                <Button variant="ghost" size="sm" onClick={loadAuthFiles}>
+                  {t('common.refresh')}
+                </Button>
+              )}
             </div>
-
-            <div className={styles.chartGrid} aria-busy={loading}>
-              <ChartFrame
-                title={t('codex_analytics.surface_usage')}
-                description={surfaceDescription}
-                action={
-                  <MetricSegmentedControl
-                    value={surfaceMetric}
-                    options={surfaceMetricOptions}
-                    onChange={setSurfaceMetric}
-                    ariaLabel={t('codex_analytics.surface_metric_label')}
-                  />
-                }
-                wide
-              >
-                {renderChartContent(
-                  Boolean(visibleSurfaceSeries.length),
-                  <Bar data={surfaceChartData} options={surfaceChartOptions} />
-                )}
-                {surfaceAllSeries.length ? (
-                  <SeriesLegend
-                    series={surfaceAllSeries}
-                    activeKey={surfaceFilterKey}
-                    onToggle={toggleSurfaceFilter}
-                  />
-                ) : null}
-              </ChartFrame>
-
-              <ChartFrame
-                title={t('codex_analytics.model_usage')}
-                description={modelDescription}
-                action={
-                  <MetricSegmentedControl
-                    value={modelMetric}
-                    options={modelMetricOptions}
-                    onChange={setModelMetric}
-                    ariaLabel={t('codex_analytics.model_metric_label')}
-                  />
-                }
-                wide
-              >
-                {renderChartContent(
-                  Boolean(visibleModelSeries.length),
-                  <Line data={modelChartData} options={modelChartOptions} />,
-                  modelActualCreditsEmpty
-                )}
-                {modelAllSeries.length ? (
-                  <SeriesLegend
-                    series={modelAllSeries}
-                    activeKey={modelFilterKey}
-                    onToggle={toggleModelFilter}
-                  />
-                ) : null}
-              </ChartFrame>
-
-              <ChartFrame
-                title={t('codex_analytics.token_breakdown')}
-                description={t('codex_analytics.token_breakdown_unit')}
-                wide
-              >
-                {renderChartContent(
-                  Boolean(visibleTokenSeries.length),
-                  <Bar data={tokenChartData} options={tokenBarOptions} />
-                )}
-                {tokenBreakdownSeries.length ? (
-                  <SeriesLegend
-                    series={tokenBreakdownSeries}
-                    activeKey={tokenFilterKey}
-                    onToggle={toggleTokenFilter}
-                  />
-                ) : null}
-              </ChartFrame>
-
-              <ChartFrame
-                title={t('codex_analytics.skills_used')}
-                description={t('codex_analytics.skills_used_unit')}
-                wide
-              >
-                {renderChartContent(
-                  Boolean(visibleSkillSeries.length),
-                  <Line data={skillChartData} options={countLineOptions} />
-                )}
-                {data?.skillInvocationSeries.length ? (
-                  <SeriesLegend
-                    series={data.skillInvocationSeries}
-                    activeKey={skillFilterKey}
-                    onToggle={toggleSkillFilter}
-                  />
-                ) : null}
-              </ChartFrame>
-
-              <ChartFrame
-                title={t('codex_analytics.plugins_calls')}
-                description={t('codex_analytics.plugins_calls_unit')}
-                wide
-              >
-                {renderChartContent(
-                  Boolean(visiblePluginSeries.length),
-                  <Line data={pluginChartData} options={countLineOptions} />,
-                  t('codex_analytics.no_plugin_data')
-                )}
-                {data?.pluginInvocationSeries.length ? (
-                  <SeriesLegend
-                    series={data.pluginInvocationSeries}
-                    activeKey={pluginFilterKey}
-                    onToggle={togglePluginFilter}
-                  />
-                ) : null}
-              </ChartFrame>
-            </div>
-          </>
-        )}
-      </div>
-    </SecondaryScreenShell>
+          )}
+          {loading && !report && <span role="status">{t('common.loading')}</span>}
+          {!rangeError && report}
+        </>
+      )}
+    </div>
   );
 }

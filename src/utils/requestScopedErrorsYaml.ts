@@ -1,12 +1,10 @@
-import { isAlias, isMap, isNode, isSeq, visit, type Document, type Node } from 'yaml';
+import { Document, isAlias, isMap, isNode, isSeq, visit, type Node } from 'yaml';
 
 export function readOAuthErrorRulesYaml(document: Document): unknown {
   return readMergedYamlField(document, ['oauth-request-scoped-errors', 'oauthRequestScopedErrors']);
 }
 
-export function readMergedYamlField(document: Document, fields: string[]): unknown {
-  const doc = document.clone();
-  doc.setSchema('1.2', { merge: true });
+export function readMergedYamlField(doc: Document, fields: string[]): unknown {
   const find = (
     value: unknown,
     field: string,
@@ -32,7 +30,11 @@ export function readMergedYamlField(document: Document, fields: string[]): unkno
     result = find(doc.contents, field);
     if (result) break;
   }
-  return result && isNode(result.value) ? result.value.toJS(doc) : result?.value;
+  if (!result || !isNode(result.value)) return result?.value;
+  // Resolve aliases against the original nodes without changing the writer's schema.
+  const view = new Document(undefined, { merge: true, logLevel: doc.options.logLevel });
+  view.contents = doc.contents;
+  return result.value.toJS(view);
 }
 
 // Materialize references before replacing their anchored rule source. Other

@@ -25,12 +25,71 @@ import type {
   ChatGptWebUsageConfig,
   ChatGptWebUsageSnapshot,
 } from '@/types';
-import { isChatGptWebAccountInfoRefreshTaskTerminal } from '@/types';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import { AUTH_FILE_UPLOAD_TIMEOUT_MS } from '@/utils/constants';
+import {
+  invalidateTaskReads,
+  ManagementTaskError,
+  normalizeManagementTask,
+  readTaskSnapshot,
+  sameTaskConnection,
+  type TaskSnapshot,
+} from './taskAdapter';
 
 const CHATGPT_WEB_RELOGIN_TIMEOUT_MS = 2 * 60 * 1000;
-const accountInfoTaskConnections = new Map<string, ApiClientConnectionSnapshot>();
+
+// Legacy callers can still provide only an ID. Different servers can own that ID.
+const accountInfoTaskConnections = new Map<string, Set<ApiClientConnectionSnapshot>>();
+
+type RefreshSnapshot = TaskSnapshot<ChatGptWebAccountInfoRefreshTask>;
+
+export function accountInfoRefreshSummary(task: RefreshSnapshot, expectedId?: string) {
+  const summary = normalizeManagementTask({ kind: 'account_info_refresh' }, task);
+  if (expectedId !== undefined && summary.id !== expectedId) {
+    throw new ManagementTaskError('invalid_task_response');
+  }
+  return summary;
+}
+
+async function accountInfoTaskRequest(
+  id: string,
+  connection: ApiClientConnectionSnapshot | undefined,
+  options: { signal?: AbortSignal; cancel?: boolean; followCanceling?: boolean }
+): Promise<RefreshSnapshot> {
+  const path = `/chatgpt-web/account-info/refresh-tasks/${encodeURIComponent(id)}`;
+  const bindings = accountInfoTaskConnections.get(id);
+  const sole = bindings?.size === 1 ? bindings.values().next().value : undefined;
+  const scope = connection ?? sole ?? apiClient.captureConnection();
+  const saved = bindings && [...bindings].find((item) => sameTaskConnection(item, scope));
+  if (!connection && bindings?.size && !saved) {
+    throw new ManagementTaskError('invalid_task_response');
+  }
+  const release = () => {
+    if (!bindings || !saved || !bindings.delete(saved)) return;
+    if (!bindings.size && accountInfoTaskConnections.get(id) === bindings) {
+      accountInfoTaskConnections.delete(id);
+    }
+  };
+  try {
+    const task = options.cancel
+      ? await apiClient.deleteAtConnection<RefreshSnapshot>(scope, path)
+      : await readTaskSnapshot<RefreshSnapshot>(path, options.signal, scope);
+    const summary = accountInfoRefreshSummary(task, id);
+    if (
+      summary.terminal ||
+      (options.cancel && options.followCanceling === false && summary.status === 'canceling')
+    ) {
+      release();
+    }
+    return task;
+  } catch (error) {
+    if (error && typeof error === 'object' && 'status' in error && error.status === 404) release();
+    throw error;
+  } finally {
+    // Even a lost DELETE response may mean the server accepted cancellation.
+    if (options.cancel) invalidateTaskReads(path, scope);
+  }
+}
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -125,15 +184,23 @@ const normalizeAccountInfoRawQuota = (value: unknown): ChatGptWebAccountInfoRawQ
 };
 
 export const chatGptWebApi = {
-  async getImageTasks(signal?: AbortSignal): Promise<ChatGptWebImageTaskListSnapshot> {
+  async getImageTasks(
+    signal?: AbortSignal,
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+  ): Promise<ChatGptWebImageTaskListSnapshot> {
+    const path = '/chatgpt-web/image-tasks';
     const response = signal
-      ? await apiClient.get('/chatgpt-web/image-tasks', { signal })
-      : await apiClient.get('/chatgpt-web/image-tasks');
+      ? await apiClient.getAtConnection(connection, path, { signal })
+      : await apiClient.getAtConnection(connection, path);
     return normalizeImageTaskListSnapshot(response);
   },
 
-  async cancelImageTask(id: string): Promise<ChatGptWebImageTaskCancelResult> {
-    const response = await apiClient.delete<unknown>(
+  async cancelImageTask(
+    id: string,
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+  ): Promise<ChatGptWebImageTaskCancelResult> {
+    const response = await apiClient.deleteAtConnection(
+      connection,
       `/chatgpt-web/image-tasks/${encodeURIComponent(id)}`
     );
     const source = asRecord(response);
@@ -341,63 +408,45 @@ export const chatGptWebApi = {
     names: string[],
     force: boolean,
     connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
-  ): Promise<ChatGptWebAccountInfoRefreshTask> {
+  ): Promise<RefreshSnapshot> {
     return apiClient
-      .postAtConnection<ChatGptWebAccountInfoRefreshTask>(
+      .postAtConnection<RefreshSnapshot>(
         connection,
         '/chatgpt-web/account-info/refresh-tasks',
         { names, force }
       )
       .then((task) => {
-        if (!isChatGptWebAccountInfoRefreshTaskTerminal(task.state)) {
-          accountInfoTaskConnections.set(task.id, connection);
+        const { id, terminal } = accountInfoRefreshSummary(task);
+        if (!terminal) {
+          const bindings =
+            accountInfoTaskConnections.get(id) ?? new Set<ApiClientConnectionSnapshot>();
+          for (const previous of bindings) {
+            if (sameTaskConnection(previous, connection)) bindings.delete(previous);
+          }
+          bindings.add(connection);
+          accountInfoTaskConnections.set(id, bindings);
         }
         return task;
       });
   },
 
-  async getAccountInfoRefreshTask(
+  getAccountInfoRefreshTask(
     id: string,
-    signal?: AbortSignal
-  ): Promise<ChatGptWebAccountInfoRefreshTask> {
-    const path = `/chatgpt-web/account-info/refresh-tasks/${encodeURIComponent(id)}`;
-    const connection = accountInfoTaskConnections.get(id);
-    try {
-      const task = connection
-        ? signal
-          ? await apiClient.getAtConnection<ChatGptWebAccountInfoRefreshTask>(connection, path, {
-              signal,
-            })
-          : await apiClient.getAtConnection<ChatGptWebAccountInfoRefreshTask>(connection, path)
-        : signal
-          ? await apiClient.get<ChatGptWebAccountInfoRefreshTask>(path, { signal })
-          : await apiClient.get<ChatGptWebAccountInfoRefreshTask>(path);
-      if (isChatGptWebAccountInfoRefreshTaskTerminal(task.state)) {
-        accountInfoTaskConnections.delete(id);
-      }
-      return task;
-    } catch (error) {
-      if (
-        error !== null &&
-        typeof error === 'object' &&
-        (error as { status?: unknown }).status === 404
-      ) {
-        accountInfoTaskConnections.delete(id);
-      }
-      throw error;
-    }
+    signal?: AbortSignal,
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<RefreshSnapshot> {
+    return accountInfoTaskRequest(id, connection, { signal });
   },
 
-  async cancelAccountInfoRefreshTask(id: string): Promise<ChatGptWebAccountInfoRefreshTask> {
-    const path = `/chatgpt-web/account-info/refresh-tasks/${encodeURIComponent(id)}`;
-    const connection = accountInfoTaskConnections.get(id);
-    try {
-      return connection
-        ? await apiClient.deleteAtConnection<ChatGptWebAccountInfoRefreshTask>(connection, path)
-        : await apiClient.delete<ChatGptWebAccountInfoRefreshTask>(path);
-    } finally {
-      accountInfoTaskConnections.delete(id);
-    }
+  cancelAccountInfoRefreshTask(
+    id: string,
+    options?: { followCanceling?: boolean },
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<RefreshSnapshot> {
+    return accountInfoTaskRequest(id, connection, {
+      cancel: true,
+      followCanceling: options?.followCanceling,
+    });
   },
 
   getSentinel(): Promise<ChatGptWebSentinelSnapshot> {

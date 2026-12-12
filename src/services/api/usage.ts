@@ -2,7 +2,7 @@
  * 使用统计相关 API
  */
 
-import { apiClient } from './client';
+import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import { computeKeyStats, KeyStats, normalizeAuthIndex } from '@/utils/usage';
 import type {
   UsageAuthModelsResponse,
@@ -133,6 +133,16 @@ const normalizeFacetsQuery = (query: UsageFacetsQuery = {}) => {
 type UsageRequestOptions = {
   signal?: AbortSignal;
 };
+
+type UsageActionRequest = {
+  connection: ApiClientConnectionSnapshot;
+  signal: AbortSignal;
+};
+
+const actionConnection = ({ connection }: UsageActionRequest) => ({
+  ...connection,
+  timeout: USAGE_TIMEOUT_MS,
+});
 
 const normalizeCsvValue = (value: string | string[] | undefined): string | undefined => {
   if (Array.isArray(value)) {
@@ -265,23 +275,51 @@ export const usageApi = {
       signal: options.signal,
     }),
 
-  replaceUsagePrices: (models: UsageModelPrices) =>
-    apiClient.put<{ status?: string }>('/usage/prices', { models }, { timeout: USAGE_TIMEOUT_MS }),
+  replaceUsagePrices: (models: UsageModelPrices, request?: UsageActionRequest) =>
+    request
+      ? apiClient.putAtConnection<{ status?: string }>(
+          actionConnection(request),
+          '/usage/prices',
+          { models },
+          { signal: request.signal }
+        )
+      : apiClient.put<{ status?: string }>(
+          '/usage/prices',
+          { models },
+          { timeout: USAGE_TIMEOUT_MS }
+        ),
 
-  patchUsagePrices: (models: Partial<UsageModelPrices>) =>
-    apiClient.patch<{ status?: string }>(
-      '/usage/prices',
-      { models },
-      { timeout: USAGE_TIMEOUT_MS }
-    ),
+  patchUsagePrices: (models: Partial<UsageModelPrices>, request?: UsageActionRequest) =>
+    request
+      ? apiClient.patchAtConnection<{ status?: string }>(
+          actionConnection(request),
+          '/usage/prices',
+          { models },
+          { signal: request.signal }
+        )
+      : apiClient.patch<{ status?: string }>(
+          '/usage/prices',
+          { models },
+          { timeout: USAGE_TIMEOUT_MS }
+        ),
 
-  clearUsagePrices: () =>
-    apiClient.delete<{ status?: string }>('/usage/prices', { timeout: USAGE_TIMEOUT_MS }),
+  clearUsagePrices: (request?: UsageActionRequest) =>
+    request
+      ? apiClient.deleteAtConnection<{ status?: string }>(
+          actionConnection(request),
+          '/usage/prices',
+          { signal: request.signal }
+        )
+      : apiClient.delete<{ status?: string }>('/usage/prices', { timeout: USAGE_TIMEOUT_MS }),
 
-  deleteUsagePrice: (model: string) =>
-    apiClient.delete<{ status?: string }>(`/usage/prices/${encodeURIComponent(model)}`, {
-      timeout: USAGE_TIMEOUT_MS,
-    }),
+  deleteUsagePrice: (model: string, request?: UsageActionRequest) => {
+    const path = `/usage/prices/${encodeURIComponent(model)}`;
+    return request
+      ? apiClient.deleteAtConnection<{ status?: string }>(actionConnection(request), path, {
+          signal: request.signal,
+        })
+      : apiClient.delete<{ status?: string }>(path, { timeout: USAGE_TIMEOUT_MS });
+  },
 
   /**
    * 获取单个凭证汇总
@@ -295,28 +333,46 @@ export const usageApi = {
   /**
    * 获取单个凭证的模型维度汇总
    */
-  getUsageAuthModels: (authIndex: string | number) =>
+  getUsageAuthModels: (authIndex: string | number, signal?: AbortSignal) =>
     apiClient.get<UsageAuthModelsResponse>(
       `/usage/auths/${encodeURIComponent(String(authIndex))}/models`,
-      { timeout: USAGE_TIMEOUT_MS }
+      { timeout: USAGE_TIMEOUT_MS, signal }
     ),
 
   /**
    * 导出使用统计快照
    */
-  exportUsage: () =>
-    apiClient.get<UsageExportPayload>('/usage/export', { timeout: USAGE_TIMEOUT_MS }),
+  exportUsage: (request?: UsageActionRequest) =>
+    request
+      ? apiClient.getAtConnection<UsageExportPayload>(actionConnection(request), '/usage/export', {
+          signal: request.signal,
+        })
+      : apiClient.get<UsageExportPayload>('/usage/export', { timeout: USAGE_TIMEOUT_MS }),
 
   /**
    * 导入使用统计快照
    */
-  importUsage: (payload: unknown) =>
-    apiClient.post<UsageImportResponse>('/usage/import', payload, { timeout: USAGE_TIMEOUT_MS }),
+  importUsage: (payload: unknown, request?: UsageActionRequest) =>
+    request
+      ? apiClient.postAtConnection<UsageImportResponse>(
+          actionConnection(request),
+          '/usage/import',
+          payload,
+          { signal: request.signal }
+        )
+      : apiClient.post<UsageImportResponse>('/usage/import', payload, {
+          timeout: USAGE_TIMEOUT_MS,
+        }),
 
   /**
    * 清空后端内存使用统计。
    */
-  clearUsage: () => apiClient.delete<UsageClearResponse>('/usage', { timeout: USAGE_TIMEOUT_MS }),
+  clearUsage: (request?: UsageActionRequest) =>
+    request
+      ? apiClient.deleteAtConnection<UsageClearResponse>(actionConnection(request), '/usage', {
+          signal: request.signal,
+        })
+      : apiClient.delete<UsageClearResponse>('/usage', { timeout: USAGE_TIMEOUT_MS }),
 
   /**
    * 计算密钥成功/失败统计，优先使用轻量 auths 汇总。

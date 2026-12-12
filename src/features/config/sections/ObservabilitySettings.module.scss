@@ -1,0 +1,74 @@
+.group {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-block: 10px;
+  gap: 8px;
+
+  > div {
+    gap: 10px;
+  }
+}
+
+.pair,
+.triple,
+.fields,
+.legacyFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.triple,
+.legacyFields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.switchTarget {
+  min-width: 0;
+
+  > div {
+    height: 100%;
+  }
+
+  input:focus-visible + span {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 3px;
+  }
+}
+
+// Share caption and control rows when a translated label wraps.
+@supports (grid-template-rows: subgrid) {
+  .fields > *,
+  .legacyFields > * {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 2;
+    align-items: start;
+  }
+}
+
+.notice {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.fields .notice {
+  margin-top: 6px;
+}
+
+@container (max-width: 590px) {
+  .triple,
+  .legacyFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 480px) {
+  .pair,
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

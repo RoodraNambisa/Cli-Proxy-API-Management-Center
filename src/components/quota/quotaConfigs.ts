@@ -85,6 +85,17 @@ const QUOTA_PROGRESS_HIGH_THRESHOLD = 70;
 const QUOTA_PROGRESS_MEDIUM_THRESHOLD = 30;
 const CODEX_RESET_CREDITS_REQUEST_TIMEOUT_MS = 8000;
 
+const requestQuota = async (
+  signal: AbortSignal | undefined,
+  payload: Parameters<typeof apiCallApi.request>[0],
+  options?: Parameters<typeof apiCallApi.request>[1]
+) => {
+  signal?.throwIfAborted();
+  const result = await apiCallApi.request(payload, signal ? { ...options, signal } : options);
+  signal?.throwIfAborted();
+  return result;
+};
+
 export interface QuotaStore {
   antigravityQuota: Record<string, AntigravityQuotaState>;
   claudeQuota: Record<string, ClaudeQuotaState>;
@@ -104,9 +115,18 @@ export interface QuotaConfig<TState, TData, TResetData = unknown> {
   i18nPrefix: string;
   cardIdleMessageKey?: string;
   filterFn: (file: AuthFileItem) => boolean;
-  fetchQuota: (file: AuthFileItem, t: TFunction) => Promise<TData>;
-  fetchResetCredits?: (file: AuthFileItem, t: TFunction) => Promise<TResetData>;
-  resetQuota?: (file: AuthFileItem, t: TFunction, creditId: string) => Promise<TData>;
+  fetchQuota: (file: AuthFileItem, t: TFunction, signal?: AbortSignal) => Promise<TData>;
+  fetchResetCredits?: (
+    file: AuthFileItem,
+    t: TFunction,
+    signal?: AbortSignal
+  ) => Promise<TResetData>;
+  resetQuota?: (
+    file: AuthFileItem,
+    t: TFunction,
+    creditId: string,
+    signal?: AbortSignal
+  ) => Promise<TData>;
   storeSelector: (state: QuotaStore) => Record<string, TState>;
   storeSetter: keyof QuotaStore;
   buildLoadingState: () => TState;
@@ -131,6 +151,7 @@ type CodexQuotaData = {
   planType: string | null;
   windows: CodexQuotaWindow[];
   resetCreditsData?: CodexResetCreditsData;
+  refreshError?: string;
 };
 
 type CodexAuthFileDetails = {
@@ -138,9 +159,17 @@ type CodexAuthFileDetails = {
   planType: string | null;
 };
 
-const resolveAntigravityProjectId = async (file: AuthFileItem): Promise<string> => {
+const resolveAntigravityProjectId = async (
+  file: AuthFileItem,
+  signal?: AbortSignal
+): Promise<string> => {
+  signal?.throwIfAborted();
+  const fromList = normalizeStringValue(file.project_id ?? file.projectId);
+  if (fromList) return fromList;
   try {
-    const text = await authFilesApi.downloadText(file.name);
+    const text = signal
+      ? await authFilesApi.downloadText(file.name, signal)
+      : await authFilesApi.downloadText(file.name);
     const trimmed = text.trim();
     if (!trimmed) return DEFAULT_ANTIGRAVITY_PROJECT_ID;
 
@@ -164,13 +193,18 @@ const resolveAntigravityProjectId = async (file: AuthFileItem): Promise<string> 
     const webProjectId = web ? normalizeStringValue(web.project_id ?? web.projectId) : null;
     if (webProjectId) return webProjectId;
   } catch {
+    signal?.throwIfAborted();
     return DEFAULT_ANTIGRAVITY_PROJECT_ID;
   }
 
   return DEFAULT_ANTIGRAVITY_PROJECT_ID;
 };
 
-const resolveCodexAuthFileDetails = async (file: AuthFileItem): Promise<CodexAuthFileDetails> => {
+const resolveCodexAuthFileDetails = async (
+  file: AuthFileItem,
+  signal?: AbortSignal
+): Promise<CodexAuthFileDetails> => {
+  signal?.throwIfAborted();
   const accountIdFromList = resolveCodexChatgptAccountId(file);
   const planTypeFromList = resolveCodexPlanType(file);
   if (accountIdFromList && planTypeFromList) {
@@ -178,20 +212,24 @@ const resolveCodexAuthFileDetails = async (file: AuthFileItem): Promise<CodexAut
   }
 
   try {
-    const authFileJson = await authFilesApi.downloadJsonObject(file.name);
+    const authFileJson = signal
+      ? await authFilesApi.downloadJsonObject(file.name, signal)
+      : await authFilesApi.downloadJsonObject(file.name);
     const fullFile = { name: file.name, ...authFileJson } as AuthFileItem;
     return {
       accountId: accountIdFromList ?? resolveCodexChatgptAccountId(fullFile),
       planType: planTypeFromList ?? resolveCodexPlanType(fullFile),
     };
   } catch {
+    signal?.throwIfAborted();
     return { accountId: accountIdFromList, planType: planTypeFromList };
   }
 };
 
 const fetchAntigravityQuota = async (
   file: AuthFileItem,
-  t: TFunction
+  t: TFunction,
+  signal?: AbortSignal
 ): Promise<AntigravityQuotaGroup[]> => {
   const rawAuthIndex = file['auth_index'] ?? file.authIndex;
   const authIndex = normalizeAuthIndex(rawAuthIndex);
@@ -199,7 +237,7 @@ const fetchAntigravityQuota = async (
     throw new Error(t('antigravity_quota.missing_auth_index'));
   }
 
-  const projectId = await resolveAntigravityProjectId(file);
+  const projectId = await resolveAntigravityProjectId(file, signal);
   const requestBody = JSON.stringify({ project: projectId });
 
   let lastError = '';
@@ -209,7 +247,7 @@ const fetchAntigravityQuota = async (
 
   for (const url of ANTIGRAVITY_QUOTA_URLS) {
     try {
-      const result = await apiCallApi.request({
+      const result = await requestQuota(signal, {
         authIndex,
         method: 'POST',
         url,
@@ -242,6 +280,7 @@ const fetchAntigravityQuota = async (
 
       return groups;
     } catch (err: unknown) {
+      signal?.throwIfAborted();
       lastError = err instanceof Error ? err.message : t('common.unknown_error');
       const status = getStatusFromError(err);
       if (status) {
@@ -443,10 +482,12 @@ const buildCodexQuotaWindows = (payload: CodexUsagePayload, t: TFunction): Codex
 const fetchCodexResetCredits = async (
   authIndex: string,
   requestHeader: Record<string, string>,
-  t: TFunction
+  t: TFunction,
+  signal?: AbortSignal
 ): Promise<CodexResetCreditsData> => {
   try {
-    const result = await apiCallApi.request(
+    const result = await requestQuota(
+      signal,
       {
         authIndex,
         method: 'GET',
@@ -484,6 +525,7 @@ const fetchCodexResetCredits = async (
       error: '',
     };
   } catch (err: unknown) {
+    signal?.throwIfAborted();
     return {
       availableCount: null,
       credits: [],
@@ -494,7 +536,9 @@ const fetchCodexResetCredits = async (
 
 const fetchCodexResetCreditsForFile = async (
   file: AuthFileItem,
-  t: TFunction
+  t: TFunction,
+  signal?: AbortSignal,
+  details?: CodexAuthFileDetails
 ): Promise<CodexResetCreditsData> => {
   const rawAuthIndex = file['auth_index'] ?? file.authIndex;
   const authIndex = normalizeAuthIndex(rawAuthIndex);
@@ -502,7 +546,10 @@ const fetchCodexResetCreditsForFile = async (
     throw new Error(t('codex_quota.missing_auth_index'));
   }
 
-  const { accountId } = await resolveCodexAuthFileDetails(file);
+  const accountId =
+    details?.accountId ??
+    resolveCodexChatgptAccountId(file) ??
+    (await resolveCodexAuthFileDetails(file, signal)).accountId;
   if (!accountId) {
     throw new Error(t('codex_quota.missing_account_id'));
   }
@@ -513,18 +560,25 @@ const fetchCodexResetCreditsForFile = async (
       ...CODEX_REQUEST_HEADERS,
       'Chatgpt-Account-Id': accountId,
     },
-    t
+    t,
+    signal
   );
 };
 
-const fetchCodexQuota = async (file: AuthFileItem, t: TFunction): Promise<CodexQuotaData> => {
+const fetchCodexQuota = async (
+  file: AuthFileItem,
+  t: TFunction,
+  signal?: AbortSignal,
+  details?: CodexAuthFileDetails
+): Promise<CodexQuotaData> => {
   const rawAuthIndex = file['auth_index'] ?? file.authIndex;
   const authIndex = normalizeAuthIndex(rawAuthIndex);
   if (!authIndex) {
     throw new Error(t('codex_quota.missing_auth_index'));
   }
 
-  const { accountId, planType: planTypeFromFile } = await resolveCodexAuthFileDetails(file);
+  const { accountId, planType: planTypeFromFile } =
+    details ?? (await resolveCodexAuthFileDetails(file, signal));
   if (!accountId) {
     throw new Error(t('codex_quota.missing_account_id'));
   }
@@ -534,7 +588,7 @@ const fetchCodexQuota = async (file: AuthFileItem, t: TFunction): Promise<CodexQ
     'Chatgpt-Account-Id': accountId,
   };
 
-  const result = await apiCallApi.request({
+  const result = await requestQuota(signal, {
     authIndex,
     method: 'GET',
     url: CODEX_USAGE_URL,
@@ -573,8 +627,9 @@ const createCodexRedeemRequestId = (): string => {
 const consumeCodexRateLimitResetCredit = async (
   file: AuthFileItem,
   t: TFunction,
-  creditId: string
-): Promise<void> => {
+  creditId: string,
+  signal?: AbortSignal
+): Promise<CodexAuthFileDetails> => {
   const normalizedCreditId = creditId.trim();
   if (!normalizedCreditId) {
     throw new Error(t('codex_quota.missing_reset_credit_id'));
@@ -586,12 +641,13 @@ const consumeCodexRateLimitResetCredit = async (
     throw new Error(t('codex_quota.missing_auth_index'));
   }
 
-  const { accountId } = await resolveCodexAuthFileDetails(file);
+  const details = await resolveCodexAuthFileDetails(file, signal);
+  const { accountId } = details;
   if (!accountId) {
     throw new Error(t('codex_quota.missing_account_id'));
   }
 
-  const result = await apiCallApi.request({
+  const result = await requestQuota(signal, {
     authIndex,
     method: 'POST',
     url: CODEX_RATE_LIMIT_RESET_CREDITS_CONSUME_URL,
@@ -608,19 +664,37 @@ const consumeCodexRateLimitResetCredit = async (
   if (result.statusCode < 200 || result.statusCode >= 300) {
     throw createStatusError(getApiCallErrorMessage(result), result.statusCode);
   }
+  return details;
 };
 
 const resetCodexQuota = async (
   file: AuthFileItem,
   t: TFunction,
-  creditId: string
+  creditId: string,
+  signal?: AbortSignal
 ): Promise<CodexQuotaData> => {
-  await consumeCodexRateLimitResetCredit(file, t, creditId);
-  const [quota, resetCreditsData] = await Promise.all([
-    fetchCodexQuota(file, t),
-    fetchCodexResetCreditsForFile(file, t),
+  const details = await consumeCodexRateLimitResetCredit(file, t, creditId, signal);
+  // Consumption has succeeded. Failed reads must not suggest retrying the POST.
+  const [quota, credits] = await Promise.allSettled([
+    fetchCodexQuota(file, t, signal, details),
+    fetchCodexResetCreditsForFile(file, t, signal, details),
   ]);
-  return { ...quota, resetCreditsData };
+  signal?.throwIfAborted();
+  const message = (reason: unknown) =>
+    reason instanceof Error && reason.message ? reason.message : t('common.unknown_error');
+  const resetCreditsData =
+    credits.status === 'fulfilled'
+      ? credits.value
+      : { availableCount: null, credits: [], error: message(credits.reason) };
+  if (quota.status === 'rejected') {
+    return {
+      windows: [],
+      planType: details.planType,
+      resetCreditsData,
+      refreshError: message(quota.reason),
+    };
+  }
+  return { ...quota.value, resetCreditsData };
 };
 
 const renderAntigravityItems = (
@@ -895,7 +969,8 @@ const resolveClaudePlanType = (profile: ClaudeProfileResponse | null): string | 
 
 const fetchClaudeQuota = async (
   file: AuthFileItem,
-  t: TFunction
+  t: TFunction,
+  signal?: AbortSignal
 ): Promise<{
   windows: ClaudeQuotaWindow[];
   extraUsage?: ClaudeExtraUsage | null;
@@ -908,13 +983,13 @@ const fetchClaudeQuota = async (
   }
 
   const [usageResult, profileResult] = await Promise.allSettled([
-    apiCallApi.request({
+    requestQuota(signal, {
       authIndex,
       method: 'GET',
       url: CLAUDE_USAGE_URL,
       header: { ...CLAUDE_REQUEST_HEADERS },
     }),
-    apiCallApi.request({
+    requestQuota(signal, {
       authIndex,
       method: 'GET',
       url: CLAUDE_PROFILE_URL,
@@ -1092,7 +1167,8 @@ export const CODEX_CONFIG: QuotaConfig<CodexQuotaState, CodexQuotaData, CodexRes
   storeSetter: 'setCodexQuota',
   buildLoadingState: () => ({ status: 'loading', windows: [] }),
   buildSuccessState: (data, previous) => ({
-    status: 'success',
+    status: data.refreshError ? 'error' : 'success',
+    error: data.refreshError,
     windows: data.windows,
     planType: data.planType,
     resetCreditsAvailableCount:
@@ -1130,14 +1206,18 @@ export const CODEX_CONFIG: QuotaConfig<CodexQuotaState, CodexQuotaData, CodexRes
   renderQuotaItems: renderCodexItems,
 };
 
-const fetchKimiQuota = async (file: AuthFileItem, t: TFunction): Promise<KimiQuotaRow[]> => {
+const fetchKimiQuota = async (
+  file: AuthFileItem,
+  t: TFunction,
+  signal?: AbortSignal
+): Promise<KimiQuotaRow[]> => {
   const rawAuthIndex = file['auth_index'] ?? file.authIndex;
   const authIndex = normalizeAuthIndex(rawAuthIndex);
   if (!authIndex) {
     throw new Error(t('kimi_quota.missing_auth_index'));
   }
 
-  const result = await apiCallApi.request({
+  const result = await requestQuota(signal, {
     authIndex,
     method: 'GET',
     url: KIMI_USAGE_URL,
@@ -1267,12 +1347,19 @@ const resolveXaiUserId = (file: AuthFileItem): string | null => {
   return null;
 };
 
-const resolveXaiQuotaFile = async (file: AuthFileItem): Promise<AuthFileItem> => {
+const resolveXaiQuotaFile = async (
+  file: AuthFileItem,
+  signal?: AbortSignal
+): Promise<AuthFileItem> => {
+  signal?.throwIfAborted();
   if (resolveXaiUserId(file)) return file;
   try {
-    const authFileJson = await authFilesApi.downloadJsonObject(file.name);
+    const authFileJson = signal
+      ? await authFilesApi.downloadJsonObject(file.name, signal)
+      : await authFilesApi.downloadJsonObject(file.name);
     return { ...file, ...authFileJson, name: file.name } as AuthFileItem;
   } catch {
+    signal?.throwIfAborted();
     return file;
   }
 };
@@ -1289,9 +1376,10 @@ const buildXaiRequestHeaders = (file: AuthFileItem): Record<string, string> => {
 const requestXaiBilling = async (
   authIndex: string,
   url: string,
-  header: Record<string, string>
+  header: Record<string, string>,
+  signal?: AbortSignal
 ): Promise<XaiBillingSummary | null> => {
-  const result = await apiCallApi.request({
+  const result = await requestQuota(signal, {
     authIndex,
     provider_headers: true,
     method: 'GET',
@@ -1312,18 +1400,22 @@ const requestXaiBilling = async (
   };
 };
 
-const fetchXaiQuota = async (file: AuthFileItem, t: TFunction): Promise<XaiBillingSummary> => {
+const fetchXaiQuota = async (
+  file: AuthFileItem,
+  t: TFunction,
+  signal?: AbortSignal
+): Promise<XaiBillingSummary> => {
   const rawAuthIndex = file['auth_index'] ?? file.authIndex;
   const authIndex = normalizeAuthIndex(rawAuthIndex);
   if (!authIndex) {
     throw new Error(t('xai_quota.missing_auth_index'));
   }
 
-  const resolvedFile = await resolveXaiQuotaFile(file);
+  const resolvedFile = await resolveXaiQuotaFile(file, signal);
   const requestHeader = buildXaiRequestHeaders(resolvedFile);
   const [creditsResult, settingsResult] = await Promise.allSettled([
-    requestXaiBilling(authIndex, XAI_BILLING_WEEKLY_URL, requestHeader),
-    apiCallApi.request({
+    requestXaiBilling(authIndex, XAI_BILLING_WEEKLY_URL, requestHeader, signal),
+    requestQuota(signal, {
       authIndex,
       provider_headers: true,
       method: 'GET',
@@ -1331,12 +1423,13 @@ const fetchXaiQuota = async (file: AuthFileItem, t: TFunction): Promise<XaiBilli
       header: requestHeader,
     }),
   ]);
+  signal?.throwIfAborted();
   let summary = creditsResult.status === 'fulfilled' ? creditsResult.value : null;
   if (!summary) {
     try {
       summary = mergeXaiBillingSummaries(
         summary,
-        await requestXaiBilling(authIndex, XAI_BILLING_MONTHLY_URL, requestHeader)
+        await requestXaiBilling(authIndex, XAI_BILLING_MONTHLY_URL, requestHeader, signal)
       );
     } catch (error) {
       throw creditsResult.status === 'rejected' ? creditsResult.reason : error;
@@ -1509,7 +1602,13 @@ const renderXaiItems = (
           'details',
           { key: 'product-details', className: styleMap.quotaRow },
           h('summary', null, t('xai_quota.product_details')),
-          billing.usageSource ? h('p', {className: styleMap.quotaMessage}, t(`xai_quota.usage_sources.${billing.usageSource}`)) : null,
+          billing.usageSource
+            ? h(
+                'p',
+                { className: styleMap.quotaMessage },
+                t(`xai_quota.usage_sources.${billing.usageSource}`)
+              )
+            : null,
           h('p', { className: styleMap.quotaMessage }, t('xai_quota.product_details_hint')),
           ...billing.productUsage.map((item) => {
             const used =

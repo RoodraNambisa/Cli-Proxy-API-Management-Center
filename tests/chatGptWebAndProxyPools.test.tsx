@@ -1179,9 +1179,12 @@ describe('ChatGPT Web management compatibility', () => {
     expect(
       result.current.visualValidationErrors.chatgptWebAutoDeleteDeadPriorities
     ).toBeUndefined();
+    expect(result.current.applyVisualChangesToYaml(initialYaml)).toBe(initialYaml);
+    act(() => result.current.setVisualValues({ chatgptWebAutoDeleteDeadAuths: false }));
     expect(parse(result.current.applyVisualChangesToYaml(initialYaml))).toMatchObject({
       'chatgpt-web': {
         'auto-delete-dead-priorities': [-1],
+        'auto-delete-dead-auths': false,
       },
     });
   });
@@ -1194,10 +1197,12 @@ describe('ChatGPT Web management compatibility', () => {
     act(() => result.current.loadVisualValuesFromYaml(initialYaml));
 
     expect(result.current.visualValues.chatgptWebAutoDeleteDeadAuths).toBe(false);
+    expect(result.current.applyVisualChangesToYaml(initialYaml)).toBe(initialYaml);
+    act(() => result.current.setVisualValues({ chatgptWebAutoDeleteDeadPriorities: ['-1'] }));
     expect(parse(result.current.applyVisualChangesToYaml(initialYaml))).toMatchObject({
       'chatgpt-web': {
         'auto-delete-dead-auths': false,
-        'auto-delete-dead-priorities': [],
+        'auto-delete-dead-priorities': [-1],
       },
     });
   });
@@ -1362,10 +1367,17 @@ describe('ChatGPT Web management compatibility', () => {
       'credential-proxy'
     );
 
+    expect(result.current.applyVisualChangesToYaml(initialYaml)).toBe(initialYaml);
+    act(() =>
+      result.current.setVisualValues({
+        chatgptWebRemoteImageUrlEnabled: false,
+        chatgptWebRemoteImageUrlDownloadMode: 'direct',
+      })
+    );
     const saved = parse(result.current.applyVisualChangesToYaml(initialYaml));
     expect(saved.images['chatgpt-web']).toMatchObject({
-      'remote-image-url-enabled': true,
-      'remote-image-url-download-mode': 'credential-proxy',
+      'remote-image-url-enabled': false,
+      'remote-image-url-download-mode': 'direct',
     });
     expect(saved.images['chatgpt-web']).not.toHaveProperty('remoteImageUrlEnabled');
     expect(saved.images['chatgpt-web']).not.toHaveProperty('remoteImageUrlDownloadMode');
@@ -1505,7 +1517,10 @@ describe('structured proxy management API', () => {
     const rules = [
       {
         name: 'codex-route',
-        targets: [{ pool: 'primary', priority: 10 }, { direct: true, priority: 0 }],
+        targets: [
+          { pool: 'primary', priority: 10 },
+          { direct: true, priority: 0 },
+        ],
         providers: ['codex'],
         priorities: [4],
       },
@@ -1540,11 +1555,14 @@ describe('structured proxy management API', () => {
   });
 
   test('checks all bound nodes with a bounded unbound-node sample', async () => {
-    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ results: [] });
+    const connection = apiClient.captureConnection();
+    const post = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({ results: [] });
 
     await proxyPoolsApi.checkPool('residential pool', 25);
 
-    expect(post).toHaveBeenCalledWith('/proxy-pools/residential%20pool/check', { sample: 25 });
+    expect(post).toHaveBeenCalledWith(connection, '/proxy-pools/residential%20pool/check', {
+      sample: 25,
+    });
   });
 
   test('reads and updates global proxy health settings without changing endpoint order', async () => {
@@ -1588,9 +1606,10 @@ describe('structured proxy management API', () => {
       sampled: 10,
       created_at: '2026-08-20T00:00:00Z',
     };
-    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ task });
+    const connection = apiClient.captureConnection();
+    const post = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({ task });
     const get = vi
-      .spyOn(apiClient, 'get')
+      .spyOn(apiClient, 'getAtConnection')
       .mockResolvedValueOnce({ tasks: [task] })
       .mockResolvedValueOnce({ task });
 
@@ -1598,10 +1617,18 @@ describe('structured proxy management API', () => {
     await expect(proxyPoolsApi.getCheckTasks('residential pool')).resolves.toEqual([task]);
     await expect(proxyPoolsApi.getCheckTask('residential pool', 'task/1')).resolves.toEqual(task);
 
-    expect(post).toHaveBeenCalledWith('/proxy-pools/residential%20pool/check-tasks', {
+    expect(post).toHaveBeenCalledWith(connection, '/proxy-pools/residential%20pool/check-tasks', {
       sample: 10,
     });
-    expect(get).toHaveBeenNthCalledWith(1, '/proxy-pools/residential%20pool/check-tasks');
-    expect(get).toHaveBeenNthCalledWith(2, '/proxy-pools/residential%20pool/check-tasks/task%2F1');
+    expect(get).toHaveBeenNthCalledWith(
+      1,
+      connection,
+      '/proxy-pools/residential%20pool/check-tasks'
+    );
+    expect(get).toHaveBeenNthCalledWith(
+      2,
+      connection,
+      '/proxy-pools/residential%20pool/check-tasks/task%2F1'
+    );
   });
 });

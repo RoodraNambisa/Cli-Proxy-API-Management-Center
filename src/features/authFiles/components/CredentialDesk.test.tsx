@@ -1,0 +1,1076 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import i18n from '@/i18n';
+import { AuthFilesPage } from '@/pages/AuthFilesPage';
+import { providerCredentialsApi } from '@/features/providerCredentials/api';
+import { authFilesApi } from '@/services/api/authFiles';
+import { apiClient } from '@/services/api/client';
+import {
+  useAuthStore,
+  useConfigStore,
+  useFrontendFeatureStore,
+  useNotificationStore,
+  useUsageStatsStore,
+} from '@/stores';
+import type { AuthFileItem } from '@/types';
+
+vi.mock('@/services/api/client', () => ({
+  apiClient: {
+    captureConnection: () => ({ apiBase: 'fixture' }),
+    getAtConnection: vi.fn(),
+    postAtConnection: vi.fn(),
+    get: vi.fn(),
+    setConfig: vi.fn(),
+  },
+}));
+
+const oauth: AuthFileItem = {
+  name: 'desk.json',
+  type: 'codex',
+  auth_index: 'idx-a',
+  priority: 5,
+  can_convert_to_agent_identity: true,
+  fill_order: { record_id: 'r1', joined_sequence: '1', position: '1' },
+};
+const api: AuthFileItem = {
+  name: 'api:config-2',
+  display_name: 'Build API',
+  type: 'claude',
+  auth_index: 'idx-b',
+  config_ref: { id: 'config-2', kind: 'claude', revision: 'v1' },
+  disabled: true,
+  fill_order: { record_id: 'r2', joined_sequence: '2', position: '2' },
+};
+const web: AuthFileItem = { name: 'web.json', type: 'chatgpt-web', last_error_status_code: 429 };
+const agent: AuthFileItem = {
+  name: 'agent.json',
+  type: 'codex',
+  can_convert_to_oauth: true,
+  auth_mode: 'agentIdentity',
+};
+const raw = {
+  'api-credential-management-supported': true,
+  'session-affinity-rebind-supported': true,
+  'credential-recovery-supported': true,
+  'fill-order-supported': true,
+};
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const menuItem = (name: string) => screen.getByRole('menuitem', { name });
+const openMenu = (name: string) => fireEvent.click(button(name));
+const t = (key: string, values?: Record<string, unknown>) => i18n.t(key, values);
+
+function mount(search = '') {
+  return render(
+    <MemoryRouter initialEntries={['/auth-files' + search]}>
+      <AuthFilesPage />
+    </MemoryRouter>
+  );
+}
+
+beforeEach(async () => {
+  await i18n.changeLanguage('zh-CN');
+  localStorage.clear();
+  sessionStorage.clear();
+  useAuthStore.setState({ connectionStatus: 'connected' });
+  useConfigStore.setState({ config: { raw } });
+  useFrontendFeatureStore.setState({ visibility: { codexAgentIdentityConversion: true } });
+  useNotificationStore.setState({
+    notifications: [],
+    confirmation: { isOpen: false, isLoading: false, options: null },
+  });
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  vi.spyOn(useUsageStatsStore.getState(), 'loadUsageAuths').mockResolvedValue([]);
+  vi.spyOn(authFilesApi, 'getOauthExcludedModels').mockResolvedValue({});
+  vi.spyOn(authFilesApi, 'getOauthModelAlias').mockResolvedValue({});
+  vi.spyOn(authFilesApi, 'getCodexPlanTypeRefreshStatus').mockRejectedValue({ status: 404 });
+  vi.spyOn(authFilesApi, 'listPaged').mockResolvedValue({ files: [oauth, api, web, agent] });
+  vi.mocked(apiClient.getAtConnection).mockResolvedValue({ items: [], enabled: true, total: 0 });
+  vi.mocked(apiClient.postAtConnection).mockResolvedValue({
+    items: [{ id: 'idx-a', active: 3, concurrency_limit: 8, rpm_60s: 27 }],
+  });
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+describe('credential desk', () => {
+  it('opens only one full card at a time, independently from selection', async () => {
+    mount();
+    const row = await screen.findByRole('button', { name: /desk\.json/ });
+    await waitFor(() => expect(row.textContent).toContain('3 / 8'));
+    expect(row.textContent).toContain('27');
+    expect(button(/web\.json/).textContent).toContain('HTTP 429');
+    expect(screen.queryByTitle(t('auth_files.prefix_proxy_button'))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('api_credentials.edit') })).toBeNull();
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: t('credential_desk.select', { name: oauth.name }) })
+    );
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: t('auth_files.batch_select_page'),
+        }) as HTMLInputElement
+      ).indeterminate
+    ).toBe(true);
+    fireEvent.click(row);
+    const details = within(screen.getByRole('region', { name: oauth.name }));
+    for (const key of ['models_button', 'download_button', 'prefix_proxy_button', 'delete_button'])
+      expect(details.getByTitle(t('auth_files.' + key))).toBeTruthy();
+    expect(details.getByRole('button', { name: t('fill_order.adjust') })).toBeTruthy();
+    expect(
+      details.getByRole('button', { name: t('auth_files.codex_identity_convert_to_agent') })
+    ).toBeTruthy();
+    expect(details.getByTitle(t('credential_target.title'))).toBeTruthy();
+    fireEvent.click(button(/Build API/));
+    expect(screen.queryByTitle(t('auth_files.prefix_proxy_button'))).toBeNull();
+    const detail = within(screen.getByRole('region', { name: 'Build API' }));
+    for (const key of [
+      'api_credentials.edit',
+      'api_credentials.edit_limits',
+      'common.delete',
+      'fill_order.adjust',
+    ])
+      expect(detail.getByRole('button', { name: t(key) })).toBeTruthy();
+    fireEvent.keyDown(detail.getByRole('button', { name: t('api_credentials.edit') }), {
+      key: 'Escape',
+    });
+    expect(document.activeElement).toBe(button(/Build API/));
+    expect(screen.queryByRole('region', { name: 'Build API' })).toBeNull();
+    fireEvent.click(button(/web\.json/));
+    expect(screen.getByTitle(t('auth_files.chatgpt_web_relogin'))).toBeTruthy();
+    expect(button(t('auth_files.chatgpt_web_account_refresh_one'))).toBeTruthy();
+  });
+
+  it('keeps refresh choices, global tools and confirmation dialogs reachable by keyboard', async () => {
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    expect(button(t('auth_files.upload_button'))).toBeTruthy();
+    expect(button(t('api_credentials.add'))).toBeTruthy();
+    for (const key of ['oauth_excluded.add', 'oauth_model_alias.add'])
+      expect(button(t(key))).toBeTruthy();
+    const refresh = button(t('common.refresh'));
+    fireEvent.keyDown(refresh, { key: 'ArrowDown' });
+    const first = menuItem(t('credential_desk.refresh'));
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(menuItem(t('auth_files.refresh_page_usage_stats')));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(menuItem(t('auth_files.refresh_page_reset_credits')));
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    expect(document.activeElement).toBe(menuItem(t('auth_files.codex_plan_refresh_button')));
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    fireEvent.keyDown(first, { key: 'Escape' });
+    expect(document.activeElement).toBe(refresh);
+    expect(screen.queryByRole('menu')).toBeNull();
+    openMenu(t('common.refresh'));
+    fireEvent.click(menuItem(t('credential_desk.refresh')));
+    await waitFor(() => expect(authFilesApi.listPaged).toHaveBeenCalledTimes(2));
+    await screen.findByRole('button', { name: /desk\.json/ });
+    const more = button(t('auth_files.more_actions'));
+    fireEvent.keyDown(more, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(menuItem(t('auth_files.delete_all_button')));
+    for (const key of [
+      'codex_identity_token_button',
+      'archive_download_all',
+      'clear_cooldowns_all_button',
+    ])
+      expect(menuItem(t('auth_files.' + key))).toBeTruthy();
+    fireEvent.click(menuItem(t('auth_files.clear_cooldowns_all_button')));
+    expect(useNotificationStore.getState().confirmation.options?.message).toBe(
+      t('auth_files.clear_cooldowns_all_confirm')
+    );
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(more);
+    fireEvent.click(menuItem(t('route_policy.bindings')));
+    expect(await screen.findByRole('dialog', { name: t('route_policy.bindings') })).toBeTruthy();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('retains all selection, conversion, recovery and bulk actions, with deletion behind confirmation', async () => {
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    fireEvent.click(screen.getByRole('checkbox', { name: t('auth_files.batch_select_page') }));
+    expect(button(t('auth_files.batch_settings_button'))).toBeTruthy();
+    expect(button(t('auth_files.batch_enable'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('common.delete') })).toBeNull();
+    openMenu(t('auth_files.batch_selected', { count: 4 }));
+    for (const key of ['batch_select_page', 'batch_select_filtered', 'batch_invert_page'])
+      expect(menuItem(t('auth_files.' + key))).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    openMenu(t('credential_desk.batch'));
+    for (const key of [
+      'batch_download',
+      'archive_download_selected',
+      'clear_cooldowns_selected_button',
+      'batch_disable',
+      'chatgpt_web_account_refresh_selected',
+      'codex_identity_batch_to_agent',
+      'codex_identity_batch_to_oauth',
+    ])
+      expect(menuItem(t('auth_files.' + key, { count: 1 }))).toBeTruthy();
+    fireEvent.click(menuItem(t('common.delete')));
+    expect(useNotificationStore.getState().confirmation.options?.message).toBe(
+      t('credential_desk.delete_selected', { count: 4, api: 1 })
+    );
+    openMenu(t('credential_desk.batch'));
+    fireEvent.click(menuItem(t('credential_recovery.title')));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(
+      await screen.findByRole('dialog', { name: t('credential_recovery.title') })
+    ).toBeTruthy();
+    expect(button(t('credential_recovery.refresh'))).toBeTruthy();
+  });
+
+  it('respects hidden features, disconnected controls, disabled menu items and read-only rows', async () => {
+    useAuthStore.setState({ connectionStatus: 'disconnected' });
+    useConfigStore.setState({ config: { raw: {} } });
+    useFrontendFeatureStore.setState({ visibility: { codexAgentIdentityConversion: false } });
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [
+        oauth,
+        { name: 'runtime.json', type: 'aistudio', runtime_only: true },
+        { name: 'old.json', type: 'gemini-cli' },
+        { name: 'retired.json', type: 'codex', retired: true },
+      ],
+    });
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(button(t('credential_actions.edit_file')).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: t('api_credentials.add') })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: t('auth_files.credential_source_label') })
+    ).toBeNull();
+    expect(button(t('auth_files.upload_button')).hasAttribute('disabled')).toBe(true);
+    openMenu(t('auth_files.more_actions'));
+    for (const key of ['route_policy.bindings', 'auth_files.codex_identity_token_button'])
+      expect(screen.queryByRole('menuitem', { name: t(key) })).toBeNull();
+    expect(menuItem(t('auth_files.delete_all_button')).hasAttribute('disabled')).toBe(true);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: t('auth_files.batch_select_page') }));
+    expect(button(t('auth_files.batch_settings_button')).hasAttribute('disabled')).toBe(true);
+    openMenu(t('credential_desk.batch'));
+    expect(menuItem(t('common.delete')).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('menuitem', { name: t('credential_recovery.title') })).toBeNull();
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(button(/desk\.json/));
+    expect(screen.queryByRole('button', { name: t('fill_order.adjust') })).toBeNull();
+    expect(screen.getByTitle(t('auth_files.models_button')).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByTitle(t('auth_files.delete_button')).hasAttribute('disabled')).toBe(true);
+  });
+
+  it.each([
+    ['?priority=5', '5', 'all', 'all', oauth.name],
+    ['?source=api', 'all', 'api', 'all', api.display_name!],
+    ['?priority=0&source=api&provider=Claude', '0', 'api', 'claude', api.display_name!],
+  ])(
+    'applies %s before the first request and scopes legacy results',
+    async (query, priority, source, provider, name) => {
+      localStorage.setItem(
+        'authFilesPage.uiState',
+        JSON.stringify({ filter: 'xai', problemOnly: true, page: 5, search: 'old' })
+      );
+      mount(query);
+      await screen.findByRole('button', { name: new RegExp(name) });
+      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+      expect(vi.mocked(authFilesApi.listPaged).mock.calls[0][0]).toMatchObject({
+        page: 1,
+        priority,
+        source,
+        includeConfig: true,
+        provider,
+        problemOnly: false,
+        search: '',
+      });
+      expect(button(t('credential_desk.list')).getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(button(t('credential_desk.clear')));
+      await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(4));
+    }
+  );
+
+  it('keeps an empty deep-linked priority instead of reverting to all files', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [],
+      total: 0,
+      pagination: { enabled: true, page: 1, page_size: 20, total_pages: 1 },
+      facets: { providers: [], plans: [], priorities: [] },
+    });
+    mount('?priority=-5');
+    await screen.findByText(t('auth_files.search_empty_title'));
+    expect(button(t('auth_files.priority_filter_label')).textContent).toContain('-5');
+    expect(
+      vi.mocked(authFilesApi.listPaged).mock.calls.every(([query]) => query.priority === '-5')
+    ).toBe(true);
+    openMenu(t('auth_files.more_actions'));
+    expect(menuItem(t('auth_files.delete_filtered_result_button')).hasAttribute('disabled')).toBe(
+      true
+    );
+  });
+
+  it('preserves advanced controls, wildcard search and independent page sizes across views and visits', async () => {
+    const view = mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'des*.json' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(button(t('auth_files.enabled_filter_only')));
+    expect(screen.queryByRole('button', { name: /Build API/ })).toBeNull();
+    fireEvent.click(button(t('auth_files.disabled_filter_only')));
+    expect(button(t('auth_files.enabled_filter_only')).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(button(t('credential_desk.clear')));
+    fireEvent.click(button(t('credential_desk.filters')));
+    for (const key of ['plan_filter_label', 'chatgpt_web_recovery_filter_label', 'sort_label'])
+      expect(button(t('auth_files.' + key))).toBeTruthy();
+    fireEvent.click(button(t('auth_files.sort_label')));
+    fireEvent.click(screen.getByRole('option', { name: t('fill_order.title') }));
+    const size = screen.getByRole('spinbutton') as HTMLInputElement;
+    fireEvent.change(size, { target: { value: '3' } });
+    fireEvent.blur(size);
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    fireEvent.click(button(t('credential_desk.regular')));
+    expect(size.value).toBe('9');
+    expect(screen.getAllByTitle(t('auth_files.prefix_proxy_button'))).toHaveLength(3);
+    fireEvent.click(button(t('credential_desk.compact')));
+    expect(size.value).toBe('12');
+    view.unmount();
+    mount();
+    await screen.findByRole('button', { name: t('credential_desk.compact'), pressed: true });
+    fireEvent.click(button(t('credential_desk.list')));
+    fireEvent.click(button(t('credential_desk.filters')));
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('3');
+    expect(button(t('auth_files.sort_label')).textContent).toBe(t('fill_order.title'));
+  });
+
+  it('aborts live polling and hides both metrics including the expanded card on preference change', async () => {
+    const file = {
+      ...oauth,
+      request_limit: {
+        limit: 90,
+        window_minutes: 1,
+        source: 'global',
+        priority: 5,
+        concurrency_source: 'priority',
+        concurrency_limit: 8,
+      },
+    };
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [file] });
+    mount();
+    const row = await screen.findByRole('button', { name: /desk\.json/ });
+    await waitFor(() => expect(row.textContent).toContain('3 / 8'));
+    const calls = vi
+      .mocked(apiClient.postAtConnection)
+      .mock.calls.filter(([, path]) => path === '/auth-files/traffic');
+    expect(calls.length).toBe(1);
+    await act(async () =>
+      useConfigStore.setState({
+        config: { raw: { ...raw, 'management-ui': { 'credential-traffic': false } } },
+      })
+    );
+    expect(calls[0][3]?.signal?.aborted).toBe(true);
+    expect(screen.queryByText('RPM')).toBeNull();
+    expect(row.textContent).not.toContain('3 / 8');
+    fireEvent.click(row);
+    expect(screen.queryByText(/RPM · 60s/)).toBeNull();
+    expect(
+      vi
+        .mocked(apiClient.postAtConnection)
+        .mock.calls.filter(([, path]) => path === '/auth-files/traffic')
+    ).toHaveLength(1);
+  });
+
+  it('keeps cross-page selection and excludes runtime-only or retired rows even in a full selection', async () => {
+    vi.mocked(authFilesApi.listPaged).mockImplementation(async ({ page }) => ({
+      files: page === 1 ? [oauth] : [web],
+      total: 2,
+      pagination: { enabled: true, page, total_pages: 2 },
+    }));
+    const select = vi.spyOn(authFilesApi, 'listSelection').mockResolvedValue({
+      files: [
+        oauth,
+        web,
+        api,
+        { name: 'ephemeral', runtime_only: true },
+        { name: 'old', type: 'gemini-cli' },
+      ],
+    });
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    fireEvent.click(screen.getByRole('checkbox', { name: t('auth_files.batch_select_page') }));
+    fireEvent.click(button(t('auth_files.pagination_next')));
+    await screen.findByRole('button', { name: /web\.json/ });
+    const selectPage = screen.getByRole('checkbox', { name: t('auth_files.batch_select_page') });
+    expect((selectPage as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(selectPage);
+    expect(button(t('auth_files.batch_selected', { count: 2 }))).toBeTruthy();
+    fireEvent.click(selectPage);
+    openMenu(t('auth_files.batch_selected', { count: 1 }));
+    fireEvent.click(menuItem(t('auth_files.batch_select_filtered')));
+    await screen.findByRole('button', { name: t('auth_files.batch_selected', { count: 3 }) });
+    expect(select).toHaveBeenCalledOnce();
+    fireEvent.click(button(t('auth_files.pagination_prev')));
+    await screen.findByRole('button', { name: /desk\.json/ });
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: t('auth_files.batch_select_page'),
+        }) as HTMLInputElement
+      ).checked
+    ).toBe(true);
+    fireEvent.click(button(t('auth_files.credential_source_label')));
+    fireEvent.click(screen.getByRole('option', { name: t('api_credentials.source_api') }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: t('auth_files.batch_deselect') })).toBeNull()
+    );
+    const calls = vi.mocked(authFilesApi.listPaged).mock.calls;
+    expect(calls[calls.length - 1][0].source).toBe('api');
+  });
+
+  it('confirms and deletes only matched legacy files for a priority and wildcard search', async () => {
+    const removeAll = vi.spyOn(authFilesApi, 'deleteAll').mockResolvedValue(undefined);
+    const remove = vi.spyOn(authFilesApi, 'deleteFiles').mockResolvedValue({
+      status: 'ok',
+      files: [oauth.name],
+      deleted: 1,
+      retained: 0,
+      retainedFiles: [],
+      failed: [],
+    });
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [oauth, { ...web, priority: 5 }, { ...agent, name: 'desk2.json' }],
+    });
+    mount('?priority=5');
+    await screen.findByRole('button', { name: /desk\.json/ });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'des*' } });
+    openMenu(t('auth_files.more_actions'));
+    fireEvent.click(menuItem(t('auth_files.delete_filtered_result_button')));
+    await waitFor(() =>
+      expect(useNotificationStore.getState().confirmation.options?.message).toBe(
+        t('auth_files.delete_filtered_result_confirm')
+      )
+    );
+    expect(remove).not.toHaveBeenCalled();
+    await act(async () => {
+      await useNotificationStore.getState().confirmation.options?.onConfirm();
+    });
+    expect(remove).toHaveBeenCalledWith([oauth.name]);
+    expect(removeAll).not.toHaveBeenCalled();
+  });
+
+  it('keeps API references beyond the visible page and never sends a global delete for a scoped deep link', async () => {
+    const other = { ...api, name: 'api:other', config_ref: { ...api.config_ref!, id: 'other' } };
+    const removeAll = vi.spyOn(authFilesApi, 'deleteAll').mockResolvedValue(undefined);
+    const remove = vi.spyOn(providerCredentialsApi, 'remove').mockResolvedValue(undefined);
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [api],
+      total: 2,
+      pagination: { enabled: true, page: 1, total_pages: 2 },
+    });
+    const select = vi
+      .spyOn(authFilesApi, 'listSelection')
+      .mockResolvedValue({ files: [api, other] });
+    mount('?priority=0&source=api');
+    await screen.findByRole('button', { name: /Build API/ });
+    openMenu(t('auth_files.more_actions'));
+    fireEvent.click(menuItem(t('auth_files.delete_filtered_result_button')));
+    await waitFor(() =>
+      expect(useNotificationStore.getState().confirmation.options?.message).toBe(
+        t('credential_desk.delete_matching', { count: 2, api: 2 })
+      )
+    );
+    expect(select.mock.calls[0][0]).toMatchObject({
+      source: 'api',
+      priority: '0',
+      includeConfig: true,
+    });
+    expect(remove).not.toHaveBeenCalled();
+    await act(async () => {
+      await useNotificationStore.getState().confirmation.options?.onConfirm();
+    });
+    expect(remove).toHaveBeenCalledWith(api.config_ref);
+    expect(remove).toHaveBeenCalledWith(other.config_ref);
+    expect(removeAll).not.toHaveBeenCalled();
+  });
+
+  it('does not expose unrelated files for an API link when API management is unavailable', async () => {
+    useConfigStore.setState({ config: { raw: {} } });
+    mount('?source=api');
+    expect(await screen.findByText(t('common.quota_update_required'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /desk\.json/ })).toBeNull();
+    openMenu(t('auth_files.more_actions'));
+    expect(menuItem(t('auth_files.delete_filtered_result_button')).hasAttribute('disabled')).toBe(
+      true
+    );
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    fireEvent.click(button(t('credential_desk.clear')));
+    await screen.findByRole('button', { name: /desk\.json/ });
+  });
+
+  it.each(['deselect', 'source', 'search', 'page', 'row', 'invert'])(
+    'drops delayed select-all responses after %s changes',
+    async (change) => {
+      vi.mocked(authFilesApi.listPaged).mockImplementation(async ({ source }) => ({
+        files: source === 'api' ? [api] : [oauth],
+        total: 2,
+        pagination: { enabled: true, page: 1, total_pages: 2 },
+      }));
+      let finish!: (response: { files: AuthFileItem[] }) => void;
+      vi.spyOn(authFilesApi, 'listSelection').mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          })
+      );
+      mount();
+      await screen.findByRole('button', { name: /desk\.json/ });
+      fireEvent.click(screen.getByRole('checkbox', { name: t('auth_files.batch_select_page') }));
+      openMenu(t('auth_files.batch_selected', { count: 1 }));
+      fireEvent.click(menuItem(t('auth_files.batch_select_filtered')));
+      if (change === 'source') {
+        fireEvent.click(button(t('auth_files.credential_source_label')));
+        fireEvent.click(screen.getByRole('option', { name: t('api_credentials.source_api') }));
+      } else if (change === 'deselect') {
+        fireEvent.click(button(t('auth_files.batch_deselect')));
+      } else if (change === 'page') {
+        fireEvent.click(screen.getByRole('checkbox', { name: t('auth_files.batch_select_page') }));
+      } else if (change === 'row') {
+        fireEvent.click(
+          screen.getByRole('checkbox', { name: t('credential_desk.select', { name: oauth.name }) })
+        );
+      } else if (change === 'invert') {
+        openMenu(t('auth_files.batch_selected', { count: 1 }));
+        fireEvent.click(menuItem(t('auth_files.batch_invert_page')));
+      } else {
+        fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'new' } });
+      }
+      expect(vi.mocked(authFilesApi.listSelection).mock.calls[0][1]?.aborted).toBe(true);
+      await act(async () => {
+        finish({ files: [oauth, web] });
+      });
+      if (change === 'search')
+        expect(button(t('auth_files.batch_selected', { count: 1 }))).toBeTruthy();
+      else
+        expect(screen.queryByRole('button', { name: t('auth_files.batch_deselect') })).toBeNull();
+    }
+  );
+
+  it('keeps dependency checks for a matched credential outside the current page', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [oauth],
+      total: 2,
+      pagination: { enabled: true, page: 1, total_pages: 2 },
+    });
+    const parent = { ...agent, priority: 5, dependent_count: 1, dependent_names: ['child.json'] };
+    vi.spyOn(authFilesApi, 'listSelection').mockResolvedValue({ files: [oauth, parent] });
+    const remove = vi.spyOn(authFilesApi, 'deleteFiles');
+    mount('?priority=5');
+    await screen.findByRole('button', { name: /desk\.json/ });
+    openMenu(t('auth_files.more_actions'));
+    fireEvent.click(menuItem(t('auth_files.delete_filtered_result_button')));
+    expect(
+      await screen.findByRole('dialog', { name: t('auth_files.delete_dependency_title') })
+    ).toBeTruthy();
+    expect(screen.getByText('child.json')).toBeTruthy();
+    expect(button(t('auth_files.delete_dependency_retain'))).toBeTruthy();
+    expect(button(t('auth_files.delete_dependency_cascade'))).toBeTruthy();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('restores the visited deep link and clears hidden selection on query-only navigation', async () => {
+    function Links() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <Link to="/auth-files?source=api">API only</Link>
+          <Link to="/auth-files?provider=codex">Fresh link</Link>
+          <button onClick={() => navigate(-1)}>Previous</button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/auth-files?provider=codex']}>
+        <Links />
+        <AuthFilesPage />
+      </MemoryRouter>
+    );
+    await screen.findByRole('button', { name: /desk\.json/ });
+    fireEvent.click(button(t('auth_files.enabled_filter_only')));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'desk' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: t('auth_files.batch_select_page') }));
+    expect(button(t('auth_files.batch_selected', { count: 1 }))).toBeTruthy();
+
+    fireEvent.click(screen.getByText('API only'));
+    await screen.findByRole('button', { name: /Build API/ });
+    expect(screen.queryByRole('button', { name: t('auth_files.batch_deselect') })).toBeNull();
+    expect(screen.queryByRole('button', { name: /desk\.json/ })).toBeNull();
+
+    fireEvent.click(button('Previous'));
+    await screen.findByRole('button', { name: /desk\.json/ });
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('desk');
+    expect(button(t('auth_files.enabled_filter_only')).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', { name: t('auth_files.batch_deselect') })).toBeNull();
+
+    fireEvent.click(screen.getByText('Fresh link'));
+    await waitFor(() => expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe(''));
+    expect(button(t('auth_files.enabled_filter_only')).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('keeps the filters of the same history entry on remount', async () => {
+    const first = mount('?provider=codex');
+    await screen.findByRole('button', { name: /desk\.json/ });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'desk' } });
+    fireEvent.click(button(t('auth_files.enabled_filter_only')));
+    first.unmount();
+    vi.mocked(authFilesApi.listPaged).mockClear();
+    mount('?provider=codex');
+    await screen.findByRole('button', { name: /desk\.json/ });
+    expect(vi.mocked(authFilesApi.listPaged).mock.calls[0][0]).toMatchObject({
+      search: 'desk',
+      enabledOnly: true,
+      provider: 'codex',
+    });
+  });
+
+  it('removes stale rows on a failed source change and retries the current query', async () => {
+    vi.mocked(authFilesApi.listPaged)
+      .mockResolvedValueOnce({
+        files: [oauth],
+        total: 1,
+        pagination: { enabled: true, page: 1, total_pages: 1 },
+      })
+      .mockRejectedValueOnce(new Error('List unavailable'))
+      .mockResolvedValueOnce({
+        files: [api],
+        total: 1,
+        pagination: { enabled: true, page: 1, total_pages: 1 },
+      });
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    fireEvent.click(screen.getByRole('checkbox', { name: t('auth_files.batch_select_page') }));
+    fireEvent.click(button(t('auth_files.credential_source_label')));
+    fireEvent.click(screen.getByRole('option', { name: t('api_credentials.source_api') }));
+    await screen.findByText('List unavailable');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      t('console_find.credentials')
+    );
+    expect(screen.queryByRole('button', { name: /desk\.json/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: t('auth_files.batch_select_page') })).toBeNull();
+    expect(screen.queryByRole('group', { name: t('credential_desk.batch') })).toBeNull();
+    fireEvent.click(button(t('credential_desk.refresh')));
+    await screen.findByRole('button', { name: /Build API/ });
+    expect(vi.mocked(authFilesApi.listPaged).mock.calls[2][0].source).toBe('api');
+  });
+
+  it('avoids invented zero counts and loads statistics once per set of IDs without reloading OAuth on each page', async () => {
+    vi.mocked(authFilesApi.listPaged).mockImplementation(async ({ page }) => ({
+      files: page === 1 ? [oauth] : [api],
+      pagination: { enabled: true, page, total_pages: 2 },
+      total: 27,
+    }));
+    const stats = vi.mocked(useUsageStatsStore.getState().loadUsageAuths);
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    const providers = within(screen.getByRole('group', { name: t('credential_desk.provider') }));
+    expect(providers.getByRole('button').textContent).toBe(t('auth_files.filter_all') + '27');
+    expect(stats).toHaveBeenCalledOnce();
+    expect(stats.mock.calls[0][0]?.authIndexes).toEqual(['idx-a']);
+    fireEvent.click(button(t('auth_files.pagination_next')));
+    await screen.findByRole('button', { name: /Build API/ });
+    expect(stats.mock.calls.map(([opts]) => opts?.authIndexes)).toEqual([['idx-a'], ['idx-b']]);
+    expect(authFilesApi.getOauthExcludedModels).toHaveBeenCalledOnce();
+    expect(authFilesApi.getOauthModelAlias).toHaveBeenCalledOnce();
+    expect(authFilesApi.listPaged).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the server status-message predicate distinct from the health label', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [
+        { ...oauth, status: 'error', status_message: '' },
+        { ...agent, status: 'active', status_message: 'healthy' },
+      ],
+    });
+    mount();
+    const row = await screen.findByRole('button', { name: /desk\.json/ });
+    expect(row.textContent).toContain(t('credential_desk.problem'));
+    fireEvent.click(button(t('credential_desk.with_message')));
+    expect(screen.queryByRole('button', { name: /desk\.json/ })).toBeNull();
+    expect(button(/agent\.json/)).toBeTruthy();
+    openMenu(t('auth_files.more_actions'));
+    expect(menuItem(t('auth_files.delete_filtered_result_button'))).toBeTruthy();
+  });
+
+  it.each(['retain', 'cascade'] as const)(
+    'requires an explicit mixed deletion confirmation after %s',
+    async (action) => {
+      const parent = { ...oauth, dependent_count: 2, dependent_names: [web.name, 'other.json'] };
+      const removeApi = vi.spyOn(providerCredentialsApi, 'remove').mockResolvedValue(undefined);
+      const remove = vi.spyOn(authFilesApi, 'deleteFiles').mockResolvedValue({
+        status: 'ok',
+        files: [web.name],
+        deleted: 1,
+        retained: 0,
+        retainedFiles: [],
+        failed: [],
+      });
+      vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+        files: [web],
+        total: 3,
+        pagination: { enabled: true, page: 1, total_pages: 3 },
+      });
+      vi.spyOn(authFilesApi, 'listSelection').mockResolvedValue({
+        files: [parent, web, { ...api, disabled: false }],
+      });
+      mount();
+      await screen.findByRole('button', { name: /web\.json/ });
+      fireEvent.click(button(t('auth_files.enabled_filter_only')));
+      await screen.findByRole('button', { name: /web\.json/ });
+      openMenu(t('auth_files.more_actions'));
+      fireEvent.click(menuItem(t('auth_files.delete_filtered_result_button')));
+      await screen.findByRole('dialog', { name: t('auth_files.delete_dependency_title') });
+      fireEvent.click(button(t('auth_files.delete_dependency_' + action)));
+      expect(removeApi).not.toHaveBeenCalled();
+      expect(remove).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(screen.getByRole('alert'));
+      expect(screen.getByRole('alert').textContent).toContain(
+        t('credential_desk.delete_impact', {
+          keep: action === 'retain' ? 1 : 0,
+          files: action === 'retain' ? 1 : 2,
+          api: 1,
+          extra: action === 'cascade' ? 1 : 0,
+        })
+      );
+      fireEvent.click(button(t('credential_desk.confirm_delete')));
+      await waitFor(() => expect(removeApi).toHaveBeenCalledWith(api.config_ref));
+      expect(remove).toHaveBeenCalledWith([oauth.name, web.name], action);
+    }
+  );
+
+  it('does not offer to retain a source whose every Web copy is selected', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [{ ...oauth, dependent_count: 1, dependent_names: [web.name] }, web],
+    });
+    mount();
+    await screen.findByRole('button', { name: /web\.json/ });
+    fireEvent.click(screen.getByRole('checkbox', { name: t('auth_files.batch_select_page') }));
+    openMenu(t('credential_desk.batch'));
+    fireEvent.click(menuItem(t('common.delete')));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: t('auth_files.delete_dependency_title') })
+    );
+    expect(
+      dialog.queryByRole('button', { name: t('auth_files.delete_dependency_retain') })
+    ).toBeNull();
+    expect(dialog.getByText(t('credential_desk.all_copies_selected', { count: 1 }))).toBeTruthy();
+    expect(
+      dialog.getByText(t('credential_desk.delete_impact', { keep: 0, files: 2, api: 0, extra: 0 }))
+    ).toBeTruthy();
+  });
+
+  it.each(['idle', 'reauth_required'])(
+    'deletes only matching Web credentials for %s',
+    async (state) => {
+      const remove = vi.spyOn(authFilesApi, 'deleteFiles').mockResolvedValue({
+        status: 'ok',
+        files: [web.name],
+        deleted: 1,
+        retained: 0,
+        retainedFiles: [],
+        failed: [],
+      });
+      const selection = vi.spyOn(authFilesApi, 'listSelection').mockResolvedValue({
+        files: [
+          { name: web.name, type: web.type, runtime_only: false, disabled: false },
+          { ...web, name: 'mismatch.json', account_info_recovery_state: 'idle' },
+          oauth,
+          api,
+        ],
+      });
+      const removeApi = vi.spyOn(providerCredentialsApi, 'remove').mockResolvedValue(undefined);
+      if (state !== 'idle') {
+        vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+          files: [{ ...web, account_info_recovery_state: state }],
+          total: 1,
+          pagination: { enabled: true, page: 1, total_pages: 1 },
+        });
+      }
+      mount();
+      await screen.findByRole('button', { name: /web\.json/ });
+      fireEvent.click(button(t('credential_desk.filters')));
+      fireEvent.click(button(t('auth_files.chatgpt_web_recovery_filter_label')));
+      fireEvent.click(
+        screen.getByRole('option', { name: t('auth_files.chatgpt_web_recovery_states.' + state) })
+      );
+      await screen.findByRole('button', { name: /web\.json/ });
+      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+      openMenu(t('auth_files.more_actions'));
+      fireEvent.click(menuItem(t('auth_files.delete_filtered_result_button')));
+      await waitFor(() =>
+        expect(useNotificationStore.getState().confirmation.options?.message).toBe(
+          t('auth_files.delete_filtered_result_confirm')
+        )
+      );
+      if (state === 'idle') expect(selection).not.toHaveBeenCalled();
+      else expect(selection.mock.calls[0][0].recoveryState).toBe(state);
+      await act(async () => {
+        await useNotificationStore.getState().confirmation.options?.onConfirm();
+      });
+      expect(remove).toHaveBeenCalledWith([web.name]);
+      expect(removeApi).not.toHaveBeenCalled();
+    }
+  );
+
+  it('debounces a new search and its page reset together without exposing the old result', async () => {
+    vi.mocked(authFilesApi.listPaged).mockImplementation(async ({ page, search }) => ({
+      files: search === 'agent' ? [agent] : [page === 1 ? oauth : web],
+      total: search ? 1 : 30,
+      pagination: { enabled: true, page, total_pages: search ? 1 : 2 },
+    }));
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    fireEvent.click(button(t('auth_files.pagination_next')));
+    await screen.findByRole('button', { name: /web\.json/ });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ag' } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'agent' } });
+    expect(screen.queryByRole('button', { name: /web\.json/ })).toBeNull();
+    expect(authFilesApi.listPaged).toHaveBeenCalledTimes(2);
+    await screen.findByRole('button', { name: /agent\.json/ });
+    expect(authFilesApi.listPaged).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(authFilesApi.listPaged).mock.calls[2][0]).toMatchObject({
+      page: 1,
+      search: 'agent',
+    });
+    expect(authFilesApi.getOauthModelAlias).toHaveBeenCalledOnce();
+  });
+
+  it('does not render a provider, deletion, diagram or empty placeholder for null OAuth responses', async () => {
+    vi.mocked(authFilesApi.getOauthExcludedModels).mockRestore();
+    vi.mocked(authFilesApi.getOauthModelAlias).mockRestore();
+    vi.mocked(apiClient.get).mockImplementation(async (path) => {
+      if (path === '/oauth-excluded-models') return { 'oauth-excluded-models': null };
+      if (path === '/oauth-model-alias') return { 'oauth-model-alias': null };
+      return {};
+    });
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(
+      t('console_find.credentials')
+    );
+    expect(screen.getByRole('heading', { level: 1 }).title).toBe(t('auth_files.title'));
+    expect(apiClient.get).toHaveBeenCalledWith('/oauth-excluded-models');
+    expect(apiClient.get).toHaveBeenCalledWith('/oauth-model-alias');
+    expect(screen.queryByText('oauth-excluded-models')).toBeNull();
+    expect(screen.queryByText('oauth-model-alias')).toBeNull();
+    for (const section of ['oauth_excluded', 'oauth_model_alias']) {
+      const card = screen.getByText(t(section + '.title')).closest('.card') as HTMLElement;
+      expect(within(card).getAllByRole('button')).toEqual([button(t(section + '.add'))]);
+      expect(within(card).queryByText(t(section + '.list_empty_all'))).toBeNull();
+    }
+  });
+
+  it('keeps configured OAuth rules expandable, with editor routes, deletion and both alias views', async () => {
+    vi.mocked(authFilesApi.getOauthExcludedModels).mockResolvedValue({ claude: ['hidden-model'] });
+    vi.mocked(authFilesApi.getOauthModelAlias).mockResolvedValue({
+      codex: [{ name: 'model', alias: 'local' }],
+    });
+    const definitions = vi.spyOn(authFilesApi, 'getModelDefinitions').mockResolvedValue([]);
+    const removeExcluded = vi.spyOn(authFilesApi, 'deleteOauthExcludedEntry').mockResolvedValue({});
+    const removeAlias = vi
+      .spyOn(authFilesApi, 'deleteOauthModelAlias')
+      .mockResolvedValue(undefined);
+    const location = () => screen.getByTestId('route').textContent;
+    function CurrentRoute() {
+      const { pathname, search } = useLocation();
+      const navigate = useNavigate();
+      return (
+        <>
+          <output data-testid="route">{pathname + search}</output>
+          <button onClick={() => navigate(-1)}>Back to list</button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/auth-files']}>
+        <CurrentRoute />
+        <AuthFilesPage />
+      </MemoryRouter>
+    );
+    await screen.findByRole('button', { name: /desk\.json/ });
+    expect(definitions).not.toHaveBeenCalled();
+    for (const [section, provider, route] of [
+      ['oauth_excluded', 'claude', 'oauth-excluded'],
+      ['oauth_model_alias', 'codex', 'oauth-model-alias'],
+    ]) {
+      const title = screen.getByText(t(section + '.title'));
+      const panel = title.closest('details')!;
+      expect(panel.open).toBe(false);
+      fireEvent.click(title);
+      expect(panel.open).toBe(true);
+      const actions = within(panel);
+      expect(actions.getByText(provider)).toBeTruthy();
+      if (section === 'oauth_model_alias') {
+        fireEvent.click(
+          actions.getByRole('button', { name: t('oauth_model_alias.view_mode_diagram') })
+        );
+        expect(actions.getByText(t('oauth_model_alias.chart_title'))).toBeTruthy();
+        fireEvent.click(
+          actions.getByRole('button', { name: t('oauth_model_alias.view_mode_list') })
+        );
+      }
+      fireEvent.click(actions.getByRole('button', { name: t(section + '.delete') }));
+      expect(useNotificationStore.getState().confirmation.options?.message).toContain(provider);
+      expect(removeExcluded).not.toHaveBeenCalled();
+      expect(removeAlias).not.toHaveBeenCalled();
+      fireEvent.click(actions.getByRole('button', { name: t('common.edit') }));
+      expect(location()).toBe('/auth-files/' + route + '?provider=' + provider);
+      fireEvent.click(button('Back to list'));
+      expect(location()).toBe('/auth-files');
+      fireEvent.click(actions.getByRole('button', { name: t(section + '.add') }));
+      expect(location()).toBe('/auth-files/' + route);
+      fireEvent.click(button('Back to list'));
+    }
+  });
+
+  it('stops loading model definitions when the last alias disappears during refresh', async () => {
+    vi.mocked(authFilesApi.getOauthModelAlias)
+      .mockResolvedValueOnce({ codex: [{ name: 'model', alias: 'local' }] })
+      .mockResolvedValue({});
+    const definitions = vi.spyOn(authFilesApi, 'getModelDefinitions').mockResolvedValue([]);
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    fireEvent.click(screen.getByText(t('oauth_model_alias.title')));
+    fireEvent.click(button(t('oauth_model_alias.view_mode_diagram')));
+    await waitFor(() => expect(definitions).toHaveBeenCalled());
+    definitions.mockClear();
+    openMenu(t('common.refresh'));
+    fireEvent.click(menuItem(t('credential_desk.refresh')));
+    await waitFor(() => expect(screen.queryByText(t('oauth_model_alias.chart_title'))).toBeNull());
+    expect(
+      screen.queryByRole('button', { name: t('oauth_model_alias.view_mode_diagram') })
+    ).toBeNull();
+    expect(button(t('oauth_model_alias.add'))).toBeTruthy();
+    expect(definitions).not.toHaveBeenCalled();
+  });
+
+  it('opens the file editor directly and preserves the checked row and expanded details', async () => {
+    const download = vi
+      .spyOn(authFilesApi, 'downloadText')
+      .mockResolvedValue(JSON.stringify({ type: 'codex', priority: 5, note: 'Local file' }));
+    mount();
+    const row = await screen.findByRole('button', { name: /desk\.json/ });
+    const other = button(/web\.json/);
+    fireEvent.click(other);
+    const checkbox = screen.getByRole('checkbox', {
+      name: t('credential_desk.select', { name: oauth.name }),
+    }) as HTMLInputElement;
+    fireEvent.click(checkbox);
+    const pen = screen.getByRole('button', {
+      name: t('credential_actions.edit_file'),
+      description: oauth.name,
+    });
+    expect(pen.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(pen.tabIndex).toBe(0);
+    pen.focus();
+    fireEvent.click(pen);
+    const dialog = await screen.findByRole('dialog', {
+      name: t('auth_files.auth_field_editor_title', { name: oauth.name }),
+    });
+    expect(await within(dialog).findByDisplayValue('Local file')).toBeTruthy();
+    expect(download).toHaveBeenCalledOnce();
+    expect(download).toHaveBeenCalledWith(oauth.name);
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(other.getAttribute('aria-expanded')).toBe('true');
+    expect(checkbox.checked).toBe(true);
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(pen));
+  });
+
+  it('opens the correct API editor by config id even for disabled entries with duplicate display names', async () => {
+    const second = {
+      ...api,
+      name: 'api:other',
+      auth_index: 'idx-c',
+      config_ref: { ...api.config_ref!, id: 'channel-c' },
+    };
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [api, second] });
+    const get = vi.spyOn(providerCredentialsApi, 'get').mockResolvedValue({
+      id: 'channel-c',
+      kind: 'claude',
+      revision: 'v1',
+      values: { 'channel-name': 'Local channel' },
+    });
+    const download = vi.spyOn(authFilesApi, 'downloadText').mockResolvedValue('{}');
+    mount('?source=api');
+    const name = t('credential_actions.edit_channel');
+    const pen = await screen.findByRole('button', { name, description: /Build API.*idx-c/ });
+    const row = button(/Build API.*idx-c/);
+    expect(get).not.toHaveBeenCalled();
+    pen.focus();
+    fireEvent.click(pen);
+    const dialog = await screen.findByRole('dialog', { name: t('api_credentials.edit') });
+    expect(await within(dialog).findByDisplayValue('Local channel')).toBeTruthy();
+    expect(get).toHaveBeenCalledOnce();
+    expect(get.mock.calls[0][0]).toBe('channel-c');
+    expect(download).not.toHaveBeenCalled();
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('group', { name: t('credential_desk.batch') })).toBeNull();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(pen));
+  });
+
+  it('omits quick edit for runtime-only, retired, read-only and unresolved API rows', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [
+        oauth,
+        { name: 'runtime.json', type: 'aistudio', runtime_only: true },
+        { name: 'old.json', type: 'gemini-cli' },
+        { name: 'retired.json', type: 'codex', retired: true },
+        { name: 'read-only.json', type: 'claude', capabilities: { edit: false } },
+        { ...api, capabilities: { edit: false } },
+        { name: 'api:unresolved', type: 'claude', entry_kind: 'api' },
+      ],
+    });
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    expect(screen.getAllByRole('button', { name: t('credential_actions.edit_file') })).toHaveLength(
+      1
+    );
+    expect(screen.queryByRole('button', { name: t('credential_actions.edit_channel') })).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(7);
+    fireEvent.click(button(/old\.json/));
+    expect(screen.getByTitle(t('auth_files.view_button'))).toBeTruthy();
+  });
+
+  it('groups both OAuth tools only for the API source and collapses them on each entry', async () => {
+    mount('?source=api');
+    await screen.findByRole('button', { name: /Build API/ });
+    const title = t('credential_actions.oauth_rules');
+    const group = screen.getByText(title).closest('details')!;
+    expect(group.open).toBe(false);
+    fireEvent.click(screen.getByText(title));
+    expect(group.open).toBe(true);
+    for (const key of ['oauth_excluded.add', 'oauth_model_alias.add'])
+      expect(within(group).getByRole('button', { name: t(key) })).toBeTruthy();
+
+    for (const source of ['file', 'all', 'api']) {
+      fireEvent.click(button(t('auth_files.credential_source_label')));
+      fireEvent.click(screen.getByRole('option', { name: t('api_credentials.source_' + source) }));
+      await screen.findByRole('button', { name: source === 'api' ? /Build API/ : /desk\.json/ });
+      if (source === 'api') expect(screen.getByText(title).closest('details')!.open).toBe(false);
+      else {
+        expect(screen.queryByText(title)).toBeNull();
+        expect(button(t('oauth_excluded.add'))).toBeTruthy();
+        expect(button(t('oauth_model_alias.add'))).toBeTruthy();
+      }
+    }
+    expect(authFilesApi.getOauthExcludedModels).toHaveBeenCalledOnce();
+    expect(authFilesApi.getOauthModelAlias).toHaveBeenCalledOnce();
+  });
+});

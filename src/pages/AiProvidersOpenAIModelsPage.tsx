@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEditorEscape } from '@/features/providers/useEditorSession';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -26,12 +27,16 @@ export function AiProvidersOpenAIModelsPage() {
   const navigate = useNavigate();
   const {
     disableControls,
+    invalidIndexParam,
+    loadFailure,
+    retryLoad,
     loading: initialLoading,
     saving,
     form,
     mergeDiscoveredModels,
   } = useOutletContext<OpenAIEditOutletContext>();
 
+  const discovery = useRef(0);
   const [endpoint, setEndpoint] = useState('');
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [fetching, setFetching] = useState(false);
@@ -62,6 +67,7 @@ export function AiProvidersOpenAIModelsPage() {
     async ({ allowFallback = true }: { allowFallback?: boolean } = {}) => {
       const trimmedBaseUrl = form.baseUrl.trim();
       if (!trimmedBaseUrl) return;
+      const request = ++discovery.current;
 
       setFetching(true);
       setError('');
@@ -74,38 +80,50 @@ export function AiProvidersOpenAIModelsPage() {
           hasAuthHeader ? undefined : firstKey,
           headerObject
         );
-        setModels(list);
+        if (discovery.current === request) setModels(list);
       } catch (err: unknown) {
+        if (discovery.current !== request) return;
         if (allowFallback) {
           try {
             const list = await modelsApi.fetchModelsViaApiCall(trimmedBaseUrl);
-            setModels(list);
+            if (discovery.current === request) setModels(list);
             return;
           } catch (fallbackErr: unknown) {
+            if (discovery.current !== request) return;
             const message = getErrorMessage(fallbackErr) || getErrorMessage(err);
             setModels([]);
-            setError(`${t('ai_providers.openai_models_fetch_error')}: ${message}`);
+            setError(message);
           }
         } else {
           setModels([]);
-          setError(`${t('ai_providers.openai_models_fetch_error')}: ${getErrorMessage(err)}`);
+          setError(getErrorMessage(err));
         }
       } finally {
-        setFetching(false);
+        if (discovery.current === request) setFetching(false);
       }
     },
-    [form.apiKeyEntries, form.baseUrl, form.headers, t]
+    [form.apiKeyEntries, form.baseUrl, form.headers]
   );
 
   useEffect(() => {
-    if (initialLoading) return;
+    if (initialLoading || disableControls || invalidIndexParam || loadFailure) return;
     setEndpoint(buildOpenAIModelsEndpoint(form.baseUrl));
     setModels([]);
     setSearch('');
     setSelected(new Set());
     setError('');
     void fetchOpenaiModelDiscovery();
-  }, [fetchOpenaiModelDiscovery, form.baseUrl, initialLoading]);
+    return () => {
+      discovery.current += 1;
+    };
+  }, [
+    disableControls,
+    fetchOpenaiModelDiscovery,
+    form.baseUrl,
+    initialLoading,
+    invalidIndexParam,
+    loadFailure,
+  ]);
 
   useEffect(() => {
     const availableNames = new Set(models.map((model) => model.name));
@@ -129,15 +147,7 @@ export function AiProvidersOpenAIModelsPage() {
 
   const swipeRef = useEdgeSwipeBack({ onBack: handleBack });
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleBack();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleBack]);
+  useEditorEscape(handleBack);
 
   const toggleSelection = (name: string) => {
     setSelected((prev) => {
@@ -207,110 +217,129 @@ export function AiProvidersOpenAIModelsPage() {
       loadingLabel={t('common.loading')}
     >
       <Card>
-        <div className={styles.openaiModelsContent}>
-          <div className={styles.sectionHint}>{t('ai_providers.openai_models_fetch_hint')}</div>
-          <div className={styles.openaiModelsEndpointSection}>
-            <label className={styles.openaiModelsEndpointLabel}>
-              {t('ai_providers.openai_models_fetch_url_label')}
-            </label>
-            <div className={styles.openaiModelsEndpointControls}>
-              <input
-                className={`input ${styles.openaiModelsEndpointInput}`}
-                readOnly
-                value={endpoint}
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void fetchOpenaiModelDiscovery({ allowFallback: true })}
-                loading={fetching}
-                disabled={disableControls || saving}
-              >
-                {t('ai_providers.openai_models_fetch_refresh')}
+        {loadFailure || invalidIndexParam ? (
+          <div role="alert" className="error-box">
+            {t(loadFailure || 'common.invalid_provider_index')}
+            {loadFailure && (
+              <Button variant="secondary" size="sm" onClick={retryLoad}>
+                {t('provider_draft.retry')}
               </Button>
-            </div>
+            )}
           </div>
-          <Input
-            label={t('ai_providers.openai_models_search_label')}
-            placeholder={t('ai_providers.openai_models_search_placeholder')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            disabled={fetching}
-          />
-          {models.length > 0 && (
-            <div className={styles.modelDiscoveryToolbar}>
-              <div className={styles.modelDiscoveryToolbarActions}>
+        ) : (
+          <div className={styles.openaiModelsContent}>
+            <div className={styles.sectionHint}>{t('ai_providers.openai_models_fetch_hint')}</div>
+            <div className={styles.openaiModelsEndpointSection}>
+              <label className={styles.openaiModelsEndpointLabel}>
+                {t('ai_providers.openai_models_fetch_url_label')}
+              </label>
+              <div className={styles.openaiModelsEndpointControls}>
+                <input
+                  className={`input ${styles.openaiModelsEndpointInput}`}
+                  readOnly
+                  value={endpoint}
+                />
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={handleSelectVisible}
-                  disabled={
-                    disableControls ||
-                    saving ||
-                    fetching ||
-                    filteredModels.length === 0 ||
-                    allVisibleSelected
-                  }
+                  onClick={() => void fetchOpenaiModelDiscovery({ allowFallback: true })}
+                  loading={fetching}
+                  disabled={disableControls || saving}
                 >
-                  {t('ai_providers.model_discovery_select_visible')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleClearSelection}
-                  disabled={disableControls || saving || fetching || selected.size === 0}
-                >
-                  {t('ai_providers.model_discovery_clear_selection')}
+                  {t('ai_providers.openai_models_fetch_refresh')}
                 </Button>
               </div>
-              <div className={styles.modelDiscoverySelectionSummary}>
-                {t('ai_providers.model_discovery_selected_count', { count: selected.size })}
+            </div>
+            <Input
+              label={t('ai_providers.openai_models_search_label')}
+              placeholder={t('ai_providers.openai_models_search_placeholder')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              disabled={fetching}
+            />
+            {models.length > 0 && (
+              <div className={styles.modelDiscoveryToolbar}>
+                <div className={styles.modelDiscoveryToolbarActions}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleSelectVisible}
+                    disabled={
+                      disableControls ||
+                      saving ||
+                      fetching ||
+                      filteredModels.length === 0 ||
+                      allVisibleSelected
+                    }
+                  >
+                    {t('ai_providers.model_discovery_select_visible')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleClearSelection}
+                    disabled={disableControls || saving || fetching || selected.size === 0}
+                  >
+                    {t('ai_providers.model_discovery_clear_selection')}
+                  </Button>
+                </div>
+                <div className={styles.modelDiscoverySelectionSummary}>
+                  {t('ai_providers.model_discovery_selected_count', { count: selected.size })}
+                </div>
               </div>
-            </div>
-          )}
-          {error && <div className="error-box">{error}</div>}
-          {fetching ? (
-            <div className={styles.sectionHint}>
-              {t('ai_providers.openai_models_fetch_loading')}
-            </div>
-          ) : models.length === 0 ? (
-            <div className={styles.sectionHint}>{t('ai_providers.openai_models_fetch_empty')}</div>
-          ) : filteredModels.length === 0 ? (
-            <div className={styles.sectionHint}>{t('ai_providers.openai_models_search_empty')}</div>
-          ) : (
-            <div className={styles.modelDiscoveryList}>
-              {filteredModels.map((model) => {
-                const checked = selected.has(model.name);
-                return (
-                  <SelectionCheckbox
-                    key={model.name}
-                    checked={checked}
-                    onChange={() => toggleSelection(model.name)}
-                    disabled={disableControls || saving || fetching}
-                    ariaLabel={model.name}
-                    className={`${styles.modelDiscoveryRow} ${
-                      checked ? styles.modelDiscoveryRowSelected : ''
-                    }`}
-                    labelClassName={styles.modelDiscoverySelectionLabel}
-                    label={
-                      <div className={styles.modelDiscoveryMeta}>
-                        <div className={styles.modelDiscoveryName}>
-                          {model.name}
-                          {model.alias && (
-                            <span className={styles.modelDiscoveryAlias}>{model.alias}</span>
+            )}
+            {error && (
+              <div role="alert" className="error-box">
+                {t('ai_providers.openai_models_fetch_error')} · {error}
+              </div>
+            )}
+            {fetching ? (
+              <div className={styles.sectionHint}>
+                {t('ai_providers.openai_models_fetch_loading')}
+              </div>
+            ) : models.length === 0 ? (
+              <div className={styles.sectionHint}>
+                {t('ai_providers.openai_models_fetch_empty')}
+              </div>
+            ) : filteredModels.length === 0 ? (
+              <div className={styles.sectionHint}>
+                {t('ai_providers.openai_models_search_empty')}
+              </div>
+            ) : (
+              <div className={styles.modelDiscoveryList}>
+                {filteredModels.map((model) => {
+                  const checked = selected.has(model.name);
+                  return (
+                    <SelectionCheckbox
+                      key={model.name}
+                      checked={checked}
+                      onChange={() => toggleSelection(model.name)}
+                      disabled={disableControls || saving || fetching}
+                      ariaLabel={model.name}
+                      className={`${styles.modelDiscoveryRow} ${
+                        checked ? styles.modelDiscoveryRowSelected : ''
+                      }`}
+                      labelClassName={styles.modelDiscoverySelectionLabel}
+                      label={
+                        <div className={styles.modelDiscoveryMeta}>
+                          <div className={styles.modelDiscoveryName}>
+                            {model.name}
+                            {model.alias && (
+                              <span className={styles.modelDiscoveryAlias}>{model.alias}</span>
+                            )}
+                          </div>
+                          {model.description && (
+                            <div className={styles.modelDiscoveryDesc}>{model.description}</div>
                           )}
                         </div>
-                        {model.description && (
-                          <div className={styles.modelDiscoveryDesc}>{model.description}</div>
-                        )}
-                      </div>
-                    }
-                  />
-                );
-              })}
-            </div>
-          )}
-        </div>
+                      }
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </Card>
     </SecondaryScreenShell>
   );
