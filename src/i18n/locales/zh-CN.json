@@ -2901,6 +2901,10 @@
           "codex_optimize_multi_agent_v2_desc": "默认关闭。更新官方 Codex 客户端的子代理模型说明并规范协作工具调用。新协作消息按明文处理；已有密文原样保留，跨协议无法处理时返回不支持。热更新从下个请求或回合生效；与孤立委派兼容和会话亲和独立。",
           "codex_orphan_delegation_compatibility": "孤立委派结果兼容",
           "codex_orphan_delegation_compatibility_desc": "默认关闭。仅对携带 X-Openai-Subagent: collab_spawn 的请求，将缺少配对调用的 codex_app.create_thread、send_message_to_thread 结果转成用户消息，保留结果文字；已有配对及其他工具保持原处理。不依赖 Multi-agent v2 优化开关，不改变凭证分配，热更新从下个请求或回合生效。",
+          "codex_stream_bootstrap_timeout": "流开头缓冲时限",
+          "codex_stream_bootstrap_timeout_desc": "启用流开头过载切换后生效。到达时限后，收到下一帧或心跳就放行，后续过载直接返回。留空或填 0 不限时，生成时长不受影响。",
+          "codex_response_steering": "WebSocket 全双工引导（实验性）",
+          "codex_response_steering_desc": "允许客户端在生成中通过 response.steer 追加指令。同一条 Codex 连接固定使用一个账号和模型，已接收的输入不会重放。按响应 ID 中断无需开启此项。",
           "codex_stream_bootstrap_buffering": "流开头过载切换",
           "codex_observe_quota": "被动观测 Codex 额度",
           "codex_observe_quota_desc": "默认关闭。仅从实际请求的响应头或 WebSocket 额度帧记录最近观测，并在凭证页面显示时间；不额外查询，不改变分配、重试或冷却，不写入凭证文件。热更新从新请求生效，在途请求及重试沿用原设置。关闭后保留已有观测直至凭证实例替换或进程退出；历史观测不代表实时余额。 单独启用观测不会改变调度或保存额度；如需按剩余额度禁用凭证，请配置下方独立的自动禁用规则。",
@@ -3202,6 +3206,7 @@
         "boolean_false": "false"
       },
       "validation": {
+        "codex_stream_bootstrap_timeout": "请输入非负时长，例如 20s、1m30s，或填 0 关闭时限。",
         "codex_base_url": "请输入 HTTP(S) 基地址，不得包含用户名、密码、查询参数或片段。",
         "codex_service_tiers": "请填写不重复的完整模型名或 *，默认档位必须属于所选档位。最多 64 条规则，每条最多 64 个模型。",
         "grok_image_tool_policy": "请选择移除、报错或允许。",

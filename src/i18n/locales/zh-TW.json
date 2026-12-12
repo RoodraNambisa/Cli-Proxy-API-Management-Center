@@ -2895,6 +2895,10 @@
           "codex_optimize_multi_agent_v2_desc": "預設關閉。更新官方 Codex 用戶端的子代理模型說明並規範協作工具呼叫。新協作訊息以明文處理；既有密文原樣保留，跨協定無法處理時回傳不支援。熱更新從下個請求或回合生效；與孤立委派相容和工作階段親和性獨立。",
           "codex_orphan_delegation_compatibility": "孤立委派結果相容",
           "codex_orphan_delegation_compatibility_desc": "預設關閉。僅對攜帶 X-Openai-Subagent: collab_spawn 的請求，將缺少配對呼叫的 codex_app.create_thread、send_message_to_thread 結果轉成使用者訊息，保留結果文字；已有配對及其他工具保持原有處理。不依賴 Multi-agent v2 最佳化開關，不改變憑證分配，熱更新從下個請求或回合生效。",
+          "codex_stream_bootstrap_timeout": "串流開頭緩衝時限",
+          "codex_stream_bootstrap_timeout_desc": "開啟串流開頭過載切換後生效。到達時限後，收到下一個資料框或心跳就放行，後續過載直接回傳。留空或填 0 不限時，產生回覆的時間不受影響。",
+          "codex_response_steering": "WebSocket 全雙工引導（實驗性）",
+          "codex_response_steering_desc": "允許用戶端在產生回覆時透過 response.steer 追加指令。同一條 Codex 連線固定使用一個帳號和模型，已接收的輸入不會重送。依回應 ID 中斷無須開啟此項。",
           "codex_stream_bootstrap_buffering": "串流開頭過載切換",
           "codex_observe_quota": "被動觀測 Codex 額度",
           "codex_observe_quota_desc": "預設關閉。僅從實際請求的回應標頭或 WebSocket 額度訊框記錄最近觀測，並在憑證頁面顯示時間；不額外查詢，不改變分配、重試或冷卻，不寫入憑證檔案。熱更新從新請求生效，在途請求及重試沿用原設定。關閉後保留既有觀測，直到憑證實例替換或程序退出；歷史觀測不代表即時餘額。 單獨啟用觀測不會變更排程或儲存額度；若需依剩餘額度停用憑證，請設定下方獨立的自動停用規則。",
@@ -3196,6 +3200,7 @@
         "boolean_false": "false"
       },
       "validation": {
+        "codex_stream_bootstrap_timeout": "請輸入非負時長，例如 20s、1m30s，或填 0 關閉時限。",
         "codex_base_url": "請輸入 HTTP(S) 基底位址，不得包含使用者名稱、密碼、查詢參數或片段。",
         "codex_service_tiers": "請填寫不重複的完整模型名或 *，且預設層級須屬於所選層級。最多 64 條規則，每條最多 64 個模型。",
         "grok_image_tool_policy": "請選擇移除、報錯或允許。",

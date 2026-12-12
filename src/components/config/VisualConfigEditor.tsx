@@ -1099,6 +1099,12 @@ export function VisualConfigEditor({
   );
   const admissionOptions = useAdmissionOptions();
   const admissionSupported = admissionOptions?.admission === true;
+  const steeringSupported = useConfigStore(
+    (state) => typeof state.config?.codex?.responseSteering === 'boolean'
+  );
+  const streamTimeoutSupported = useConfigStore(
+    (state) => typeof state.config?.codex?.streamBootstrapTimeout === 'string'
+  );
   const codexIdentitySupported = useCodexIdentitySupport();
   const spilloverSupported = useConfigStore(state => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true);
   const catalogSourcesSupported = useConfigStore(state => state.config?.raw?.['model-catalog-management-supported'] === true);
@@ -1820,6 +1826,7 @@ export function VisualConfigEditor({
         authSectionErrorCount +
         countErrors([
           'codexServiceTierRules',
+          'codexStreamBootstrapTimeout',
           'codexQuotaAutoDisable',
           'codexAutoCookie',
           'codexStateOverride',
@@ -1972,6 +1979,8 @@ export function VisualConfigEditor({
     if (!normalizedConfigSearchQuery) return [];
     const pageMap = new Map(pages.map((page) => [page.id, page]));
     return CONFIG_SEARCH_DEFINITIONS.flatMap((item) => {
+      if (!streamTimeoutSupported && item.id === 'config-codex-stream-timeout') return [];
+      if (!steeringSupported && item.id === 'config-codex-response-steering') return [];
       const page = pageMap.get(item.pageId);
       if (!page) return [];
       const label = t(item.labelKey);
@@ -1986,7 +1995,7 @@ export function VisualConfigEditor({
     })
       .sort((a, b) => a.rank - b.rank || (a.rank === 3 ? b.yamlKey.length - a.yamlKey.length : 0))
       .slice(0, 12);
-  }, [normalizedConfigSearchQuery, pages, t]);
+  }, [normalizedConfigSearchQuery, pages, steeringSupported, streamTimeoutSupported, t]);
 
   const mobilePageOptions = pages.map((page) => {
     const status = [
@@ -5470,9 +5479,9 @@ export function VisualConfigEditor({
                   <SettingsDisclosure id="config-codex-request-policies"
                     title={t('config_management.settings_center.codex_groups.requests')}
                     description={t('config_management.settings_center.codex_groups.requests_desc')}
-                    focusTarget={focusTarget} targetIds={['config-codex-service-tier', 'config-codex-service-tier-rules', 'config-codex-request-compression', 'config-codex-prompt-cache', 'config-codex-stream-bootstrap', 'config-codex-input-token-estimate', 'config-codex-quota-observation', 'config-codex-quota-auto-disable']}
-                    dirty={hasDirtyConfigField(dirtyFields, ['codexAllowClientServiceTier', 'codexServiceTierRules', 'codexUpstreamRequestCompression', 'codexPassthroughPromptCacheKey', 'codexStreamBootstrapBuffering', 'codexEstimateClaudeInputTokens', 'codexObserveQuota', 'codexQuotaAutoDisable'])}
-                    errorCount={countErrors(['codexServiceTierRules', 'codexQuotaAutoDisable'])}
+                    focusTarget={focusTarget} targetIds={['config-codex-service-tier', 'config-codex-service-tier-rules', 'config-codex-request-compression', 'config-codex-prompt-cache', 'config-codex-stream-bootstrap', 'config-codex-stream-timeout', 'config-codex-response-steering', 'config-codex-input-token-estimate', 'config-codex-quota-observation', 'config-codex-quota-auto-disable']}
+                    dirty={hasDirtyConfigField(dirtyFields, ['codexAllowClientServiceTier', 'codexServiceTierRules', 'codexUpstreamRequestCompression', 'codexPassthroughPromptCacheKey', 'codexStreamBootstrapBuffering', 'codexStreamBootstrapTimeout', 'codexResponseSteering', 'codexEstimateClaudeInputTokens', 'codexObserveQuota', 'codexQuotaAutoDisable'])}
+                    errorCount={countErrors(['codexServiceTierRules', 'codexQuotaAutoDisable', 'codexStreamBootstrapTimeout'])}
                   >
                     <SectionGrid>
                       <div id="config-codex-service-tier">
@@ -5518,6 +5527,31 @@ export function VisualConfigEditor({
                       onChange={(codexStreamBootstrapBuffering) => onChange({ codexStreamBootstrapBuffering })}
                     />
                 </div>
+
+                      {streamTimeoutSupported && (
+                        <Input
+                          id="config-codex-stream-timeout"
+                          label={t('config_management.visual.sections.network.codex_stream_bootstrap_timeout')}
+                          hint={t('config_management.visual.sections.network.codex_stream_bootstrap_timeout_desc')}
+                          placeholder="20s"
+                          value={values.codexStreamBootstrapTimeout}
+                          disabled={disabled || !values.codexStreamBootstrapBuffering}
+                          error={getValidationMessage(t, validationErrors?.codexStreamBootstrapTimeout)}
+                          onChange={(event) => onChange({ codexStreamBootstrapTimeout: event.target.value })}
+                        />
+                      )}
+
+                      {steeringSupported && (
+                        <div id="config-codex-response-steering">
+                          <ToggleRow
+                            title={t('config_management.visual.sections.network.codex_response_steering')}
+                            description={t('config_management.visual.sections.network.codex_response_steering_desc')}
+                            checked={values.codexResponseSteering}
+                            disabled={disabled}
+                            onChange={(codexResponseSteering) => onChange({ codexResponseSteering })}
+                          />
+                        </div>
+                      )}
 
                 <div id="config-codex-input-token-estimate">
                     <ToggleRow

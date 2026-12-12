@@ -29,6 +29,7 @@ export type PayloadParamValidationErrorCode =
 
 export type VisualConfigFieldPath =
   | 'codexBaseUrl'
+  | 'codexStreamBootstrapTimeout'
   | 'codexServiceTierRules'
   | 'port'
   | 'rmAccessPath'
@@ -112,6 +113,7 @@ export type VisualConfigValidationErrorCode =
   | 'image_usage_profiles'
   | 'codex_time_context'
   | 'codex_base_url'
+  | 'codex_stream_bootstrap_timeout'
   | 'codex_identity_user_agent'
   | 'codex_service_tiers'
   | CodexLiveMediaValidationCode
@@ -396,6 +398,8 @@ export type VisualConfigValues = {
   codexLiveMediaRelay: CodexLiveMediaVisualConfig;
   codexPassthroughPromptCacheKey: boolean;
   codexStreamBootstrapBuffering: boolean;
+  codexStreamBootstrapTimeout: string;
+  codexResponseSteering: boolean;
   codexEstimateClaudeInputTokens: boolean;
   codexObserveQuota: boolean;
   codexQuotaAutoDisable: CodexQuotaAutoDisableConfig;
@@ -559,6 +563,8 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   codexLiveMediaRelay: DEFAULT_CODEX_LIVE_MEDIA,
   codexPassthroughPromptCacheKey: false,
   codexStreamBootstrapBuffering: false,
+  codexStreamBootstrapTimeout: '',
+  codexResponseSteering: false,
   codexEstimateClaudeInputTokens: false,
   codexObserveQuota: false,
   codexQuotaAutoDisable: DEFAULT_CODEX_QUOTA_AUTO_DISABLE,

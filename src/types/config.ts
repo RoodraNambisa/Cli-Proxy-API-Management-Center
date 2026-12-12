@@ -265,6 +265,8 @@ export interface CodexConfig {
   // Preserve client cache keys and Session IDs at the final outbound stage.
   passthroughPromptCacheKey?: boolean;
   streamBootstrapBuffering?: boolean;
+  streamBootstrapTimeout?: string;
+  responseSteering?: boolean;
   estimateClaudeInputTokens?: boolean;
   observeQuota?: boolean;
   orphanDelegationCompatibility?: boolean;
