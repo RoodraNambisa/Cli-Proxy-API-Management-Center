@@ -250,6 +250,7 @@ function CredentialTierEditor({
           {previewing && (
             <ServiceTierPreview
               target={target}
+              draft={{ fields, parent: props.parent, priority: props.priority }}
               list={list}
               connection={connection}
               initialModel={

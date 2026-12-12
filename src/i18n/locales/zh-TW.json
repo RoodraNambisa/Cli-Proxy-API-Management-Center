@@ -1,4 +1,9 @@
 {
+  "tier_saved": {
+    "label": "已儲存的設定",
+    "standard": "標準",
+    "draft": "此結果不包含未儲存的服務檔位或優先順序變更。"
+  },
   "channel_unsaved": {
     "close": "關閉後，目前的變更將遺失。",
     "switch": "切換渠道後，目前的變更將遺失。",

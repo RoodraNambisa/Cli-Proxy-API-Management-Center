@@ -23,31 +23,65 @@
 .result {
   background: var(--bg-secondary);
   margin-top: 10px;
-  padding: 12px;
+  padding: 8px 12px;
   border-radius: 8px;
   font-size: 13px;
   overflow-wrap: anywhere;
-  details {
-    margin-top: 6px;
+
+  &[open] .chain svg {
+    transform: rotate(90deg);
   }
 }
-.outbound {
+.result > .outbound {
   display: flex;
-  gap: 4px 10px;
-  align-items: baseline;
+  width: 100%;
+  gap: 5px 10px;
+  align-items: center;
   flex-wrap: wrap;
+  list-style: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary-active);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
   strong {
     color: var(--text-primary);
     font-size: 15px;
   }
 }
-.reason,
-.outbound {
-  color: var(--text-secondary);
+.saved {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
 }
+.chain {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-inline-start: auto;
+  font-size: 12px;
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+.draft,
 .reason {
-  margin: 5px 0 0;
-  line-height: 1.6;
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.draft {
+  color: var(--text-primary);
 }
 .layers {
   margin: 6px 0 0;
@@ -68,7 +102,7 @@
     text-align: right;
   }
   span {
-    color: var(--success-color);
+    color: var(--success-badge-text);
     margin-right: 8px;
     font-size: 12px;
   }

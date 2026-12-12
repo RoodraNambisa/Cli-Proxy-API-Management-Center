@@ -1,4 +1,9 @@
 {
+  "tier_saved": {
+    "label": "已保存配置",
+    "standard": "标准",
+    "draft": "此结果不含未保存的档位或优先级更改。"
+  },
   "channel_unsaved": {
     "close": "关闭后，当前修改将丢失。",
     "switch": "切换渠道后，当前修改将丢失。",

@@ -1,4 +1,9 @@
 {
+  "tier_saved": {
+    "label": "Saved configuration",
+    "standard": "Standard",
+    "draft": "This result excludes unsaved changes to tiers or priority."
+  },
   "channel_unsaved": {
     "close": "Closing will discard your changes.",
     "switch": "Switching channels will discard your changes.",
