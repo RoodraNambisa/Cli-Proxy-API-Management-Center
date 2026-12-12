@@ -1,11 +1,15 @@
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
-import { formatCompactNumber, formatUsd, type ApiStats } from '@/utils/usage';
+import { formatCompactNumber, type ApiStats } from '@/utils/usage';
+import { formatDetailCost, type CostStatus } from '@/utils/usage/costs';
 import styles from '@/pages/UsagePage.module.scss';
 
 export interface ApiDetailsCardProps {
-  apiStats: ApiStats[];
+  apiStats: (Omit<ApiStats, 'totalCost'> & {
+    totalCost: number | null;
+    costStatus?: CostStatus;
+  })[];
   loading: boolean;
   hasPrices: boolean;
 }
@@ -14,7 +18,7 @@ type ApiSortKey = 'endpoint' | 'requests' | 'tokens' | 'cost';
 type SortDir = 'asc' | 'desc';
 
 export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [expandedApis, setExpandedApis] = useState<Set<string>>(new Set());
   const [sortKey, setSortKey] = useState<ApiSortKey>('requests');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
@@ -52,6 +56,8 @@ export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardP
         case 'tokens':
           return dir * (a.totalTokens - b.totalTokens);
         case 'cost':
+          if (a.totalCost == null) return b.totalCost == null ? 0 : 1;
+          if (b.totalCost == null) return -1;
           return dir * (a.totalCost - b.totalCost);
         default:
           return 0;
@@ -138,9 +144,10 @@ export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardP
                           <span className={styles.apiBadge}>
                             {t('usage_stats.tokens_count')}: {formatCompactNumber(api.totalTokens)}
                           </span>
-                          {hasPrices && api.totalCost > 0 && (
+                          {hasPrices && (
                             <span className={styles.apiBadge}>
-                              {t('usage_stats.total_cost')}: {formatUsd(api.totalCost)}
+                              {t('usage_stats.total_cost')}:{' '}
+                              {formatDetailCost(api.totalCost, api.costStatus, i18n.language, t)}
                             </span>
                           )}
                         </div>

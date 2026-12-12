@@ -206,11 +206,11 @@ export function CredentialStatsCard({
         />
       </div>
       {error && <div className={styles.errorBox}>{error}</div>}
-      {loading && rows.length === 0 ? (
+      {error && !rows.length ? null : loading && rows.length === 0 ? (
         <div className={styles.hint}>{t('common.loading')}</div>
       ) : rows.length > 0 ? (
         <div className={styles.detailsScroll}>
-          <div className={styles.tableWrapper}>
+          <div className={styles.tableWrapper} role="region" tabIndex={0} aria-label={t('usage_stats.credential_stats')}>
             <table className={styles.table}>
               <thead>
                 <tr>
@@ -227,7 +227,7 @@ export function CredentialStatsCard({
                   const success = Math.max(toNumber(row.success_count), 0);
                   const failure = Math.max(toNumber(row.failure_count), 0);
                   const total = Math.max(toNumber(row.total_requests), success + failure);
-                  const successRate = total > 0 ? (success / total) * 100 : 100;
+                  const successRate = total > 0 ? (success / total) * 100 : 0;
                   const totalTokens = getTotalTokens(row);
                   const tokenBreakdown = getTokenBreakdownLabel(row, t);
                   const isExpanded = expandedKey === key;
@@ -267,20 +267,21 @@ export function CredentialStatsCard({
                         <td>
                           <span
                             className={
-                              successRate >= 95
+                              !total ? styles.statNeutral : successRate >= 95
                                 ? styles.statSuccess
                                 : successRate >= 80
                                   ? styles.statNeutral
                                   : styles.statFailure
                             }
                           >
-                            {successRate.toFixed(1)}%
+                            {total > 0 ? successRate.toFixed(1) + '%' : '—'}
                           </span>
                         </td>
                         <td>
                           <Button
                             variant="secondary"
                             size="sm"
+                            aria-expanded={isExpanded}
                             onClick={() => void loadModels(row, key)}
                             disabled={!getAuthIndex(row) || modelState?.loading}
                           >
@@ -295,6 +296,7 @@ export function CredentialStatsCard({
                       {isExpanded && (
                         <tr key={`${key}-models`}>
                           <td colSpan={5} className={styles.credentialModelsCell}>
+                            <div className={styles.detailsNote}>{t('usage_workspace.auth_models_all')}</div>
                             {modelState?.loading ? (
                               <div className={styles.hint}>{t('common.loading')}</div>
                             ) : modelState?.error ? (

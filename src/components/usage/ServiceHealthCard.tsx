@@ -1,327 +1,156 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { createPortal } from 'react-dom';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { IconChevronDown } from '@/components/ui/icons';
+import { parseTimestampMs } from '@/utils/timestamp';
 import type { UsageHealthResponse } from '@/types';
-import type { ServiceHealthData, StatusBlockDetail, StatusBlockState } from '@/utils/usage';
 import type { UsageResource } from './hooks/useUsageData';
 import styles from '@/pages/UsagePage.module.scss';
-
-const COLOR_STOPS = [
-  { r: 239, g: 68, b: 68 }, // #ef4444
-  { r: 250, g: 204, b: 21 }, // #facc15
-  { r: 34, g: 197, b: 94 }, // #22c55e
-] as const;
-
-const TOOLTIP_OFFSET = 8;
-const TOOLTIP_SAFE_WIDTH = 180;
-const TOOLTIP_SAFE_HEIGHT = 72;
-
-type TooltipHorizontalPosition = 'center' | 'left' | 'right';
-type TooltipVerticalPosition = 'above' | 'below';
-
-interface ActiveTooltipState {
-  idx: number;
-  anchorEl: HTMLDivElement;
-  horizontal: TooltipHorizontalPosition;
-  vertical: TooltipVerticalPosition;
-  left: number;
-  top: number;
-  transform: string;
-}
-
-function rateToColor(rate: number): string {
-  const t = Math.max(0, Math.min(1, rate));
-  const segment = t < 0.5 ? 0 : 1;
-  const localT = segment === 0 ? t * 2 : (t - 0.5) * 2;
-  const from = COLOR_STOPS[segment];
-  const to = COLOR_STOPS[segment + 1];
-  const r = Math.round(from.r + (to.r - from.r) * localT);
-  const g = Math.round(from.g + (to.g - from.g) * localT);
-  const b = Math.round(from.b + (to.b - from.b) * localT);
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
-function formatDateTime(timestamp: number): string {
-  const date = new Date(timestamp);
-  const month = (date.getMonth() + 1).toString().padStart(2, '0');
-  const day = date.getDate().toString().padStart(2, '0');
-  const h = date.getHours().toString().padStart(2, '0');
-  const m = date.getMinutes().toString().padStart(2, '0');
-  return `${month}/${day} ${h}:${m}`;
-}
 
 export interface ServiceHealthCardProps {
   resource: UsageResource<UsageHealthResponse>;
 }
 
-export function ServiceHealthCard({ resource }: ServiceHealthCardProps) {
-  const { t } = useTranslation();
-  const [activeTooltip, setActiveTooltip] = useState<ActiveTooltipState | null>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
+const rows = 7;
+const quarterHour = 15 * 60 * 1000;
 
-  const healthData: ServiceHealthData = useMemo(() => {
-    const blockDetails = (resource.data?.items ?? []).map((item) => {
-      const success = Math.max(Number(item.success_count) || 0, 0);
-      const failure = Math.max(Number(item.failure_count) || 0, 0);
-      const startTime = new Date(item.bucket ?? '').getTime();
+function healthColor(rate: number) {
+  if (rate < 0) return 'var(--border-color)';
+  const edge = rate < 0.5 ? 'var(--error-color)' : 'var(--success-color)';
+  return `color-mix(in srgb, ${edge} ${Math.abs(rate - 0.5) * 200}%, var(--quota-medium-color))`;
+}
+
+export function ServiceHealthCard({ resource }: ServiceHealthCardProps) {
+  const { t, i18n } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const [selected, setSelected] = useState<number | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const { blocks, success, failure } = useMemo(() => {
+    const from = parseTimestampMs(resource.data?.from);
+    const to = parseTimestampMs(resource.data?.to);
+    const blocks = (resource.data?.items ?? []).map((item) => {
+      const ok = Math.max(0, Number(item.success_count) || 0);
+      const failed = Math.max(0, Number(item.failure_count) || 0);
+      const start = parseTimestampMs(item.bucket);
+      const rate =
+        ok + failed ? Math.min(1, Math.max(0, item.success_rate ?? ok / (ok + failed))) : -1;
       return {
-        success,
-        failure,
-        rate:
-          item.success_rate === null || item.success_rate === undefined
-            ? -1
-            : Math.max(0, Math.min(1, Number(item.success_rate) || 0)),
-        startTime: Number.isFinite(startTime) ? startTime : 0,
-        endTime: Number.isFinite(startTime) ? startTime + 15 * 60 * 1000 : 0,
+        ok,
+        failed,
+        rate,
+        from: Math.max(start, from || start),
+        to: Math.min(start + quarterHour, to || Infinity),
       };
     });
-    const totals = blockDetails.reduce(
-      (acc, detail) => ({
-        success: acc.success + detail.success,
-        failure: acc.failure + detail.failure,
-      }),
-      { success: 0, failure: 0 }
-    );
-    const blocks: StatusBlockState[] = blockDetails.map((detail) => {
-      if (detail.rate < 0) return 'idle';
-      if (detail.failure === 0) return 'success';
-      if (detail.success === 0) return 'failure';
-      return 'mixed';
-    });
-    const total = totals.success + totals.failure;
     return {
       blocks,
-      blockDetails,
-      successRate: total > 0 ? (totals.success / total) * 100 : 0,
-      totalSuccess: totals.success,
-      totalFailure: totals.failure,
-      rows: 7,
-      cols: 96,
+      success: blocks.reduce((sum, point) => sum + point.ok, 0),
+      failure: blocks.reduce((sum, point) => sum + point.failed, 0),
     };
   }, [resource.data]);
 
-  const hasData = healthData.totalSuccess + healthData.totalFailure > 0;
-
-  useEffect(() => {
-    if (activeTooltip === null) return;
-    const handler = (e: PointerEvent) => {
-      if (gridRef.current && !gridRef.current.contains(e.target as Node)) {
-        setActiveTooltip(null);
-      }
-    };
-    document.addEventListener('pointerdown', handler);
-    return () => document.removeEventListener('pointerdown', handler);
-  }, [activeTooltip]);
-
-  const buildTooltipState = useCallback(
-    (idx: number, anchorEl: HTMLDivElement | null): ActiveTooltipState | null => {
-      if (!anchorEl || !anchorEl.isConnected) {
-        return null;
-      }
-
-      const rect = anchorEl.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-
-      let horizontal: TooltipHorizontalPosition = 'center';
-      let left = centerX;
-
-      if (centerX <= TOOLTIP_SAFE_WIDTH / 2) {
-        horizontal = 'left';
-        left = rect.left;
-      } else if (centerX >= window.innerWidth - TOOLTIP_SAFE_WIDTH / 2) {
-        horizontal = 'right';
-        left = rect.right;
-      }
-
-      const vertical: TooltipVerticalPosition = rect.top <= TOOLTIP_SAFE_HEIGHT ? 'below' : 'above';
-      const top = vertical === 'below' ? rect.bottom + TOOLTIP_OFFSET : rect.top - TOOLTIP_OFFSET;
-      const translateX = horizontal === 'center' ? '-50%' : horizontal === 'right' ? '-100%' : '0';
-      const translateY = vertical === 'below' ? '0' : '-100%';
-
-      return {
-        idx,
-        anchorEl,
-        horizontal,
-        vertical,
-        left: Math.round(left),
-        top: Math.round(top),
-        transform: `translate(${translateX}, ${translateY})`,
-      };
-    },
-    []
-  );
-
-  useEffect(() => {
-    if (!activeTooltip) return;
-
-    const updateTooltipPosition = () => {
-      if (!document.body.contains(activeTooltip.anchorEl)) {
-        setActiveTooltip(null);
-        return;
-      }
-      setActiveTooltip(buildTooltipState(activeTooltip.idx, activeTooltip.anchorEl));
-    };
-
-    window.addEventListener('resize', updateTooltipPosition);
-    window.addEventListener('scroll', updateTooltipPosition, true);
-    return () => {
-      window.removeEventListener('resize', updateTooltipPosition);
-      window.removeEventListener('scroll', updateTooltipPosition, true);
-    };
-  }, [activeTooltip, buildTooltipState]);
-
-  const openTooltip = useCallback(
-    (idx: number, anchorEl: HTMLDivElement) => {
-      setActiveTooltip(buildTooltipState(idx, anchorEl));
-    },
-    [buildTooltipState]
-  );
-
-  const handlePointerEnter = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>, idx: number) => {
-      if (e.pointerType === 'mouse') {
-        openTooltip(idx, e.currentTarget);
-      }
-    },
-    [openTooltip]
-  );
-
-  const handlePointerLeave = useCallback((e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse') {
-      setActiveTooltip(null);
-    }
-  }, []);
-
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>, idx: number) => {
-      if (e.pointerType === 'touch') {
-        e.preventDefault();
-        const anchorEl = e.currentTarget;
-        setActiveTooltip((prev) => (prev?.idx === idx ? null : buildTooltipState(idx, anchorEl)));
-      }
-    },
-    [buildTooltipState]
-  );
-
-  const renderTooltip = (detail: StatusBlockDetail, tooltipState: ActiveTooltipState) => {
-    const total = detail.success + detail.failure;
-    const posClass =
-      tooltipState.horizontal === 'left'
-        ? styles.healthTooltipLeft
-        : tooltipState.horizontal === 'right'
-          ? styles.healthTooltipRight
-          : '';
-    const vertClass = tooltipState.vertical === 'below' ? styles.healthTooltipBelow : '';
-    const timeRange = `${formatDateTime(detail.startTime)} – ${formatDateTime(detail.endTime)}`;
-    const tooltip = (
-      <div
-        className={`${styles.healthTooltip} ${posClass} ${vertClass}`}
-        style={{
-          position: 'fixed',
-          left: `${tooltipState.left}px`,
-          top: `${tooltipState.top}px`,
-          bottom: 'auto',
-          right: 'auto',
-          transform: tooltipState.transform,
-        }}
-      >
-        <span className={styles.healthTooltipTime}>{timeRange}</span>
-        {total > 0 ? (
-          <span className={styles.healthTooltipStats}>
-            <span className={styles.healthTooltipSuccess}>
-              {t('status_bar.success_short')} {detail.success}
-            </span>
-            <span className={styles.healthTooltipFailure}>
-              {t('status_bar.failure_short')} {detail.failure}
-            </span>
-            <span className={styles.healthTooltipRate}>({(detail.rate * 100).toFixed(1)}%)</span>
-          </span>
-        ) : (
-          <span className={styles.healthTooltipStats}>{t('status_bar.no_requests')}</span>
-        )}
-      </div>
-    );
-
-    return typeof document === 'undefined' ? tooltip : createPortal(tooltip, document.body);
+  const total = success + failure;
+  if (['idle', 'empty', 'disabled', 'loading'].includes(resource.status)) return null;
+  const last = blocks.length - 1;
+  const index = Math.min(selected ?? last, last);
+  const current = blocks[index];
+  const date = (value: number) =>
+    new Date(value).toLocaleString(i18n.language, {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+  const interval = current ? date(current.from) + ' – ' + date(current.to) : '';
+  const details =
+    current && current.rate >= 0
+      ? `${t('stats.success')} ${current.ok} ${t('stats.failure')} ${current.failed} ${(current.rate * 100).toFixed(1)}%`
+      : t('status_bar.no_requests');
+  const move = (i: number) => {
+    const next = Math.max(0, Math.min(last, i));
+    setSelected(next);
+    grid.current?.children[next]?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   };
 
-  const rateClass = !hasData
-    ? ''
-    : healthData.successRate >= 90
-      ? styles.healthRateHigh
-      : healthData.successRate >= 50
-        ? styles.healthRateMedium
-        : styles.healthRateLow;
-  const stateText =
-    resource.status === 'loading'
-      ? t('common.loading')
-      : resource.status === 'disabled'
-        ? t('usage_stats.state_disabled')
-        : resource.status === 'unsupported'
-          ? t('usage_stats.state_unsupported')
-          : resource.status === 'error'
-            ? resource.error || t('usage_stats.state_error')
-            : resource.status === 'empty'
-              ? t('usage_stats.no_data')
-              : '';
-
   return (
-    <div className={styles.healthCard}>
-      <div className={styles.healthHeader}>
-        <div>
-          <h3 className={styles.healthTitle}>{t('service_health.title')}</h3>
-          <p className="hint">{t('usage_stats.image_aggregation.health')}</p>
-        </div>
-        <div className={styles.healthMeta}>
-          <span className={styles.healthWindow}>{t('service_health.window')}</span>
-          <span className={`${styles.healthRate} ${rateClass}`}>
-            {resource.status === 'loading'
-              ? '--'
-              : hasData
-                ? `${healthData.successRate.toFixed(1)}%`
-                : '--'}
-          </span>
-        </div>
-      </div>
-      {stateText ? (
-        <div className={styles.hint}>{stateText}</div>
-      ) : (
-        <div className={styles.healthGridScroller}>
-          <div className={styles.healthGrid} ref={gridRef}>
-            {healthData.blockDetails.map((detail, idx) => {
-              const isIdle = detail.rate === -1;
-              const blockStyle = isIdle ? undefined : { backgroundColor: rateToColor(detail.rate) };
-              const isActive = activeTooltip?.idx === idx;
-
-              return (
+    <details
+      className={styles.healthCard}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary>
+        <h2>{t('service_health.title')}</h2>
+        <span>{t('usage_workspace.health_window')}</span>
+        {total > 0 && (
+          <b>
+            {t('usage_stats.success_rate')} {((success / total) * 100).toFixed(1)}%
+          </b>
+        )}
+        <IconChevronDown size={15} />
+      </summary>
+      {expanded && (
+        <div className={styles.healthBody}>
+          {current && total > 0 ? (
+            <>
+              <div className={styles.healthLegend}>
+                <span>{t('service_health.oldest')}</span>
+                <span>{t('service_health.newest')}</span>
+              </div>
+              <div className={styles.healthGridScroller}>
                 <div
-                  key={idx}
-                  className={`${styles.healthBlockWrapper} ${isActive ? styles.healthBlockActive : ''}`}
-                  onPointerEnter={(e) => handlePointerEnter(e, idx)}
-                  onPointerLeave={handlePointerLeave}
-                  onPointerDown={(e) => handlePointerDown(e, idx)}
+                  className={styles.healthGrid}
+                  ref={grid}
+                  tabIndex={0}
+                  role="slider"
+                  aria-label={t('service_health.title')}
+                  aria-valuemin={1}
+                  aria-valuemax={blocks.length}
+                  aria-valuenow={index + 1}
+                  aria-valuetext={interval + ' ' + details}
+                  onFocus={() => move(index)}
+                  onKeyDown={(event) => {
+                    const positions: Record<string, number> = {
+                      Home: 0,
+                      End: last,
+                      ArrowLeft: index - rows,
+                      ArrowRight: index + rows,
+                      ArrowUp: index - 1,
+                      ArrowDown: index + 1,
+                    };
+                    if (!Object.prototype.hasOwnProperty.call(positions, event.key)) return;
+                    event.preventDefault();
+                    move(positions[event.key]);
+                  }}
                 >
-                  <div
-                    className={`${styles.healthBlock} ${isIdle ? styles.healthBlockIdle : ''}`}
-                    style={blockStyle}
-                  />
-                  {isActive && activeTooltip && renderTooltip(detail, activeTooltip)}
+                  {blocks.map((block, i) => (
+                    <span
+                      key={i}
+                      aria-hidden="true"
+                      style={{ background: healthColor(block.rate) }}
+                      className={i === index ? styles.healthActive : undefined}
+                      onPointerEnter={() => setSelected(i)}
+                      onPointerDown={() => setSelected(i)}
+                    />
+                  ))}
                 </div>
-              );
-            })}
-          </div>
+              </div>
+              <div className={styles.healthReadout}>
+                <span>{interval}</span>
+                <b>{details}</b>
+              </div>
+              <p>{t('usage_stats.image_aggregation.health')}</p>
+            </>
+          ) : (
+            <div role="status">
+              {resource.error ||
+                t(
+                  resource.status === 'unsupported'
+                    ? 'usage_stats.state_unsupported'
+                    : 'usage_stats.state_error'
+                )}
+            </div>
+          )}
         </div>
       )}
-      <div className={styles.healthLegend}>
-        <span className={styles.healthLegendLabel}>{t('service_health.oldest')}</span>
-        <div className={styles.healthLegendColors}>
-          <div className={`${styles.healthLegendBlock} ${styles.healthBlockIdle}`} />
-          <div className={styles.healthLegendBlock} style={{ backgroundColor: '#ef4444' }} />
-          <div className={styles.healthLegendBlock} style={{ backgroundColor: '#facc15' }} />
-          <div className={styles.healthLegendBlock} style={{ backgroundColor: '#22c55e' }} />
-        </div>
-        <span className={styles.healthLegendLabel}>{t('service_health.newest')}</span>
-      </div>
-    </div>
+    </details>
   );
 }

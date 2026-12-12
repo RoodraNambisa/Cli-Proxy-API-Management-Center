@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Chart as ChartJS,
@@ -11,29 +11,29 @@ import {
   Legend,
   Filler,
 } from 'chart.js';
+import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Button } from '@/components/ui/Button';
-import { Select } from '@/components/ui/Select';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { IconChevronDown, IconDownload, IconRefreshCw, IconUpload } from '@/components/ui/icons';
+import { TrafficCards } from '@/features/traffic/TrafficCards';
+import { RecentRates } from '@/components/usage/RecentRates';
+import { UsageTrends } from '@/components/usage/UsageTrends';
+import { costBreakdown } from '@/utils/usage/costs';
+import { CostScopeNotice } from '@/components/usage/CostScopeNotice';
+import { parseTimestamp } from '@/utils/timestamp';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { providersApi } from '@/services/api';
-import { useThemeStore, useConfigStore } from '@/stores';
+import { useAuthStore, useConfigStore } from '@/stores';
+import { usageConnectionKey } from '@/components/usage/hooks/useUsageAction';
 import type { OpenAIProviderConfig } from '@/types';
 import {
-  StatCards,
-  UsageChart,
-  ChartLineSelector,
   ApiDetailsCard,
   ModelStatsCard,
   PriceSettingsCard,
   CredentialStatsCard,
   RequestEventsDetailsCard,
-  TokenBreakdownChart,
-  CostTrendChart,
   ServiceHealthCard,
   FailureSummaryCard,
   useUsageData,
-  useSparklines,
-  useChartData,
 } from '@/components/usage';
 import {
   getModelNamesFromUsage,
@@ -60,12 +60,11 @@ const TIME_RANGE_STORAGE_KEY = 'cli-proxy-usage-time-range-v1';
 const DEFAULT_CHART_LINES = ['all'];
 const DEFAULT_TIME_RANGE: UsageTimeRange = '24h';
 const MAX_CHART_LINES = 9;
-const TIME_RANGE_OPTIONS: ReadonlyArray<{ value: UsageTimeRange; labelKey: string }> = [
-  { value: 'all', labelKey: 'usage_stats.range_all' },
-  { value: '7h', labelKey: 'usage_stats.range_7h' },
-  { value: '24h', labelKey: 'usage_stats.range_24h' },
-  { value: '7d', labelKey: 'usage_stats.range_7d' },
-];
+const EMPTY_PROVIDERS: never[] = [];
+const ranges = ['7h', '24h', '7d', 'all'] as const;
+const sections = ['trends', 'events', 'models', 'credentials', 'failures'] as const;
+type Section = (typeof sections)[number];
+type Tool = 'prices' | 'data';
 const isUsageTimeRange = (value: unknown): value is UsageTimeRange =>
   value === '7h' || value === '24h' || value === '7d' || value === 'all';
 
@@ -74,11 +73,14 @@ const normalizeChartLines = (value: unknown, maxLines = MAX_CHART_LINES): string
     return DEFAULT_CHART_LINES;
   }
 
-  const filtered = value
-    .filter((item): item is string => typeof item === 'string')
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .slice(0, maxLines);
+  const filtered = [
+    ...new Set(
+      value
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    ),
+  ].slice(0, maxLines);
 
   return filtered.length ? filtered : DEFAULT_CHART_LINES;
 };
@@ -111,10 +113,17 @@ const loadTimeRange = (): UsageTimeRange => {
 };
 
 export function UsagePage() {
-  const { t } = useTranslation();
-  const isMobile = useMediaQuery('(max-width: 768px)');
-  const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
-  const isDark = resolvedTheme === 'dark';
+  const connection = useAuthStore(usageConnectionKey);
+  return <UsageWorkspace key={connection} />;
+}
+
+function UsageWorkspace() {
+  const { t, i18n } = useTranslation();
+  const id = useId();
+  const priceButtonRef = useRef<HTMLButtonElement>(null);
+  const [tool, setTool] = useState<Tool | null>(null);
+  const [section, setSection] = useState<Section>('trends');
+  const [eventsOpened, setEventsOpened] = useState(false);
   const config = useConfigStore((state) => state.config);
   const openaiCompatibilityConfig = config?.openaiCompatibility;
   const [openaiProvidersWithAuthIndex, setOpenaiProvidersWithAuthIndex] = useState<{
@@ -139,7 +148,7 @@ export function UsagePage() {
     setAuthSearch,
     setAuthSort,
     error,
-    lastRefreshedAt,
+    usageMeta,
     modelPrices,
     summaryResource,
     healthResource,
@@ -161,9 +170,11 @@ export function UsagePage() {
     clearing,
   } = useUsageData({ timeRange });
 
-  useHeaderRefresh(loadUsage);
+  const visible = usePageTransitionLayer()?.isCurrentLayer ?? true;
+  useHeaderRefresh(loadUsage, visible);
 
   useEffect(() => {
+    if (!eventsOpened) return;
     let cancelled = false;
     const source = openaiCompatibilityConfig;
 
@@ -181,29 +192,13 @@ export function UsagePage() {
     return () => {
       cancelled = true;
     };
-  }, [openaiCompatibilityConfig]);
+  }, [eventsOpened, openaiCompatibilityConfig]);
 
   const openaiProviderState = openaiProvidersWithAuthIndex;
   const openaiProvidersForUsage =
     openaiProviderState && openaiProviderState.source === openaiCompatibilityConfig
       ? openaiProviderState.providers
-      : (openaiCompatibilityConfig ?? []);
-
-  const timeRangeOptions = useMemo(
-    () =>
-      TIME_RANGE_OPTIONS.map((opt) => ({
-        value: opt.value,
-        label: t(opt.labelKey),
-      })),
-    [t]
-  );
-
-  const filteredUsage = usage;
-  const usageRange = querySnapshot.range;
-
-  const handleChartLinesChange = useCallback((lines: string[]) => {
-    setChartLines(normalizeChartLines(lines));
-  }, []);
+      : (openaiCompatibilityConfig ?? EMPTY_PROVIDERS);
 
   useEffect(() => {
     try {
@@ -227,257 +222,346 @@ export function UsagePage() {
     }
   }, [timeRange]);
 
-  // Sparklines hook
-  const { requestsSparkline, tokensSparkline, rpmSparkline, tpmSparkline, costSparkline } =
-    useSparklines({ ratesResource, costsResource });
-
-  // Chart data hook
-  const {
-    requestsPeriod,
-    setRequestsPeriod,
-    tokensPeriod,
-    setTokensPeriod,
-    requestsChartData,
-    tokensChartData,
-    requestsChartOptions,
-    tokensChartOptions,
-    loading: chartLoading,
-    status: chartStatus,
-    error: chartError,
-  } = useChartData({
-    chartLines,
-    isDark,
-    isMobile,
-    range: usageRange,
-    availabilityStatus: summaryResource.status,
-    availabilityError: summaryResource.error,
-  });
-
-  // Derived data
-  const modelNames = useMemo(() => getModelNamesFromUsage(usage), [usage]);
+  const modelNames = useMemo(
+    () =>
+      Array.from(
+        new Set([...getModelNamesFromUsage(usage), ...Object.keys(usage?.models ?? {})])
+      ).sort((a, b) => a.localeCompare(b)),
+    [usage]
+  );
   const sourceNames = useMemo(() => {
     const sources = usage?.sources;
     return sources && typeof sources === 'object' && !Array.isArray(sources)
       ? Object.keys(sources)
       : [];
   }, [usage]);
-  const apiStats = useMemo(() => {
-    const costs = new Map(
-      (costsResource.data?.by_api ?? []).map((item) => [
-        item.api ?? '',
-        Number.isFinite(Number(item.cost?.amount_micros))
-          ? Number(item.cost?.amount_micros) / 1_000_000
-          : Number(item.cost?.amount) || 0,
-      ])
-    );
-    return getApiStats(filteredUsage, {}).map((item) => ({
-      ...item,
-      totalCost: costs.get(item.endpoint) ?? 0,
-    }));
-  }, [costsResource.data, filteredUsage]);
-  const modelStats = useMemo(() => {
-    const costs = new Map(
-      (costsResource.data?.by_model ?? []).map((item) => [
-        item.model ?? '',
-        Number.isFinite(Number(item.cost?.amount_micros))
-          ? Number(item.cost?.amount_micros) / 1_000_000
-          : Number(item.cost?.amount) || 0,
-      ])
-    );
-    return getModelStats(filteredUsage, {}).map((item) => ({
-      ...item,
-      cost: costs.get(item.model) ?? 0,
-    }));
-  }, [costsResource.data, filteredUsage]);
-  const hasPrices = Object.keys(modelPrices).length > 0;
-  const summaryStateText =
-    summaryResource.status === 'disabled'
-      ? t('usage_stats.state_disabled')
-      : summaryResource.status === 'unsupported'
+  const modelDetails = useMemo(() => {
+    if (section !== 'models' || summaryResource.status !== 'ready') return null;
+    const costs = costsResource.status === 'ready' ? costsResource.data : null;
+    const { byApi, byModel } = costBreakdown(costs);
+    return {
+      hasCosts: byApi.size > 0 || byModel.size > 0,
+      apis: getApiStats(usage, {}).map((item) => {
+        const cost = byApi.get(item.endpoint);
+        return { ...item, totalCost: cost?.amount ?? null, costStatus: cost?.status };
+      }),
+      models: getModelStats(usage, {}).map((item) => {
+        const cost = byModel.get(item.model);
+        return { ...item, cost: cost?.amount ?? null, costStatus: cost?.status };
+      }),
+    };
+  }, [section, usage, summaryResource.status, costsResource]);
+
+  const range = querySnapshot.range;
+  const start = parseTimestamp(timeRange === 'all' ? usageMeta?.oldest_at : range.from);
+  const showStart = start && start.getTime() > 0;
+  const end = new Date(querySnapshot.asOf);
+  const dateFormat: Intl.DateTimeFormatOptions = {
+    ...(timeRange === 'all' || start?.getFullYear() !== end.getFullYear()
+      ? { year: 'numeric' }
+      : {}),
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  };
+  const endLabel = end.toLocaleString(i18n.language, { ...dateFormat, timeZoneName: 'short' });
+  const busy = exporting || importing || clearing;
+  const hasPrices = modelDetails?.hasCosts || Object.keys(modelPrices).length > 0;
+  const refresh = () => void loadUsage().catch(() => {});
+  const openPrices = () => {
+    setTool('prices');
+    priceButtonRef.current?.focus();
+    priceButtonRef.current?.scrollIntoView({ block: 'nearest' });
+  };
+  const selectSection = (next: Section) => {
+    if (next === 'events') setEventsOpened(true);
+    setSection(next);
+  };
+  const state = summaryResource.status;
+  const authUnavailable =
+    authResource.status === 'disabled' || authResource.status === 'unsupported';
+  const showSummaryState = (section === 'trends' || section === 'models') && state !== 'ready';
+  const summaryMessage =
+    state === 'error'
+      ? error || t('usage_stats.state_error')
+      : state === 'unsupported'
         ? t('usage_stats.state_unsupported')
-        : summaryResource.status === 'empty'
-          ? t('usage_stats.state_empty')
-          : '';
-  const chartEmptyText =
-    chartStatus === 'disabled'
-      ? t('usage_stats.state_disabled')
-      : chartStatus === 'unsupported'
-        ? t('usage_stats.state_unsupported')
-        : chartStatus === 'error'
-          ? chartError || t('usage_stats.state_error')
-          : t('usage_stats.no_data');
+        : state === 'disabled'
+          ? t('usage_stats.state_disabled')
+          : state === 'empty'
+            ? t('usage_stats.state_empty')
+            : t('common.loading');
 
   return (
     <div className={styles.container}>
-      <div className={styles.header}>
+      <header className={styles.header}>
         <h1 className={styles.pageTitle}>{t('usage_stats.title')}</h1>
         <div className={styles.headerActions}>
-          <div className={styles.timeRangeGroup}>
-            <span className={styles.timeRangeLabel}>{t('usage_stats.range_filter')}</span>
-            <Select
-              value={timeRange}
-              options={timeRangeOptions}
-              onChange={(value) => setTimeRange(value as UsageTimeRange)}
-              className={styles.timeRangeSelectControl}
-              ariaLabel={t('usage_stats.range_filter')}
-              fullWidth={false}
+          {(['prices', 'data'] as const).map((item) => (
+            <button
+              type="button"
+              key={item}
+              ref={item === 'prices' ? priceButtonRef : undefined}
+              className={styles.subAction}
+              aria-expanded={tool === item}
+              aria-controls={`${id}-${item}`}
+              onClick={() => setTool(tool === item ? null : item)}
+            >
+              {t(item === 'prices' ? 'usage_stats.model_price_title' : 'usage_workspace.manage')}
+              <IconChevronDown size={14} />
+            </button>
+          ))}
+        </div>
+      </header>
+      <div id={`${id}-prices`} hidden={tool !== 'prices'}>
+        <PriceSettingsCard
+          active={tool === 'prices'}
+          modelNames={modelNames}
+          modelPrices={modelPrices}
+          resource={pricesResource}
+          legacyImportAvailable={legacyPriceImportAvailable}
+          onChanged={loadUsage}
+        />
+      </div>
+      <div id={`${id}-data`} hidden={tool !== 'data'}>
+        <div className={styles.management}>
+          <div className={styles.headerActions}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleExport}
+              loading={exporting}
+              disabled={loading || busy}
+            >
+              <IconDownload size={15} /> {t('usage_stats.export')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleImport}
+              loading={importing}
+              disabled={loading || busy}
+            >
+              <IconUpload size={15} /> {t('usage_stats.import')}
+            </Button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={handleImportChange}
             />
           </div>
+          <span>{t('usage_workspace.all_history')}</span>
           <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
-            onClick={handleExport}
-            loading={exporting}
-            disabled={loading || importing || clearing}
-          >
-            {t('usage_stats.export')}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleImport}
-            loading={importing}
-            disabled={loading || exporting || clearing}
-          >
-            {t('usage_stats.import')}
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
+            className={styles.destructive}
             onClick={handleClearUsage}
             loading={clearing}
-            disabled={loading || exporting || importing || clearing}
+            disabled={loading || busy}
           >
             {t('usage_stats.clear_usage')}
           </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void loadUsage().catch(() => {})}
-            disabled={loading || exporting || importing || clearing}
-          >
-            {loading ? t('common.loading') : t('usage_stats.refresh')}
-          </Button>
-          <input
-            ref={importInputRef}
-            type="file"
-            accept=".json,application/json"
-            style={{ display: 'none' }}
-            onChange={handleImportChange}
-          />
-          {lastRefreshedAt && (
-            <span className={styles.lastRefreshed}>
-              {t('usage_stats.last_updated')}: {lastRefreshedAt.toLocaleTimeString()}
-            </span>
-          )}
         </div>
       </div>
-
-      {error && <div className={styles.errorBox}>{error}</div>}
-      {summaryStateText && <div className={styles.usageStateBanner}>{summaryStateText}</div>}
-
-      {/* Stats Overview Cards */}
-      <StatCards
-        usage={filteredUsage}
-        loading={loading}
-        ratesResource={ratesResource}
-        tokensResource={tokensResource}
-        costsResource={costsResource}
-        sparklines={{
-          requests: requestsSparkline,
-          tokens: tokensSparkline,
-          rpm: rpmSparkline,
-          tpm: tpmSparkline,
-          cost: costSparkline,
-        }}
-      />
-
-      {/* Chart Line Selection */}
-      <ChartLineSelector
-        chartLines={chartLines}
-        modelNames={modelNames}
-        maxLines={MAX_CHART_LINES}
-        onChange={handleChartLinesChange}
-      />
-
-      {/* Service Health */}
+      <div className={styles.traffic}>
+        <TrafficCards />
+        <RecentRates resource={ratesResource} />
+      </div>
+      <section className={styles.history} aria-labelledby={`${id}-history`}>
+        <header className={styles.historyHeader}>
+          <div>
+            <h2 id={`${id}-history`}>{t('usage_workspace.history')}</h2>
+            <div className={styles.snapshot}>
+              {showStart && (
+                <>
+                  <time dateTime={start.toISOString()}>
+                    {start.toLocaleString(i18n.language, dateFormat)}
+                  </time>{' '}
+                  –{' '}
+                </>
+              )}
+              <time dateTime={querySnapshot.asOf}>
+                {showStart ? endLabel : t('usage_workspace.as_of', { time: endLabel })}
+              </time>
+            </div>
+          </div>
+          <div className={styles.historyActions}>
+            <div
+              className={styles.segment}
+              role="group"
+              aria-label={t('usage_workspace.history_range')}
+            >
+              {ranges.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={timeRange === value}
+                  disabled={busy}
+                  onClick={() => setTimeRange(value)}
+                >
+                  {t('usage_stats.range_' + value)}
+                </button>
+              ))}
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={loading || busy}
+              onClick={refresh}
+              aria-label={t('usage_workspace.refresh')}
+              title={t('usage_workspace.refresh')}
+            >
+              <IconRefreshCw size={16} />
+            </Button>
+          </div>
+        </header>
+        <div className={styles.tabs} role="tablist" aria-label={t('usage_workspace.history')}>
+          {sections.map((item, index) => (
+            <button
+              type="button"
+              role="tab"
+              key={item}
+              id={`${id}-tab-${item}`}
+              aria-controls={`${id}-panel-${item}`}
+              aria-selected={section === item}
+              tabIndex={section === item ? 0 : -1}
+              onClick={() => selectSection(item)}
+              onKeyDown={(event) => {
+                const position =
+                  event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? sections.length - 1
+                      : event.key === 'ArrowLeft'
+                        ? (index + sections.length - 1) % sections.length
+                        : event.key === 'ArrowRight'
+                          ? (index + 1) % sections.length
+                          : -1;
+                if (position < 0) return;
+                event.preventDefault();
+                selectSection(sections[position]);
+                document.getElementById(`${id}-tab-${sections[position]}`)?.focus();
+              }}
+            >
+              {t('usage_workspace.' + item)}
+              {item === 'failures' &&
+                failureResource.status === 'ready' &&
+                failureResource.data && (
+                  <span>{failureResource.data.total.toLocaleString(i18n.language)}</span>
+                )}
+            </button>
+          ))}
+        </div>
+        {sections.map((item) => (
+          <div
+            role="tabpanel"
+            id={`${id}-panel-${item}`}
+            aria-labelledby={`${id}-tab-${item}`}
+            hidden={section !== item}
+            key={item}
+            tabIndex={0}
+            className={styles.panel}
+          >
+            {item === 'trends' && (
+              <UsageTrends
+                active={section === item}
+                chartLines={chartLines}
+                modelNames={modelNames}
+                onLines={(lines) => setChartLines(normalizeChartLines(lines))}
+                onPrices={openPrices}
+                onRetry={refresh}
+                querySnapshot={querySnapshot}
+                summaryResource={summaryResource}
+                costsResource={costsResource}
+                tokensResource={tokensResource}
+              />
+            )}
+            {item === 'events' && eventsOpened && (
+              <RequestEventsDetailsCard
+                active={visible && section === item}
+                loading={loading}
+                geminiKeys={config?.geminiApiKeys ?? EMPTY_PROVIDERS}
+                interactionsKeys={config?.interactionsApiKeys ?? EMPTY_PROVIDERS}
+                claudeConfigs={config?.claudeApiKeys ?? EMPTY_PROVIDERS}
+                codexConfigs={config?.codexApiKeys ?? EMPTY_PROVIDERS}
+                vertexConfigs={config?.vertexApiKeys ?? EMPTY_PROVIDERS}
+                openaiProviders={openaiProvidersForUsage}
+                range={range}
+                availableModels={modelNames}
+                availableSources={sourceNames}
+                authSummaries={authUsage}
+                availabilityStatus={state}
+                availabilityError={error}
+              />
+            )}
+            {section === item && (
+              <>
+                {showSummaryState && (
+                  <div className={styles.empty} role={state === 'error' ? 'alert' : 'status'}>
+                    {summaryMessage}
+                    {state === 'error' && (
+                      <Button variant="secondary" size="sm" onClick={refresh}>
+                        {t('usage_workspace.retry')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {item === 'models' && modelDetails && (
+                  <>
+                    <CostScopeNotice resource={costsResource} />
+                    <div className={styles.detailsGrid}>
+                      <ModelStatsCard
+                        modelStats={modelDetails.models}
+                        loading={loading}
+                        hasPrices={hasPrices}
+                      />
+                      <ApiDetailsCard
+                        apiStats={modelDetails.apis}
+                        loading={loading}
+                        hasPrices={hasPrices}
+                      />
+                    </div>
+                  </>
+                )}
+                {item === 'credentials' &&
+                  (authUnavailable ? (
+                    <div className={styles.hint}>
+                      {t(
+                        authResource.status === 'disabled'
+                          ? 'usage_stats.state_disabled'
+                          : 'usage_stats.state_unsupported'
+                      )}
+                    </div>
+                  ) : (
+                    <CredentialStatsCard
+                      key={querySnapshot.asOf}
+                      authUsage={authUsage}
+                      loading={authUsageLoading}
+                      error={
+                        authResource.status === 'error'
+                          ? authResource.error || t('usage_stats.state_error')
+                          : ''
+                      }
+                      query={authQuery}
+                      pagination={authPagination}
+                      onPageChange={setAuthPage}
+                      onPageSizeChange={setAuthPageSize}
+                      onSearchChange={setAuthSearch}
+                      onSortChange={setAuthSort}
+                    />
+                  ))}
+                {item === 'failures' && <FailureSummaryCard resource={failureResource} />}
+              </>
+            )}
+          </div>
+        ))}
+      </section>
       <ServiceHealthCard resource={healthResource} />
-
-      <FailureSummaryCard resource={failureResource} />
-
-      {/* Charts Grid */}
-      <div className={styles.chartsGrid}>
-        <UsageChart
-          title={t('usage_stats.requests_trend')}
-          period={requestsPeriod}
-          onPeriodChange={setRequestsPeriod}
-          chartData={requestsChartData}
-          chartOptions={requestsChartOptions}
-          loading={loading || chartLoading}
-          isMobile={isMobile}
-          emptyText={chartEmptyText}
-        />
-        <UsageChart
-          title={t('usage_stats.tokens_trend')}
-          period={tokensPeriod}
-          onPeriodChange={setTokensPeriod}
-          chartData={tokensChartData}
-          chartOptions={tokensChartOptions}
-          loading={loading || chartLoading}
-          isMobile={isMobile}
-          emptyText={chartEmptyText}
-        />
-      </div>
-
-      {/* Token Breakdown Chart */}
-      <TokenBreakdownChart resource={tokensResource} isDark={isDark} isMobile={isMobile} />
-
-      {/* Cost Trend Chart */}
-      <CostTrendChart resource={costsResource} isDark={isDark} isMobile={isMobile} />
-
-      {/* Details Grid */}
-      <div className={styles.detailsGrid}>
-        <ApiDetailsCard apiStats={apiStats} loading={loading} hasPrices={hasPrices} />
-        <ModelStatsCard modelStats={modelStats} loading={loading} hasPrices={hasPrices} />
-      </div>
-
-      <RequestEventsDetailsCard
-        loading={loading}
-        geminiKeys={config?.geminiApiKeys || []}
-        interactionsKeys={config?.interactionsApiKeys || []}
-        claudeConfigs={config?.claudeApiKeys || []}
-        codexConfigs={config?.codexApiKeys || []}
-        vertexConfigs={config?.vertexApiKeys || []}
-        openaiProviders={openaiProvidersForUsage}
-        range={usageRange}
-        availableModels={modelNames}
-        availableSources={sourceNames}
-        authSummaries={authUsage}
-        availabilityStatus={summaryResource.status}
-        availabilityError={summaryResource.error}
-      />
-
-      {/* Credential Stats */}
-      <CredentialStatsCard
-        authUsage={authUsage}
-        loading={authUsageLoading}
-        error={authResource.status === 'error' ? authResource.error : ''}
-        query={authQuery}
-        pagination={authPagination}
-        onPageChange={setAuthPage}
-        onPageSizeChange={setAuthPageSize}
-        onSearchChange={setAuthSearch}
-        onSortChange={setAuthSort}
-      />
-
-      {/* Price Settings */}
-      <PriceSettingsCard
-        modelNames={modelNames}
-        modelPrices={modelPrices}
-        resource={pricesResource}
-        legacyImportAvailable={legacyPriceImportAvailable}
-        onChanged={loadUsage}
-      />
     </div>
   );
 }

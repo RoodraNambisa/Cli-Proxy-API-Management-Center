@@ -2,75 +2,616 @@
 @use '../styles/mixins' as *;
 
 .container {
+  --usage-accent: #227b70;
+  --usage-pad: clamp(14px, 2vw, 22px);
   width: 100%;
-  min-height: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  position: relative;
+  gap: 16px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+
+  :global([data-theme='dark']) & {
+    --usage-accent: #63cbb5;
+  }
+
+  > *,
+  :global(.card) {
+    min-width: 0;
+  }
+
+  :global(.card) {
+    padding: var(--usage-pad);
+    box-shadow: none;
+  }
+
+  :global(.card-header .title) {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  :global(.btn.btn-sm) {
+    font-size: 13px;
+    padding: 6px 10px;
+    min-height: 32px;
+  }
+
+  :global(.btn) > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  :global(.btn).destructive {
+    color: var(--failure-badge-text);
+  }
+
+  :where(button, summary, [tabindex], input):focus-visible {
+    outline: 2px solid var(--usage-accent);
+    outline-offset: -2px;
+    border-radius: $radius-sm;
+  }
+
+  summary {
+    cursor: pointer;
+  }
+
+  h2,
+  h3 {
+    font-size: 15px;
+    line-height: 1.4;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    * {
+      transition: none;
+      animation: none;
+    }
+  }
 }
 
-.header {
+.header,
+.historyHeader,
+.headerActions,
+.historyActions,
+.management,
+.liveHeader,
+.liveFallback,
+.chartControls,
+.liveControls,
+.healthCard > summary,
+.healthReadout,
+.rateTotals,
+.rates > summary,
+.chartLineHeader,
+.costSummaryRow,
+.chartLegend {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.header,
+.historyHeader,
+.healthReadout {
   justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.lastRefreshed {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-.timeRangeGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.timeRangeLabel {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-
-.timeRangeSelectControl {
-  min-width: 164px;
 }
 
 .pageTitle {
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 700;
-  color: var(--text-primary);
-  margin: 0;
+  line-height: 1.3;
+}
+
+.headerActions {
+  gap: 6px;
+}
+
+.subAction,
+.segment button,
+.tabs button,
+.statsGrid button {
+  font: inherit;
+  color: var(--text-secondary);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  min-width: 0;
+
+  &:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+
+.subAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 9px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: $radius-md;
+
+  &[aria-expanded='true'],
+  &[aria-pressed='true'] {
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+  }
+}
+
+.headerActions > [aria-expanded='true'] svg,
+.healthCard[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.traffic,
+.history,
+.management,
+.healthCard {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+  min-width: 0;
+}
+
+.management,
+.liveFallback,
+.rates,
+.rateStatus,
+.healthCard > summary,
+.healthBody {
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 12px var(--usage-pad);
+}
+
+.management .destructive,
+.rates time,
+.healthCard b {
+  margin-left: auto;
+}
+
+.live {
+  padding: 14px var(--usage-pad);
+}
+
+.liveHeader {
+  margin-bottom: 12px;
+
+  h2 {
+    display: inline-flex;
+    gap: 7px;
+    align-items: center;
+  }
+}
+
+.liveDot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--success-color);
+  border-radius: 50%;
+}
+
+.observation,
+.liveControls,
+.liveValues,
+.snapshot,
+.chartControls,
+.chartLineHeader,
+.costSummaryRow {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.observation {
+  summary {
+    padding-block: 4px;
+  }
+  [role='status'] {
+    margin-right: 8px;
+  }
+}
+
+.liveControls {
+  margin-left: auto;
+  gap: 6px;
+
+  > span {
+    font-weight: 600;
+    margin-right: 2px;
+  }
+}
+
+.liveSelect {
+  min-width: 130px;
+  max-width: 100%;
+
+  > button {
+    font-size: 12px;
+    background: var(--bg-secondary);
+    border-color: var(--border-primary);
+    height: 32px;
+    padding: 0 9px;
+    box-shadow: none;
+  }
+}
+
+.customMinutes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  input {
+    height: 32px;
+    width: 80px;
+    padding: 4px 8px;
+  }
+}
+
+.liveValues {
+  display: grid;
+  align-items: center;
+  gap: 10px 4%;
+  grid-template-columns: minmax(76px, auto) minmax(70px, auto) minmax(94px, auto) auto minmax(
+      0,
+      1fr
+    );
+
+  > div:where(:not(.sparkline)) {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  strong {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.2;
+  }
+
+  .liveRange {
+    font-size: 12px;
+  }
+}
+
+.rates,
+.rateStatus {
+  border-top: 1px solid var(--border-color);
+  padding-block: 8px;
+}
+
+.rates {
+  summary {
+    min-height: 24px;
+    gap: 4px 16px;
+
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      transform: rotate(-45deg);
+      border: solid currentColor;
+      border-width: 0 1px 1px 0;
+    }
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+  &[open] summary::before {
+    transform: rotate(45deg);
+  }
+
+  b {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+}
+
+.rateTotals {
+  margin: 10px 0 6px;
+}
+
+.rateCharts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+  padding-block: 6px;
+}
+
+.historyHeader {
+  padding: 16px var(--usage-pad) 8px;
+
+  h2 {
+    font-size: 17px;
+  }
+}
+
+.snapshot {
+  margin-top: 4px;
+
+  time {
+    display: inline-block;
+  }
+}
+
+.historyActions {
+  gap: 6px;
+}
+
+.segment {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  border-radius: $radius-md;
+  gap: 2px;
+
+  button {
+    flex: auto;
+    padding: 4px 9px;
+    border-radius: 5px;
+    min-height: 26px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  [aria-pressed='true'] {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-weight: 650;
+    box-shadow: var(--shadow);
+  }
+}
+
+.tabs {
+  display: flex;
+  gap: 20px;
+  padding-inline: var(--usage-pad);
+  border-bottom: 1px solid var(--border-primary);
+  overflow-x: auto;
+  scrollbar-width: thin;
+
+  button {
+    flex: none;
+    padding: 9px 1px;
+    font-size: 13px;
+    font-weight: 500;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+
+    &:hover {
+      background: transparent;
+    }
+
+    &[aria-selected='true'] {
+      border-color: var(--usage-accent);
+      color: var(--text-primary);
+      font-weight: 650;
+    }
+  }
+
+  span {
+    margin-left: 6px;
+    color: var(--failure-badge-text);
+  }
+}
+
+.panel {
+  min-width: 0;
+
+  :global(.card) {
+    border: 0;
+    background: none;
+  }
+}
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 14px var(--usage-pad) 0;
+  gap: 8px;
+
+  button {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px;
+    text-align: left;
+    font-size: 13px;
+    border: 1px solid transparent;
+    border-radius: $radius-md;
+
+    &[aria-pressed='true'] {
+      border-color: color-mix(in srgb, var(--usage-accent) 35%, var(--border-color));
+      background: color-mix(in srgb, var(--usage-accent) 6%, var(--bg-secondary));
+
+      strong {
+        color: var(--usage-accent);
+      }
+    }
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-size: clamp(21px, 2vw, 27px);
+    font-weight: 620;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+  }
+}
+
+.statMeta {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 3px 12px;
+}
+
+.statSuccess {
+  color: var(--success-badge-text);
+}
+.statFailure {
+  color: var(--failure-badge-text);
+}
+.statNeutral {
+  color: var(--text-secondary);
+}
+
+.trend {
+  padding: 14px var(--usage-pad) 12px;
+}
+
+.chartControls {
+  gap: 6px;
+  margin-bottom: 8px;
+
+  h3 {
+    margin-right: auto;
+  }
+  .subAction {
+    font-size: 12px;
+  }
+}
+
+.chartLines {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.chartLineHeader {
+  justify-content: flex-end;
+  :global(.form-group) {
+    margin: 0 auto 0 0;
+  }
+  input {
+    padding: 6px 8px;
+  }
+}
+
+.chartLineList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 4px 12px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding-block: 5px;
+  font-size: 13px;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+    cursor: pointer;
+  }
+
+  input {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--usage-accent);
+    flex-shrink: 0;
+  }
+}
+
+.chartWrapper {
+  min-width: 0;
+}
+
+.chartLegend {
+  padding-block: 3px 10px;
+  gap: 5px 16px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+
+  i {
+    width: 14px;
+    height: 3px;
+    border-radius: 2px;
+    flex: none;
+  }
+}
+
+.chartCanvas {
+  position: relative;
+  width: 100%;
+  height: clamp(220px, 28vh, 320px);
+  min-width: 0;
+  touch-action: pan-y;
+
+  canvas {
+    touch-action: pan-y !important;
+  }
+}
+
+.sparkline {
+  min-width: 0;
+  width: 100%;
+
+  .chartCanvas {
+    height: 64px;
+  }
+}
+
+.costSummaryRow {
+  margin-bottom: 10px;
+  gap: 5px 16px;
+}
+
+.hint,
+.errorBox,
+.empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+  padding: 16px;
+}
+
+.empty {
+  padding: 32px var(--usage-pad);
 }
 
 .errorBox {
+  justify-content: flex-start;
   padding: 10px;
-  background-color: rgba($error-color, 0.1);
-  border: 1px solid var(--error-color);
-  border-radius: $radius-sm;
-  color: var(--error-color);
-  font-size: 12px;
-}
-
-.usageStateBanner {
-  padding: 12px 14px;
-  border: 1px solid var(--border-color);
-  border-radius: $radius-sm;
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-size: 12px;
+  border-radius: $radius-md;
+  color: var(--failure-badge-text);
+  background: var(--bg-error-light);
 }
 
 .failureSummaryCard {
@@ -78,12 +619,6 @@
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  border: 1px solid var(--border-color);
-  border-radius: $radius-lg;
-  background:
-    radial-gradient(90% 150% at 100% 0%, rgba($error-color, 0.1), transparent 58%),
-    var(--bg-primary);
-  box-shadow: var(--shadow-lg);
 }
 
 .failureSummaryHeader {
@@ -104,7 +639,7 @@
 
   p {
     margin-top: 3px;
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
     font-size: 11px;
     line-height: 1.45;
   }
@@ -132,8 +667,8 @@
   }
 
   dt {
-    color: var(--text-tertiary);
-    font-size: 10px;
+    color: var(--text-secondary);
+    font-size: 12px;
   }
 
   dd {
@@ -182,7 +717,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  font-size: 10px;
+  font-size: 12px;
 
   span {
     min-width: 0;
@@ -209,15 +744,8 @@
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, #d97706, var(--error-color));
+    background: var(--error-color);
   }
-}
-
-.hint {
-  color: var(--text-secondary);
-  font-size: 12px;
-  text-align: center;
-  padding: 16px;
 }
 
 @include mobile {
@@ -232,235 +760,6 @@
   }
 }
 
-// Stats Grid
-.statsGrid {
-  display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-
-  @include mobile {
-    grid-template-columns: 1fr;
-  }
-}
-
-.statCard {
-  --accent: var(--primary-color);
-  --accent-soft: rgba($primary-color, 0.18);
-  --accent-border: rgba($primary-color, 0.35);
-
-  grid-column: span 4;
-  position: relative;
-  padding: 18px;
-  background:
-    radial-gradient(120% 140% at 12% 0%, var(--accent-soft) 0%, rgba(0, 0, 0, 0) 62%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0)), var(--bg-primary);
-  border-radius: $radius-lg;
-  border: 1px solid var(--border-color);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-height: 176px;
-  box-shadow: var(--shadow-lg);
-  transition:
-    transform $transition-fast,
-    box-shadow $transition-fast,
-    border-color $transition-fast;
-  overflow: hidden;
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    height: 3px;
-    width: 100%;
-    background: linear-gradient(90deg, var(--accent), rgba(0, 0, 0, 0));
-    opacity: 0.95;
-  }
-
-  &:hover {
-    transform: translateY(-2px);
-    border-color: var(--accent-border);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
-  }
-
-  @include tablet {
-    grid-column: span 6;
-  }
-
-  @include mobile {
-    grid-column: auto;
-    min-height: 168px;
-  }
-}
-
-.statCard:nth-child(-n + 2) {
-  grid-column: span 6;
-
-  .statValue {
-    font-size: 32px;
-  }
-}
-
-@include mobile {
-  .statCard:nth-child(-n + 2) {
-    grid-column: auto;
-
-    .statValue {
-      font-size: 28px;
-    }
-  }
-}
-
-.statCardHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.statLabelGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.statIconBadge {
-  width: 34px;
-  height: 34px;
-  border-radius: $radius-md;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  font-size: 13px;
-  background: var(--accent);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.25);
-  flex-shrink: 0;
-
-  svg {
-    display: block;
-  }
-}
-
-.statHeader {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-}
-
-.statIcon {
-  font-size: 18px;
-}
-
-.statLabel {
-  font-size: 12px;
-  color: var(--text-tertiary);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.statValue {
-  font-size: 28px;
-  font-weight: 800;
-  color: var(--text-primary);
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-
-.statValueRow {
-  display: flex;
-  gap: $spacing-lg;
-}
-
-.statValueSmall {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.statValueLabel {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.statValueNum {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.statMeta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-}
-
-.statSuccess {
-  color: var(--success-color);
-}
-
-.statFailure {
-  color: var(--danger-color);
-}
-
-.statNeutral {
-  color: var(--text-secondary);
-}
-
-.statMetaRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 10px;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.statMetaItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.statMetaDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background-color: var(--text-secondary);
-}
-
-.statSubtle {
-  color: var(--text-tertiary);
-}
-
-.statTrend {
-  margin-top: auto;
-  background: var(--bg-tertiary);
-  border-radius: $radius-md;
-  padding: 8px;
-  height: 58px;
-  border: 1px solid var(--border-color);
-}
-
-.statTrendPlaceholder {
-  width: 100%;
-  height: 100%;
-  background: var(--bg-secondary);
-  border-radius: $radius-md;
-}
-
-.sparkline {
-  width: 100%;
-  height: 100% !important;
-}
-
-.statHint {
-  color: var(--text-tertiary);
-  font-style: italic;
-}
-
-// API List (80%比例)
 .apiSortBar {
   display: flex;
   flex-wrap: wrap;
@@ -575,13 +874,10 @@
 
 .apiModels {
   padding: 10px;
-  padding-top: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
   border-top: 1px solid var(--border-color);
-  margin-top: 0;
-  padding-top: 10px;
 }
 
 .modelRow {
@@ -615,16 +911,11 @@
   }
 }
 
-// Fixed-height cards with internal scrolling (API details / model stats)
 .detailsFixedCard {
   display: flex;
   flex-direction: column;
-  height: 520px;
+  max-height: clamp(420px, 75vh, 700px);
   overflow: hidden;
-
-  @include mobile {
-    height: 420px;
-  }
 }
 
 .detailsScroll {
@@ -693,7 +984,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-// Table (80%比例)
 .tableWrapper {
   overflow-x: auto;
 }
@@ -712,7 +1002,7 @@
 
   th {
     font-weight: 600;
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
     background-color: var(--bg-secondary);
     white-space: nowrap;
   }
@@ -765,7 +1055,7 @@
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: $radius-full;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
   background: var(--bg-tertiary);
@@ -778,7 +1068,7 @@
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: $radius-full;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--warning-color);
   background: rgba($warning-color, 0.1);
@@ -789,8 +1079,8 @@
 .tokenBreakdownInline {
   display: block;
   margin-top: 3px;
-  color: var(--text-tertiary);
-  font-size: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
   line-height: 1.35;
 }
 
@@ -839,7 +1129,6 @@
   white-space: nowrap;
 }
 
-// Pricing Section (80%比例)
 .pricingSection {
   display: flex;
   flex-direction: column;
@@ -872,9 +1161,17 @@
 }
 
 .formRow {
+  > button {
+    margin-top: 37px;
+  }
+  @include mobile {
+    > button {
+      margin-top: 0;
+    }
+  }
   display: flex;
   gap: 10px;
-  align-items: flex-end;
+  align-items: flex-start;
   flex-wrap: wrap;
 
   @include mobile {
@@ -891,17 +1188,21 @@
   min-width: 120px;
 
   label {
-    font-size: 10px;
+    font-size: 12px;
     color: var(--text-secondary);
     font-weight: 500;
   }
 
-  // 确保 Input 组件的 form-group 包装器不影响布局
   :global(.form-group) {
     margin: 0;
 
     > label {
-      display: none; // 隐藏 Input 自带的 label，使用外层的
+      font-size: 12px;
+      font-weight: 500;
+      min-height: 2.8em;
+      display: flex;
+      align-items: flex-end;
+      color: var(--text-secondary);
     }
   }
 
@@ -912,20 +1213,9 @@
 }
 
 .formHint {
-  color: var(--text-tertiary);
-  font-size: 10px;
-  line-height: 1.4;
-}
-
-.costSummaryRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-bottom: 10px;
   color: var(--text-secondary);
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
 }
 
 .costNotice {
@@ -990,9 +1280,10 @@
 }
 
 .priceMeta {
+  flex-wrap: wrap;
   display: flex;
   gap: 10px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-secondary);
 
   @include mobile {
@@ -1007,148 +1298,6 @@
   flex-shrink: 0;
 }
 
-.editModalBody {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-// Chart Section (80%比例)
-.chartSection {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.chartControls {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-
-  @include mobile {
-    flex-direction: column;
-    align-items: stretch;
-  }
-}
-
-.chartWrapper {
-  padding: 14px;
-  background-color: var(--bg-secondary);
-  border-radius: $radius-lg;
-  border: 1px solid var(--border-color);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.chartLegend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  align-items: center;
-  min-width: 0;
-
-  @include mobile {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 4px;
-  }
-}
-
-.legendItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 240px;
-  padding: 4px 10px;
-  border-radius: $radius-full;
-  border: 1px solid var(--border-color);
-  background: var(--bg-primary);
-  font-size: 12px;
-  color: var(--text-secondary);
-
-  @include mobile {
-    max-width: 180px;
-  }
-}
-
-.legendDot {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-
-.legendLabel {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chartArea {
-  height: 280px;
-
-  @include mobile {
-    height: 320px;
-  }
-}
-
-.chartScroller {
-  width: 100%;
-  height: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-
-  // Chart.js 默认会设置 canvas 的 touch-action: none，导致移动端无法横向滚动
-  :global(canvas) {
-    touch-action: pan-x pan-y !important;
-  }
-}
-
-.chartCanvas {
-  position: relative;
-  height: 100%;
-  width: 100%;
-}
-
-.periodButtons {
-  display: flex;
-  gap: 6px;
-}
-
-.chartsGrid {
-  display: grid;
-  gap: 20px;
-  grid-template-columns: minmax(0, 1fr);
-
-  > * {
-    min-width: 0;
-  }
-
-  @include desktop {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.detailsGrid {
-  display: grid;
-  gap: 20px;
-  grid-template-columns: minmax(0, 1fr);
-
-  > * {
-    min-width: 0;
-  }
-
-  @include desktop {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 .requestEventsActions {
   display: inline-flex;
   align-items: center;
@@ -1160,15 +1309,16 @@
   display: flex;
   gap: $spacing-sm;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   margin-bottom: $spacing-sm;
 }
 
 .requestEventsFilterItem {
+  flex: 1 1 155px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 180px;
+  min-width: 0;
 
   :global(.form-group) {
     margin: 0;
@@ -1182,20 +1332,21 @@
 }
 
 .requestEventsPathFilter {
-  flex: 0 1 280px;
+  flex: 1 1 180px;
   min-width: 0;
 }
 
 .requestEventsSelect {
-  min-width: 180px;
+  width: 100%;
+  min-width: 0;
 }
 
 .requestEventsSourceSearch {
-  min-width: 180px;
+  min-width: 0;
 }
 
 .requestEventsFilterHint {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: 11px;
 }
 
@@ -1211,10 +1362,15 @@
 }
 
 .requestEventsLimitHint {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .requestEventsTableWrapper {
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
   overflow: auto;
   max-height: 460px;
   border: 1px solid var(--border-color);
@@ -1294,322 +1450,262 @@
   white-space: nowrap;
 }
 
-.chartLineHeader {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.chartLineList {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-
-  @include mobile {
-    grid-template-columns: 1fr;
-  }
-}
-
-.chartLineItem {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 12px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: $radius-md;
-
-  @include mobile {
-    grid-template-columns: 1fr;
-    align-items: stretch;
-    gap: 8px;
-  }
-}
-
-.chartLineLabel {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-weight: 600;
-  min-width: 64px;
-}
-
-.chartLineCount {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-
-.chartLineHint {
-  font-size: 12px;
-  color: var(--text-tertiary);
-  margin: 10px 0 0 0;
-}
-
-// Service Health Card
 .healthCard {
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color);
-  border-radius: $radius-lg;
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  box-shadow: var(--shadow-lg);
+  summary {
+    list-style: none;
+    gap: 8px;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    b {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+  }
 }
 
-.healthHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
+.healthBody {
+  padding-top: 0;
 
-.healthTitle {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.healthMeta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.healthWindow {
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-.healthRate {
-  display: flex;
-  align-items: center;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--bg-tertiary);
-}
-
-.healthRateHigh {
-  color: var(--success-badge-text, #065f46);
-  background: var(--success-badge-bg, #d1fae5);
-}
-
-.healthRateMedium {
-  color: var(--warning-text, #92400e);
-  background: var(--warning-bg, #fef3c7);
-}
-
-.healthRateLow {
-  color: var(--failure-badge-text);
-  background: var(--failure-badge-bg);
+  p {
+    margin-top: 8px;
+  }
 }
 
 .healthGridScroller {
   overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
+  padding: 4px;
 }
 
 .healthGrid {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   grid-auto-flow: column;
   grid-template-rows: repeat(7, 10px);
-  width: fit-content;
-  margin: 0 auto;
-}
+  grid-auto-columns: minmax(6px, 1fr);
+  cursor: crosshair;
 
-.healthBlockWrapper {
-  position: relative;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  width: 10px;
-  height: 10px;
-}
-
-.healthBlock {
-  width: 100%;
-  height: 100%;
-  border-radius: 2px;
-  transition:
-    transform 0.15s ease,
-    opacity 0.15s ease;
-
-  .healthBlockWrapper:hover &,
-  .healthBlockWrapper.healthBlockActive & {
-    transform: scaleY(1.6);
-    opacity: 0.85;
+  span {
+    border-radius: 2px;
   }
 }
 
-.healthBlockIdle {
-  background-color: var(--border-secondary, #e5e7eb);
-}
-
-.healthTooltip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  background-color: var(--floating-surface, #ffffff);
-  background-image: none;
-  border: 1px solid var(--floating-border, #e5e7eb);
-  border-radius: 6px;
-  padding: 6px 10px;
-  font-size: 11px;
-  line-height: 1.5;
-  white-space: nowrap;
-  box-shadow: var(--floating-shadow, 0 10px 24px rgba(0, 0, 0, 0.16));
-  z-index: $z-dropdown;
-  pointer-events: none;
-  color: var(--text-primary);
-  opacity: 1;
-  background-clip: padding-box;
-
-  &::after {
-    content: '';
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    border: 5px solid transparent;
-    border-top-color: var(--floating-surface, #ffffff);
-  }
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    border: 6px solid transparent;
-    border-top-color: var(--floating-border, #e5e7eb);
-  }
-}
-
-// When tooltip should appear below (for top rows)
-.healthTooltipBelow {
-  bottom: auto;
-  top: calc(100% + 8px);
-
-  &::after {
-    top: auto;
-    bottom: 100%;
-    border-top-color: transparent;
-    border-bottom-color: var(--floating-surface, #ffffff);
-  }
-
-  &::before {
-    top: auto;
-    bottom: 100%;
-    border-top-color: transparent;
-    border-bottom-color: var(--floating-border, #e5e7eb);
-  }
-}
-
-.healthTooltipLeft {
-  left: 0;
-  transform: translateX(0);
-
-  &::after,
-  &::before {
-    left: 8px;
-    transform: none;
-  }
-}
-
-.healthTooltipRight {
-  left: auto;
-  right: 0;
-  transform: translateX(0);
-
-  &::after,
-  &::before {
-    left: auto;
-    right: 8px;
-    transform: none;
-  }
-}
-
-.healthTooltipTime {
-  color: var(--text-secondary);
-  display: block;
-  margin-bottom: 2px;
-}
-
-.healthTooltipStats {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.healthTooltipSuccess {
-  color: var(--success-color, #22c55e);
-}
-
-.healthTooltipFailure {
-  color: var(--danger-color, #ef4444);
-}
-
-.healthTooltipRate {
-  color: var(--text-secondary);
-  margin-left: 2px;
+.healthActive {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
 }
 
 .healthLegend {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 4px;
 }
 
-.healthLegendLabel {
-  font-size: 10px;
-  color: var(--text-tertiary);
+.healthReadout {
+  padding-top: 6px;
+  b {
+    font-weight: 550;
+    color: var(--text-primary);
+  }
 }
 
-.healthLegendColors {
-  display: flex;
-  gap: 3px;
+.metricHints {
+  max-width: 64ch;
+  p {
+    margin-top: 6px;
+  }
 }
 
-.healthLegendBlock {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
+.detailsGrid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (min-width: 1280px) {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1000px) {
+  .liveValues {
+    gap: 8px 12px;
+    grid-template-columns: auto auto auto minmax(0, 1fr);
+
+    .liveRange {
+      order: 1;
+      grid-column: 1 / -1;
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+  }
 }
 
 @include mobile {
-  .healthCard {
-    padding: 14px;
-    gap: 10px;
+  .container {
+    gap: 12px;
+    --usage-pad: 14px;
   }
 
-  .healthGrid {
-    grid-template-rows: repeat(7, 6px);
-    gap: 2px;
+  .pageTitle {
+    font-size: 23px;
+  }
+
+  .liveHeader {
+    gap: 5px 10px;
+  }
+  .liveControls {
+    width: 100%;
     margin: 0;
   }
-
-  .healthBlockWrapper {
-    width: 6px;
-    height: 6px;
+  .liveSelect {
+    flex: 1 1 116px;
+    min-width: 0;
   }
 
-  .healthTooltip {
-    font-size: 10px;
-    padding: 4px 8px;
+  .liveSelect > button,
+  .customMinutes input {
+    height: 36px;
   }
 
-  .healthLegendBlock {
-    width: 8px;
-    height: 8px;
+  .liveValues {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+
+    strong {
+      margin-top: auto;
+      font-size: 20px;
+    }
+    .sparkline {
+      grid-column: 1 / -1;
+      order: 2;
+    }
+  }
+
+  .rates time {
+    margin-left: 0;
+  }
+  .rates summary {
+    gap: 4px 10px;
+    min-height: 32px;
+  }
+
+  .historyActions {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .historyActions .segment {
+    flex: 1;
+    button {
+      padding-inline: 6px;
+    }
+  }
+
+  .segment button,
+  .subAction {
+    min-height: 32px;
+  }
+  .tabs {
+    gap: 16px;
+  }
+
+  .statsGrid {
+    margin-inline: 8px;
+    gap: 3px;
+
+    button {
+      padding: 9px 6px;
+      font-size: 12px;
+    }
+
+    strong {
+      font-size: clamp(16px, 4.5vw, 21px);
+    }
+  }
+
+  .statMeta {
+    font-size: 11px;
+  }
+
+  .chartControls {
+    gap: 6px;
+    .subAction {
+      padding-inline: 6px;
+    }
+  }
+
+  .chartCanvas {
+    height: 200px;
+  }
+
+  .detailsFixedCard {
+    max-height: clamp(460px, 70vh, 600px);
+  }
+  .credentialPagination {
+    flex-wrap: wrap;
+  }
+  .requestEventsFilterItem {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+  .requestEventsSelect,
+  .requestEventsSourceSearch {
+    min-width: 0;
+    width: 100%;
+  }
+  .priceMeta {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 540px) {
+  .container {
+    --usage-pad: 12px;
+  }
+  .header {
+    gap: 4px;
+  }
+  .headerActions {
+    gap: 2px;
+  }
+  .subAction {
+    padding-inline: 6px;
+  }
+  .liveControls > span {
+    display: none;
+  }
+  .historyActions .segment {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tabs {
+    gap: 14px;
+  }
+  .statsGrid button {
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+  .statsGrid strong {
+    letter-spacing: -0.04em;
+  }
+  .chartControls h3 {
+    flex: 1 0 100%;
+  }
+  .chartControls .segment {
+    margin-left: auto;
+  }
+  .management .destructive {
+    margin-left: 0;
+  }
+  .healthCard b {
+    margin-left: 0;
+  }
+  .healthCard svg {
+    margin-left: auto;
   }
 }

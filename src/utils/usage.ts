@@ -18,6 +18,7 @@ import {
 } from './usage/latency';
 import { maskApiKey } from './format';
 import { parseTimestampMs } from './timestamp';
+import { bucketTimeline, type TrendData } from './usage/trend';
 
 export type { DurationFormatOptions, LatencyStats } from './usage/latency';
 export {
@@ -1547,7 +1548,7 @@ const getSeriesMetricValue = (
 ): number => {
   const value =
     metric === 'tokens'
-      ? (item.total_tokens ?? item.tokens ?? item.token_count ?? item.totalTokens)
+      ? (item.total_tokens ?? (isRecord(item.tokens) ? item.tokens.total_tokens : item.tokens) ?? item.token_count ?? item.totalTokens)
       : (item.total_requests ?? item.requests ?? item.request_count ?? item.count ?? item.total);
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
@@ -1557,76 +1558,34 @@ export function buildChartDataFromSeries(
   seriesResponse: unknown,
   period: 'hour' | 'day' = 'day',
   metric: 'requests' | 'tokens' = 'requests',
-  selectedModels: string[] = []
-): ChartData {
-  const valuesByGroup = new Map<string, Map<string, number>>();
-  const labelsSet = new Set<string>();
+  selectedModels: string[] = [],
+  range?: Partial<UsageRangeQuery>
+): TrendData {
+  const models = selectedModels.length ? selectedModels : ['all'];
+  const values = new Map(models.map((model) => [model, new Map<number, number>()]));
+  const timestamps = new Set<number>();
+  const totals = values.get('all');
 
-  getSeriesItems(seriesResponse).forEach((item) => {
-    const timestamp = getSeriesTimestamp(item);
-    const timestampMs = timestamp ? parseTimestampMs(timestamp) : Number.NaN;
-    if (!Number.isFinite(timestampMs) || timestampMs <= 0) return;
-
-    const label =
-      period === 'hour'
-        ? formatHourLabel(new Date(timestampMs))
-        : formatDayLabel(new Date(timestampMs));
-    if (!label) return;
-
-    const group = getSeriesGroup(item);
+  for (const item of getSeriesItems(seriesResponse)) {
+    const time = parseTimestampMs(getSeriesTimestamp(item));
+    if (!Number.isFinite(time)) continue;
+    timestamps.add(time);
     const value = getSeriesMetricValue(item, metric);
-    if (!valuesByGroup.has(group)) {
-      valuesByGroup.set(group, new Map());
-    }
-    const values = valuesByGroup.get(group)!;
-    values.set(label, (values.get(label) || 0) + value);
-    labelsSet.add(label);
-  });
+    if (totals) totals.set(time, (totals.get(time) ?? 0) + value);
+    const model = values.get(getSeriesGroup(item));
+    if (model && model !== totals) model.set(time, (model.get(time) ?? 0) + value);
+  }
 
-  const labels = Array.from(labelsSet).sort();
-  const dataByModel = new Map<string, number[]>();
-  valuesByGroup.forEach((values, group) => {
-    dataByModel.set(
-      group,
-      labels.map((label) => values.get(label) || 0)
-    );
-  });
-
-  const getAllSeries = (): number[] => {
-    const summed = new Array(labels.length).fill(0);
-    dataByModel.forEach((values) => {
-      values.forEach((value, idx) => {
-        summed[idx] = (summed[idx] || 0) + value;
-      });
-    });
-    return summed;
+  const timeline = bucketTimeline(
+    timestamps, period, range, isRecord(seriesResponse) && seriesResponse.truncated === true
+  );
+  return {
+    timestamps: timeline,
+    datasets: Array.from(values, ([label, byTime]) => ({
+      label,
+      data: timeline.map((time) => byTime.get(time) ?? 0),
+    })),
   };
-
-  const modelsToShow = selectedModels.length > 0 ? selectedModels : ['all'];
-  const datasets: ChartDataset[] = modelsToShow.map((model, index) => {
-    const isAll = model === 'all';
-    const data = isAll
-      ? getAllSeries()
-      : dataByModel.get(model) || new Array(labels.length).fill(0);
-    const colorIndex = index % CHART_COLORS.length;
-    const style = CHART_COLORS[colorIndex];
-    const shouldFill = modelsToShow.length === 1 || (isAll && modelsToShow.length > 1);
-
-    return {
-      label: isAll ? 'All Models' : model,
-      data,
-      borderColor: style.borderColor,
-      backgroundColor: shouldFill
-        ? (ctx) => buildAreaGradient(ctx, style.borderColor, style.backgroundColor)
-        : style.backgroundColor,
-      pointBackgroundColor: style.borderColor,
-      pointBorderColor: style.borderColor,
-      fill: shouldFill,
-      tension: 0.35,
-    };
-  });
-
-  return { labels, datasets };
 }
 
 /**

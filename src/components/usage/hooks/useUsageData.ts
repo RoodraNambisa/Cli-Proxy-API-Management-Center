@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -8,6 +9,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usageApi } from '@/services/api/usage';
+import { useUsageAction } from './useUsageAction';
 import { useNotificationStore } from '@/stores';
 import type {
   UsageAuthsQuery,
@@ -278,7 +280,9 @@ export interface UseUsageDataOptions {
 
 export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataReturn {
   const { t } = useTranslation();
-  const { showNotification, showConfirmation } = useNotificationStore();
+  const beginAction = useUsageAction();
+  const showNotification = useNotificationStore((state) => state.showNotification);
+  const showConfirmation = useNotificationStore((state) => state.showConfirmation);
   const [summaryResource, setSummaryResource] =
     useState<UsageResource<UsagePayload>>(emptyResource);
   const [authResource, setAuthResource] =
@@ -424,7 +428,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
           setAuthQuery(authQueryRef.current);
         }
       } catch (error: unknown) {
-        if (!isAbortError(error)) {
+        if (!controller.signal.aborted && !isAbortError(error)) {
           setAuthResource({ status: 'error', data: null, error: errorMessage(error) });
         }
       } finally {
@@ -498,10 +502,10 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
       setQuerySnapshot(snapshot);
       querySnapshotRef.current = snapshot;
       usageAvailableRef.current = false;
-      setSummaryResource((current) => loadingResource(current));
-      setAuthResource((current) => loadingResource(current));
+      setSummaryResource({ status: 'loading', data: null, error: '' });
+      setAuthResource({ status: 'loading', data: null, error: '' });
       setHealthResource((current) => loadingResource(current));
-      setFailureResource((current) => loadingResource(current));
+      setFailureResource({ status: 'loading', data: null, error: '' });
       setRatesResource((current) => loadingResource(current));
       setTokensResource((current) => loadingResource(current));
       setCostsResource((current) => loadingResource(current));
@@ -542,7 +546,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
         setTokensResource(terminalResource('unsupported'));
         setCostsResource(terminalResource('unsupported'));
         await pricesTask;
-        setLastRefreshedAt(new Date(asOfMs));
+        if (!controller.signal.aborted) setLastRefreshedAt(new Date(asOfMs));
         return;
       }
       if (metaResult.status === 'error') {
@@ -568,7 +572,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
         setTokensResource(terminalResource('disabled'));
         setCostsResource(terminalResource('disabled'));
         await pricesTask;
-        setLastRefreshedAt(new Date(asOfMs));
+        if (!controller.signal.aborted) setLastRefreshedAt(new Date(asOfMs));
         return;
       }
       if (meta.available === false) {
@@ -581,7 +585,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
         setTokensResource({ status: 'error', data: null, error: message });
         setCostsResource({ status: 'error', data: null, error: message });
         await pricesTask;
-        setLastRefreshedAt(new Date(asOfMs));
+        if (!controller.signal.aborted) setLastRefreshedAt(new Date(asOfMs));
         return;
       }
       usageAvailableRef.current = true;
@@ -609,7 +613,14 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
             controller.signal
           ).then((result) => {
             if (result.data) {
-              const data = { ...meta, ...readUsageEnvelope(result.data) };
+              // Meta totals cover all history and must never fill gaps in a filtered summary.
+              const data = {
+                enabled: meta.enabled,
+                available: meta.available,
+                version: meta.version,
+                as_of: meta.as_of,
+                ...readUsageEnvelope(result.data),
+              };
               summaryCacheRef.current = { version, rangeKey, data };
               return { ...result, data };
             }
@@ -696,6 +707,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
             (response) =>
               Number(response.total?.amount_micros) === 0 &&
               (response.by_model ?? []).length === 0 &&
+              (response.by_api ?? []).length === 0 &&
               (response.unpriced_models ?? []).length === 0,
             controller.signal
           ),
@@ -710,7 +722,18 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
     [loadAuthPage, requestResource, t, timeRange]
   );
 
-  const loadUsage = useCallback(() => refresh(true), [refresh]);
+  // Price writes may finish after a different range has already loaded.
+  const latestRefresh = useRef(refresh);
+  useLayoutEffect(() => {
+    latestRefresh.current = refresh;
+  }, [refresh]);
+  const loadUsage = useCallback(async () => {
+    try {
+      await latestRefresh.current(true);
+    } catch (error) {
+      if (!isAbortError(error)) throw error;
+    }
+  }, []);
 
   useEffect(() => {
     void refresh(false).catch((error: unknown) => {
@@ -725,9 +748,12 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
   }, [refresh]);
 
   const handleExport = async () => {
+    const action = beginAction();
+    if (!action) return;
     setExporting(true);
     try {
-      const data = await usageApi.exportUsage();
+      const data = await usageApi.exportUsage(action.request);
+      if (!action.current()) return;
       const exportedAt =
         typeof data?.exported_at === 'string' ? new Date(data.exported_at) : new Date();
       const safeTimestamp = Number.isNaN(exportedAt.getTime())
@@ -740,6 +766,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
       });
       showNotification(t('usage_stats.export_success'), 'success');
     } catch (error: unknown) {
+      if (!action.current()) return;
       const message = errorMessage(error);
       showNotification(
         `${t('notification.download_failed')}${message ? `: ${message}` : ''}`,
@@ -756,17 +783,23 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-
+    const action = beginAction();
+    if (!action) return;
     setImporting(true);
     try {
       let payload: unknown;
       try {
-        payload = JSON.parse(await file.text());
+        const text = await file.text();
+        if (!action.current()) return;
+        payload = JSON.parse(text);
       } catch {
+        if (!action.current()) return;
         showNotification(t('usage_stats.import_invalid'), 'error');
         return;
       }
-      const result = await usageApi.importUsage(payload);
+      if (!action.current()) return;
+      const result = await usageApi.importUsage(payload, action.request);
+      if (!action.current()) return;
       showNotification(
         t('usage_stats.import_success', {
           added: result?.added ?? 0,
@@ -778,6 +811,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
       );
       await loadUsage();
     } catch (error: unknown) {
+      if (!action.current()) return;
       const message = errorMessage(error);
       showNotification(
         `${t('notification.upload_failed')}${message ? `: ${message}` : ''}`,
@@ -789,17 +823,22 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
   };
 
   const handleClearUsage = useCallback(() => {
+    const action = beginAction();
+    if (!action) return;
     showConfirmation({
       title: t('usage_stats.clear_confirm_title'),
-      message: t('usage_stats.clear_confirm_message'),
+      message: t('usage_workspace.clear_confirm'),
       variant: 'danger',
       confirmText: t('usage_stats.clear_confirm_button'),
       onConfirm: async () => {
+        if (!action.current()) return;
         setClearing(true);
         try {
-          const result = await usageApi.clearUsage();
+          const result = await usageApi.clearUsage(action.request);
+          if (!action.current()) return;
           summaryCacheRef.current = null;
           await loadUsage();
+          if (!action.current()) return;
           showNotification(
             t('usage_stats.clear_success', {
               total: result?.total_requests_before ?? 0,
@@ -809,6 +848,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
             'success'
           );
         } catch (error: unknown) {
+          if (!action.current()) return;
           const message = errorMessage(error);
           showNotification(
             `${t('usage_stats.clear_failed')}${message ? `: ${message}` : ''}`,
@@ -819,7 +859,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
         }
       },
     });
-  }, [loadUsage, showConfirmation, showNotification, t]);
+  }, [beginAction, loadUsage, showConfirmation, showNotification, t]);
 
   const usage = summaryResource.data;
   const authUsage = authResource.data ?? [];
