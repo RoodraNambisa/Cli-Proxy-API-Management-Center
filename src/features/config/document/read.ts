@@ -23,12 +23,12 @@ import { readCodexQuotaAutoDisable } from '@/utils/codexQuotaAutoDisable';
 import { readGrokConfig } from '@/utils/grokConfig';
 import { readResponseModelRewrite } from '@/utils/responseModelRewrite';
 import { normalizeClientApiKeyGroups } from '@/utils/apiKeyGroups';
-import { readCodexLiveMediaYaml } from '@/utils/codexLiveMedia';
+import { readLiveMedia } from '@/utils/codexLiveMedia';
 import { readCodexStreamTimeout } from '@/utils/codexStreamTimeout';
 import { readCodexBooleanPolicy, readCodexRequestCompression } from '@/utils/codexPolicy';
 import { readMergedYamlField, readOAuthErrorRulesYaml } from '@/utils/requestScopedErrorsYaml';
 import { normalizeOAuthRequestScopedErrors } from '@/utils/requestScopedErrors';
-import { parse as parseYaml, parseDocument } from 'yaml';
+import { isScalar, parseDocument, type Scalar, visit } from 'yaml';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import {
@@ -67,19 +67,35 @@ import {
   parseRawPayloadRules,
 } from '@/features/config/document/payload';
 
+function ordinaryValue({ value, source }: Scalar): unknown {
+  if (typeof value !== 'bigint') return value;
+  // BigInt has no negative zero.
+  return value === 0n && source?.startsWith('-') ? -0 : Number(value);
+}
+
 export function readVisualDocument(yamlContent: string): VisualConfigValues {
-  const document = parseDocument(yamlContent);
+  const document = parseDocument(yamlContent, {
+    intAsBigInt: true,
+    // Keep the default numeric key comparison, including 1 vs 1.0.
+    uniqueKeys: (a, b) =>
+      a === b || (isScalar(a) && isScalar(b) && ordinaryValue(a) === ordinaryValue(b)),
+  });
   if (document.errors.length > 0) {
     throw new Error(document.errors[0]?.message ?? 'Invalid YAML');
   }
 
-  const parsedRaw: unknown = parseYaml(yamlContent) || {};
-  const preciseParsedRaw: unknown = parseYaml(yamlContent, { intAsBigInt: true }) || {};
-  const parsed = asRecord(parsedRaw) ?? {};
+  // Capture precision-sensitive values before switching this local tree to ordinary numbers.
+  const preciseParsed = asRecord(document.toJS()) ?? {};
+  const preciseCodex = asRecord(readMergedYamlField(document, ['codex']));
+  visit(document, {
+    Scalar(_, node) {
+      if (typeof node.value === 'bigint') node.value = ordinaryValue(node);
+    },
+  });
+  const parsed = asRecord(document.toJS()) ?? {};
   const apiKeyGroups = normalizeClientApiKeyGroups(
     readMergedYamlField(document, ['api-key-groups'])
   );
-  const preciseParsed = asRecord(preciseParsedRaw) ?? parsed;
   // Resolve aliases/merges for this map without changing legacy field readers.
   const oauthRequestScopedErrors =
     normalizeOAuthRequestScopedErrors(readOAuthErrorRulesYaml(document)) ?? {};
@@ -374,7 +390,7 @@ export function readVisualDocument(yamlContent: string): VisualConfigValues {
     network: readNetwork(document, preciseParsed, codex ?? undefined),
     codexUpstreamRequestCompression,
     codexLiveEnabled: codexLiveEnabled ?? false,
-    codexLiveMediaRelay: readCodexLiveMediaYaml(yamlContent),
+    codexLiveMediaRelay: readLiveMedia(preciseCodex),
     codexPassthroughPromptCacheKey: codexPassthroughPromptCacheKey ?? false,
     codexStreamBootstrapBuffering: codexStreamBootstrapBuffering ?? false,
     codexStreamBootstrapTimeout: readCodexStreamTimeout(codex) ?? '',
