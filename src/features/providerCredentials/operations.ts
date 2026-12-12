@@ -69,6 +69,7 @@ export async function patchCredentialEntries(
     headers: 'headers',
     excluded_models: 'excluded-models',
     websockets: 'websockets',
+    'disable-image-generation': 'disable-image-generation',
     request_scoped_errors: 'request-scoped-errors',
   };
   for (const name of names.filter((name) => byName.get(name)?.config_ref)) {

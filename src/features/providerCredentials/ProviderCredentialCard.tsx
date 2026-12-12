@@ -1,3 +1,4 @@
+import { CodexImageGenerationSummary } from '@/components/providers/CodexImageGeneration';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { AuthFileProxyStatus } from '@/features/authFiles/components/AuthFileProxyStatus';
@@ -146,6 +147,14 @@ export function ProviderCredentialCard({
               <span className={styles.metaLabel}>{t('ai_providers.weight_label')}</span>
               <span className={styles.metaValue}>{file.weight}</span>
             </div>
+          )}
+          {ref.kind === 'codex' && (
+            <CodexImageGenerationSummary
+              file={file}
+              className={styles.metaItem}
+              labelClassName={styles.metaLabel}
+              valueClassName={styles.metaValue}
+            />
           )}
           {file.models_count !== undefined && (
             <div className={styles.metaItem}>

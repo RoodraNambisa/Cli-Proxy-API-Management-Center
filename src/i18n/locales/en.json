@@ -6013,6 +6013,29 @@
     "visibility_title": "Live traffic display",
     "visibility_server": "Save to share these settings across browsers connected to this server. Reopen the page or refresh configuration to sync. Both panels are visible by default."
   },
+  "codex_image_policy": {
+    "label": "Credential image policy",
+    "limit": "Global and priority-based restrictions always apply.",
+    "manage_hint": "Set image generation per auth file or API channel. Blocking it in chat keeps the standalone generation and editing endpoints available. Global and priority-based restrictions always apply.",
+    "files": "Manage auth files",
+    "channels": "Manage Codex channels",
+    "upgrade": "Upgrade the backend to configure image generation per credential.",
+    "invalid": "Use false, true, chat or passthrough for disable-image-generation. Remove the field to inherit.",
+    "modes": {
+      "inherit": "Inherit",
+      "false": "Allow images",
+      "chat": "Block in chat only",
+      "true": "Block all images",
+      "passthrough": "Pass tools through"
+    },
+    "hints": {
+      "inherit": "Use the server default.",
+      "false": "Allow chat tools and standalone image endpoints. Lite still checks forced calls.",
+      "chat": "Block image tools in chat and keep /v1/images/generations and /v1/images/edits available.",
+      "true": "Block image tools in chat and both standalone image endpoints.",
+      "passthrough": "Forward the image tools declared by the client. The upstream decides whether forced calls are supported."
+    }
+  },
   "codex_identity": {
     "preview_short": "View policy",
     "title": "Codex identity and sessions",

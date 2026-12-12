@@ -159,3 +159,15 @@ describe('API credential card', () => {
     expect(screen.queryByRole('button', { name: /检测出口 IP/ })).toBeNull();
   });
 });
+
+it('shows an explicitly allowed image policy on a Codex API card', () => {
+  render(
+    <MemoryRouter>
+      <ProviderCredentialCard
+        {...props}
+        file={{...file, capabilities: { disable_image_generation: true }, 'disable-image-generation': false}}
+      />
+    </MemoryRouter>
+  );
+  expect(screen.getByText(i18n.t('codex_image_policy.modes.false'))).toBeTruthy();
+});

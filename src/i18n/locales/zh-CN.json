@@ -6013,6 +6013,29 @@
     "visibility_title": "实时数据显示",
     "visibility_server": "保存后写入服务器配置，所有浏览器共用。重新打开页面或刷新配置后同步；默认显示。"
   },
+  "codex_image_policy": {
+    "label": "凭证生图策略",
+    "limit": "全局和优先级禁图规则始终生效。",
+    "manage_hint": "按认证文件或 API 渠道设置。仅聊天禁图时，独立图片生成和编辑接口仍可用。全局和优先级禁图规则始终生效。",
+    "files": "管理认证文件",
+    "channels": "管理 Codex 渠道",
+    "upgrade": "当前后端不支持按凭证设置生图策略，请先升级后端。",
+    "invalid": "disable-image-generation 只接受 false、true、chat 和 passthrough。删除字段可恢复继承。",
+    "modes": {
+      "inherit": "继承",
+      "false": "允许生图",
+      "chat": "仅聊天禁图",
+      "true": "全部禁图",
+      "passthrough": "透传工具"
+    },
+    "hints": {
+      "inherit": "沿用服务器的默认处理方式。",
+      "false": "允许聊天生图和独立图片接口，仍会检查 Lite 对强制调用的限制。",
+      "chat": "聊天中禁用生图工具，保留 /v1/images/generations 和 /v1/images/edits。",
+      "true": "聊天生图工具和独立图片接口均不可用。",
+      "passthrough": "按客户端声明转发生图工具，由上游判断是否支持强制调用。"
+    }
+  },
   "codex_identity": {
     "preview_short": "查看策略",
     "title": "Codex 身份与会话",

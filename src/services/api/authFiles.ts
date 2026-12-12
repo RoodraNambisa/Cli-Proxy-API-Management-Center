@@ -189,6 +189,7 @@ export type AuthFileFieldsPatch = {
   disable_cooling?: boolean;
   login_method?: 'auto' | 'passkey' | 'password_totp' | 'api798';
   api798_url?: string;
+  'disable-image-generation'?: import('@/utils/codexImageGeneration').CodexImageMode | null;
   codex_fingerprint_mode?: CodexFingerprintMode;
 };
 export type XaiAuthFileFieldsPatch = Partial<Pick<AuthFileFieldsPatch, XaiAuthFileField>>;

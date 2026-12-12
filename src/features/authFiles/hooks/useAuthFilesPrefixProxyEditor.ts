@@ -1,3 +1,10 @@
+import {
+  CODEX_IMAGE_FIELD,
+  codexImageModeFromFile,
+  normalizeCodexImageMode,
+  type CodexImageMode,
+} from '@/utils/codexImageGeneration';
+import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { proxyIPApi } from '@/services/api/proxyIp';
 import {
   emptyGrokModelRouting,
@@ -71,6 +78,7 @@ export type PrefixProxyEditorField =
   | 'disableCooling'
   | 'websockets'
   | 'codexFingerprintMode'
+  | 'disableImageGeneration'
   | 'note'
   | 'headersText'
   | 'loginMethod'
@@ -120,6 +128,8 @@ export type PrefixProxyEditorState = {
   disableCooling: string;
   websockets: boolean;
   codexFingerprintMode: CodexFingerprintMode;
+  disableImageGeneration?: CodexImageMode | null;
+  imagePolicySupported?: boolean;
   codexFingerprintModeTouched: boolean;
   note: string;
   noteTouched: boolean;
@@ -165,6 +175,11 @@ const validateHeadersValue = (value: unknown): AuthFileHeadersErrorKey | null =>
 
 const jsonValuesEqual = (left: unknown, right: unknown): boolean =>
   JSON.stringify(left) === JSON.stringify(right);
+
+const codexImageFieldChanged = (previous: Record<string, unknown>, next: Record<string, unknown>) =>
+  [CODEX_IMAGE_FIELD, 'disable_image_generation'].some(
+    (key) => !jsonValuesEqual(previous[key], next[key])
+  );
 
 export const buildAuthFileFieldsPatch = (
   previous: Record<string, unknown>,
@@ -229,6 +244,9 @@ export const buildAuthFileFieldsPatch = (
   }
   if (!jsonValuesEqual(previous.disable_cooling, next.disable_cooling)) {
     patch.disable_cooling = parseDisableCoolingValue(next.disable_cooling) ?? false;
+  }
+  if (isCodexFile && codexImageFieldChanged(previous, next)) {
+    patch[CODEX_IMAGE_FIELD] = codexImageModeFromFile(next);
   }
   if (isCodexFile && !jsonValuesEqual(previous.websockets, next.websockets)) {
     patch.websockets = readCodexAuthFileWebsockets(next);
@@ -391,6 +409,11 @@ const buildPrefixProxyUpdatedText = (
       else next[key] = policy;
     }
   }
+  if (editor.isCodexFile && editor.touchedFields?.includes('disableImageGeneration')) {
+    delete next.disable_image_generation;
+    if (editor.disableImageGeneration == null) delete next[CODEX_IMAGE_FIELD];
+    else next[CODEX_IMAGE_FIELD] = editor.disableImageGeneration;
+  }
   if (editor.isCodexFile && editor.codexFingerprintModeTouched) {
     next.codex_fingerprint_mode = editor.codexFingerprintMode;
   }
@@ -414,6 +437,12 @@ const readEditorFields = (json: Record<string, unknown>, t: (key: string) => str
   const priority = parsePriorityValue(json.priority);
   const excludedModels = normalizeExcludedModels(json.excluded_models);
   const disableCoolingValue = parseDisableCoolingValue(json.disable_cooling);
+  let disableImageGeneration: CodexImageMode | null = null;
+  try {
+    disableImageGeneration = codexImageModeFromFile(json);
+  } catch {
+    // Preserve unknown values in the source editor until the field is changed.
+  }
   const websocketsValue = readCodexAuthFileWebsockets(json);
   const codexFingerprintMode = normalizeCodexFingerprintMode(json.codex_fingerprint_mode);
   const note = typeof json.note === 'string' ? json.note : '';
@@ -446,6 +475,7 @@ const readEditorFields = (json: Record<string, unknown>, t: (key: string) => str
     excludedModelsText: excludedModels.join('\n'),
     disableCooling: disableCoolingValue === undefined ? '' : disableCoolingValue ? 'true' : 'false',
     websockets: websocketsValue,
+    disableImageGeneration,
     timeContextText: JSON.stringify(json.codex_time_context ?? { mode: 'inherit' }),
     webRegionText: JSON.stringify(json.chatgpt_web_browser_region ?? {}),
     proxyRegionText: JSON.stringify(json.proxy_region ?? {}),
@@ -471,6 +501,7 @@ export function useAuthFilesPrefixProxyEditor(
 ): UseAuthFilesPrefixProxyEditorResult {
   const { disableControls, loadFiles } = options;
   const { t } = useTranslation();
+  const supportsImagePolicy = useCodexImageSupport();
   const showNotification = useNotificationStore((state) => state.showNotification);
 
   const [prefixProxyEditor, setPrefixProxyEditor] = useState<PrefixProxyEditorState | null>(null);
@@ -557,6 +588,7 @@ export function useAuthFilesPrefixProxyEditor(
       proxyBindingError: null,
       fileName: name,
       fileInfoText: JSON.stringify(file, null, 2),
+      imagePolicySupported: supportsImagePolicy || file.capabilities?.disable_image_generation === true,
       isCodexFile,
       isChatGptWebFile,
       isXaiFile,
@@ -720,6 +752,13 @@ export function useAuthFilesPrefixProxyEditor(
         return isChatGptWebLoginMethod(value) ? { ...prev, loginMethod: value } : prev;
       }
       if (field === 'api798Url') return { ...prev, api798Url: String(value) };
+      if (field === 'disableImageGeneration') {
+        if (!prev.imagePolicySupported) return prev;
+        return {
+          ...prev,
+          disableImageGeneration: value === 'inherit' ? null : normalizeCodexImageMode(value),
+        };
+      }
       if (field === 'codexFingerprintMode') {
         return {
           ...prev,
@@ -842,6 +881,16 @@ export function useAuthFilesPrefixProxyEditor(
         const caps = await proxyIPApi.get(connection);
         if (!caps.capabilities.credential_region) throw new Error(t('proxy_ip.upgrade'));
       }
+      if (prefixProxyEditor.isCodexFile && codexImageFieldChanged(original, nextJson)) {
+        if (!prefixProxyEditor.imagePolicySupported) throw new Error(t('codex_image_policy.upgrade'));
+        if (CODEX_IMAGE_FIELD in nextJson && 'disable_image_generation' in nextJson)
+          throw new Error(t('codex_image_policy.invalid'));
+        try {
+          codexImageModeFromFile(nextJson);
+        } catch {
+          throw new Error(t('codex_image_policy.invalid'));
+        }
+      }
       if (prefixProxyEditor.sourceEdited) {
         await authFilesApi.replaceContent(
           name,
@@ -858,6 +907,7 @@ export function useAuthFilesPrefixProxyEditor(
           prefixProxyEditor.isXaiFile
         );
         const result =
+          fieldsPatch[CODEX_IMAGE_FIELD] !== undefined ||
           fieldsPatch.codex_time_context !== undefined ||
           fieldsPatch.chatgpt_web_browser_region !== undefined
             ? await authFilesApi.patchFieldsBatch([name], fieldsPatch, connection)

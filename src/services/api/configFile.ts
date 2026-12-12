@@ -1,3 +1,4 @@
+import { CODEX_IMAGE_FIELD, hasCodexImageCapability, normalizeCodexImageMode } from '@/utils/codexImageGeneration';
 import { IMAGE_REFILL_KEYS, readImageRefillRetries, readImageReturnPartial, supportsImageRefill } from '@/features/chatgptWeb/imageRefill';
 import { IMAGE_AGGREGATION_KEY, readImageAggregationConcurrency, supportsImageAggregation } from '@/features/chatgptWeb/imageAggregation';
 import { readImageUsageMode, readImageUsageModelProfiles, supportsImageUsageProfiles } from '@/features/chatgptWeb/imageUsageProfiles';
@@ -35,7 +36,21 @@ export const configFileApi = {
   } = {}): Promise<void> {
     const profileConnectionAtStart = options.connection ?? apiClient.captureConnection();
     const root = parseDocument(content).toJS();
-    const imageScopeRules = parseDocument(content, { merge: true }).toJS()?.['auth-model-exclusions'];
+    const merged = parseDocument(content, { merge: true }).toJS();
+    const codexChannels = merged?.['codex-api-key'];
+    let needsCredentialImages = false;
+    if (Array.isArray(codexChannels)) {
+      for (const key of codexChannels) {
+        if (key?.[CODEX_IMAGE_FIELD] == null) continue;
+        try {
+          normalizeCodexImageMode(key[CODEX_IMAGE_FIELD]);
+        } catch {
+          throw new Error(i18n.t('codex_image_policy.invalid'));
+        }
+        needsCredentialImages = true;
+      }
+    }
+    const imageScopeRules = merged?.['auth-model-exclusions'];
     const needsImagePriority = Array.isArray(imageScopeRules) && imageScopeRules.some(
       rule => rule && Array.isArray(rule['disable-image-generation-priorities']) &&
         rule['disable-image-generation-priorities'].length > 0
@@ -53,15 +68,26 @@ export const configFileApi = {
       }
       if (!supported) throw new Error(i18n.t('auth_image_priority.upgrade'));
     }
-    const routing = parseDocument(content, { merge: true }).toJS()?.routing;
+    const routing = merged?.routing;
     const needsSpillover = routing?.['session-affinity-capacity-spillover'] !== undefined ||
       Array.isArray(routing?.['priority-overrides']) && routing['priority-overrides'].some((rule: Record<string,unknown>)=>rule?.['session-affinity-capacity-spillover'] !== undefined);
-    const spilloverConnection = needsSpillover ? options.connection ?? apiClient.captureConnection() : undefined;
-    if (spilloverConnection) {
-      const capabilities = await apiClient.getAtConnection<Record<string,unknown>>(spilloverConnection,'/config',{signal:options.signal});
-      if(capabilities['session-affinity-capacity-spillover-supported'] !== true) throw new Error(i18n.t('fill_order.unsupported'));
+    const policyConnection = needsSpillover || needsCredentialImages ? profileConnectionAtStart : undefined;
+    if (policyConnection) {
+      let capabilities: Record<string, unknown> = {};
+      try {
+        capabilities = await apiClient.getAtConnection<Record<string, unknown>>(
+          policyConnection, '/config', { signal: options.signal }
+        );
+      } catch (error) {
+        if (!needsCredentialImages || ![404, 405, 501].includes((error as { status?: number }).status ?? 0))
+          throw error;
+      }
+      if (needsCredentialImages && !hasCodexImageCapability(capabilities))
+        throw new Error(i18n.t('codex_image_policy.upgrade'));
+      if (needsSpillover && capabilities['session-affinity-capacity-spillover-supported'] !== true)
+        throw new Error(i18n.t('fill_order.unsupported'));
     }
-    const imageFormatsRoot = parseDocument(content, { merge: true }).toJS();
+    const imageFormatsRoot = merged;
     const imageUsage = imageFormatsRoot?.['chatgpt-web']?.['image-usage'];
     const previousImageUsage = options.previousContent === undefined ? undefined : parseDocument(options.previousContent, {merge:true}).toJS()?.['chatgpt-web']?.['image-usage'];
     readImageUsageMode(imageUsage?.['estimation-profile']);
@@ -158,7 +184,7 @@ export const configFileApi = {
     const needsRegion = Boolean(
       needsManualRegion || root?.['proxy-ip'] || root?.codex?.['time-context']?.enabled === true
     );
-    const saveConnection = options.connection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? spilloverConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
+    const saveConnection = options.connection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? policyConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
     if (needsRegion) {
       const caps = await apiClient.getAtConnection<{ capabilities?: Record<string, boolean> }>(
         saveConnection!,

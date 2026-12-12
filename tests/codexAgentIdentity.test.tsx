@@ -106,6 +106,21 @@ describe('Codex Agent Identity management', () => {
     ).toBeNull();
   });
 
+  test('shows a chat-only image restriction alongside the OAuth identity', () => {
+    render(
+      <AuthFileCard
+        {...createCardProps({
+          name: 'oauth.json',
+          type: 'codex',
+          auth_mode: 'oauth',
+          capabilities: { disable_image_generation: true },
+          'disable-image-generation': 'chat',
+        })}
+      />
+    );
+    expect(screen.getByText('codex_image_policy.modes.chat')).toBeTruthy();
+  });
+
   test('shows only backend-authorized conversion actions on a Codex card', () => {
     const onConvert = vi.fn();
     render(

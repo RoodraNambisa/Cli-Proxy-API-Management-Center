@@ -1,3 +1,4 @@
+import { CodexImageGenerationSummary } from '@/components/providers/CodexImageGeneration';
 import { CodexIdentityPreview } from '@/features/codexIdentity/CodexIdentityPreview';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
 import type { TrafficSnapshot } from '@/features/traffic/types';
@@ -589,6 +590,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
                   <span>{t('auth_files.codex_identity_mode_label')}</span>
                   <strong>{codexAuthMode.label}</strong>
                 </div>
+                <CodexImageGenerationSummary file={file} className={styles.codexAuthModeSummary} />
                 {codexFingerprintMode && (
                   <div className={styles.codexAuthModeSummary}>
                     <span>{t('auth_files.codex_fingerprint_mode_label')}</span>

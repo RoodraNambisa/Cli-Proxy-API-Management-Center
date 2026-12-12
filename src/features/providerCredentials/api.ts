@@ -12,8 +12,10 @@ export type ProviderKind =
 export type CredentialValues = Record<string, unknown> & {
   models?: Record<string, unknown>[] | null;
   priority?: number | null;
+  'disable-image-generation'?: import('@/utils/codexImageGeneration').CodexImageMode | null;
 };
 export type CredentialDetail = {
+  capabilities?: { disable_image_generation?: boolean };
   keys?: { id: string; name: string; disabled: boolean }[];
   id: string;
   kind: ProviderKind;

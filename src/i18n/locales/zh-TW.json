@@ -6007,6 +6007,29 @@
     "visibility_title": "即時資料顯示",
     "visibility_server": "儲存後寫入伺服器設定，所有瀏覽器共用。重新開啟頁面或重新整理設定後同步；預設顯示。"
   },
+  "codex_image_policy": {
+    "label": "憑證生圖策略",
+    "limit": "全域及優先順序的禁圖規則一律生效。",
+    "manage_hint": "依認證檔案或 API 通道設定。僅聊天禁圖時，獨立圖片生成與編輯端點仍可使用。全域及優先順序的禁圖規則一律生效。",
+    "files": "管理認證檔案",
+    "channels": "管理 Codex 通道",
+    "upgrade": "目前的後端不支援依憑證設定生圖策略，請先升級後端。",
+    "invalid": "disable-image-generation 僅接受 false、true、chat 和 passthrough。刪除欄位可恢復繼承。",
+    "modes": {
+      "inherit": "繼承",
+      "false": "允許生圖",
+      "chat": "僅聊天禁圖",
+      "true": "全部禁圖",
+      "passthrough": "原樣轉送工具"
+    },
+    "hints": {
+      "inherit": "沿用伺服器的預設處理方式。",
+      "false": "允許聊天生圖與獨立圖片端點，仍會檢查 Lite 的強制呼叫限制。",
+      "chat": "聊天中停用生圖工具，保留 /v1/images/generations 和 /v1/images/edits。",
+      "true": "停用聊天生圖工具與獨立圖片端點。",
+      "passthrough": "依用戶端宣告轉送生圖工具，由上游判斷是否支援強制呼叫。"
+    }
+  },
   "codex_identity": {
     "preview_short": "查看策略",
     "title": "Codex 身分與工作階段",

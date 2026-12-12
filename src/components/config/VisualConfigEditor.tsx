@@ -1,3 +1,4 @@
+import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { ChatGptWebImageRefill } from '@/features/chatgptWeb/components/ChatGptWebImageRefill';
 import { ChatGptWebImageAggregation } from '@/features/chatgptWeb/components/ChatGptWebImageAggregation';
 import { ChatGptWebGIFAspectRatio } from '@/features/chatgptWeb/components/ChatGptWebGIFAspectRatio';
@@ -1106,6 +1107,7 @@ export function VisualConfigEditor({
   );
   const codexIdentitySupported = useCodexIdentitySupport();
   const spilloverSupported = useConfigStore(state => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true);
+  const credentialImagesSupported = useCodexImageSupport();
   const imagePrioritySupported = useConfigStore(state => state.config?.raw?.[AUTH_IMAGE_PRIORITY_CAPABILITY] === true);
   const routingAdmission = values.routingAdmission ?? defaultRoutingAdmission();
   const routingPerAuthRequestLimitError = getValidationMessage(
@@ -1977,6 +1979,7 @@ export function VisualConfigEditor({
     if (!normalizedConfigSearchQuery) return [];
     const pageMap = new Map(pages.map((page) => [page.id, page]));
     return CONFIG_SEARCH_DEFINITIONS.flatMap((item) => {
+      if (!credentialImagesSupported && item.id === 'config-codex-credential-images') return [];
       if (!streamTimeoutSupported && item.id === 'config-codex-stream-timeout') return [];
       if (!steeringSupported && item.id === 'config-codex-response-steering') return [];
       const page = pageMap.get(item.pageId);
@@ -1993,7 +1996,7 @@ export function VisualConfigEditor({
     })
       .sort((a, b) => a.rank - b.rank || (a.rank === 3 ? b.yamlKey.length - a.yamlKey.length : 0))
       .slice(0, 12);
-  }, [normalizedConfigSearchQuery, pages, steeringSupported, streamTimeoutSupported, t]);
+  }, [normalizedConfigSearchQuery, pages, steeringSupported, streamTimeoutSupported, credentialImagesSupported, t]);
 
   const mobilePageOptions = pages.map((page) => {
     const status = [
@@ -3743,9 +3746,22 @@ export function VisualConfigEditor({
                 </PageGroup>
                 <PageGroup active={activePageId === 'provider-codex'}>
                   <SettingsDisclosure id="config-codex-image-tool" title={t('config_management.visual.sections.auth.disabled_image_tool_policy')} description={t('config_management.visual.sections.auth.disabled_image_tool_policy_desc')}
-                    focusTarget={focusTarget} targetIds={[]}
+                    focusTarget={focusTarget} targetIds={['config-codex-credential-images']}
                     dirty={hasDirtyConfigField(dirtyFields, ['disabledImageGenerationToolFallback', 'disabledImageGenerationToolAction', 'disabledImageGenerationToolError'])} errorCount={countErrors(['disabledImageGenerationToolError.statusCode'])}
                   >
+                    {credentialImagesSupported && (
+                      <div id="config-codex-credential-images">
+                        <ConfigHelp title={t('codex_image_policy.label')} text={t('codex_image_policy.manage_hint')} />
+                        <div className={styles.providerHubActions}>
+                          <Button type="button" variant="secondary" size="sm" onClick={() => navigate('/auth-files?provider=codex')}>
+                            {t('codex_image_policy.files')}<IconExternalLink size={14} />
+                          </Button>
+                          <Button type="button" variant="secondary" size="sm" onClick={() => navigate('/ai-providers?provider=codex&section=image-generation')}>
+                            {t('codex_image_policy.channels')}<IconExternalLink size={14} />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                     <ToggleRow
                       title={t(
                         'config_management.visual.sections.auth.disabled_image_tool_fallback'
