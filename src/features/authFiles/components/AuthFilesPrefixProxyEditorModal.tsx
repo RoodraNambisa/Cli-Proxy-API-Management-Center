@@ -1,3 +1,6 @@
+import { useConfigStore } from '@/stores/useConfigStore';
+import { canEditCredentialAliases, credentialAliasCapability } from '../credentialAliases';
+import { CredentialAliasesEditor } from './CredentialAliasesEditor';
 import {
   ProxyRegionFields,
   useProxyRegionCapability,
@@ -38,6 +41,7 @@ export type AuthFilesPrefixProxyEditorModalProps = {
 };
 
 export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEditorModalProps) {
+  const aliasesSupported = useConfigStore((state) => state.config?.raw?.[credentialAliasCapability] === true);
   const regionSupported = useProxyRegionCapability();
   const { t } = useTranslation();
   const { disableControls, editor, updatedText, dirty, onClose, onCopyText, onSave, onChange } =
@@ -329,6 +333,13 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                     disabled={disableControls || editor.saving || !editor.json}
                     onChange={(e) => onChange('priority', e.target.value)}
                   />
+                  {aliasesSupported && canEditCredentialAliases(editor.json) && (
+                    <CredentialAliasesEditor
+                      rows={editor.modelAliases ?? []}
+                      disabled={disableControls || editor.saving || !editor.json}
+                      onChange={(modelAliases) => onChange('modelAliases', { modelAliases })}
+                    />
+                  )}
                   <div className="form-group">
                     <label>{t('auth_files.excluded_models_label')}</label>
                     <textarea

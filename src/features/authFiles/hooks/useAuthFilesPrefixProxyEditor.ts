@@ -1,3 +1,7 @@
+import {
+  aliasesInvalid, credentialAliasCapability, readCredentialAliases, serializeAliases,
+  type CredentialAlias,
+} from '../credentialAliases';
 import { proxyIPApi } from '@/services/api/proxyIp';
 import {
   emptyGrokModelRouting,
@@ -67,6 +71,7 @@ export type PrefixProxyEditorField =
   | 'priority'
   | 'weight'
   | 'requestScopedErrors'
+  | 'modelAliases'
   | 'excludedModelsText'
   | 'disableCooling'
   | 'websockets'
@@ -80,6 +85,7 @@ export type PrefixProxyEditorFieldValue =
   | string
   | boolean
   | RequestScopedErrorRule[]
+  | { modelAliases: CredentialAlias[] }
   | GrokModelRoutingDraft;
 
 export type PrefixProxyEditorState = {
@@ -116,6 +122,7 @@ export type PrefixProxyEditorState = {
   weightTouched: boolean;
   requestScopedErrors: RequestScopedErrorRule[];
   requestScopedErrorsTouched: boolean;
+  modelAliases?: CredentialAlias[];
   excludedModelsText: string;
   disableCooling: string;
   websockets: boolean;
@@ -224,6 +231,10 @@ export const buildAuthFileFieldsPatch = (
   if (!jsonValuesEqual(previous.headers, next.headers)) {
     patch.headers = isRecordObject(next.headers) ? (next.headers as AuthFileHeaders) : {};
   }
+  if (!jsonValuesEqual(previous.model_aliases, next.model_aliases) ||
+      !jsonValuesEqual(previous['model-aliases'], next['model-aliases'])) {
+    patch.model_aliases = serializeAliases(readCredentialAliases(next));
+  }
   if (!jsonValuesEqual(previous.excluded_models, next.excluded_models)) {
     patch.excluded_models = normalizeExcludedModels(next.excluded_models);
   }
@@ -330,6 +341,12 @@ const buildPrefixProxyUpdatedText = (
     } else if ('priority' in next) {
       delete next.priority;
     }
+  }
+  if (editor.touchedFields?.includes('modelAliases')) {
+    const aliases = serializeAliases(editor.modelAliases ?? []);
+    delete next['model-aliases'];
+    if (aliases.length) next.model_aliases = aliases;
+    else delete next.model_aliases;
   }
   if (editor.touchedFields?.includes('excludedModelsText')) {
     const excludedModels = parseExcludedModelsText(editor.excludedModelsText);
@@ -443,6 +460,7 @@ const readEditorFields = (json: Record<string, unknown>, t: (key: string) => str
     weightTouched: false,
     requestScopedErrors,
     requestScopedErrorsTouched: false,
+    modelAliases: readCredentialAliases(json),
     excludedModelsText: excludedModels.join('\n'),
     disableCooling: disableCoolingValue === undefined ? '' : disableCoolingValue ? 'true' : 'false',
     websockets: websocketsValue,
@@ -486,6 +504,8 @@ export function useAuthFilesPrefixProxyEditor(
     prefixProxyEditor?.jsonError ||
     prefixProxyEditor?.proxyBindingError ||
     hasBlockingWeightError ||
+    (prefixProxyEditor?.touchedFields?.includes('modelAliases') &&
+      aliasesInvalid(prefixProxyEditor.modelAliases ?? [])) ||
     (prefixProxyEditor?.grokRoutingTouched &&
       prefixProxyEditor.grokRouting &&
       grokModelRoutingError(prefixProxyEditor.grokRouting)) ||
@@ -701,6 +721,9 @@ export function useAuthFilesPrefixProxyEditor(
       if (field === 'proxyUrl') return { ...prev, proxyUrl: String(value) };
       if (field === 'weight') return { ...prev, weight: String(value), weightTouched: true };
       if (field === 'priority') return { ...prev, priority: String(value) };
+      if (field === 'modelAliases' && typeof value === 'object' && 'modelAliases' in value) {
+        return { ...prev, modelAliases: value.modelAliases };
+      }
       if (field === 'excludedModelsText') return { ...prev, excludedModelsText: String(value) };
       if (field === 'disableCooling') return { ...prev, disableCooling: String(value) };
       if (field === 'note') return { ...prev, note: String(value), noteTouched: true };
@@ -842,6 +865,16 @@ export function useAuthFilesPrefixProxyEditor(
         const caps = await proxyIPApi.get(connection);
         if (!caps.capabilities.credential_region) throw new Error(t('proxy_ip.upgrade'));
       }
+      if (['model_aliases', 'model-aliases'].some((key) => !jsonValuesEqual(original[key], nextJson[key]))) {
+        if (aliasesInvalid(readCredentialAliases(nextJson))) {
+          throw new Error(t('oauth_model_alias.credential_invalid'));
+        }
+        const capabilities = await apiClient.getAtConnection<Record<string, unknown>>(connection, '/config');
+        if (capabilities[credentialAliasCapability] !== true) {
+          throw new Error(t('oauth_model_alias.credential_upgrade'));
+        }
+        if (editorRequest.current !== request) return;
+      }
       if (prefixProxyEditor.sourceEdited) {
         await authFilesApi.replaceContent(
           name,
@@ -858,6 +891,7 @@ export function useAuthFilesPrefixProxyEditor(
           prefixProxyEditor.isXaiFile
         );
         const result =
+          fieldsPatch.model_aliases !== undefined ||
           fieldsPatch.codex_time_context !== undefined ||
           fieldsPatch.chatgpt_web_browser_region !== undefined
             ? await authFilesApi.patchFieldsBatch([name], fieldsPatch, connection)

@@ -186,6 +186,7 @@ export type AuthFileFieldsPatch = {
   using_api?: boolean;
   websockets?: boolean;
   excluded_models?: string[];
+  model_aliases?: import('@/features/authFiles/credentialAliases').CredentialAlias[];
   disable_cooling?: boolean;
   login_method?: 'auto' | 'passkey' | 'password_totp' | 'api798';
   api798_url?: string;
