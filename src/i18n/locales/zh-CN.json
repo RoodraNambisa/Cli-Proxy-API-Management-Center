@@ -39,6 +39,8 @@
     "upgrade": "当前后端不支持按优先级限定禁图范围，请先升级后端，避免忽略范围后扩大禁图对象。"
   },
   "codex_client_tools": {
+    "instructions": "允许复用会话指令",
+    "instructions_hint": "首次请求携带 instructions 并将 client_metadata.cpa_session_instructions 设为 start，之后用 reuse。调用方、Session-Id、凭证和模型须一致。基线保留 24 小时，最多 512 条，每条不超过 32 KiB。",
     "title": "客户端工具与搜索历史",
     "description": "设置 Codex 客户端可发现的工具和搜索结果保留时间。",
     "search": "声明工具搜索能力",

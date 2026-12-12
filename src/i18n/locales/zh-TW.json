@@ -44,6 +44,8 @@
     "upgrade": "目前後端不支援按優先級限定禁圖範圍，請先升級後端，避免忽略範圍後擴大禁圖對象。"
   },
   "codex_client_tools": {
+    "instructions": "允許重用工作階段指令",
+    "instructions_hint": "首次請求附上 instructions 並將 client_metadata.cpa_session_instructions 設為 start，之後用 reuse。呼叫端、Session-Id、憑證與模型須相同。基準指令保留 24 小時，最多 512 筆，每筆不超過 32 KiB。",
     "title": "用戶端工具與搜尋歷史",
     "description": "設定 Codex 用戶端可探索的工具與搜尋結果保留時間。",
     "search": "宣告工具搜尋能力",

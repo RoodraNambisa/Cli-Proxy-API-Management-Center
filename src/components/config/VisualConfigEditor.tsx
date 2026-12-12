@@ -1103,6 +1103,7 @@ export function VisualConfigEditor({
   const clientRaw = useConfigStore((state) => state.config?.raw);
   const showToolSearch = clientToolSupported(clientRaw, 'toolSearch');
   const showApplyPatch = clientToolSupported(clientRaw, 'applyPatch');
+  const showSessionInstructions = clientToolSupported(clientRaw, 'disableSessionInstructions');
   const showSearchCache = clientToolSupported(clientRaw, 'cacheEnabled');
   const clientTools = values.codexClientTools;
   const changeClientTools = (patch: Partial<CodexClientTools>) =>
@@ -1982,6 +1983,7 @@ export function VisualConfigEditor({
     return CONFIG_SEARCH_DEFINITIONS.flatMap((item) => {
       if (item.id === 'config-codex-tool-search' && !showToolSearch) return [];
       if (item.id === 'config-codex-apply-patch' && !showApplyPatch) return [];
+      if (item.id === 'config-codex-session-instructions' && !showSessionInstructions) return [];
       if (item.id === 'config-codex-search-cache' && !showSearchCache) return [];
       const page = pageMap.get(item.pageId);
       if (!page) return [];
@@ -1997,7 +1999,7 @@ export function VisualConfigEditor({
     })
       .sort((a, b) => a.rank - b.rank || (a.rank === 3 ? b.yamlKey.length - a.yamlKey.length : 0))
       .slice(0, 12);
-  }, [normalizedConfigSearchQuery, pages, t, showToolSearch, showApplyPatch, showSearchCache]);
+  }, [normalizedConfigSearchQuery, pages, t, showToolSearch, showApplyPatch, showSearchCache, showSessionInstructions]);
 
   const mobilePageOptions = pages.map((page) => {
     const status = [
@@ -5559,14 +5561,14 @@ export function VisualConfigEditor({
                   </SettingsDisclosure>
                 </PageGroup>
 
-                {(showToolSearch || showApplyPatch || showSearchCache) && (
+                {(showToolSearch || showApplyPatch || showSearchCache || showSessionInstructions) && (
                   <PageGroup active={activePageId === 'provider-codex'}>
                     <SettingsDisclosure
                       id="config-codex-client-tools"
                       title={t('codex_client_tools.title')}
                       description={t('codex_client_tools.description')}
                       focusTarget={focusTarget}
-                      targetIds={['config-codex-tool-search', 'config-codex-apply-patch', 'config-codex-search-cache']}
+                      targetIds={['config-codex-tool-search', 'config-codex-apply-patch', 'config-codex-search-cache', 'config-codex-session-instructions']}
                       dirty={hasDirtyConfigField(dirtyFields, ['codexClientTools'])}
                       errorCount={countErrors(['codexClientTools.cacheTTL', 'codexClientTools.cacheLimit'])}
                     >
@@ -5585,6 +5587,14 @@ export function VisualConfigEditor({
                               description={t('codex_client_tools.patch_hint')}
                               checked={clientTools.applyPatch} disabled={disabled}
                               onChange={(applyPatch) => changeClientTools({ applyPatch })} />
+                          </div>
+                        )}
+                        {showSessionInstructions && (
+                          <div id="config-codex-session-instructions">
+                            <ToggleRow title={t('codex_client_tools.instructions')}
+                              description={t('codex_client_tools.instructions_hint')}
+                              checked={!clientTools.disableSessionInstructions} disabled={disabled}
+                              onChange={(enabled) => changeClientTools({ disableSessionInstructions: !enabled })} />
                           </div>
                         )}
                         {showSearchCache && (

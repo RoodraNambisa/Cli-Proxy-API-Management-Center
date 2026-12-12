@@ -780,6 +780,13 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     aliases: ['apply_patch', 'freeform'],
   },
   {
+    id: 'config-codex-session-instructions',
+    pageId: 'provider-codex',
+    labelKey: 'codex_client_tools.instructions',
+    yamlKeys: ['client.codex.disable-session-instructions'],
+    aliases: ['cpa_session_instructions', 'start', 'reuse', '会话指令'],
+  },
+  {
     id: 'config-codex-search-cache',
     pageId: 'provider-codex',
     labelKey: 'codex_client_tools.cache',

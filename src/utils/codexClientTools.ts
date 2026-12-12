@@ -2,6 +2,7 @@ import { isAlias, isMap, type Document } from 'yaml';
 import { detachErrorRuleAliases, readMergedYamlField } from './requestScopedErrorsYaml';
 
 export const defaultClientTools = {
+  disableSessionInstructions: false,
   applyPatch: false,
   toolSearch: false,
   cacheEnabled: false,
@@ -10,6 +11,7 @@ export const defaultClientTools = {
 };
 export type CodexClientTools = typeof defaultClientTools;
 const fields = {
+  disableSessionInstructions: 'disable-session-instructions',
   applyPatch: 'enable-apply-patch',
   toolSearch: 'enable-tool-search',
   cacheEnabled: 'web-search-result-cache.enabled',
@@ -31,7 +33,10 @@ export function clientToolSupported(raw: unknown, field: keyof CodexClientTools)
 export function readClientTools(client: unknown): CodexClientTools {
   const data = record(record(client).codex);
   const cache = record(data['web-search-result-cache']);
-  const flag = (field: 'applyPatch' | 'toolSearch' | 'cacheEnabled', value: unknown) => {
+  const flag = (
+    field: 'applyPatch' | 'toolSearch' | 'cacheEnabled' | 'disableSessionInstructions',
+    value: unknown
+  ) => {
     if (value == null) return false;
     if (typeof value !== 'boolean')
       throw new Error('client.codex.' + fields[field] + ' must be a boolean');
@@ -42,6 +47,10 @@ export function readClientTools(client: unknown): CodexClientTools {
   if (cache.limit != null && !Number.isInteger(cache.limit))
     throw new Error('client.codex.web-search-result-cache.limit must be an integer');
   return {
+    disableSessionInstructions: flag(
+      'disableSessionInstructions',
+      data[fields.disableSessionInstructions]
+    ),
     applyPatch: flag('applyPatch', data[fields.applyPatch]),
     toolSearch: flag('toolSearch', data[fields.toolSearch]),
     cacheEnabled: flag('cacheEnabled', cache.enabled),

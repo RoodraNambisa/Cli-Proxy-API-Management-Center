@@ -123,3 +123,34 @@ test('rejects invalid duration and capacity', () => {
     expect(errors['codexClientTools.cacheLimit']).toBe('codex_cache_limit');
   }
 });
+
+test('session instruction support is independent and uses the inverse disable flag', () => {
+  const raw = { client: { codex: { 'disable-session-instructions': false } } };
+  useConfigStore.setState({ config: normalizeConfigResponse(raw) });
+  const { result } = renderHook(() => useVisualConfig());
+  const original = 'client:\n  codex:\n    enable-tool-search: true\n';
+  act(() => {
+    result.current.loadVisualValuesFromYaml(original);
+  });
+  const values = result.current.visualValues;
+  render(
+    <MemoryRouter initialEntries={['/config?section=config-codex-session-instructions']}>
+      <VisualConfigEditor
+        values={values}
+        baselineValues={values}
+        onChange={result.current.setVisualValues}
+      />
+    </MemoryRouter>
+  );
+  const control = screen.getByRole('checkbox', {
+    name: 'codex_client_tools.instructions',
+  }) as HTMLInputElement;
+  expect(control.checked).toBe(true);
+  fireEvent.click(control);
+  expect(parse(result.current.applyVisualChangesToYaml(original)).client.codex).toEqual({
+    'enable-tool-search': true,
+    'disable-session-instructions': true,
+  });
+  for (const locale of [en, ru, zhCN, zhTW])
+    expect(locale.codex_client_tools.instructions_hint).toContain('cpa_session_instructions');
+});

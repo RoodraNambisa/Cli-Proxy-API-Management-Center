@@ -39,6 +39,8 @@
     "upgrade": "Upgrade the backend before saving image priority scopes. This backend would ignore the scope and disable images for all matches."
   },
   "codex_client_tools": {
+    "instructions": "Allow session instructions",
+    "instructions_hint": "Send client_metadata.cpa_session_instructions as start with instructions, then reuse with the same Session-Id, caller, credential and model. The server stores up to 512 baselines of 32 KiB for 24 hours.",
     "title": "Client tools and search history",
     "description": "Choose tools and a retention period for web results.",
     "search": "Advertise tool search",
