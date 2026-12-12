@@ -1,5 +1,3 @@
-import { apiKeyNamesEqual } from '@/utils/apiKeyGroups';
-import { writeApiKeyNamesYaml } from '@/utils/apiKeyNamesYaml';
 import {
   docHas,
   ensureMapInDoc,
@@ -8,93 +6,78 @@ import {
   setStringInDoc,
   setIntFromStringInDoc,
 } from '@/features/config/document/yaml';
-import {
-  splitApiKeysText,
-  syncApiKeyGroupsInDoc,
-  deleteLegacyApiKeysProvider,
-} from '@/features/config/document/apiKeys';
+import { writeApiKeysInDoc } from '@/features/config/document/apiKeys';
 import { serializeCodexCustomModelsForYaml } from '@/features/config/document/modelCatalog';
 import { type WriteContext } from '@/features/config/document/writeContext';
 
-export function writeAccess({ doc, values, baselineValues, currentYaml }: WriteContext) {
-  setStringInDoc(doc, ['host'], values.host);
-  setIntFromStringInDoc(doc, ['port'], values.port);
+export function writeAccess(context: WriteContext) {
+  const { doc, values, dirtyFields } = context;
+  if (dirtyFields.has('host')) setStringInDoc(doc, ['host'], values.host);
+  if (dirtyFields.has('port')) setIntFromStringInDoc(doc, ['port'], values.port);
 
-  if (docHas(doc, ['tls']) || values.tlsEnable || values.tlsCert.trim() || values.tlsKey.trim()) {
+  if (dirtyFields.has('tlsEnable') || dirtyFields.has('tlsCert') || dirtyFields.has('tlsKey')) {
     ensureMapInDoc(doc, ['tls']);
-    setBooleanInDoc(doc, ['tls', 'enable'], values.tlsEnable);
-    setStringInDoc(doc, ['tls', 'cert'], values.tlsCert);
-    setStringInDoc(doc, ['tls', 'key'], values.tlsKey);
+    if (dirtyFields.has('tlsEnable')) setBooleanInDoc(doc, ['tls', 'enable'], values.tlsEnable);
+    if (dirtyFields.has('tlsCert')) setStringInDoc(doc, ['tls', 'cert'], values.tlsCert);
+    if (dirtyFields.has('tlsKey')) setStringInDoc(doc, ['tls', 'key'], values.tlsKey);
     deleteIfMapEmpty(doc, ['tls']);
   }
 
   if (
-    docHas(doc, ['remote-management']) ||
-    values.rmAllowRemote ||
-    values.rmSecretKey.trim() ||
-    values.rmDisableControlPanel ||
-    values.rmAuthFilesPagination ||
-    values.rmLiveLogs ||
-    values.rmDiagnosticsDetailLevel !== 'safe' ||
-    values.rmAccessPath.trim() ||
-    values.rmPanelRepo.trim()
+    dirtyFields.has('rmAllowRemote') ||
+    dirtyFields.has('rmSecretKey') ||
+    dirtyFields.has('rmDisableControlPanel') ||
+    dirtyFields.has('rmAuthFilesPagination') ||
+    dirtyFields.has('rmLiveLogs') ||
+    dirtyFields.has('rmDiagnosticsDetailLevel') ||
+    dirtyFields.has('rmAccessPath') ||
+    dirtyFields.has('rmPanelRepo')
   ) {
-    ensureMapInDoc(doc, ['remote-management']);
-    setBooleanInDoc(doc, ['remote-management', 'allow-remote'], values.rmAllowRemote);
-    setStringInDoc(doc, ['remote-management', 'secret-key'], values.rmSecretKey);
-    setBooleanInDoc(
-      doc,
-      ['remote-management', 'disable-control-panel'],
-      values.rmDisableControlPanel
-    );
-    ensureMapInDoc(doc, ['remote-management', 'auth-files-pagination']);
-    setBooleanInDoc(
-      doc,
-      ['remote-management', 'auth-files-pagination', 'enabled'],
-      values.rmAuthFilesPagination
-    );
-    ensureMapInDoc(doc, ['remote-management', 'live-logs']);
-    setBooleanInDoc(doc, ['remote-management', 'live-logs', 'enabled'], values.rmLiveLogs);
-    ensureMapInDoc(doc, ['remote-management', 'diagnostics']);
-    setStringInDoc(
-      doc,
-      ['remote-management', 'diagnostics', 'detail-level'],
-      values.rmDiagnosticsDetailLevel
-    );
-    setStringInDoc(doc, ['remote-management', 'access-path'], values.rmAccessPath);
-    setStringInDoc(doc, ['remote-management', 'panel-github-repository'], values.rmPanelRepo);
-    if (docHas(doc, ['remote-management', 'panel-repo'])) {
-      doc.deleteIn(['remote-management', 'panel-repo']);
+    const root = 'remote-management';
+    ensureMapInDoc(doc, [root]);
+    if (dirtyFields.has('rmAllowRemote')) {
+      setBooleanInDoc(doc, [root, 'allow-remote'], values.rmAllowRemote);
     }
-    deleteIfMapEmpty(doc, ['remote-management']);
+    if (dirtyFields.has('rmSecretKey'))
+      setStringInDoc(doc, [root, 'secret-key'], values.rmSecretKey);
+    if (dirtyFields.has('rmDisableControlPanel')) {
+      setBooleanInDoc(doc, [root, 'disable-control-panel'], values.rmDisableControlPanel);
+    }
+    if (dirtyFields.has('rmAuthFilesPagination')) {
+      ensureMapInDoc(doc, [root, 'auth-files-pagination']);
+      doc.setIn([root, 'auth-files-pagination', 'enabled'], values.rmAuthFilesPagination);
+    }
+    if (dirtyFields.has('rmLiveLogs')) {
+      // Move the existing map with its options when editing legacy liveLogs.
+      if (!docHas(doc, [root, 'live-logs']) && docHas(doc, [root, 'liveLogs'])) {
+        doc.setIn([root, 'live-logs'], doc.getIn([root, 'liveLogs'], true));
+        doc.deleteIn([root, 'liveLogs']);
+      }
+      ensureMapInDoc(doc, [root, 'live-logs']);
+      doc.setIn([root, 'live-logs', 'enabled'], values.rmLiveLogs);
+    }
+    if (dirtyFields.has('rmDiagnosticsDetailLevel')) {
+      ensureMapInDoc(doc, [root, 'diagnostics']);
+      setStringInDoc(doc, [root, 'diagnostics', 'detail-level'], values.rmDiagnosticsDetailLevel);
+      doc.deleteIn([root, 'diagnostics', 'detailLevel']);
+    }
+    if (dirtyFields.has('rmAccessPath')) {
+      setStringInDoc(doc, [root, 'access-path'], values.rmAccessPath);
+      doc.deleteIn([root, 'accessPath']);
+    }
+    if (dirtyFields.has('rmPanelRepo')) {
+      setStringInDoc(doc, [root, 'panel-github-repository'], values.rmPanelRepo);
+      doc.deleteIn([root, 'panel-repo']);
+    }
+    deleteIfMapEmpty(doc, [root]);
   }
 
-  setStringInDoc(doc, ['auth-dir'], values.authDir);
-  const apiKeys = splitApiKeysText(values.apiKeysText);
-  if (apiKeys.length > 0) {
-    doc.setIn(['api-keys'], apiKeys);
-  } else if (docHas(doc, ['api-keys'])) {
-    doc.deleteIn(['api-keys']);
+  if (dirtyFields.has('authDir')) setStringInDoc(doc, ['auth-dir'], values.authDir);
+  if (dirtyFields.has('apiKeysText') || dirtyFields.has('apiKeyNames')) {
+    writeApiKeysInDoc(context);
   }
-  if (values.apiKeysText !== baselineValues.apiKeysText) {
-    syncApiKeyGroupsInDoc(doc, currentYaml, splitApiKeysText(baselineValues.apiKeysText), apiKeys);
-  }
-  if (!apiKeyNamesEqual(values.apiKeyNames, baselineValues.apiKeyNames)) {
-    writeApiKeyNamesYaml(
-      doc,
-      splitApiKeysText(baselineValues.apiKeysText),
-      apiKeys,
-      baselineValues.apiKeyNames,
-      values.apiKeyNames
-    );
-  }
-  deleteLegacyApiKeysProvider(doc);
 
-  if (
-    docHas(doc, ['codex-custom-models']) ||
-    docHas(doc, ['codexCustomModels']) ||
-    values.codexCustomModels.length > 0
-  ) {
+  if (dirtyFields.has('codexCustomModels')) {
     if (values.codexCustomModels.length > 0) {
       doc.setIn(
         ['codex-custom-models'],

@@ -1,465 +1,444 @@
-import { isSeq, type YAMLMap } from 'yaml';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { isMap, isScalar, isSeq } from 'yaml';
 import {
-  docHas,
-  ensureMapInDoc,
+  areStringArraysEqual,
   deleteIfMapEmpty,
-  setStringInDoc,
+  ensureMapInDoc,
+  normalizeStringListItems,
   setIntFromStringInDoc,
   setNumberFromStringInDoc,
-  normalizeStringListItems,
-  areStringArraysEqual,
+  setStringInDoc,
+  type YamlDocument,
+  type YamlPath,
 } from '@/features/config/document/yaml';
-import {
-  writeNativeImageEndpointInDoc,
-  areNativeImagesEqual,
-} from '@/features/config/document/images';
-import { type WriteContext } from '@/features/config/document/writeContext';
+import type { WriteContext } from '@/features/config/document/writeContext';
+import type { NativeImageEndpointVisualConfig } from '@/types/visualConfig';
 
-export function writeImages({ doc, values, dirtyFields }: WriteContext) {
-  const imagesDefaults = DEFAULT_VISUAL_VALUES.images;
-  const imagesDefined =
-    Object.keys(values.chatgptWebModelOutputFormats).length > 0 ||
-    docHas(doc, ['images']) ||
-    values.images.codexModel !== imagesDefaults.codexModel ||
-    values.images.codexRequestTimeoutSeconds !== imagesDefaults.codexRequestTimeoutSeconds ||
-    values.images.imageModel !== imagesDefaults.imageModel ||
-    !areStringArraysEqual(values.images.imageModels, imagesDefaults.imageModels) ||
-    !areStringArraysEqual(
-      values.chatgptWebImageModels,
-      DEFAULT_VISUAL_VALUES.chatgptWebImageModels
-    ) ||
-    values.images.enableFreePlanImageModel !== imagesDefaults.enableFreePlanImageModel ||
-    values.images.enableNAggregation !== imagesDefaults.enableNAggregation ||
-    values.images.enableStreamFlush !== imagesDefaults.enableStreamFlush ||
-    values.images.overrideResponseFormatUrl !== imagesDefaults.overrideResponseFormatUrl ||
-    values.images.responseFormatUrlDataUrl !== imagesDefaults.responseFormatUrlDataUrl ||
-    values.images.overrideTransparentBackground !== imagesDefaults.overrideTransparentBackground ||
-    values.images.overrideInputFidelity !== imagesDefaults.overrideInputFidelity ||
-    values.images.unsupportedStatusCode !== imagesDefaults.unsupportedStatusCode ||
-    values.images.streamFlushIntervalMs !== imagesDefaults.streamFlushIntervalMs ||
-    values.images.streamFlushMinBytes !== imagesDefaults.streamFlushMinBytes ||
-    values.chatgptWebImageUpstreamModel !== DEFAULT_VISUAL_VALUES.chatgptWebImageUpstreamModel ||
-    values.chatgptWebImageReasoningMode !== DEFAULT_VISUAL_VALUES.chatgptWebImageReasoningMode ||
-    values.chatgptWebIgnoreUnsupportedImageParams !==
-      DEFAULT_VISUAL_VALUES.chatgptWebIgnoreUnsupportedImageParams ||
-    values.chatgptWebSanitizeErrorResponses !==
-      DEFAULT_VISUAL_VALUES.chatgptWebSanitizeErrorResponses ||
-    values.chatgptWebAutoCleanupLibraryOnFull !==
-      DEFAULT_VISUAL_VALUES.chatgptWebAutoCleanupLibraryOnFull ||
-    values.chatgptWebNormalizeMismatchedImageMime !==
-      DEFAULT_VISUAL_VALUES.chatgptWebNormalizeMismatchedImageMime ||
-    values.chatgptWebRemoteImageUrlEnabled !==
-      DEFAULT_VISUAL_VALUES.chatgptWebRemoteImageUrlEnabled ||
-    values.chatgptWebRemoteImageUrlDownloadMode !==
-      DEFAULT_VISUAL_VALUES.chatgptWebRemoteImageUrlDownloadMode ||
-    values.chatgptWebNormalizeRemoteImageMime !==
-      DEFAULT_VISUAL_VALUES.chatgptWebNormalizeRemoteImageMime ||
-    values.chatgptWebAdaptSizeToAspectRatio !==
-      DEFAULT_VISUAL_VALUES.chatgptWebAdaptSizeToAspectRatio ||
-    values.chatgptWebGIFAllowAspectRatioMismatch !==
-      DEFAULT_VISUAL_VALUES.chatgptWebGIFAllowAspectRatioMismatch ||
-    values.chatgptWebGIFAspectRatioMaxErrorPercent !==
-      DEFAULT_VISUAL_VALUES.chatgptWebGIFAspectRatioMaxErrorPercent ||
-    values.chatgptWebStrictSize !== DEFAULT_VISUAL_VALUES.chatgptWebStrictSize ||
-    values.chatgptWebAspectRatioMaxErrorPercent !==
-      DEFAULT_VISUAL_VALUES.chatgptWebAspectRatioMaxErrorPercent ||
-    values.chatgptWebResizeToRequestedSize !==
-      DEFAULT_VISUAL_VALUES.chatgptWebResizeToRequestedSize ||
-    values.chatgptWebResizeFilter !== DEFAULT_VISUAL_VALUES.chatgptWebResizeFilter ||
-    values.chatgptWebMaxResizeEdgePixels !== DEFAULT_VISUAL_VALUES.chatgptWebMaxResizeEdgePixels ||
-    values.chatgptWebMaxImageResponseMegabytes !==
-      DEFAULT_VISUAL_VALUES.chatgptWebMaxImageResponseMegabytes ||
-    values.chatgptWebMaxN !== DEFAULT_VISUAL_VALUES.chatgptWebMaxN ||
-    values.chatgptWebNAggregationMaxRetries !==
-      DEFAULT_VISUAL_VALUES.chatgptWebNAggregationMaxRetries ||
-    values.chatgptWebNAggregationReturnPartial !==
-      DEFAULT_VISUAL_VALUES.chatgptWebNAggregationReturnPartial ||
-    values.chatgptWebNAggregationConcurrency !==
-      DEFAULT_VISUAL_VALUES.chatgptWebNAggregationConcurrency ||
-    values.chatgptWebImageMaxInFlight !== DEFAULT_VISUAL_VALUES.chatgptWebImageMaxInFlight ||
-    values.chatgptWebImageAdmissionQueueSize !==
-      DEFAULT_VISUAL_VALUES.chatgptWebImageAdmissionQueueSize ||
-    values.chatgptWebImageAdmissionWaitMilliseconds !==
-      DEFAULT_VISUAL_VALUES.chatgptWebImageAdmissionWaitMilliseconds ||
-    values.chatgptWebImageMaxFinalizers !== DEFAULT_VISUAL_VALUES.chatgptWebImageMaxFinalizers ||
-    values.chatgptWebImageCompletionReserveMegabytes !==
-      DEFAULT_VISUAL_VALUES.chatgptWebImageCompletionReserveMegabytes ||
-    values.chatgptWebImageMemoryCapacityMegabytes !==
-      DEFAULT_VISUAL_VALUES.chatgptWebImageMemoryCapacityMegabytes ||
-    values.chatgptWebImagePollConcurrency !==
-      DEFAULT_VISUAL_VALUES.chatgptWebImagePollConcurrency ||
-    values.chatgptWebImagePollStallBreakerEnabled !==
-      DEFAULT_VISUAL_VALUES.chatgptWebImagePollStallBreakerEnabled ||
-    values.chatgptWebImagePollStallSeconds !==
-      DEFAULT_VISUAL_VALUES.chatgptWebImagePollStallSeconds ||
-    values.chatgptWebImageRequestTimeoutSeconds !==
-      DEFAULT_VISUAL_VALUES.chatgptWebImageRequestTimeoutSeconds ||
-    values.chatgptWebImageBootstrapTimeoutSeconds !== '0' ||
-    values.chatgptWebImageBootstrapRetries !== '0' ||
-    values.chatgptWebImageMemoryFinalizerConcurrency !==
-      DEFAULT_VISUAL_VALUES.chatgptWebImageMemoryFinalizerConcurrency ||
-    docHas(doc, ['images', 'chatgpt-web']) ||
-    docHas(doc, ['images', 'native']) ||
-    !areNativeImagesEqual(values.images.native, imagesDefaults.native);
-  if (imagesDefined) {
-    ensureMapInDoc(doc, ['images']);
-    setStringInDoc(doc, ['images', 'codex-model'], values.images.codexModel);
+// Only migrate aliases of an edited field. Renaming the key in place keeps
+// the original pair, including its position, comments and any nested options.
+function fieldPath(doc: YamlDocument, parent: YamlPath, key: string, ...aliases: string[]) {
+  const map = doc.getIn(parent, true);
+  if (!isMap(map)) {
+    ensureMapInDoc(doc, parent);
+  } else {
+    for (const alias of aliases) {
+      const pair = map.items.find((item) => isScalar(item.key) && item.key.value === alias);
+      if (!pair || !isScalar(pair.key)) continue;
+      if (map.has(key)) map.delete(alias);
+      else pair.key.value = key;
+    }
+  }
+  return [...parent, key];
+}
+
+function writeList(doc: YamlDocument, path: YamlPath, values: string[]) {
+  const items = normalizeStringListItems(values);
+  const node = doc.getIn(path);
+  if (!isSeq(node)) {
+    doc.setIn(path, items);
+    return;
+  }
+  // Preserve flow style and comments on the existing sequence.
+  items.forEach((value, index) => node.set(index, value));
+  node.items.length = items.length;
+}
+
+function writeNativeEndpoint(
+  doc: YamlDocument,
+  path: YamlPath,
+  next: NativeImageEndpointVisualConfig,
+  before: NativeImageEndpointVisualConfig
+) {
+  if (next === before) return;
+  const field = (key: string, ...aliases: string[]) => fieldPath(doc, path, key, ...aliases);
+  if (next.enabled !== before.enabled) doc.setIn(field('enabled'), next.enabled);
+  if (!areStringArraysEqual(next.models, before.models))
+    writeList(doc, field('models'), next.models);
+  if (!areStringArraysEqual(next.paramRules, before.paramRules)) {
+    writeList(doc, field('param-rules', 'paramRules'), next.paramRules);
+  }
+  if (next.unsupportedModelStatusCode !== before.unsupportedModelStatusCode) {
     setIntFromStringInDoc(
       doc,
-      ['images', 'codex-request-timeout-seconds'],
+      field('unsupported-model-status-code', 'unsupportedModelStatusCode'),
+      next.unsupportedModelStatusCode
+    );
+    deleteIfMapEmpty(doc, path);
+  }
+  if (next.unsupportedModelMessage !== before.unsupportedModelMessage) {
+    setStringInDoc(
+      doc,
+      field('unsupported-model-message', 'unsupportedModelMessage'),
+      next.unsupportedModelMessage
+    );
+    deleteIfMapEmpty(doc, path);
+  }
+}
+
+function writeOutputFormats({ doc, values, baselineValues }: WriteContext, path: YamlPath) {
+  const previous = baselineValues.chatgptWebModelOutputFormats;
+  const next = values.chatgptWebModelOutputFormats;
+  const existing = doc.getIn(path);
+  const names = new Map<string, string>();
+  if (isMap(existing)) {
+    for (const pair of existing.items) {
+      const name = String(pair.key);
+      names.set(name.trim().toLowerCase(), name);
+    }
+  }
+  for (const key of Object.keys(previous)) {
+    if (Object.prototype.hasOwnProperty.call(next, key)) continue;
+    const name = names.get(key);
+    if (name !== undefined) doc.deleteIn([...path, name]);
+  }
+  for (const [model, formats] of Object.entries(next)) {
+    if (
+      Object.prototype.hasOwnProperty.call(previous, model) &&
+      areStringArraysEqual(previous[model], formats)
+    )
+      continue;
+    ensureMapInDoc(doc, path);
+    writeList(doc, [...path, names.get(model) ?? model], formats);
+  }
+  deleteIfMapEmpty(doc, path);
+}
+
+export function writeImages(context: WriteContext) {
+  const { doc, values, baselineValues, dirtyFields } = context;
+  const root = ['images'];
+  let touched = false;
+  let webPath: YamlPath | undefined;
+  function image(key: string, ...aliases: string[]) {
+    touched = true;
+    return fieldPath(doc, root, key, ...aliases);
+  }
+  function web(key: string, ...aliases: string[]) {
+    // Move an old Web section as a whole so its untouched siblings stay visible.
+    webPath ??= doc.hasIn(['images', 'chatgpt-web'])
+      ? ['images', 'chatgpt-web']
+      : image('chatgpt-web', 'chatgptWeb');
+    return fieldPath(doc, webPath, key, ...aliases);
+  }
+
+  if (dirtyFields.has('images.codexModel')) {
+    setStringInDoc(doc, image('codex-model', 'codexModel'), values.images.codexModel);
+  }
+  if (dirtyFields.has('images.codexRequestTimeoutSeconds')) {
+    setIntFromStringInDoc(
+      doc,
+      image('codex-request-timeout-seconds', 'codexRequestTimeoutSeconds'),
       values.images.codexRequestTimeoutSeconds
     );
-    doc.deleteIn(['images', 'codexRequestTimeoutSeconds']);
-    setStringInDoc(doc, ['images', 'image-model'], values.images.imageModel);
-    if (
-      docHas(doc, ['images', 'image-models']) ||
-      docHas(doc, ['images', 'imageModels']) ||
-      values.images.imageModels.length > 0
-    ) {
-      doc.setIn(['images', 'image-models'], normalizeStringListItems(values.images.imageModels));
-      doc.deleteIn(['images', 'imageModels']);
-    }
-    doc.setIn(['images', 'enable-free-plan-image-model'], values.images.enableFreePlanImageModel);
-    doc.setIn(['images', 'enable-n-aggregation'], values.images.enableNAggregation);
-    doc.setIn(['images', 'enable-stream-flush'], values.images.enableStreamFlush);
-    doc.setIn(['images', 'override-response-format-url'], values.images.overrideResponseFormatUrl);
-    doc.setIn(['images', 'response-format-url-data-url'], values.images.responseFormatUrlDataUrl);
+  }
+  if (dirtyFields.has('images.imageModel')) {
+    setStringInDoc(doc, image('image-model', 'imageModel'), values.images.imageModel);
+  }
+  if (dirtyFields.has('images.imageModels')) {
+    writeList(doc, image('image-models', 'imageModels'), values.images.imageModels);
+  }
+  if (dirtyFields.has('images.enableFreePlanImageModel')) {
     doc.setIn(
-      ['images', 'override-transparent-background'],
+      image('enable-free-plan-image-model', 'enableFreePlanImageModel'),
+      values.images.enableFreePlanImageModel
+    );
+  }
+  if (dirtyFields.has('images.enableNAggregation')) {
+    doc.setIn(
+      image('enable-n-aggregation', 'enableNAggregation'),
+      values.images.enableNAggregation
+    );
+  }
+  if (dirtyFields.has('images.enableStreamFlush')) {
+    doc.setIn(image('enable-stream-flush', 'enableStreamFlush'), values.images.enableStreamFlush);
+  }
+  if (dirtyFields.has('images.overrideResponseFormatUrl')) {
+    doc.setIn(
+      image(
+        'override-response-format-url',
+        'overrideResponseFormatUrl',
+        'overrideResponseFormatURL'
+      ),
+      values.images.overrideResponseFormatUrl
+    );
+  }
+  if (dirtyFields.has('images.responseFormatUrlDataUrl')) {
+    doc.setIn(
+      image('response-format-url-data-url', 'responseFormatUrlDataUrl', 'responseFormatURLDataURL'),
+      values.images.responseFormatUrlDataUrl
+    );
+  }
+  if (dirtyFields.has('images.overrideTransparentBackground')) {
+    doc.setIn(
+      image('override-transparent-background', 'overrideTransparentBackground'),
       values.images.overrideTransparentBackground
     );
-    doc.setIn(['images', 'override-input-fidelity'], values.images.overrideInputFidelity);
+  }
+  if (dirtyFields.has('images.overrideInputFidelity')) {
+    doc.setIn(
+      image('override-input-fidelity', 'overrideInputFidelity'),
+      values.images.overrideInputFidelity
+    );
+  }
+  if (dirtyFields.has('images.unsupportedStatusCode')) {
     setIntFromStringInDoc(
       doc,
-      ['images', 'unsupported-status-code'],
+      image('unsupported-status-code', 'unsupportedStatusCode'),
       values.images.unsupportedStatusCode
     );
+  }
+  if (dirtyFields.has('images.streamFlushIntervalMs')) {
     setIntFromStringInDoc(
       doc,
-      ['images', 'stream-flush-interval-ms'],
+      image('stream-flush-interval-ms', 'streamFlushIntervalMs', 'streamFlushIntervalMS'),
       values.images.streamFlushIntervalMs
     );
+  }
+  if (dirtyFields.has('images.streamFlushMinBytes')) {
     setIntFromStringInDoc(
       doc,
-      ['images', 'stream-flush-min-bytes'],
+      image('stream-flush-min-bytes', 'streamFlushMinBytes'),
       values.images.streamFlushMinBytes
     );
-    if (
-      Object.keys(values.chatgptWebModelOutputFormats).length > 0 ||
-      docHas(doc, ['images', 'chatgpt-web']) ||
-      !areStringArraysEqual(
-        values.chatgptWebImageModels,
-        DEFAULT_VISUAL_VALUES.chatgptWebImageModels
-      ) ||
-      values.chatgptWebImageUpstreamModel !== DEFAULT_VISUAL_VALUES.chatgptWebImageUpstreamModel ||
-      values.chatgptWebImageReasoningMode !== DEFAULT_VISUAL_VALUES.chatgptWebImageReasoningMode ||
-      values.chatgptWebIgnoreUnsupportedImageParams !==
-        DEFAULT_VISUAL_VALUES.chatgptWebIgnoreUnsupportedImageParams ||
-      values.chatgptWebSanitizeErrorResponses !==
-        DEFAULT_VISUAL_VALUES.chatgptWebSanitizeErrorResponses ||
-      values.chatgptWebAutoCleanupLibraryOnFull !==
-        DEFAULT_VISUAL_VALUES.chatgptWebAutoCleanupLibraryOnFull ||
-      values.chatgptWebNormalizeMismatchedImageMime !==
-        DEFAULT_VISUAL_VALUES.chatgptWebNormalizeMismatchedImageMime ||
-      values.chatgptWebRemoteImageUrlEnabled !==
-        DEFAULT_VISUAL_VALUES.chatgptWebRemoteImageUrlEnabled ||
-      values.chatgptWebRemoteImageUrlDownloadMode !==
-        DEFAULT_VISUAL_VALUES.chatgptWebRemoteImageUrlDownloadMode ||
-      values.chatgptWebNormalizeRemoteImageMime !==
-        DEFAULT_VISUAL_VALUES.chatgptWebNormalizeRemoteImageMime ||
-      values.chatgptWebAdaptSizeToAspectRatio !==
-        DEFAULT_VISUAL_VALUES.chatgptWebAdaptSizeToAspectRatio ||
-      values.chatgptWebGIFAllowAspectRatioMismatch !==
-        DEFAULT_VISUAL_VALUES.chatgptWebGIFAllowAspectRatioMismatch ||
-      values.chatgptWebGIFAspectRatioMaxErrorPercent !==
-        DEFAULT_VISUAL_VALUES.chatgptWebGIFAspectRatioMaxErrorPercent ||
-      values.chatgptWebStrictSize !== DEFAULT_VISUAL_VALUES.chatgptWebStrictSize ||
-      values.chatgptWebAspectRatioMaxErrorPercent !==
-        DEFAULT_VISUAL_VALUES.chatgptWebAspectRatioMaxErrorPercent ||
-      values.chatgptWebResizeToRequestedSize !==
-        DEFAULT_VISUAL_VALUES.chatgptWebResizeToRequestedSize ||
-      values.chatgptWebResizeFilter !== DEFAULT_VISUAL_VALUES.chatgptWebResizeFilter ||
-      values.chatgptWebMaxResizeEdgePixels !==
-        DEFAULT_VISUAL_VALUES.chatgptWebMaxResizeEdgePixels ||
-      values.chatgptWebMaxImageResponseMegabytes !==
-        DEFAULT_VISUAL_VALUES.chatgptWebMaxImageResponseMegabytes ||
-      values.chatgptWebMaxN !== DEFAULT_VISUAL_VALUES.chatgptWebMaxN ||
-      values.chatgptWebNAggregationMaxRetries !==
-        DEFAULT_VISUAL_VALUES.chatgptWebNAggregationMaxRetries ||
-      values.chatgptWebNAggregationReturnPartial !==
-        DEFAULT_VISUAL_VALUES.chatgptWebNAggregationReturnPartial ||
-      values.chatgptWebNAggregationConcurrency !==
-        DEFAULT_VISUAL_VALUES.chatgptWebNAggregationConcurrency ||
-      values.chatgptWebImageMaxInFlight !== DEFAULT_VISUAL_VALUES.chatgptWebImageMaxInFlight ||
-      values.chatgptWebImageAdmissionQueueSize !==
-        DEFAULT_VISUAL_VALUES.chatgptWebImageAdmissionQueueSize ||
-      values.chatgptWebImageAdmissionWaitMilliseconds !==
-        DEFAULT_VISUAL_VALUES.chatgptWebImageAdmissionWaitMilliseconds ||
-      values.chatgptWebImageMaxFinalizers !== DEFAULT_VISUAL_VALUES.chatgptWebImageMaxFinalizers ||
-      values.chatgptWebImageCompletionReserveMegabytes !==
-        DEFAULT_VISUAL_VALUES.chatgptWebImageCompletionReserveMegabytes ||
-      values.chatgptWebImageMemoryCapacityMegabytes !==
-        DEFAULT_VISUAL_VALUES.chatgptWebImageMemoryCapacityMegabytes ||
-      values.chatgptWebImagePollConcurrency !==
-        DEFAULT_VISUAL_VALUES.chatgptWebImagePollConcurrency ||
-      values.chatgptWebImagePollStallBreakerEnabled !==
-        DEFAULT_VISUAL_VALUES.chatgptWebImagePollStallBreakerEnabled ||
-      values.chatgptWebImagePollStallSeconds !==
-        DEFAULT_VISUAL_VALUES.chatgptWebImagePollStallSeconds ||
-      values.chatgptWebImageRequestTimeoutSeconds !==
-        DEFAULT_VISUAL_VALUES.chatgptWebImageRequestTimeoutSeconds ||
-      values.chatgptWebImageBootstrapTimeoutSeconds !== '0' ||
-      values.chatgptWebImageBootstrapRetries !== '0' ||
-      values.chatgptWebImageMemoryFinalizerConcurrency !==
-        DEFAULT_VISUAL_VALUES.chatgptWebImageMemoryFinalizerConcurrency
-    ) {
-      ensureMapInDoc(doc, ['images', 'chatgpt-web']);
-      if (dirtyFields.has('chatgptWebModelOutputFormats')) {
-        const formatsPath = ['images', 'chatgpt-web', 'model-output-formats'];
-        const formats = values.chatgptWebModelOutputFormats;
-        if (Object.keys(formats).length) {
-          ensureMapInDoc(doc, formatsPath);
-          const previous = doc.getIn(formatsPath) as YAMLMap;
-          for (const item of [...previous.items]) {
-            const key = String(item.key);
-            if (!Object.prototype.hasOwnProperty.call(formats, key))
-              doc.deleteIn([...formatsPath, key]);
-          }
-          for (const [model, allowed] of Object.entries(formats)) {
-            const path = [...formatsPath, model];
-            const node = doc.getIn(path);
-            const current = isSeq(node) ? node.toJSON() : undefined;
-            if (JSON.stringify(current) !== JSON.stringify(allowed)) doc.setIn(path, allowed);
-          }
-        } else {
-          doc.deleteIn(formatsPath);
-        }
-      }
-      if (
-        docHas(doc, ['images', 'chatgpt-web', 'image-models']) ||
-        docHas(doc, ['images', 'chatgpt-web', 'imageModels']) ||
-        values.chatgptWebImageModels.length > 0
-      ) {
-        doc.setIn(
-          ['images', 'chatgpt-web', 'image-models'],
-          normalizeStringListItems(values.chatgptWebImageModels)
-        );
-        doc.deleteIn(['images', 'chatgpt-web', 'imageModels']);
-      }
-      setStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'upstream-model'],
-        values.chatgptWebImageUpstreamModel
-      );
-      doc.deleteIn(['images', 'chatgpt-web', 'reasoningMode']);
-      setStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'reasoning-mode'],
-        values.chatgptWebImageReasoningMode.trim().toLowerCase() || 'auto'
-      );
-      doc.setIn(
-        ['images', 'chatgpt-web', 'ignore-unsupported-params'],
-        values.chatgptWebIgnoreUnsupportedImageParams
-      );
-      doc.setIn(
-        ['images', 'chatgpt-web', 'sanitize-error-responses'],
-        values.chatgptWebSanitizeErrorResponses
-      );
-      doc.setIn(
-        ['images', 'chatgpt-web', 'auto-cleanup-library-on-full'],
-        values.chatgptWebAutoCleanupLibraryOnFull
-      );
-      doc.setIn(
-        ['images', 'chatgpt-web', 'normalize-mismatched-image-mime'],
-        values.chatgptWebNormalizeMismatchedImageMime
-      );
-      doc.setIn(
-        ['images', 'chatgpt-web', 'remote-image-url-enabled'],
-        values.chatgptWebRemoteImageUrlEnabled
-      );
-      setStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'remote-image-url-download-mode'],
-        values.chatgptWebRemoteImageUrlDownloadMode
-      );
-      doc.setIn(
-        ['images', 'chatgpt-web', 'normalize-remote-image-mime'],
-        values.chatgptWebNormalizeRemoteImageMime
-      );
-      doc.setIn(
-        ['images', 'chatgpt-web', 'adapt-size-to-aspect-ratio'],
-        values.chatgptWebAdaptSizeToAspectRatio
-      );
-      doc.setIn(['images', 'chatgpt-web', 'strict-size'], values.chatgptWebStrictSize);
-      if (dirtyFields.has('chatgptWebGIFAllowAspectRatioMismatch')) {
-        doc.setIn(
-          ['images', 'chatgpt-web', 'gif-allow-aspect-ratio-mismatch'],
-          values.chatgptWebGIFAllowAspectRatioMismatch
-        );
-      }
-      if (dirtyFields.has('chatgptWebGIFAspectRatioMaxErrorPercent')) {
-        setNumberFromStringInDoc(
-          doc,
-          ['images', 'chatgpt-web', 'gif-aspect-ratio-max-error-percent'],
-          values.chatgptWebGIFAspectRatioMaxErrorPercent
-        );
-      }
-      setNumberFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'aspect-ratio-max-error-percent'],
-        values.chatgptWebAspectRatioMaxErrorPercent
-      );
-      doc.setIn(
-        ['images', 'chatgpt-web', 'resize-to-requested-size'],
-        values.chatgptWebResizeToRequestedSize
-      );
-      setStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'resize-filter'],
-        values.chatgptWebResizeFilter
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'max-resize-edge-pixels'],
-        values.chatgptWebMaxResizeEdgePixels
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'max-image-response-megabytes'],
-        values.chatgptWebMaxImageResponseMegabytes
-      );
-      setIntFromStringInDoc(doc, ['images', 'chatgpt-web', 'max-n'], values.chatgptWebMaxN);
-      if (dirtyFields.has('chatgptWebNAggregationMaxRetries')) {
-        setIntFromStringInDoc(
-          doc,
-          ['images', 'chatgpt-web', 'n-aggregation-max-retries'],
-          values.chatgptWebNAggregationMaxRetries
-        );
-      }
-      if (dirtyFields.has('chatgptWebNAggregationReturnPartial')) {
-        doc.setIn(
-          ['images', 'chatgpt-web', 'n-aggregation-return-partial'],
-          values.chatgptWebNAggregationReturnPartial
-        );
-      }
-      if (dirtyFields.has('chatgptWebNAggregationConcurrency')) {
-        setIntFromStringInDoc(
-          doc,
-          ['images', 'chatgpt-web', 'n-aggregation-concurrency'],
-          values.chatgptWebNAggregationConcurrency
-        );
-      }
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'max-in-flight'],
-        values.chatgptWebImageMaxInFlight
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'admission-queue-size'],
-        values.chatgptWebImageAdmissionQueueSize
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'admission-wait-milliseconds'],
-        values.chatgptWebImageAdmissionWaitMilliseconds
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'max-finalizers'],
-        values.chatgptWebImageMaxFinalizers
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'completion-reserve-megabytes'],
-        values.chatgptWebImageCompletionReserveMegabytes
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'memory-capacity-megabytes'],
-        values.chatgptWebImageMemoryCapacityMegabytes
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'poll-concurrency'],
-        values.chatgptWebImagePollConcurrency
-      );
-      doc.setIn(
-        ['images', 'chatgpt-web', 'poll-stall-breaker-enabled'],
-        values.chatgptWebImagePollStallBreakerEnabled
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'poll-stall-seconds'],
-        values.chatgptWebImagePollStallSeconds
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'request-timeout-seconds'],
-        values.chatgptWebImageRequestTimeoutSeconds
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'bootstrap-timeout-seconds'],
-        values.chatgptWebImageBootstrapTimeoutSeconds
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'bootstrap-retries'],
-        values.chatgptWebImageBootstrapRetries
-      );
-      setIntFromStringInDoc(
-        doc,
-        ['images', 'chatgpt-web', 'memory-finalizer-concurrency'],
-        values.chatgptWebImageMemoryFinalizerConcurrency
-      );
-      for (const legacyKey of [
-        'maxInFlight',
-        'admissionQueueSize',
-        'admissionWaitMilliseconds',
-        'maxFinalizers',
-        'completionReserveMegabytes',
-        'memoryCapacityMegabytes',
-        'pollConcurrency',
-        'pollStallBreakerEnabled',
-        'pollStallSeconds',
-        'requestTimeoutSeconds',
-        'bootstrapTimeoutSeconds',
-        'bootstrapRetries',
-        'memoryFinalizerConcurrency',
-        'remoteImageUrlEnabled',
-        'remoteImageUrlDownloadMode',
-        'sanitizeErrorResponses',
-        'autoCleanupLibraryOnFull',
-        'normalizeMismatchedImageMime',
-        'normalizeRemoteImageMime',
-      ]) {
-        if (docHas(doc, ['images', 'chatgpt-web', legacyKey])) {
-          doc.deleteIn(['images', 'chatgpt-web', legacyKey]);
-        }
-      }
-      deleteIfMapEmpty(doc, ['images', 'chatgpt-web']);
-    }
-    if (
-      docHas(doc, ['images', 'native']) ||
-      !areNativeImagesEqual(values.images.native, imagesDefaults.native)
-    ) {
-      ensureMapInDoc(doc, ['images', 'native']);
-      writeNativeImageEndpointInDoc(
-        doc,
-        ['images', 'native', 'generations'],
-        values.images.native.generations,
-        imagesDefaults.native.generations
-      );
-      writeNativeImageEndpointInDoc(
-        doc,
-        ['images', 'native', 'edits'],
-        values.images.native.edits,
-        imagesDefaults.native.edits
-      );
-      deleteIfMapEmpty(doc, ['images', 'native']);
-    }
-    deleteIfMapEmpty(doc, ['images']);
   }
+
+  if (dirtyFields.has('chatgptWebModelOutputFormats')) {
+    writeOutputFormats(context, web('model-output-formats'));
+  }
+  if (dirtyFields.has('chatgptWebImageModels')) {
+    writeList(doc, web('image-models', 'imageModels'), values.chatgptWebImageModels);
+  }
+  if (dirtyFields.has('chatgptWebImageUpstreamModel')) {
+    setStringInDoc(
+      doc,
+      web('upstream-model', 'upstreamModel'),
+      values.chatgptWebImageUpstreamModel
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageReasoningMode')) {
+    setStringInDoc(
+      doc,
+      web('reasoning-mode', 'reasoningMode'),
+      values.chatgptWebImageReasoningMode.trim().toLowerCase() || 'auto'
+    );
+  }
+  if (dirtyFields.has('chatgptWebIgnoreUnsupportedImageParams')) {
+    doc.setIn(
+      web('ignore-unsupported-params', 'ignoreUnsupportedParams'),
+      values.chatgptWebIgnoreUnsupportedImageParams
+    );
+  }
+  if (dirtyFields.has('chatgptWebSanitizeErrorResponses')) {
+    doc.setIn(
+      web('sanitize-error-responses', 'sanitizeErrorResponses'),
+      values.chatgptWebSanitizeErrorResponses
+    );
+  }
+  if (dirtyFields.has('chatgptWebAutoCleanupLibraryOnFull')) {
+    doc.setIn(
+      web('auto-cleanup-library-on-full', 'autoCleanupLibraryOnFull'),
+      values.chatgptWebAutoCleanupLibraryOnFull
+    );
+  }
+  if (dirtyFields.has('chatgptWebNormalizeMismatchedImageMime')) {
+    doc.setIn(
+      web('normalize-mismatched-image-mime', 'normalizeMismatchedImageMime'),
+      values.chatgptWebNormalizeMismatchedImageMime
+    );
+  }
+  if (dirtyFields.has('chatgptWebRemoteImageUrlEnabled')) {
+    doc.setIn(
+      web('remote-image-url-enabled', 'remoteImageUrlEnabled'),
+      values.chatgptWebRemoteImageUrlEnabled
+    );
+  }
+  if (dirtyFields.has('chatgptWebRemoteImageUrlDownloadMode')) {
+    setStringInDoc(
+      doc,
+      web('remote-image-url-download-mode', 'remoteImageUrlDownloadMode'),
+      values.chatgptWebRemoteImageUrlDownloadMode
+    );
+  }
+  if (dirtyFields.has('chatgptWebNormalizeRemoteImageMime')) {
+    doc.setIn(
+      web('normalize-remote-image-mime', 'normalizeRemoteImageMime'),
+      values.chatgptWebNormalizeRemoteImageMime
+    );
+  }
+  if (dirtyFields.has('chatgptWebAdaptSizeToAspectRatio')) {
+    doc.setIn(
+      web('adapt-size-to-aspect-ratio', 'adaptSizeToAspectRatio'),
+      values.chatgptWebAdaptSizeToAspectRatio
+    );
+  }
+  if (dirtyFields.has('chatgptWebStrictSize')) {
+    doc.setIn(web('strict-size', 'strictSize'), values.chatgptWebStrictSize);
+  }
+  if (dirtyFields.has('chatgptWebGIFAllowAspectRatioMismatch')) {
+    doc.setIn(
+      web('gif-allow-aspect-ratio-mismatch', 'gifAllowAspectRatioMismatch'),
+      values.chatgptWebGIFAllowAspectRatioMismatch
+    );
+  }
+  if (dirtyFields.has('chatgptWebGIFAspectRatioMaxErrorPercent')) {
+    setNumberFromStringInDoc(
+      doc,
+      web('gif-aspect-ratio-max-error-percent', 'gifAspectRatioMaxErrorPercent'),
+      values.chatgptWebGIFAspectRatioMaxErrorPercent
+    );
+  }
+  if (dirtyFields.has('chatgptWebAspectRatioMaxErrorPercent')) {
+    setNumberFromStringInDoc(
+      doc,
+      web('aspect-ratio-max-error-percent', 'aspectRatioMaxErrorPercent'),
+      values.chatgptWebAspectRatioMaxErrorPercent
+    );
+  }
+  if (dirtyFields.has('chatgptWebResizeToRequestedSize')) {
+    doc.setIn(
+      web('resize-to-requested-size', 'resizeToRequestedSize'),
+      values.chatgptWebResizeToRequestedSize
+    );
+  }
+  if (dirtyFields.has('chatgptWebResizeFilter')) {
+    setStringInDoc(doc, web('resize-filter', 'resizeFilter'), values.chatgptWebResizeFilter);
+  }
+  if (dirtyFields.has('chatgptWebMaxResizeEdgePixels')) {
+    setIntFromStringInDoc(
+      doc,
+      web('max-resize-edge-pixels', 'maxResizeEdgePixels'),
+      values.chatgptWebMaxResizeEdgePixels
+    );
+  }
+  if (dirtyFields.has('chatgptWebMaxImageResponseMegabytes')) {
+    setIntFromStringInDoc(
+      doc,
+      web('max-image-response-megabytes', 'maxImageResponseMegabytes'),
+      values.chatgptWebMaxImageResponseMegabytes
+    );
+  }
+  if (dirtyFields.has('chatgptWebMaxN')) {
+    setIntFromStringInDoc(doc, web('max-n', 'maxN'), values.chatgptWebMaxN);
+  }
+  if (dirtyFields.has('chatgptWebNAggregationMaxRetries')) {
+    setIntFromStringInDoc(
+      doc,
+      web('n-aggregation-max-retries'),
+      values.chatgptWebNAggregationMaxRetries
+    );
+  }
+  if (dirtyFields.has('chatgptWebNAggregationReturnPartial')) {
+    doc.setIn(web('n-aggregation-return-partial'), values.chatgptWebNAggregationReturnPartial);
+  }
+  if (dirtyFields.has('chatgptWebNAggregationConcurrency')) {
+    setIntFromStringInDoc(
+      doc,
+      web('n-aggregation-concurrency'),
+      values.chatgptWebNAggregationConcurrency
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageMaxInFlight')) {
+    setIntFromStringInDoc(
+      doc,
+      web('max-in-flight', 'maxInFlight'),
+      values.chatgptWebImageMaxInFlight
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageAdmissionQueueSize')) {
+    setIntFromStringInDoc(
+      doc,
+      web('admission-queue-size', 'admissionQueueSize'),
+      values.chatgptWebImageAdmissionQueueSize
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageAdmissionWaitMilliseconds')) {
+    setIntFromStringInDoc(
+      doc,
+      web('admission-wait-milliseconds', 'admissionWaitMilliseconds'),
+      values.chatgptWebImageAdmissionWaitMilliseconds
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageMaxFinalizers')) {
+    setIntFromStringInDoc(
+      doc,
+      web('max-finalizers', 'maxFinalizers'),
+      values.chatgptWebImageMaxFinalizers
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageCompletionReserveMegabytes')) {
+    setIntFromStringInDoc(
+      doc,
+      web('completion-reserve-megabytes', 'completionReserveMegabytes'),
+      values.chatgptWebImageCompletionReserveMegabytes
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageMemoryCapacityMegabytes')) {
+    setIntFromStringInDoc(
+      doc,
+      web('memory-capacity-megabytes', 'memoryCapacityMegabytes'),
+      values.chatgptWebImageMemoryCapacityMegabytes
+    );
+  }
+  if (dirtyFields.has('chatgptWebImagePollConcurrency')) {
+    setIntFromStringInDoc(
+      doc,
+      web('poll-concurrency', 'pollConcurrency'),
+      values.chatgptWebImagePollConcurrency
+    );
+  }
+  if (dirtyFields.has('chatgptWebImagePollStallBreakerEnabled')) {
+    doc.setIn(
+      web('poll-stall-breaker-enabled', 'pollStallBreakerEnabled'),
+      values.chatgptWebImagePollStallBreakerEnabled
+    );
+  }
+  if (dirtyFields.has('chatgptWebImagePollStallSeconds')) {
+    setIntFromStringInDoc(
+      doc,
+      web('poll-stall-seconds', 'pollStallSeconds'),
+      values.chatgptWebImagePollStallSeconds
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageRequestTimeoutSeconds')) {
+    setIntFromStringInDoc(
+      doc,
+      web('request-timeout-seconds', 'requestTimeoutSeconds'),
+      values.chatgptWebImageRequestTimeoutSeconds
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageBootstrapTimeoutSeconds')) {
+    setIntFromStringInDoc(
+      doc,
+      web('bootstrap-timeout-seconds', 'bootstrapTimeoutSeconds'),
+      values.chatgptWebImageBootstrapTimeoutSeconds
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageBootstrapRetries')) {
+    setIntFromStringInDoc(
+      doc,
+      web('bootstrap-retries', 'bootstrapRetries'),
+      values.chatgptWebImageBootstrapRetries
+    );
+  }
+  if (dirtyFields.has('chatgptWebImageMemoryFinalizerConcurrency')) {
+    setIntFromStringInDoc(
+      doc,
+      web('memory-finalizer-concurrency', 'memoryFinalizerConcurrency'),
+      values.chatgptWebImageMemoryFinalizerConcurrency
+    );
+  }
+
+  if (dirtyFields.has('images.native')) {
+    const native = image('native');
+    ensureMapInDoc(doc, native);
+    for (const key of ['generations', 'edits'] as const) {
+      writeNativeEndpoint(
+        doc,
+        [...native, key],
+        values.images.native[key],
+        baselineValues.images.native[key]
+      );
+    }
+    deleteIfMapEmpty(doc, native);
+  }
+  if (webPath) deleteIfMapEmpty(doc, webPath);
+  if (touched || webPath) deleteIfMapEmpty(doc, root);
 }

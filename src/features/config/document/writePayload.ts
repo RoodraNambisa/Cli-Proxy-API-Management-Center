@@ -6,50 +6,43 @@ import {
 } from '@/features/config/document/payload';
 import { type WriteContext } from '@/features/config/document/writeContext';
 
-export function writePayload({ doc, values }: WriteContext) {
-  if (
-    docHas(doc, ['payload']) ||
-    values.payloadDefaultRules.length > 0 ||
-    values.payloadDefaultRawRules.length > 0 ||
-    values.payloadOverrideRules.length > 0 ||
-    values.payloadOverrideRawRules.length > 0 ||
-    values.payloadFilterRules.length > 0
-  ) {
-    ensureMapInDoc(doc, ['payload']);
-    if (values.payloadDefaultRules.length > 0) {
-      doc.setIn(['payload', 'default'], serializePayloadRulesForYaml(values.payloadDefaultRules));
-    } else if (docHas(doc, ['payload', 'default'])) {
-      doc.deleteIn(['payload', 'default']);
+export function writePayload({ doc, values, dirtyFields }: WriteContext) {
+  const groups = [
+    [
+      'payloadDefaultRules',
+      'default',
+      () => serializePayloadRulesForYaml(values.payloadDefaultRules),
+    ],
+    [
+      'payloadDefaultRawRules',
+      'default-raw',
+      () => serializeRawPayloadRulesForYaml(values.payloadDefaultRawRules),
+    ],
+    [
+      'payloadOverrideRules',
+      'override',
+      () => serializePayloadRulesForYaml(values.payloadOverrideRules),
+    ],
+    [
+      'payloadOverrideRawRules',
+      'override-raw',
+      () => serializeRawPayloadRulesForYaml(values.payloadOverrideRawRules),
+    ],
+    [
+      'payloadFilterRules',
+      'filter',
+      () => serializePayloadFilterRulesForYaml(values.payloadFilterRules),
+    ],
+  ] as const;
+
+  for (const [field, key, serialize] of groups) {
+    if (!dirtyFields.has(field)) continue;
+    if (values[field].length > 0) {
+      ensureMapInDoc(doc, ['payload']);
+      doc.setIn(['payload', key], serialize());
+    } else if (docHas(doc, ['payload', key])) {
+      doc.deleteIn(['payload', key]);
+      deleteIfMapEmpty(doc, ['payload']);
     }
-    if (values.payloadDefaultRawRules.length > 0) {
-      doc.setIn(
-        ['payload', 'default-raw'],
-        serializeRawPayloadRulesForYaml(values.payloadDefaultRawRules)
-      );
-    } else if (docHas(doc, ['payload', 'default-raw'])) {
-      doc.deleteIn(['payload', 'default-raw']);
-    }
-    if (values.payloadOverrideRules.length > 0) {
-      doc.setIn(['payload', 'override'], serializePayloadRulesForYaml(values.payloadOverrideRules));
-    } else if (docHas(doc, ['payload', 'override'])) {
-      doc.deleteIn(['payload', 'override']);
-    }
-    if (values.payloadOverrideRawRules.length > 0) {
-      doc.setIn(
-        ['payload', 'override-raw'],
-        serializeRawPayloadRulesForYaml(values.payloadOverrideRawRules)
-      );
-    } else if (docHas(doc, ['payload', 'override-raw'])) {
-      doc.deleteIn(['payload', 'override-raw']);
-    }
-    if (values.payloadFilterRules.length > 0) {
-      doc.setIn(
-        ['payload', 'filter'],
-        serializePayloadFilterRulesForYaml(values.payloadFilterRules)
-      );
-    } else if (docHas(doc, ['payload', 'filter'])) {
-      doc.deleteIn(['payload', 'filter']);
-    }
-    deleteIfMapEmpty(doc, ['payload']);
   }
 }

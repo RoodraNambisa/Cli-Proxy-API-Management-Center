@@ -1,3 +1,4 @@
+import { requireSettingsRoot } from './yaml';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import { readOAuthSettings } from '@/utils/oauthSettings';
 import { readImageRefillRetries, readImageReturnPartial } from '@/features/chatgptWeb/imageRefill';
@@ -28,7 +29,7 @@ import { readCodexStreamTimeout } from '@/utils/codexStreamTimeout';
 import { readCodexBooleanPolicy, readCodexRequestCompression } from '@/utils/codexPolicy';
 import { readMergedYamlField, readOAuthErrorRulesYaml } from '@/utils/requestScopedErrorsYaml';
 import { normalizeOAuthRequestScopedErrors } from '@/utils/requestScopedErrors';
-import { isScalar, parseDocument, type Scalar, visit } from 'yaml';
+import { isAlias, isMap, isSeq, isScalar, parseDocument, type Scalar, visit } from 'yaml';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import {
@@ -84,6 +85,19 @@ export function readVisualDocument(yamlContent: string): VisualConfigValues {
     throw new Error(document.errors[0]?.message ?? 'Invalid YAML');
   }
 
+  requireSettingsRoot(document);
+  // Give ordinary form fields the same merge semantics as the specialized
+  // readers. Opaque extension maps may use << as a plain string key.
+  if (yamlContent.includes('<<')) {
+    let hasMerge = false;
+    visit(document, {
+      Map(_, map) {
+        const source = map.get('<<', true);
+        if (isAlias(source) || isMap(source) || isSeq(source)) hasMerge = true;
+      },
+    });
+    if (hasMerge) document.setSchema('1.2', { merge: true });
+  }
   // Capture precision-sensitive values before switching this local tree to ordinary numbers.
   const preciseParsed = asRecord(document.toJS()) ?? {};
   const preciseCodex = asRecord(readMergedYamlField(document, ['codex']));

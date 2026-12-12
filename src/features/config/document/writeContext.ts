@@ -7,4 +7,5 @@ export type WriteContext = {
   values: VisualConfigValues;
   baselineValues: VisualConfigValues;
   dirtyFields: ReadonlySet<string>;
+  apiKeyOrigins?: readonly number[];
 };

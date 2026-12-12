@@ -1,12 +1,14 @@
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import { deepClone } from '@/features/config/document/yaml';
+import { apiKeyRowOrigins, splitApiKeysText } from './apiKeys';
 import { getNextDirtyFields } from '@/features/config/document/dirty';
 
 type VisualConfigState = {
   visualValues: VisualConfigValues;
   baselineValues: VisualConfigValues;
   dirtyFields: Set<string>;
+  apiKeyOrigins?: readonly number[];
   visualParseError: string | null;
 };
 
@@ -102,6 +104,16 @@ export function visualConfigReducer(
         ...state,
         visualValues: nextValues,
         dirtyFields: nextDirtyFields,
+        apiKeyOrigins:
+          nextValues.apiKeysText === state.visualValues.apiKeysText
+            ? state.apiKeyOrigins
+            : nextDirtyFields.has('apiKeysText')
+              ? apiKeyRowOrigins(
+                  splitApiKeysText(state.visualValues.apiKeysText),
+                  splitApiKeysText(nextValues.apiKeysText),
+                  state.apiKeyOrigins
+                )
+              : undefined,
       };
     }
     default:

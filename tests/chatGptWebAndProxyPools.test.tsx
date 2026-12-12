@@ -1179,9 +1179,12 @@ describe('ChatGPT Web management compatibility', () => {
     expect(
       result.current.visualValidationErrors.chatgptWebAutoDeleteDeadPriorities
     ).toBeUndefined();
+    expect(result.current.applyVisualChangesToYaml(initialYaml)).toBe(initialYaml);
+    act(() => result.current.setVisualValues({ chatgptWebAutoDeleteDeadAuths: false }));
     expect(parse(result.current.applyVisualChangesToYaml(initialYaml))).toMatchObject({
       'chatgpt-web': {
         'auto-delete-dead-priorities': [-1],
+        'auto-delete-dead-auths': false,
       },
     });
   });
@@ -1194,10 +1197,12 @@ describe('ChatGPT Web management compatibility', () => {
     act(() => result.current.loadVisualValuesFromYaml(initialYaml));
 
     expect(result.current.visualValues.chatgptWebAutoDeleteDeadAuths).toBe(false);
+    expect(result.current.applyVisualChangesToYaml(initialYaml)).toBe(initialYaml);
+    act(() => result.current.setVisualValues({ chatgptWebAutoDeleteDeadPriorities: ['-1'] }));
     expect(parse(result.current.applyVisualChangesToYaml(initialYaml))).toMatchObject({
       'chatgpt-web': {
         'auto-delete-dead-auths': false,
-        'auto-delete-dead-priorities': [],
+        'auto-delete-dead-priorities': [-1],
       },
     });
   });
@@ -1362,10 +1367,17 @@ describe('ChatGPT Web management compatibility', () => {
       'credential-proxy'
     );
 
+    expect(result.current.applyVisualChangesToYaml(initialYaml)).toBe(initialYaml);
+    act(() =>
+      result.current.setVisualValues({
+        chatgptWebRemoteImageUrlEnabled: false,
+        chatgptWebRemoteImageUrlDownloadMode: 'direct',
+      })
+    );
     const saved = parse(result.current.applyVisualChangesToYaml(initialYaml));
     expect(saved.images['chatgpt-web']).toMatchObject({
-      'remote-image-url-enabled': true,
-      'remote-image-url-download-mode': 'credential-proxy',
+      'remote-image-url-enabled': false,
+      'remote-image-url-download-mode': 'direct',
     });
     expect(saved.images['chatgpt-web']).not.toHaveProperty('remoteImageUrlEnabled');
     expect(saved.images['chatgpt-web']).not.toHaveProperty('remoteImageUrlDownloadMode');
@@ -1505,7 +1517,10 @@ describe('structured proxy management API', () => {
     const rules = [
       {
         name: 'codex-route',
-        targets: [{ pool: 'primary', priority: 10 }, { direct: true, priority: 0 }],
+        targets: [
+          { pool: 'primary', priority: 10 },
+          { direct: true, priority: 0 },
+        ],
         providers: ['codex'],
         priorities: [4],
       },
@@ -1605,7 +1620,11 @@ describe('structured proxy management API', () => {
     expect(post).toHaveBeenCalledWith(connection, '/proxy-pools/residential%20pool/check-tasks', {
       sample: 10,
     });
-    expect(get).toHaveBeenNthCalledWith(1, connection, '/proxy-pools/residential%20pool/check-tasks');
+    expect(get).toHaveBeenNthCalledWith(
+      1,
+      connection,
+      '/proxy-pools/residential%20pool/check-tasks'
+    );
     expect(get).toHaveBeenNthCalledWith(
       2,
       connection,

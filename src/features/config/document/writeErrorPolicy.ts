@@ -1,84 +1,121 @@
 import { serializeOAuthSettings } from '@/utils/oauthSettings';
-import { responseModelRewriteEqual, writeResponseModelRewrite } from '@/utils/responseModelRewrite';
+import {
+  responseModelRewriteEqual,
+  responseModelRewriteError,
+  writeResponseModelRewrite,
+} from '@/utils/responseModelRewrite';
 import { writeAuthModelExclusionsYaml } from '@/utils/authModelExclusionsYaml';
 import { detachErrorRuleAliases, readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
 import { serializeOAuthRequestScopedErrors } from '@/utils/requestScopedErrors';
 import { isMap } from 'yaml';
-import { asRecord, docHas, setIntListFromTextInDoc } from '@/features/config/document/yaml';
+import { asRecord, deleteIfMapEmpty, setIntListFromTextInDoc } from './yaml';
 import {
-  areFixedErrorCooldownsEqual,
   serializeFixedErrorCooldownsForYaml,
   serializeNonRetryableErrorsForYaml,
-  areNonRetryableErrorsEqual,
   serializeErrorResponseRewritesForYaml,
-  areErrorResponseRewritesEqual,
-} from '@/features/config/document/errors';
-import { serializeAuthModelExclusionsForYaml } from '@/features/config/document/exclusions';
-import { type WriteContext } from '@/features/config/document/writeContext';
+} from './errors';
+import { serializeAuthModelExclusionsForYaml } from './exclusions';
+import type { WriteContext } from './writeContext';
+
+// Leave unchanged providers in the current document, including their comments and extensions.
+function writeProviderRules(
+  doc: WriteContext['doc'],
+  key: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  output: Record<string, unknown> = after
+) {
+  const node = doc.get(key, true);
+  detachErrorRuleAliases(doc, node);
+  if (!isMap(node) || node.has('<<')) {
+    // An explicit empty map also shadows rules inherited through a YAML merge.
+    doc.set(key, output);
+    return;
+  }
+  for (const provider of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (JSON.stringify(before[provider]) === JSON.stringify(after[provider])) continue;
+    if (Object.prototype.hasOwnProperty.call(after, provider))
+      node.set(provider, doc.createNode(output[provider]));
+    else node.delete(provider);
+  }
+}
 
 export function writeErrorPolicy({ doc, values, baselineValues, dirtyFields }: WriteContext) {
-  if (dirtyFields.has('cooldownPersist'))
-    doc.setIn(['save-cooldown-status'], values.cooldownPersist);
+  if (dirtyFields.has('cooldownPersist')) doc.set('save-cooldown-status', values.cooldownPersist);
   if (dirtyFields.has('cooldownSeconds'))
-    doc.setIn(['transient-error-cooldown-seconds'], Number(values.cooldownSeconds));
+    doc.set('transient-error-cooldown-seconds', Number(values.cooldownSeconds));
   if (dirtyFields.has('cooldownScopes')) {
-    const path = ['model-level-cooling'];
-    const existing = asRecord(readMergedYamlField(doc, path)) ?? {};
-    const node = doc.getIn(path, true);
-    if (!isMap(node) || node.has('<<')) doc.setIn(path, doc.createNode(existing));
-    for (const provider of new Set([
-      ...Object.keys(existing),
-      ...Object.keys(values.cooldownScopes),
-    ])) {
-      if (Object.prototype.hasOwnProperty.call(values.cooldownScopes, provider))
-        doc.setIn([...path, provider], values.cooldownScopes[provider]);
-      else doc.deleteIn([...path, provider]);
+    const key = 'model-level-cooling';
+    const node = doc.get(key, true);
+    if (!isMap(node)) {
+      const existing = node || doc.has('<<') ? asRecord(readMergedYamlField(doc, [key])) : null;
+      doc.set(key, doc.createNode(existing ?? {}));
     }
+    const before = baselineValues.cooldownScopes;
+    const after = values.cooldownScopes;
+    for (const provider of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (before[provider] === after[provider]) continue;
+      if (Object.prototype.hasOwnProperty.call(after, provider))
+        doc.setIn([key, provider], after[provider]);
+      else doc.deleteIn([key, provider]);
+    }
+    deleteIfMapEmpty(doc, [key]);
   }
-  if (docHas(doc, ['no-cooldown-status-codes']) || values.noCooldownStatusCodes.trim()) {
+  if (dirtyFields.has('noCooldownStatusCodes')) {
     setIntListFromTextInDoc(doc, ['no-cooldown-status-codes'], values.noCooldownStatusCodes, {
-      preserveEmpty: docHas(doc, ['no-cooldown-status-codes']),
+      preserveEmpty: doc.has('no-cooldown-status-codes'),
     });
   }
-  if (
-    !areFixedErrorCooldownsEqual(values.fixedErrorCooldowns, baselineValues.fixedErrorCooldowns)
-  ) {
-    if (values.fixedErrorCooldowns.length > 0) {
-      doc.setIn(
-        ['fixed-error-cooldowns'],
+  if (dirtyFields.has('fixedErrorCooldowns')) {
+    if (values.fixedErrorCooldowns.length > 0)
+      doc.set(
+        'fixed-error-cooldowns',
         serializeFixedErrorCooldownsForYaml(values.fixedErrorCooldowns)
       );
-    } else if (docHas(doc, ['fixed-error-cooldowns'])) {
-      doc.deleteIn(['fixed-error-cooldowns']);
-    }
+    else doc.delete('fixed-error-cooldowns');
+    doc.delete('fixedErrorCooldowns');
   }
-  if (
-    !areErrorResponseRewritesEqual(
-      values.errorResponseRewrites,
-      baselineValues.errorResponseRewrites
-    )
-  ) {
-    if (values.errorResponseRewrites.length > 0) {
-      doc.setIn(
-        ['error-response-rewrites'],
+  if (dirtyFields.has('errorResponseRewrites')) {
+    if (values.errorResponseRewrites.length > 0)
+      doc.set(
+        'error-response-rewrites',
         serializeErrorResponseRewritesForYaml(values.errorResponseRewrites)
       );
-    } else if (docHas(doc, ['error-response-rewrites'])) {
-      doc.deleteIn(['error-response-rewrites']);
+    else doc.delete('error-response-rewrites');
+    doc.delete('errorResponseRewrites');
+  }
+  if (dirtyFields.has('nonRetryableErrors')) {
+    doc.set('non-retryable-errors', serializeNonRetryableErrorsForYaml(values.nonRetryableErrors));
+    doc.delete('nonRetryableErrors');
+  }
+  if (dirtyFields.has('responseModelRewrite')) {
+    const key = 'response-model-rewrite';
+    const before = baselineValues.responseModelRewrite;
+    const after = values.responseModelRewrite;
+    const node = doc.get(key, true);
+    const enabledChanged = before.enabled !== after.enabled;
+    if (
+      enabledChanged &&
+      responseModelRewriteEqual({ ...before, enabled: after.enabled }, after) &&
+      (isMap(node) || (!node && !doc.has('<<')))
+    ) {
+      if (responseModelRewriteError(after)) throw new Error('Invalid response-model-rewrite rules');
+      if (isMap(node) && node.anchor) detachErrorRuleAliases(doc, node);
+      doc.setIn([key, 'enabled'], after.enabled);
+    } else {
+      // Reuse rule normalization, but keep the current YAML siblings and their comments.
+      writeResponseModelRewrite(doc, after);
+      const output = asRecord(doc.get(key));
+      if (output && isMap(node)) {
+        node.set('rules', doc.createNode(output.rules));
+        if (enabledChanged) node.set('enabled', after.enabled);
+        doc.set(key, node);
+      } else if (output && !enabledChanged && !node && !doc.has('<<')) {
+        delete output.enabled;
+      }
     }
   }
-  if (!areNonRetryableErrorsEqual(values.nonRetryableErrors, baselineValues.nonRetryableErrors)) {
-    doc.setIn(
-      ['non-retryable-errors'],
-      serializeNonRetryableErrorsForYaml(values.nonRetryableErrors)
-    );
-  }
-  if (
-    !responseModelRewriteEqual(values.responseModelRewrite, baselineValues.responseModelRewrite)
-  ) {
-    writeResponseModelRewrite(doc, values.responseModelRewrite);
-  }
-  if (docHas(doc, ['auth-model-exclusions']) || values.authModelExclusions.length > 0) {
+  if (dirtyFields.has('authModelExclusions')) {
     writeAuthModelExclusionsYaml(
       doc,
       serializeAuthModelExclusionsForYaml(values.authModelExclusions),
@@ -86,20 +123,22 @@ export function writeErrorPolicy({ doc, values, baselineValues, dirtyFields }: W
     );
   }
   if (dirtyFields.has('oauthSettings')) {
-    detachErrorRuleAliases(doc, doc.getIn(['oauth-settings'], true));
-    doc.setIn(['oauth-settings'], serializeOAuthSettings(values.oauthSettings));
+    writeProviderRules(
+      doc,
+      'oauth-settings',
+      serializeOAuthSettings(baselineValues.oauthSettings),
+      serializeOAuthSettings(values.oauthSettings)
+    );
   }
-  if (
-    JSON.stringify(values.oauthRequestScopedErrors) !==
-    JSON.stringify(baselineValues.oauthRequestScopedErrors)
-  ) {
-    // An explicit empty map also shadows rules inherited through a YAML merge.
-    detachErrorRuleAliases(doc, doc.getIn(['oauth-request-scoped-errors'], true));
-    detachErrorRuleAliases(doc, doc.getIn(['oauthRequestScopedErrors'], true));
-    doc.setIn(
-      ['oauth-request-scoped-errors'],
+  if (dirtyFields.has('oauthRequestScopedErrors')) {
+    detachErrorRuleAliases(doc, doc.get('oauthRequestScopedErrors', true));
+    writeProviderRules(
+      doc,
+      'oauth-request-scoped-errors',
+      baselineValues.oauthRequestScopedErrors,
+      values.oauthRequestScopedErrors,
       serializeOAuthRequestScopedErrors(values.oauthRequestScopedErrors) ?? {}
     );
-    doc.deleteIn(['oauthRequestScopedErrors']);
+    doc.delete('oauthRequestScopedErrors');
   }
 }

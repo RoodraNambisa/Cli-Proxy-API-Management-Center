@@ -76,20 +76,28 @@ describe('auth model exclusion providers', () => {
         '#config-auth-model-exclusions button[aria-expanded]'
       ) as HTMLButtonElement
     );
-    fireEvent.click(screen.getByRole('button', { name: /common.edit:.*auth_model_exclusions_rule/ }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /common.edit:.*auth_model_exclusions_rule/ })
+    );
     expect(
       screen.getByText('config_management.visual.sections.auth.auth_model_exclusions_providers')
     ).not.toBeNull();
     expect(screen.getByText('chatgpt-web')).not.toBeNull();
     expect(screen.getByText('custom.runtime')).not.toBeNull();
 
+    expect(result.current.applyVisualChangesToYaml(yaml)).toBe(yaml);
+    act(() =>
+      result.current.setVisualValues({
+        authModelExclusions: [{ ...rule, models: ['gpt-image-2', 'other-model'] }],
+      })
+    );
     const savedYaml = result.current.applyVisualChangesToYaml(yaml);
     const saved = parseYaml(savedYaml) as {
       'auth-model-exclusions': Array<Record<string, unknown>>;
     };
     expect(saved['auth-model-exclusions'][0]).toEqual({
       providers: ['codex', 'chatgpt-web', 'custom.runtime'],
-      models: ['gpt-image-2'],
+      models: ['gpt-image-2', 'other-model'],
     });
 
     act(() => {

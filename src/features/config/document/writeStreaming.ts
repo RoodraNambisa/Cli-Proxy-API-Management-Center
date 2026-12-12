@@ -1,50 +1,59 @@
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import {
-  docHas,
-  ensureMapInDoc,
   deleteIfMapEmpty,
-  setBooleanInDoc,
+  ensureMapInDoc,
   setIntFromStringInDoc,
 } from '@/features/config/document/yaml';
 import { type WriteContext } from '@/features/config/document/writeContext';
 
-export function writeStreaming({ doc, values }: WriteContext) {
-  const keepaliveSeconds =
-    typeof values.streaming?.keepaliveSeconds === 'string' ? values.streaming.keepaliveSeconds : '';
-  const bootstrapRetries =
-    typeof values.streaming?.bootstrapRetries === 'string' ? values.streaming.bootstrapRetries : '';
-  const streamFlushIntervalMs =
-    typeof values.streaming?.streamFlushIntervalMs === 'string'
-      ? values.streaming.streamFlushIntervalMs
-      : '';
-  const streamFlushMinBytes =
-    typeof values.streaming?.streamFlushMinBytes === 'string'
-      ? values.streaming.streamFlushMinBytes
-      : '';
-  const nonstreamKeepaliveInterval =
-    typeof values.streaming?.nonstreamKeepaliveInterval === 'string'
-      ? values.streaming.nonstreamKeepaliveInterval
-      : '';
-  const streamingDefaults = DEFAULT_VISUAL_VALUES.streaming;
-
-  const streamingDefined =
-    docHas(doc, ['streaming']) ||
-    keepaliveSeconds.trim() ||
-    bootstrapRetries.trim() ||
-    values.streaming.enableStreamFlush !== streamingDefaults.enableStreamFlush ||
-    streamFlushIntervalMs !== streamingDefaults.streamFlushIntervalMs ||
-    streamFlushMinBytes !== streamingDefaults.streamFlushMinBytes ||
-    values.streaming.trustUpstreamSSE !== streamingDefaults.trustUpstreamSSE;
-  if (streamingDefined) {
-    ensureMapInDoc(doc, ['streaming']);
-    setIntFromStringInDoc(doc, ['streaming', 'keepalive-seconds'], keepaliveSeconds);
-    setIntFromStringInDoc(doc, ['streaming', 'bootstrap-retries'], bootstrapRetries);
-    setBooleanInDoc(doc, ['streaming', 'enable-stream-flush'], values.streaming.enableStreamFlush);
-    setIntFromStringInDoc(doc, ['streaming', 'stream-flush-interval-ms'], streamFlushIntervalMs);
-    setIntFromStringInDoc(doc, ['streaming', 'stream-flush-min-bytes'], streamFlushMinBytes);
-    setBooleanInDoc(doc, ['streaming', 'trust-upstream-sse'], values.streaming.trustUpstreamSSE);
-    deleteIfMapEmpty(doc, ['streaming']);
+export function writeStreaming({ doc, values: { streaming }, dirtyFields }: WriteContext) {
+  if (dirtyFields.has('streaming.nonstreamKeepaliveInterval')) {
+    setIntFromStringInDoc(
+      doc,
+      ['nonstream-keepalive-interval'],
+      streaming.nonstreamKeepaliveInterval
+    );
   }
 
-  setIntFromStringInDoc(doc, ['nonstream-keepalive-interval'], nonstreamKeepaliveInterval);
+  const keepalive = dirtyFields.has('streaming.keepaliveSeconds');
+  const retries = dirtyFields.has('streaming.bootstrapRetries');
+  const flush = dirtyFields.has('streaming.enableStreamFlush');
+  const interval = dirtyFields.has('streaming.streamFlushIntervalMs');
+  const minBytes = dirtyFields.has('streaming.streamFlushMinBytes');
+  const trust = dirtyFields.has('streaming.trustUpstreamSSE');
+  if (!keepalive && !retries && !flush && !interval && !minBytes && !trust) return;
+
+  ensureMapInDoc(doc, ['streaming']);
+  if (keepalive) {
+    setIntFromStringInDoc(doc, ['streaming', 'keepalive-seconds'], streaming.keepaliveSeconds);
+  }
+  if (retries) {
+    setIntFromStringInDoc(doc, ['streaming', 'bootstrap-retries'], streaming.bootstrapRetries);
+  }
+  if (flush) {
+    doc.setIn(['streaming', 'enable-stream-flush'], streaming.enableStreamFlush);
+    doc.deleteIn(['streaming', 'enableStreamFlush']);
+  }
+  if (interval) {
+    setIntFromStringInDoc(
+      doc,
+      ['streaming', 'stream-flush-interval-ms'],
+      streaming.streamFlushIntervalMs
+    );
+    doc.deleteIn(['streaming', 'streamFlushIntervalMs']);
+    doc.deleteIn(['streaming', 'streamFlushIntervalMS']);
+  }
+  if (minBytes) {
+    setIntFromStringInDoc(
+      doc,
+      ['streaming', 'stream-flush-min-bytes'],
+      streaming.streamFlushMinBytes
+    );
+    doc.deleteIn(['streaming', 'streamFlushMinBytes']);
+  }
+  if (trust) {
+    doc.setIn(['streaming', 'trust-upstream-sse'], streaming.trustUpstreamSSE);
+    doc.deleteIn(['streaming', 'trustUpstreamSSE']);
+    doc.deleteIn(['streaming', 'trustUpstreamSse']);
+  }
+  deleteIfMapEmpty(doc, ['streaming']);
 }

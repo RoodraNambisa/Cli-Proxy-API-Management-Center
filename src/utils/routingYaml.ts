@@ -75,13 +75,22 @@ function expandRuleMerges(map: YAMLMap): YAMLMap {
   return map;
 }
 
-function sourceMaps(doc: Document, value: unknown): YAMLMap[] {
+function sourceMaps(doc: Document, value: unknown, plain: boolean): YAMLMap[] {
   if (isAlias(value)) value = cloneResolved(doc, value);
   if (!isSeq(value)) return [];
+  // The common case has no aliases. Only edited rows will be cloned.
+  if (plain) return value.items.filter(isMap);
   return value.items
     .map((item) => cloneResolved(doc, item, new Set(), !isAlias(item)))
     .filter(isMap)
     .map(expandRuleMerges);
+}
+
+function sameValue(a: unknown, b: unknown) {
+  return (
+    a === b ||
+    (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b))
+  );
 }
 
 function mergeFields(
@@ -91,16 +100,40 @@ function mergeFields(
   values: Record<string, unknown>,
   previous?: Record<string, unknown>
 ): YAMLMap {
+  if (original && previous && sameValue(previous, values)) return original;
   const candidate = original ? original.clone() : doc.createNode({});
   if (!isMap(candidate)) throw new Error('Routing rule must be a mapping');
   const map: YAMLMap = candidate;
   for (const field of fields) {
     const key = field.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
-    if ((!previous || key in previous || key in values) && !(field === key && key in values)) map.delete(field);
+    if (previous && sameValue(previous[key], values[key])) continue;
+    if ((!previous || key in previous || key in values) && !(field === key && key in values))
+      map.delete(field);
   }
   for (const [key, value] of Object.entries(values)) {
-    const node = doc.createNode(value);
     const old = original?.get(key, true);
+    // Canonicalize provider and plan names only on an edited subscription.
+    if (
+      previous &&
+      sameValue(previous[key], value) &&
+      !(
+        fields === subscriptionFields &&
+        isSeq(old) &&
+        (key === 'providers' || key === 'plan-types') &&
+        !sameValue(old.toJS(doc), value)
+      )
+    )
+      continue;
+    if (key === 'queue' && isMap(old) && value && typeof value === 'object') {
+      const queue = expandRuleMerges(old.clone() as YAMLMap);
+      const before = previous?.queue as Record<string, unknown> | undefined;
+      for (const [name, setting] of Object.entries(value)) {
+        if (!before || !sameValue(before[name], setting)) queue.set(name, setting);
+      }
+      map.set(key, queue);
+      continue;
+    }
+    const node = doc.createNode(value);
     if (isNode(old) && isNode(node)) {
       node.comment = old.comment;
       node.commentBefore = old.commentBefore;
@@ -118,19 +151,25 @@ export function preserveRoutingOverrideNodes(
   baseline: RoutingPriorityOverrideVisualEntry[],
   serialized: Array<Record<string, unknown>>,
   serializedBaseline: Array<Record<string, unknown>>,
-  subscriptionKey: (value: unknown) => string
+  subscriptionKey: (value: unknown) => string,
+  plain = false
 ) {
-  const originals = sourceMaps(doc, doc.getIn(['routing', 'priority-overrides'], true));
+  const source =
+    doc.getIn(['routing', 'priority-overrides'], true) ??
+    doc.getIn(['routing', 'priorityOverrides'], true);
+  const originals = new Map(
+    sourceMaps(doc, source, plain).map((entry) => [String(entry.get('priority')), entry])
+  );
+  const previousRules = new Map(baseline.map((rule) => [rule.clientId, rule]));
+  const previousEntries = new Map(serializedBaseline.map((entry) => [entry.priority, entry]));
+  const currentRules = new Map(rules.map((rule) => [Number(rule.priority), rule]));
   return serialized.map((values) => {
-    const rule = rules.find((entry) => Number(entry.priority) === values.priority);
+    const rule = currentRules.get(Number(values.priority));
     if (!rule) return doc.createNode(values);
-    const previous = baseline.find((entry) => entry.clientId === rule.clientId);
-    const original = previous
-      ? originals.find((entry) => String(entry.get('priority')) === previous.priority)
-      : undefined;
-    const previousValues = previous
-      ? serializedBaseline.find((entry) => entry.priority === Number(previous.priority))
-      : undefined;
+    const previous = previousRules.get(rule.clientId);
+    const original = previous && originals.get(previous.priority);
+    const previousValues = previous && previousEntries.get(Number(previous.priority));
+    if (original && previousValues && sameValue(previousValues, values)) return original;
     const map = mergeFields(
       doc,
       original,
@@ -139,8 +178,13 @@ export function preserveRoutingOverrideNodes(
       original ? previousValues : undefined
     );
     const oldCodex = original?.get('codex', true);
-    if (isMap(oldCodex) || values.codex) {
-      const node = (isMap(oldCodex) ? oldCodex.clone() : doc.createNode({})) as YAMLMap;
+    if (
+      (!previousValues || !sameValue(values.codex, previousValues.codex)) &&
+      (isMap(oldCodex) || values.codex)
+    ) {
+      const node = (
+        isMap(oldCodex) ? expandRuleMerges(oldCodex.clone() as YAMLMap) : doc.createNode({})
+      ) as YAMLMap;
       if (isMap(node)) {
         const draft = (values.codex ?? {}) as Record<string, unknown>;
         for (const key of codexIdentityFields) {
@@ -151,26 +195,31 @@ export function preserveRoutingOverrideNodes(
         else map.delete('codex');
       }
     }
-    if (rule.subscriptionOverrides.length > 0) {
+    if (
+      rule.subscriptionOverrides.length > 0 &&
+      (!previousValues ||
+        !sameValue(values['subscription-overrides'], previousValues['subscription-overrides']))
+    ) {
       const oldSubscriptions = sourceMaps(
         doc,
         original?.get('subscription-overrides', true) ??
-          original?.get('subscriptionOverrides', true)
+          original?.get('subscriptionOverrides', true),
+        plain
+      );
+      const byScope = new Map(
+        oldSubscriptions.map((item) => [subscriptionKey(item.toJS(doc)), item])
+      );
+      const byId = new Map(
+        previous?.subscriptionOverrides.map((entry, i) => [entry.clientId, { entry, i }])
       );
       const subscriptions = values['subscription-overrides'] as Array<Record<string, unknown>>;
       map.set(
         'subscription-overrides',
         doc.createNode(
           rule.subscriptionOverrides.map((subscription, subscriptionIndex) => {
-            const old = previous?.subscriptionOverrides.find(
-              (entry) => entry.clientId === subscription.clientId
-            );
-            const oldNode = old
-              ? oldSubscriptions.find(
-                  (entry) => subscriptionKey(entry.toJS(doc)) === subscriptionKey(old)
-                )
-              : undefined;
-            const oldIndex = old && previous ? previous.subscriptionOverrides.indexOf(old) : -1;
+            const old = byId.get(subscription.clientId);
+            const oldNode = old && byScope.get(subscriptionKey(old.entry));
+            const oldIndex = old?.i ?? -1;
             const oldValues = (
               previousValues?.['subscription-overrides'] as
                 | Array<Record<string, unknown>>

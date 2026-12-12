@@ -70,7 +70,13 @@ export function useVisualConfig() {
   const applyVisualChangesToYaml = useCallback(
     (currentYaml: string, options?: { strict: boolean }): string => {
       try {
-        return writeVisualDocument(currentYaml, visualValues, baselineValues, state.dirtyFields);
+        return writeVisualDocument(
+          currentYaml,
+          visualValues,
+          baselineValues,
+          state.dirtyFields,
+          state.apiKeyOrigins
+        );
       } catch (error) {
         // A failed preview preserves the original document and dirty state.
         // Interactive edits must surface the error before changing tabs or saving.
@@ -78,7 +84,7 @@ export function useVisualConfig() {
         return currentYaml;
       }
     },
-    [state.dirtyFields, baselineValues, visualValues]
+    [state.dirtyFields, state.apiKeyOrigins, baselineValues, visualValues]
   );
 
   const setVisualValues = useCallback((newValues: Partial<VisualConfigValues>) => {

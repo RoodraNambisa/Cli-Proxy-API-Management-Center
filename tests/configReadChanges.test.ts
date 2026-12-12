@@ -46,7 +46,7 @@ oauthRequestScopedErrors: {codex: [{status: 429}]}
 oauth-request-scoped-errors: null
 `);
   expect(values).toMatchObject({
-    port: '',
+    port: '9999',
     modelCatalogSource: 'first',
     routingStrategy: 'fill-first',
     routingSessionAffinity: false,

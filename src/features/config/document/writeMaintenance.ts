@@ -1,123 +1,86 @@
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { isAlias, isMap } from 'yaml';
 import {
-  docHas,
   ensureMapInDoc,
   deleteIfMapEmpty,
-  setBooleanInDoc,
-  setStringInDoc,
   setIntFromStringInDoc,
   setIntListFromTextInDoc,
-} from '@/features/config/document/yaml';
-import { areDisabledImageGenerationToolErrorsEqual } from '@/features/config/document/images';
-import { type WriteContext } from '@/features/config/document/writeContext';
+  setStringInDoc,
+} from './yaml';
+import type { WriteContext } from './writeContext';
 
-export function writeMaintenance({ doc, values }: WriteContext) {
-  const disabledImageGenerationToolDefaults = DEFAULT_VISUAL_VALUES;
-  if (
-    docHas(doc, ['disabled-image-generation-tool-fallback']) ||
-    values.disabledImageGenerationToolFallback !==
-      disabledImageGenerationToolDefaults.disabledImageGenerationToolFallback
-  ) {
-    doc.setIn(
-      ['disabled-image-generation-tool-fallback'],
-      values.disabledImageGenerationToolFallback
-    );
-  }
-  if (
-    docHas(doc, ['disabled-image-generation-tool-action']) ||
-    values.disabledImageGenerationToolAction !==
-      disabledImageGenerationToolDefaults.disabledImageGenerationToolAction
-  ) {
-    doc.setIn(['disabled-image-generation-tool-action'], values.disabledImageGenerationToolAction);
-  }
-  if (
-    docHas(doc, ['disabled-image-generation-tool-error']) ||
-    values.disabledImageGenerationToolAction === 'error' ||
-    !areDisabledImageGenerationToolErrorsEqual(
-      values.disabledImageGenerationToolError,
-      disabledImageGenerationToolDefaults.disabledImageGenerationToolError
-    )
-  ) {
-    ensureMapInDoc(doc, ['disabled-image-generation-tool-error']);
-    setIntFromStringInDoc(
-      doc,
-      ['disabled-image-generation-tool-error', 'status-code'],
-      values.disabledImageGenerationToolError.statusCode
-    );
-    setStringInDoc(
-      doc,
-      ['disabled-image-generation-tool-error', 'message'],
-      values.disabledImageGenerationToolError.message
-    );
-    setStringInDoc(
-      doc,
-      ['disabled-image-generation-tool-error', 'type'],
-      values.disabledImageGenerationToolError.type
-    );
-    setStringInDoc(
-      doc,
-      ['disabled-image-generation-tool-error', 'code'],
-      values.disabledImageGenerationToolError.code
-    );
-    deleteIfMapEmpty(doc, ['disabled-image-generation-tool-error']);
-  }
-  setBooleanInDoc(doc, ['ws-auth'], values.wsAuth);
+export function writeMaintenance({ doc, values, baselineValues, dirtyFields }: WriteContext) {
+  const prepare = (key: string) => {
+    const node = doc.get(key, true);
+    if (isAlias(node)) {
+      const source = node.resolve(doc);
+      if (isMap(source)) {
+        const copy = source.clone();
+        delete copy.anchor;
+        doc.set(key, copy);
+      }
+    }
+    ensureMapInDoc(doc, [key]);
+  };
 
-  if (docHas(doc, ['quota-exceeded', 'antigravity-credits']) || !values.quotaAntigravityCredits) {
-    ensureMapInDoc(doc, ['quota-exceeded']);
+  if (dirtyFields.has('disabledImageGenerationToolFallback')) {
+    doc.set('disabled-image-generation-tool-fallback', values.disabledImageGenerationToolFallback);
+    doc.delete('disabledImageGenerationToolFallback');
+  }
+  if (dirtyFields.has('disabledImageGenerationToolAction')) {
+    doc.set('disabled-image-generation-tool-action', values.disabledImageGenerationToolAction);
+    doc.delete('disabledImageGenerationToolAction');
+  }
+  if (dirtyFields.has('disabledImageGenerationToolError')) {
+    const key = 'disabled-image-generation-tool-error';
+    const legacy = 'disabledImageGenerationToolError';
+    const before = baselineValues.disabledImageGenerationToolError;
+    const after = values.disabledImageGenerationToolError;
+    if (!doc.has(key) && doc.has(legacy)) {
+      doc.set(key, doc.get(legacy, true));
+      doc.delete(legacy);
+    }
+    prepare(key);
+    if (before.statusCode !== after.statusCode) {
+      setIntFromStringInDoc(doc, [key, 'status-code'], after.statusCode);
+      doc.deleteIn([key, 'statusCode']);
+    }
+    for (const field of ['message', 'type', 'code'] as const) {
+      if (before[field] !== after[field]) setStringInDoc(doc, [key, field], after[field]);
+    }
+    deleteIfMapEmpty(doc, [key]);
+  }
+  if (dirtyFields.has('wsAuth')) doc.set('ws-auth', values.wsAuth);
+  if (dirtyFields.has('quotaAntigravityCredits')) {
+    prepare('quota-exceeded');
     doc.setIn(['quota-exceeded', 'antigravity-credits'], values.quotaAntigravityCredits);
-    deleteIfMapEmpty(doc, ['quota-exceeded']);
   }
 
-  const authMaintenanceDefaults = DEFAULT_VISUAL_VALUES.authMaintenance;
-  const authMaintenanceDefined =
-    docHas(doc, ['auth-maintenance']) ||
-    values.authMaintenance.enable !== authMaintenanceDefaults.enable ||
-    values.authMaintenance.scanIntervalSeconds !== authMaintenanceDefaults.scanIntervalSeconds ||
-    values.authMaintenance.deleteIntervalSeconds !==
-      authMaintenanceDefaults.deleteIntervalSeconds ||
-    values.authMaintenance.deleteStatusCodes !== authMaintenanceDefaults.deleteStatusCodes ||
-    values.authMaintenance.deleteQuotaExceeded !== authMaintenanceDefaults.deleteQuotaExceeded ||
-    values.authMaintenance.quotaStrikeThreshold !== authMaintenanceDefaults.quotaStrikeThreshold ||
-    values.authMaintenance.disableQuotaExceeded !== authMaintenanceDefaults.disableQuotaExceeded ||
-    values.authMaintenance.disableQuotaStrikeThreshold !==
-      authMaintenanceDefaults.disableQuotaStrikeThreshold;
-  if (authMaintenanceDefined) {
-    ensureMapInDoc(doc, ['auth-maintenance']);
-    doc.setIn(['auth-maintenance', 'enable'], values.authMaintenance.enable);
+  const auth = values.authMaintenance;
+  const root = 'auth-maintenance';
+  let touched = false;
+  const field = (name: string) => {
+    if (!touched) prepare(root);
+    touched = true;
+    return [root, name];
+  };
+  if (dirtyFields.has('authMaintenance.enable')) doc.setIn(field('enable'), auth.enable);
+  if (dirtyFields.has('authMaintenance.scanIntervalSeconds'))
+    setIntFromStringInDoc(doc, field('scan-interval-seconds'), auth.scanIntervalSeconds);
+  if (dirtyFields.has('authMaintenance.deleteIntervalSeconds'))
+    setIntFromStringInDoc(doc, field('delete-interval-seconds'), auth.deleteIntervalSeconds);
+  if (dirtyFields.has('authMaintenance.deleteStatusCodes'))
+    setIntListFromTextInDoc(doc, field('delete-status-codes'), auth.deleteStatusCodes);
+  if (dirtyFields.has('authMaintenance.deleteQuotaExceeded'))
+    doc.setIn(field('delete-quota-exceeded'), auth.deleteQuotaExceeded);
+  if (dirtyFields.has('authMaintenance.quotaStrikeThreshold'))
+    setIntFromStringInDoc(doc, field('quota-strike-threshold'), auth.quotaStrikeThreshold);
+  if (dirtyFields.has('authMaintenance.disableQuotaExceeded'))
+    doc.setIn(field('disable-quota-exceeded'), auth.disableQuotaExceeded);
+  if (dirtyFields.has('authMaintenance.disableQuotaStrikeThreshold'))
     setIntFromStringInDoc(
       doc,
-      ['auth-maintenance', 'scan-interval-seconds'],
-      values.authMaintenance.scanIntervalSeconds
+      field('disable-quota-strike-threshold'),
+      auth.disableQuotaStrikeThreshold
     );
-    setIntFromStringInDoc(
-      doc,
-      ['auth-maintenance', 'delete-interval-seconds'],
-      values.authMaintenance.deleteIntervalSeconds
-    );
-    setIntListFromTextInDoc(
-      doc,
-      ['auth-maintenance', 'delete-status-codes'],
-      values.authMaintenance.deleteStatusCodes
-    );
-    doc.setIn(
-      ['auth-maintenance', 'delete-quota-exceeded'],
-      values.authMaintenance.deleteQuotaExceeded
-    );
-    setIntFromStringInDoc(
-      doc,
-      ['auth-maintenance', 'quota-strike-threshold'],
-      values.authMaintenance.quotaStrikeThreshold
-    );
-    doc.setIn(
-      ['auth-maintenance', 'disable-quota-exceeded'],
-      values.authMaintenance.disableQuotaExceeded
-    );
-    setIntFromStringInDoc(
-      doc,
-      ['auth-maintenance', 'disable-quota-strike-threshold'],
-      values.authMaintenance.disableQuotaStrikeThreshold
-    );
-    deleteIfMapEmpty(doc, ['auth-maintenance']);
-  }
+  if (touched) deleteIfMapEmpty(doc, [root]);
 }

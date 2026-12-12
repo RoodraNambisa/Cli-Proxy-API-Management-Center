@@ -1,8 +1,8 @@
 import { writeNetwork } from '@/features/network/settings';
 import { writeReplacementRules } from '@/utils/payloadReplace';
 import { writeClientTools } from '@/utils/codexClientTools';
-import { writeGrokConfig } from '@/utils/grokConfig';
 import { isMap, parseDocument } from 'yaml';
+import { preserveScalarAliases, requireSettingsRoot } from './yaml';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { writeAccess } from '@/features/config/document/writeAccess';
 import { writeObservability } from '@/features/config/document/writeObservability';
@@ -20,41 +20,34 @@ export function writeVisualDocument(
   currentYaml: string,
   values: VisualConfigValues,
   baselineValues: VisualConfigValues,
-  dirtyFields: ReadonlySet<string>
+  dirtyFields: ReadonlySet<string>,
+  apiKeyOrigins?: readonly number[]
 ): string {
+  if (dirtyFields.size === 0) return currentYaml;
   const doc = parseDocument(currentYaml, { intAsBigInt: true });
-  if (doc.errors.length > 0) return currentYaml;
+  if (doc.errors.length > 0) throw doc.errors[0];
+  requireSettingsRoot(doc);
+  const restoreAliases =
+    currentYaml.includes('*') && currentYaml.includes('&') ? preserveScalarAliases(doc) : undefined;
   if (!isMap(doc.contents)) {
     doc.contents = doc.createNode({}) as unknown as typeof doc.contents;
   }
 
-  if (dirtyFields.has('payloadReplaceRules')) {
+  if (dirtyFields.has('payloadReplaceRules'))
     writeReplacementRules(doc, values.payloadReplaceRules);
-    if (dirtyFields.size === 1) {
-      return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
-    }
-  }
-  if (dirtyFields.has('codexClientTools')) {
+  if (dirtyFields.has('codexClientTools'))
     writeClientTools(doc, values.codexClientTools, baselineValues.codexClientTools);
-    if (dirtyFields.size === 1) {
-      return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
-    }
-  }
-  if (dirtyFields.has('videoBindingTTL')) {
+  if (dirtyFields.has('videoBindingTTL'))
     doc.setIn(['video-result-auth-cache-ttl'], values.videoBindingTTL.trim());
-    if (dirtyFields.size === 1)
-      return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
-  }
-  if (dirtyFields.has('network')) {
-    writeNetwork(doc, values.network, baselineValues.network);
-    if (dirtyFields.size === 1)
-      return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
-  }
-  if (dirtyFields.size === 1 && dirtyFields.has('grok')) {
-    writeGrokConfig(doc, values.grok, baselineValues.grok);
-    return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
-  }
-  const ctx: WriteContext = { currentYaml, doc, values, baselineValues, dirtyFields };
+  if (dirtyFields.has('network')) writeNetwork(doc, values.network, baselineValues.network);
+  const ctx: WriteContext = {
+    currentYaml,
+    doc,
+    values,
+    baselineValues,
+    dirtyFields,
+    apiKeyOrigins,
+  };
   writeAccess(ctx);
   writeObservability(ctx);
   writeProviders(ctx);
@@ -65,5 +58,6 @@ export function writeVisualDocument(
   writeRouting(ctx);
   writeStreaming(ctx);
   writePayload(ctx);
+  restoreAliases?.();
   return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
 }
