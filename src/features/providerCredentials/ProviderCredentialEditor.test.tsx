@@ -249,3 +249,41 @@ it('keeps the image controls out of legacy channel edits without a capability', 
   await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
   expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('disable-image-generation');
 });
+
+it('keeps unfinished reasoning budgets editable and saves the corrected Codex declaration', async () => {
+  mocks.get.mockResolvedValue({
+    ...fixture,
+    values: {
+      ...fixture.values,
+      models: [
+        {
+          name: 'upstream',
+          alias: 'public',
+          'is-compat': true,
+          'support-configuration-update': true,
+          thinking: { levels: ['low'], modes: ['persistent'], zero_allowed: true },
+        },
+      ],
+    },
+  });
+  const { container } = render(
+    <ProviderCredentialEditor id="stable-id" workModesSupported onClose={vi.fn()} onSaved={vi.fn()} />
+  );
+  await screen.findByDisplayValue('upstream');
+  const [min, max] = container.querySelectorAll('details input[type="number"]');
+  fireEvent.change(min, { target: { value: '1' } });
+  expect(screen.getByRole('alert').textContent).toContain('model_thinking.invalid');
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(screen.getAllByText('model_thinking.invalid')).toHaveLength(2));
+  expect(mocks.save).not.toHaveBeenCalled();
+  fireEvent.change(max, { target: { value: '1024' } });
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  expect(mocks.save.mock.calls[0][1].models[0]).toMatchObject({
+    name: 'upstream',
+    alias: 'public',
+    'is-compat': true,
+    'support-configuration-update': true,
+    thinking: { min: 1, max: 1024, levels: ['low'], modes: ['persistent'], zero_allowed: true },
+  });
+});

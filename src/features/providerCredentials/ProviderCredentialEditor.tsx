@@ -507,9 +507,14 @@ export function ProviderCredentialEditor({
               showCodexOptions={kind === 'codex' && workModesSupported}
               entries={
                 models.map((model) => {
-                  const normalized = normalizeModelAliases([model])?.[0] ?? model;
+                  // A draft may temporarily have a minimum but no maximum.
+                  // Keep normalizing the other aliases while the budget is invalid.
+                  const draft = !isValidModelThinking(model.thinking);
+                  const fields = draft ? { ...model, thinking: undefined } : model;
+                  const normalized = normalizeModelAliases([fields])[0] ?? fields;
                   return {
                     ...normalized,
+                    ...(draft ? { thinking: model.thinking } : {}),
                     name: String(model.name ?? ''),
                     alias: String(model.alias ?? ''),
                   };
