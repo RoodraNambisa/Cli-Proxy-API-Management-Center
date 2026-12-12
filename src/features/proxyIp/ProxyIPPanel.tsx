@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { ProxyRegionCredentialSelect } from './ProxyRegionCredentialSelect';
@@ -11,18 +11,21 @@ import { proxyIPDefaults, validProxyIP, type ProxyIPConfig } from './settings';
 import styles from './ProxyIPPanel.module.scss';
 
 export function ProxyIPPanel() {
-  const { t } = useTranslation();
   const connectionKey = useAuthStore((s) =>
     JSON.stringify([s.apiBase, s.managementAccessPath, s.connectionGeneration, s.connectionStatus])
   );
-  const connection = useMemo(() => apiClient.captureConnection(), [connectionKey]);
-  const current = useRef(connection);
-  current.current = connection;
+  return <ConnectionProxyIPPanel key={connectionKey} />;
+}
+
+function ConnectionProxyIPPanel() {
+  const { t } = useTranslation();
+  const [connection] = useState(() => apiClient.captureConnection());
   const [baseline, setBaseline] = useState<ProxyIPConfig | null>(null),
     [draft, setDraft] = useState<ProxyIPConfig>(proxyIPDefaults);
   const [error, setError] = useState(''),
-    [busy, setBusy] = useState(false),
-    [supported, setSupported] = useState(false);
+    [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<'proxy_ip.upgrade' | 'proxy_ip.failed'>();
+  const supported = baseline !== null;
   const [status, setStatus] = useState<{
       entries: RegionSnapshot[];
       route_count: number;
@@ -42,52 +45,38 @@ export function ProxyIPPanel() {
     try {
       await work(a.signal);
     } catch (e) {
-      if (!a.signal.aborted && current.current === connection)
-        setError((e as Error).message || t('proxy_ip.failed'));
+      if (!a.signal.aborted) setError((e as Error).message || t('proxy_ip.failed'));
     } finally {
       aborts.current.delete(a);
-      if (!a.signal.aborted && current.current === connection) setBusy(false);
+      if (!a.signal.aborted) setBusy(false);
     }
   };
   useEffect(() => {
     const a = new AbortController();
-    setBaseline(null);
-    setSupported(false);
-    setStatus(null);
-    setStatusError(false);
-    setPreview(null);
-    setIndex('');
-    setOffset(0);
-    setError('');
-    setBusy(false);
     void proxyIPApi
       .get(connection, a.signal)
       .then((r) => {
-        if (!a.signal.aborted && current.current === connection) {
-          if (
-            !r.capabilities?.region_lifecycle ||
-            !r.capabilities?.proxy_ip ||
-            !r.config ||
-            !validProxyIP(r.config)
-          ) {
-            setError(t('proxy_ip.upgrade'));
-            return;
-          }
-          setSupported(true);
-          setBaseline(r.config);
-          setDraft(r.config);
+        if (a.signal.aborted) return;
+        if (
+          !r.capabilities?.region_lifecycle ||
+          !r.capabilities?.proxy_ip ||
+          !r.config ||
+          !validProxyIP(r.config)
+        ) {
+          setLoadError('proxy_ip.upgrade');
+          return;
         }
+        setBaseline(r.config);
+        setDraft(r.config);
       })
       .catch((error: unknown) => {
+        if (a.signal.aborted) return;
         const status = (error as { status?: number })?.status;
-        if (!a.signal.aborted && current.current === connection)
-          setError(
-            t(
-              status === 404 || status === 405 || status === 501
-                ? 'proxy_ip.upgrade'
-                : 'proxy_ip.failed'
-            )
-          );
+        setLoadError(
+          status === 404 || status === 405 || status === 501
+            ? 'proxy_ip.upgrade'
+            : 'proxy_ip.failed'
+        );
       });
     const active = aborts.current;
     return () => {
@@ -95,21 +84,25 @@ export function ProxyIPPanel() {
       active.forEach((a) => a.abort());
       active.clear();
     };
-  }, [connection, t]);
+  }, [connection]);
   useEffect(() => {
     if (!supported) return;
     const a = new AbortController();
-    setStatusError(false);
     void proxyIPApi
       .status(connection, offset, a.signal)
       .then((r) => {
-        if (!a.signal.aborted && current.current === connection) setStatus(r);
+        if (!a.signal.aborted) setStatus(r);
       })
       .catch(() => {
-        if (!a.signal.aborted && current.current === connection) setStatusError(true);
+        if (!a.signal.aborted) setStatusError(true);
       });
     return () => a.abort();
   }, [connection, supported, offset]);
+  const changePage = (nextOffset: number) => {
+    setOffset(nextOffset);
+    setStatus(null);
+    setStatusError(false);
+  };
   const save = () =>
     run(async (signal) => {
       if (!baseline || !validProxyIP(draft)) return;
@@ -117,12 +110,12 @@ export function ProxyIPPanel() {
         Object.entries(draft).filter(([k, v]) => v !== baseline[k as keyof ProxyIPConfig])
       );
       await proxyIPApi.save(connection, patch, signal);
-      if (!signal.aborted && current.current === connection) setBaseline(draft);
+      if (!signal.aborted) setBaseline(draft);
     });
   const reloadStatus = () =>
     run(async (signal) => {
       const r = await proxyIPApi.status(connection, offset, signal);
-      if (!signal.aborted && current.current === connection) {
+      if (!signal.aborted) {
         setStatus(r);
         setStatusError(false);
       }
@@ -130,7 +123,7 @@ export function ProxyIPPanel() {
   const lookup = (refresh: boolean) =>
     run(async (signal) => {
       const r = await proxyIPApi.preview(connection, index, refresh, signal);
-      if (!signal.aborted && current.current === connection) setPreview(r);
+      if (!signal.aborted) setPreview(r);
     });
   const dirty = baseline !== null && JSON.stringify(baseline) !== JSON.stringify(draft);
   const field = (key: keyof ProxyIPConfig) => (
@@ -190,9 +183,9 @@ export function ProxyIPPanel() {
         <h2>{t('proxy_ip.title')}</h2>
         <p>{t('proxy_ip.description')}</p>
       </header>
-      {error && (
+      {(loadError || error) && (
         <p role="alert" className="error-box">
-          {error}
+          {loadError ? t(loadError) : error}
         </p>
       )}
 
@@ -367,28 +360,30 @@ export function ProxyIPPanel() {
             {t('common.loading')}
           </p>
         ) : null}
-        {status && (offset > 0 || status.route_count > 50) && (
+        {(offset > 0 || (status && status.route_count > 50)) && (
           <div className={styles.pagination}>
             <Button
               variant="secondary"
               size="sm"
               disabled={offset === 0 || busy}
-              onClick={() => setOffset(Math.max(0, offset - 50))}
+              onClick={() => changePage(Math.max(0, offset - 50))}
             >
               {t('proxy_ip.previous_page')}
             </Button>
-            <span>
-              {status.entries.length ? offset + 1 : 0}–
-              {status.entries.length
-                ? Math.min(offset + status.entries.length, status.route_count)
-                : 0}{' '}
-              / {status.route_count}
-            </span>
+            {status && (
+              <span>
+                {status.entries.length ? offset + 1 : 0}–
+                {status.entries.length
+                  ? Math.min(offset + status.entries.length, status.route_count)
+                  : 0}{' '}
+                / {status.route_count}
+              </span>
+            )}
             <Button
               variant="secondary"
               size="sm"
-              disabled={offset + 50 >= status.route_count || busy}
-              onClick={() => setOffset(offset + 50)}
+              disabled={!status || offset + 50 >= status.route_count || busy}
+              onClick={() => changePage(offset + 50)}
             >
               {t('proxy_ip.next_page')}
             </Button>

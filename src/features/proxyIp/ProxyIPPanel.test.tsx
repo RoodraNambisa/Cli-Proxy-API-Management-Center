@@ -110,6 +110,45 @@ describe('Proxy IP shared settings', () => {
       '100000'
     );
   });
+  it('resets a pending save and waits for support before fetching the next connection status', async () => {
+    let reject!: (error: Error) => void;
+    let load!: (value: unknown) => void;
+    mock.save.mockImplementationOnce(
+      () =>
+        new Promise((_, fail) => {
+          reject = fail;
+        })
+    );
+    const view = render(<ProxyIPPanel />);
+    await ready();
+    fireEvent.change(screen.getByLabelText('proxy_ip.ip-cache-size'), { target: { value: '333' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+    const saveSignal = mock.save.mock.calls[0][2] as AbortSignal;
+    mock.get.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          load = done;
+        })
+    );
+    mock.generation = 2;
+    view.rerender(<ProxyIPPanel />);
+    expect(saveSignal.aborted).toBe(true);
+    expect(screen.queryByDisplayValue('333')).toBeNull();
+    expect(mock.status).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      load({
+        config: { ...proxyIPDefaults, 'ip-cache-size': 444 },
+        capabilities: { proxy_ip: true, region_lifecycle: true },
+      })
+    );
+    await ready();
+    await act(async () => reject(new Error('previous save')));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByDisplayValue('444')).toBeTruthy();
+    expect(mock.status).toHaveBeenCalledTimes(2);
+    expect(mock.status).toHaveBeenLastCalledWith({ generation: 2 }, 0, expect.any(AbortSignal));
+  });
+
   it('blocks unsupported backends', async () => {
     mock.get.mockRejectedValue({ status: 404 });
     render(<ProxyIPPanel />);
@@ -133,34 +172,44 @@ describe('Proxy IP shared settings', () => {
     await screen.findByText('proxy_ip.empty_title');
     expect(screen.queryByText('proxy_ip.status_failed')).toBeNull();
   });
-  it('keeps previous-page navigation when refreshed records no longer fill the last page', async () => {
-    const entry = {
-      route_id: 'route',
-      ip: '203.0.113.1',
-      timezone: 'Asia/Tokyo',
-      suggested_language: 'ja-JP',
-      cache_state: 'fresh',
-      cache_age_seconds: 10,
-      refresh_state: 'idle',
-      detected_at: '2026-10-16T01:00:00Z',
-    };
-    mock.status.mockResolvedValueOnce({ entries: [entry], route_count: 51, ip_count: 1 });
-    mock.status.mockResolvedValueOnce({ entries: [], route_count: 1, ip_count: 1 });
-    mock.status.mockResolvedValueOnce({ entries: [entry], route_count: 1, ip_count: 1 });
-    render(<ProxyIPPanel />);
-    fireEvent.click(
-      await within(screen.getByRole('region', { name: 'proxy_ip.cache' })).findByRole('button', {
-        name: 'proxy_ip.next_page',
-      })
-    );
-    await screen.findByText('proxy_ip.empty_title');
-    const previous = within(screen.getByRole('region', { name: 'proxy_ip.cache' })).getByRole(
-      'button',
-      { name: 'proxy_ip.previous_page' }
-    );
-    expect((previous as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(previous);
-    await screen.findByText('203.0.113.1');
-    expect(mock.status).toHaveBeenLastCalledWith(expect.anything(), 0, expect.any(AbortSignal));
-  });
+  it.each(['empty', 'failed'])(
+    'keeps previous-page navigation when the last page is %s',
+    async (result) => {
+      const entry = {
+        route_id: 'route',
+        ip: '203.0.113.1',
+        timezone: 'Asia/Tokyo',
+        suggested_language: 'ja-JP',
+        cache_state: 'fresh',
+        cache_age_seconds: 10,
+        refresh_state: 'idle',
+        detected_at: '2026-10-16T01:00:00Z',
+      };
+      mock.status.mockResolvedValueOnce({ entries: [entry], route_count: 51, ip_count: 1 });
+      if (result === 'empty') {
+        mock.status.mockResolvedValueOnce({ entries: [], route_count: 1, ip_count: 1 });
+      } else {
+        mock.status.mockRejectedValueOnce(new Error('unavailable'));
+      }
+      mock.status.mockResolvedValueOnce({ entries: [entry], route_count: 1, ip_count: 1 });
+      render(<ProxyIPPanel />);
+      fireEvent.click(
+        await within(screen.getByRole('region', { name: 'proxy_ip.cache' })).findByRole('button', {
+          name: 'proxy_ip.next_page',
+        })
+      );
+      await screen.findByText(
+        result === 'empty' ? 'proxy_ip.empty_title' : 'proxy_ip.status_failed'
+      );
+      expect(screen.queryByText('203.0.113.1')).toBeNull();
+      const previous = within(screen.getByRole('region', { name: 'proxy_ip.cache' })).getByRole(
+        'button',
+        { name: 'proxy_ip.previous_page' }
+      );
+      expect((previous as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(previous);
+      await screen.findByText('203.0.113.1');
+      expect(mock.status).toHaveBeenLastCalledWith(expect.anything(), 0, expect.any(AbortSignal));
+    }
+  );
 });

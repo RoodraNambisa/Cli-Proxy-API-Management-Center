@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import { ProxyRegionFields, validProxyRegion } from './ProxyRegionFields';
+import { ProxyRegionFields } from './ProxyRegionFields';
+import { validProxyRegion } from './settings';
 vi.mock('react-i18next', async (importOriginal) => ({
  ...(await importOriginal<typeof import('react-i18next')>()), useTranslation: () => ({ t: (s: string) => s }) }));
 describe('proxy manual region', () => {

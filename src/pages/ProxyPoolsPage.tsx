@@ -1,5 +1,7 @@
 import { ProxyBindingsPanel } from '@/features/proxyIp/ProxyBindingsPanel';
-import { ProxyRegionFields, useProxyRegionCapability, validProxyRegion } from '@/features/proxyIp/ProxyRegionFields';
+import { ProxyRegionFields } from '@/features/proxyIp/ProxyRegionFields';
+import { useProxyRegionCapability } from '@/features/proxyIp/useRegionCapability';
+import { validProxyRegion } from '@/features/proxyIp/settings';
 import { ProxyIPPanel } from '@/features/proxyIp/ProxyIPPanel';
 import { ProxyEntriesTransfer } from '@/components/proxyPools/ProxyEntriesTransfer';
 import { exportProxyEntries } from '@/utils/proxyTransfer';

@@ -3,11 +3,9 @@ import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierP
 import type { TierFields } from '@/utils/serviceTierPolicy';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGeneration';
-import {
-  ProxyRegionFields,
-  useProxyRegionCapability,
-  validProxyRegion,
-} from '@/features/proxyIp/ProxyRegionFields';
+import { ProxyRegionFields } from '@/features/proxyIp/ProxyRegionFields';
+import { useProxyRegionCapability } from '@/features/proxyIp/useRegionCapability';
+import { validProxyRegion } from '@/features/proxyIp/settings';
 import { CredentialRequestRetryInput } from '@/components/providers/CredentialRequestRetryInput';
 import { CredentialRequestScopedErrorsEditor } from '@/components/providers/RequestScopedErrorsEditor';
 import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';

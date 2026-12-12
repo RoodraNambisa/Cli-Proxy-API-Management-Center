@@ -78,3 +78,21 @@ export function validProxyIP(value: ProxyIPConfig): boolean {
     value['refresh-interval-seconds'] <= 86400
   );
 }
+
+export type ProxyRegion = { timezone?: string; language?: string };
+export function readProxyRegion(raw: string): ProxyRegion {
+  try {
+    return JSON.parse(raw || '{}') as ProxyRegion;
+  } catch {
+    return {};
+  }
+}
+export function validProxyRegion(value: ProxyRegion) {
+  if (value.timezone && !validTimezone(value.timezone)) return false;
+  try {
+    if (value.language) Intl.getCanonicalLocales(value.language);
+  } catch {
+    return false;
+  }
+  return true;
+}

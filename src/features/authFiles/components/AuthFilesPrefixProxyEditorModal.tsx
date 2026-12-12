@@ -3,12 +3,9 @@ import { useOAuthModelProviders } from '@/hooks/useOAuthModelProviders';
 import { canEditCredentialAliases, credentialAliasCapability } from '../credentialAliases';
 import { CredentialAliasesEditor } from './CredentialAliasesEditor';
 import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGeneration';
-import {
-  ProxyRegionFields,
-  useProxyRegionCapability,
-  readProxyRegion,
-  validProxyRegion,
-} from '@/features/proxyIp/ProxyRegionFields';
+import { ProxyRegionFields } from '@/features/proxyIp/ProxyRegionFields';
+import { useProxyRegionCapability } from '@/features/proxyIp/useRegionCapability';
+import { readProxyRegion, validProxyRegion } from '@/features/proxyIp/settings';
 import { CredentialRegionEditor } from '@/features/proxyIp/CredentialRegionEditor';
 import { GrokModelRoutingEditor } from '@/components/config/GrokModelRoutingEditor';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';

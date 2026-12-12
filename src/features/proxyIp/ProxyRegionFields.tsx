@@ -1,49 +1,15 @@
-import { useEffect, useMemo, useState, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores';
 import { apiClient } from '@/services/api/client';
 import { proxyIPApi } from '@/services/api/proxyIp';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { validTimezone } from './settings';
+import { validProxyRegion, type ProxyRegion } from './settings';
 import styles from './ProxyRegionFields.module.scss';
 
-export type ProxyRegion = { timezone?: string; language?: string };
-export function readProxyRegion(raw: string): ProxyRegion {
-  try {
-    return JSON.parse(raw || '{}') as ProxyRegion;
-  } catch {
-    return {};
-  }
-}
-export function validProxyRegion(value: ProxyRegion) {
-  if (value.timezone && !validTimezone(value.timezone)) return false;
-  try {
-    if (value.language) Intl.getCanonicalLocales(value.language);
-  } catch {
-    return false;
-  }
-  return true;
-}
-export function useProxyRegionCapability() {
-  const key = useAuthStore((s) =>
-    JSON.stringify([s.apiBase, s.managementAccessPath, s.connectionGeneration])
-  );
-  const connection = useMemo(() => apiClient.captureConnection(), [key]);
-  const [supported, setSupported] = useState(false);
-  useEffect(() => {
-    const abort = new AbortController();
-    setSupported(false);
-    void proxyIPApi
-      .get(connection, abort.signal)
-      .then((r) => {
-        if (!abort.signal.aborted) setSupported(r.capabilities?.proxy_region === true);
-      })
-      .catch(() => {});
-    return () => abort.abort();
-  }, [connection]);
-  return supported;
-}
+export type { ProxyRegion } from './settings';
+
 export function ProxyRegionFields({
   value = {},
   onChange,
@@ -85,13 +51,16 @@ export function ProxyRegionFields({
   );
 }
 export function GlobalProxyRegionEditor({ disabled = false }: { disabled?: boolean }) {
-  const { t } = useTranslation();
   const key = useAuthStore((s) =>
     JSON.stringify([s.apiBase, s.managementAccessPath, s.connectionGeneration])
   );
-  const connection = useMemo(() => apiClient.captureConnection(), [key]);
-  const current = useRef(connection);
-  current.current = connection;
+  return <ConnectionRegionEditor key={key} disabled={disabled} />;
+}
+
+function ConnectionRegionEditor({ disabled }: { disabled: boolean }) {
+  const { t } = useTranslation();
+  const [connection] = useState(() => apiClient.captureConnection());
+  const mounted = useRef(false);
   const [value, setValue] = useState<ProxyRegion>({}),
     [base, setBase] = useState<ProxyRegion>({}),
     [supported, setSupported] = useState(false),
@@ -100,12 +69,7 @@ export function GlobalProxyRegionEditor({ disabled = false }: { disabled?: boole
     [saved, setSaved] = useState(false);
   useEffect(() => {
     const a = new AbortController();
-    setSupported(false);
-    setValue({});
-    setBase({});
-    setError('');
-    setSaved(false);
-    setBusy(false);
+    mounted.current = true;
     void proxyIPApi
       .get(connection, a.signal)
       .then((r) => {
@@ -116,21 +80,24 @@ export function GlobalProxyRegionEditor({ disabled = false }: { disabled?: boole
         }
       })
       .catch(() => {});
-    return () => a.abort();
+    return () => {
+      mounted.current = false;
+      a.abort();
+    };
   }, [connection]);
   const save = async () => {
     setBusy(true);
     setError('');
     try {
       await apiClient.patchAtConnection(connection, '/proxy-ip', { 'proxy-region': value });
-      if (current.current === connection) {
+      if (mounted.current) {
         setBase(value);
         setSaved(true);
       }
     } catch (e) {
-      if (current.current === connection) setError((e as Error).message);
+      if (mounted.current) setError((e as Error).message);
     } finally {
-      if (current.current === connection) setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
   return (

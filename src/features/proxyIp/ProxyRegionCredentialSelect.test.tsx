@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProxyRegionCredentialSelect } from './ProxyRegionCredentialSelect';
@@ -63,6 +64,75 @@ describe('region credential selection', () => {
     expect(signal.aborted).toBe(true);
     expect(screen.queryByRole('option', { name: 'stale' })).toBeNull();
   });
+  it('resets filters in one commit and never carries results across equivalent connection snapshots', async () => {
+    const commit = vi.fn();
+    const changed = vi.fn();
+    const selector = (snapshot: ApiClientConnectionSnapshot) => (
+      <Profiler id="selector" onRender={commit}>
+        <ProxyRegionCredentialSelect connection={snapshot} value="" onChange={changed} />
+      </Profiler>
+    );
+    const view = render(selector(connection));
+    await screen.findByRole('option', { name: 'bound' });
+    lookup.mockResolvedValueOnce(result('filtered'));
+    fireEvent.change(screen.getByLabelText('region_status.filter'), { target: { value: 'all' } });
+    fireEvent.change(screen.getByLabelText('region_status.search'), { target: { value: 'query' } });
+    expect(screen.queryByRole('option', { name: 'bound' })).toBeNull();
+    await screen.findByRole('option', { name: 'filtered' });
+    commit.mockClear();
+    changed.mockClear();
+    const next = { ...connection };
+    view.rerender(selector(next));
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('option', { name: 'filtered' })).toBeNull();
+    expect((screen.getByLabelText('region_status.filter') as HTMLSelectElement).value).toBe(
+      'bound'
+    );
+    expect((screen.getByLabelText('region_status.search') as HTMLInputElement).value).toBe('');
+    await screen.findByRole('option', { name: 'bound' });
+    expect(lookup).toHaveBeenCalledTimes(3);
+    expect(lookup.mock.calls[2][0]).toBe(next);
+    expect(lookup.mock.calls[2][1]).toMatchObject({ scope: 'bound', search: '', page: 1 });
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('hides stale fallback controls while reactivating and ignores the interrupted lookup', async () => {
+    let reject!: (error: unknown) => void;
+    lookup
+      .mockRejectedValueOnce({ status: 405 })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, fail) => {
+            reject = fail;
+          })
+      )
+      .mockResolvedValueOnce(result('current'));
+    const selector = (active: boolean, provider: string) => (
+      <ProxyRegionCredentialSelect
+        connection={connection}
+        active={active}
+        provider={provider}
+        value=""
+        onChange={() => {}}
+      />
+    );
+    const view = render(selector(true, 'codex'));
+    await screen.findByLabelText('proxy_ip.auth_index');
+    view.rerender(selector(false, 'codex'));
+    expect(screen.queryByLabelText('proxy_ip.auth_index')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    view.rerender(selector(true, 'codex'));
+    await waitFor(() => expect(lookup).toHaveBeenCalledTimes(2));
+    const previous = lookup.mock.calls[1][2] as AbortSignal;
+    view.rerender(selector(true, 'chatgpt-web'));
+    expect(previous.aborted).toBe(true);
+    await screen.findByRole('option', { name: 'current' });
+    await act(async () => reject({ status: 501 }));
+    expect(screen.queryByLabelText('proxy_ip.auth_index')).toBeNull();
+    expect(screen.getByRole('option', { name: 'current' })).toBeTruthy();
+    expect(lookup.mock.calls[2][1].provider).toBe('chatgpt-web');
+  });
+
   it('offers manual index input on old backends without listing all credentials', async () => {
     lookup.mockRejectedValue({ status: 404 });
     render(<ProxyRegionCredentialSelect connection={connection} value="" onChange={() => {}} />);
