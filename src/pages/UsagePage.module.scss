@@ -938,6 +938,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+.detailsFixedCard.shortCredentialList {
+  max-height: none;
+}
 .credentialToolbar {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) minmax(190px, auto) auto;
@@ -951,7 +954,10 @@
   }
 
   @include mobile {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(72px, 24%);
+    :global(.form-group) {
+      grid-column: 1 / -1;
+    }
   }
 }
 
@@ -1061,55 +1067,6 @@
   background: var(--bg-tertiary);
   border: 1px solid var(--border-color);
   vertical-align: middle;
-}
-
-.credentialStale {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: $radius-full;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--warning-color);
-  background: rgba($warning-color, 0.1);
-  border: 1px solid rgba($warning-color, 0.25);
-  vertical-align: middle;
-}
-
-.tokenBreakdownInline {
-  display: block;
-  margin-top: 3px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.credentialModelsCell {
-  background: var(--bg-secondary);
-  padding: 10px 12px !important;
-}
-
-.credentialModelsList {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.credentialModelRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 10px;
-  border-radius: $radius-md;
-  border: 1px solid var(--border-color);
-  background: var(--bg-primary);
-  font-size: 12px;
-
-  @include mobile {
-    grid-template-columns: 1fr;
-    gap: 4px;
-  }
 }
 
 .requestCountCell {

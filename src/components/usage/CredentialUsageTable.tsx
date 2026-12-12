@@ -1,0 +1,300 @@
+import { Fragment, useEffect, useId, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/Button';
+import { IconChevronDown, IconChevronUp } from '@/components/ui/icons';
+import { usageApi } from '@/services/api/usage';
+import type { UsageAuthSummary } from '@/types';
+import { formatCompactNumber, normalizeAuthIndex } from '@/utils/usage';
+import shared from '@/pages/UsagePage.module.scss';
+import styles from './CredentialUsageTable.module.scss';
+
+function readCount(value: unknown) {
+  if (value == null || value === '') return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+function count(value: number | undefined) {
+  return value == null ? '—' : value < 1000 ? String(value) : formatCompactNumber(value);
+}
+
+const names = new Map([
+  ['api_key', 'API Key'],
+  ['api-key', 'API Key'],
+  ['oauth', 'OAuth'],
+  ['codex', 'Codex'],
+]);
+
+function sourceLabel(row: UsageAuthSummary) {
+  const types = [row.provider, row.type, row.account_type ?? row.accountType];
+  return [
+    ...new Set(
+      types
+        .map((type) => {
+          const name = String(type ?? '').trim();
+          return names.get(name.toLowerCase()) ?? name;
+        })
+        .filter(Boolean)
+    ),
+  ].join(' · ');
+}
+
+function useMetricsFormat() {
+  const { t, i18n } = useTranslation();
+  return useMemo(() => {
+    const formatter = new Intl.NumberFormat(i18n.language);
+    const exact = (n: number | undefined) => (n == null ? undefined : formatter.format(n));
+    return {
+      exact,
+      requests: (n: number | undefined) =>
+        n != null && n < 1_000_000 ? formatter.format(n) : count(n),
+      input: t('usage_workspace.input'),
+      output: t('usage_workspace.output'),
+      cached: t('usage_workspace.cached'),
+      cache_write: t('usage_workspace.cache_write'),
+      reasoning: t('usage_workspace.reasoning'),
+      tokens: t('usage_workspace.tokens'),
+      success: t('stats.success'),
+      failure: t('stats.failure'),
+      requests_count: t('usage_stats.requests_count'),
+      success_rate: t('usage_stats.success_rate'),
+    };
+  }, [t, i18n.language]);
+}
+
+type MetricsProps = { row: UsageAuthSummary; format: ReturnType<typeof useMetricsFormat> };
+
+function TokenCounts({ row, format }: MetricsProps) {
+  const tokens = row.tokens;
+  const reported = readCount(row.total_tokens);
+  const nested = readCount(tokens?.total_tokens);
+  const total = reported == null ? nested : Math.max(reported, nested ?? 0);
+  const cached = readCount(tokens?.cached_tokens);
+  const alternate = readCount(tokens?.cache_tokens);
+  const parts: [string, number | undefined][] = [
+    [format.input, readCount(tokens?.input_tokens)],
+    [format.output, readCount(tokens?.output_tokens)],
+    [format.cached, cached == null ? alternate : Math.max(cached, alternate ?? 0)],
+  ];
+  if (readCount(tokens?.cache_creation_tokens))
+    parts.push([format.cache_write, tokens?.cache_creation_tokens]);
+  if (readCount(tokens?.reasoning_tokens)) parts.push([format.reasoning, tokens?.reasoning_tokens]);
+  return (
+    <td className={styles.tokens} data-label={format.tokens}>
+      <span title={format.exact(total)}>{count(total)}</span>
+      {parts.some(([, n]) => n !== undefined && n > 0) && (
+        <div className={styles.breakdown}>
+          {parts.map(([label, n]) => (
+            <span key={label} title={format.exact(n)}>
+              {label} {count(n)}
+            </span>
+          ))}
+        </div>
+      )}
+    </td>
+  );
+}
+
+function Metrics({ row, format }: MetricsProps) {
+  const ok = readCount(row.success_count);
+  const failed = readCount(row.failure_count);
+  const requests = readCount(row.total_requests);
+  const total =
+    ok == null && failed == null ? requests : Math.max(requests ?? 0, (ok ?? 0) + (failed ?? 0));
+  const rate = total && ok != null ? (ok / total) * 100 : null;
+  const rateStyle =
+    rate === null
+      ? shared.statNeutral
+      : rate >= 95
+        ? shared.statSuccess
+        : rate >= 80
+          ? shared.statNeutral
+          : shared.statFailure;
+  return (
+    <>
+      <td className={styles.requests} data-label={format.requests_count}>
+        <span title={format.exact(total)}>{format.requests(total)}</span>
+        {!!total && (ok != null || failed != null) && (
+          <div className={styles.breakdown}>
+            <span className={shared.statSuccess} title={format.exact(ok)}>
+              {format.success} {format.requests(ok)}
+            </span>
+            <span className={shared.statFailure} title={format.exact(failed)}>
+              {format.failure} {format.requests(failed)}
+            </span>
+          </div>
+        )}
+      </td>
+      <TokenCounts row={row} format={format} />
+      <td className={styles.rate} data-label={format.success_rate}>
+        <span className={rateStyle}>{rate === null ? '—' : rate.toFixed(1) + '%'}</span>
+      </td>
+    </>
+  );
+}
+
+type Cache = WeakMap<UsageAuthSummary, UsageAuthSummary[]>;
+
+function Models({
+  record,
+  index,
+  cache,
+  id,
+}: {
+  record: UsageAuthSummary;
+  index: string;
+  cache: Cache;
+  id: string;
+}) {
+  const { t } = useTranslation();
+  const format = useMetricsFormat();
+  const [models, setModels] = useState<UsageAuthSummary[]>();
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const cached = cache.get(record);
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const data = cached ?? (await usageApi.getUsageAuthModels(index, controller.signal)).models;
+        if (controller.signal.aborted) return;
+        const rows = Array.isArray(data) ? data : [];
+        cache.set(record, rows);
+        setModels(rows);
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        const status = (e as { status?: number } | null)?.status;
+        setError(
+          status === 404
+            ? t('usage_stats.credential_not_found')
+            : e instanceof Error
+              ? e.message
+              : t('usage_stats.loading_error')
+        );
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [cache, index, record, retry, t]);
+
+  return (
+    <>
+      <tr className={styles.modelHeading} id={id}>
+        <td colSpan={5}>
+          <div>
+            <strong>{t('usage_workspace.auth_models_all')}</strong>
+            {error ? (
+              <span role="alert">
+                {error}{' '}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setError('');
+                    setRetry((value) => value + 1);
+                  }}
+                >
+                  {t('usage_workspace.retry')}
+                </Button>
+              </span>
+            ) : !models ? (
+              <span role="status">{t('common.loading')}</span>
+            ) : !models.length ? (
+              <span>{t('usage_stats.credential_models_empty')}</span>
+            ) : null}
+          </div>
+        </td>
+      </tr>
+      {models?.map((model, i) => {
+        const name = String(model.model ?? model.name ?? model.label ?? '—');
+        return (
+          <tr className={styles.model} key={name + '-' + i}>
+            <td className={styles.name}>{name}</td>
+            <Metrics row={model} format={format} />
+            <td className={styles.action} />
+          </tr>
+        );
+      })}
+    </>
+  );
+}
+
+export function CredentialUsageTable({
+  rows,
+  loading,
+}: {
+  rows: UsageAuthSummary[];
+  loading: boolean;
+}) {
+  const { t } = useTranslation();
+  const format = useMetricsFormat();
+  const id = useId();
+  // A page or range refresh replaces the records. The old page and its
+  // details can be collected without retaining an ever-growing index.
+  const [cache] = useState<Cache>(() => new WeakMap());
+  const [expanded, setExpanded] = useState<UsageAuthSummary | null>(null);
+  return (
+    <div
+      className={styles.scroll}
+      role="region"
+      tabIndex={0}
+      aria-label={t('usage_stats.credential_stats')}
+    >
+      <table className={styles.usage}>
+        <thead>
+          <tr>
+            <th scope="col">{t('usage_stats.credential_name')}</th>
+            <th scope="col">{t('usage_stats.requests_count')}</th>
+            <th scope="col">{t('usage_workspace.tokens')}</th>
+            <th scope="col">{t('usage_stats.success_rate')}</th>
+            <th scope="col">{t('usage_stats.credential_models')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => {
+            const index = normalizeAuthIndex(row.auth_index ?? row.authIndex);
+            const name = String(
+              row.label ?? row.name ?? row.email ?? row.account ?? index ?? row.id ?? '—'
+            );
+            const source = sourceLabel(row);
+            const open = expanded === row;
+            const action = t(
+              open ? 'usage_stats.credential_models_hide' : 'usage_stats.credential_models_show'
+            );
+            return (
+              <Fragment key={index ?? row.id ?? i}>
+                <tr className={styles.credential} data-expanded={open}>
+                  <td className={styles.name}>
+                    <strong>{name}</strong>
+                    {source && <span>{source}</span>}
+                    {row.stale && (
+                      <span className={styles.stale}>{t('usage_stats.credential_stale')}</span>
+                    )}
+                  </td>
+                  <Metrics row={row} format={format} />
+                  <td className={styles.action}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      title={name}
+                      aria-expanded={open}
+                      aria-controls={open ? id : undefined}
+                      disabled={!index || loading}
+                      onClick={() => setExpanded(open ? null : row)}
+                    >
+                      {action}
+                      {open ? <IconChevronUp size={13} /> : <IconChevronDown size={13} />}
+                    </Button>
+                  </td>
+                </tr>
+                {open && index && <Models record={row} index={index} cache={cache} id={id} />}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

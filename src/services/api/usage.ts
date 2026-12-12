@@ -333,10 +333,10 @@ export const usageApi = {
   /**
    * 获取单个凭证的模型维度汇总
    */
-  getUsageAuthModels: (authIndex: string | number) =>
+  getUsageAuthModels: (authIndex: string | number, signal?: AbortSignal) =>
     apiClient.get<UsageAuthModelsResponse>(
       `/usage/auths/${encodeURIComponent(String(authIndex))}/models`,
-      { timeout: USAGE_TIMEOUT_MS }
+      { timeout: USAGE_TIMEOUT_MS, signal }
     ),
 
   /**
