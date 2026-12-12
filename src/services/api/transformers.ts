@@ -1064,6 +1064,10 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
         'passthroughPromptCacheKey'
       ),
       streamBootstrapTimeout: readCodexStreamTimeout(codex),
+      responseSteering:
+        'response-steering' in codex || 'responseSteering' in codex
+          ? readCodexBooleanPolicy(codex, 'response-steering', 'responseSteering')
+          : undefined,
       streamBootstrapBuffering: readCodexBooleanPolicy(
         codex,
         'stream-bootstrap-buffering',

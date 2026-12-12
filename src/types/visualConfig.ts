@@ -397,6 +397,7 @@ export type VisualConfigValues = {
   codexPassthroughPromptCacheKey: boolean;
   codexStreamBootstrapBuffering: boolean;
   codexStreamBootstrapTimeout: string;
+  codexResponseSteering: boolean;
   codexEstimateClaudeInputTokens: boolean;
   codexObserveQuota: boolean;
   codexQuotaAutoDisable: CodexQuotaAutoDisableConfig;
@@ -559,6 +560,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   codexPassthroughPromptCacheKey: false,
   codexStreamBootstrapBuffering: false,
   codexStreamBootstrapTimeout: '',
+  codexResponseSteering: false,
   codexEstimateClaudeInputTokens: false,
   codexObserveQuota: false,
   codexQuotaAutoDisable: DEFAULT_CODEX_QUOTA_AUTO_DISABLE,

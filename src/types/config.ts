@@ -266,6 +266,7 @@ export interface CodexConfig {
   passthroughPromptCacheKey?: boolean;
   streamBootstrapBuffering?: boolean;
   streamBootstrapTimeout?: string;
+  responseSteering?: boolean;
   estimateClaudeInputTokens?: boolean;
   observeQuota?: boolean;
   orphanDelegationCompatibility?: boolean;
