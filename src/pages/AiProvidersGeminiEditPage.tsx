@@ -559,6 +559,7 @@ export function AiProvidersGeminiEditPage({
     editIndex,
     form,
     handleBack,
+    initialData,
     isInteractions,
     showNotification,
     t,

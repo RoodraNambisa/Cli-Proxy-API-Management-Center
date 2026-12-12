@@ -333,6 +333,7 @@ export function AiProvidersVertexEditPage() {
     editIndex,
     form,
     handleBack,
+    initialData,
     showNotification,
     t,
     updateConfigValue,

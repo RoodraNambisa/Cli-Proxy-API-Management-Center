@@ -5615,7 +5615,7 @@ export function useVisualConfig() {
         return currentYaml;
       }
     },
-    [state.dirtyFields, baselineValues.codexTimeContext, baselineValues.modelCatalogSource, baselineValues.codexCatalogSource, baselineValues.devinCatalogSource, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues, baselineValues.codexStreamBootstrapTimeout, baselineValues.codexResponseSteering, baselineValues, baselineValues.routingAdmission, baselineValues.trafficVisibility, baselineValues.codexIdentityConfuseRequireSessionAffinity, baselineValues.codexIdentityConfuseRestoreResponse]
+    [state.dirtyFields, baselineValues, visualValues]
   );
 
   const setVisualValues = useCallback((newValues: Partial<VisualConfigValues>) => {
