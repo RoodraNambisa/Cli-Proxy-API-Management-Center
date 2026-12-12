@@ -135,6 +135,7 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
       'codexIdentityConfuseRestoreResponse',
       'codexPassthroughPromptCacheKey',
       'codexStreamBootstrapBuffering',
+      'codexStreamBootstrapTimeout',
       'codexEstimateClaudeInputTokens',
       'codexObserveQuota',
       'codexQuotaAutoDisable',
@@ -722,6 +723,13 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     labelKey: 'config_management.visual.sections.network.codex_stream_bootstrap_buffering',
     yamlKeys: ['codex.stream-bootstrap-buffering'],
     aliases: ['overload', 'bootstrap', '过载', '過載', 'перегрузка'],
+  },
+  {
+    id: 'config-codex-stream-timeout',
+    pageId: 'provider-codex',
+    labelKey: 'config_management.visual.sections.network.codex_stream_bootstrap_timeout',
+    yamlKeys: ['codex.stream-bootstrap-timeout'],
+    aliases: ['bootstrap timeout', '缓冲时限', '緩衝時限', 'тайм-аут буферизации'],
   },
   {
     id: 'config-codex-input-token-estimate',

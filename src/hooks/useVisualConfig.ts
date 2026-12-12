@@ -24,6 +24,7 @@ import { writeApiKeyNamesYaml } from '@/utils/apiKeyNamesYaml';
 import { writeAuthModelExclusionsYaml } from '@/utils/authModelExclusionsYaml';
 import { authImagePriorityError, authImagePriorityScope } from '@/utils/authModelExclusions';
 import { readCodexLiveMediaYaml, codexLiveMediaErrors, codexLiveMediaEqual, writeCodexLiveMediaYaml } from '@/utils/codexLiveMedia';
+import { readCodexStreamTimeout, validCodexStreamTimeout } from '@/utils/codexStreamTimeout';
 import { readCodexBooleanPolicy, readCodexRequestCompression } from '@/utils/codexPolicy';
 import { preserveRoutingOverrideNodes } from '@/utils/routingYaml';
 import { detachErrorRuleAliases, readMergedYamlField, readOAuthErrorRulesYaml } from '@/utils/requestScopedErrorsYaml';
@@ -1677,6 +1678,9 @@ export function getVisualConfigValidationErrors(
     maxRetryCredentials: getNonNegativeIntegerError(values.maxRetryCredentials),
     maxRetryInterval: getNonNegativeIntegerError(values.maxRetryInterval),
     codexServiceTierRules: codexServiceTiersError(values.codexServiceTierRules) ? 'codex_service_tiers' : undefined,
+    codexStreamBootstrapTimeout: validCodexStreamTimeout(values.codexStreamBootstrapTimeout)
+      ? undefined
+      : 'codex_stream_bootstrap_timeout',
     codexBaseUrl: normalizeCodexBaseUrl(values.codexBaseUrl) === null ? 'codex_base_url' : undefined,
     codexFingerprintSessionIdentityPoolSize: getIntegerRangeError(
       values.codexFingerprintSessionIdentityPoolSize,
@@ -2502,7 +2506,7 @@ function getNextDirtyFields(
   if (Object.prototype.hasOwnProperty.call(patch, 'codexBaseUrl')) {
     updateDirty('codexBaseUrl', nextValues.codexBaseUrl === baselineValues.codexBaseUrl);
   }
-  for (const field of ['codexAllowClientServiceTier', 'codexUpstreamRequestCompression'] as const) {
+  for (const field of ['codexAllowClientServiceTier', 'codexUpstreamRequestCompression', 'codexStreamBootstrapTimeout'] as const) {
     if (Object.prototype.hasOwnProperty.call(patch, field)) {
       updateDirty(field, nextValues[field] === baselineValues[field]);
     }
@@ -3691,6 +3695,7 @@ export function useVisualConfig() {
         codexLiveMediaRelay: readCodexLiveMediaYaml(yamlContent),
         codexPassthroughPromptCacheKey: codexPassthroughPromptCacheKey ?? false,
         codexStreamBootstrapBuffering: codexStreamBootstrapBuffering ?? false,
+        codexStreamBootstrapTimeout: readCodexStreamTimeout(codex) ?? '',
         codexEstimateClaudeInputTokens: codexEstimateClaudeInputTokens ?? false,
         codexObserveQuota: codexObserveQuota ?? false,
         codexTimeContext: readTimeContext(codex?.['time-context']),
@@ -4307,6 +4312,7 @@ export function useVisualConfig() {
         const inheritedCodex = asRecord(readMergedYamlField(doc, ['codex']));
         const tierRulesChanged = !codexServiceTiersEqual(values.codexServiceTierRules, baselineValues.codexServiceTierRules);
         const serviceTierChanged = values.codexAllowClientServiceTier !== baselineValues.codexAllowClientServiceTier;
+        const timeoutChanged = values.codexStreamBootstrapTimeout !== baselineValues.codexStreamBootstrapTimeout;
         const compressionChanged = values.codexUpstreamRequestCompression !== baselineValues.codexUpstreamRequestCompression;
         const guardChanged = !responseGuardEqual(values.codexResponseGuard,baselineValues.codexResponseGuard);
         const stateChanged = !codexStateEqual(values.codexStateOverride,baselineValues.codexStateOverride);
@@ -4322,7 +4328,7 @@ export function useVisualConfig() {
           inheritedCodex ||
           values.codexBaseUrl ||
           values.codexBaseUrl !== baselineValues.codexBaseUrl ||
-          tierRulesChanged || serviceTierChanged || compressionChanged ||
+          tierRulesChanged || serviceTierChanged || compressionChanged || timeoutChanged ||
           values.codexLiveEnabled ||
           mediaChanged ||
           quotaDisableChanged || stateChanged || guardChanged ||
@@ -4380,6 +4386,12 @@ export function useVisualConfig() {
           doc.deleteIn(['codex', 'passthroughPromptCacheKey']);
           doc.setIn(['codex', 'stream-bootstrap-buffering'], values.codexStreamBootstrapBuffering);
           doc.deleteIn(['codex', 'streamBootstrapBuffering']);
+          if (timeoutChanged) {
+            const timeout = values.codexStreamBootstrapTimeout.trim();
+            if (timeout) doc.setIn(['codex', 'stream-bootstrap-timeout'], timeout);
+            else doc.deleteIn(['codex', 'stream-bootstrap-timeout']);
+            doc.deleteIn(['codex', 'streamBootstrapTimeout']);
+          }
           doc.setIn(['codex', 'estimate-claude-input-tokens'], values.codexEstimateClaudeInputTokens);
           doc.deleteIn(['codex', 'estimateClaudeInputTokens']);
           doc.setIn(['codex', 'observe-quota'], values.codexObserveQuota);
@@ -5476,7 +5488,7 @@ export function useVisualConfig() {
         return currentYaml;
       }
     },
-    [state.dirtyFields, baselineValues.codexTimeContext, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues]
+    [state.dirtyFields, baselineValues.codexTimeContext, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexStreamBootstrapTimeout, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues]
   );
 
   const setVisualValues = useCallback((newValues: Partial<VisualConfigValues>) => {

@@ -2,6 +2,7 @@ import { readModelOutputFormats } from '@/features/chatgptWeb/imageOutputFormats
 import { readCodexServiceTiers } from '@/utils/codexServiceTiers';
 import { normalizeCredentialWeight } from '@/utils/credentialWeight';
 import { normalizeClientApiKeyGroups } from '@/utils/apiKeyGroups';
+import { readCodexStreamTimeout } from '@/utils/codexStreamTimeout';
 import { readCodexBooleanPolicy, readCodexRequestCompression } from '@/utils/codexPolicy';
 import { codexMediaField, normalizeCodexLiveMedia } from '@/utils/codexLiveMedia';
 import { normalizeModelDisplayName } from '@/utils/modelDisplayName';
@@ -1062,6 +1063,7 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
         'passthrough-prompt-cache-key',
         'passthroughPromptCacheKey'
       ),
+      streamBootstrapTimeout: readCodexStreamTimeout(codex),
       streamBootstrapBuffering: readCodexBooleanPolicy(
         codex,
         'stream-bootstrap-buffering',
