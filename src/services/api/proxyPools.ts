@@ -14,6 +14,12 @@ import type {
 } from '@/types';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import type { RegionPagination } from './proxyIp';
+import { readTaskSnapshot, type TaskSnapshot } from './taskAdapter';
+
+type CheckTaskResponse = TaskSnapshot<{ task: ProxyCheckTask }>;
+
+const checkTaskSnapshot = (response: CheckTaskResponse): TaskSnapshot<ProxyCheckTask> =>
+  response.task_summary ? { ...response.task, task_summary: response.task_summary } : response.task;
 
 export const proxyPoolsApi = {
   async getHealthCheck(): Promise<{
@@ -69,38 +75,63 @@ export const proxyPoolsApi = {
     return apiClient.delete(`/proxy-pools/${encodeURIComponent(name)}`);
   },
 
-  getPoolStatus(name: string): Promise<ProxyPoolStatus> {
-    return apiClient.get(`/proxy-pools/${encodeURIComponent(name)}/status`);
+  getPoolStatus(
+    name: string,
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+  ): Promise<ProxyPoolStatus> {
+    return apiClient.getAtConnection(connection, `/proxy-pools/${encodeURIComponent(name)}/status`);
   },
 
-  async checkPool(name: string, sample = 10): Promise<ProxyCheckResult[]> {
-    const response = await apiClient.post<{ results?: ProxyCheckResult[] }>(
+  async checkPool(
+    name: string,
+    sample = 10,
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+  ): Promise<ProxyCheckResult[]> {
+    const response = await apiClient.postAtConnection<{ results?: ProxyCheckResult[] }>(
+      connection,
       `/proxy-pools/${encodeURIComponent(name)}/check`,
       { sample }
     );
     return Array.isArray(response?.results) ? response.results : [];
   },
 
-  async createCheckTask(name: string, sample = 10): Promise<ProxyCheckTask> {
-    const response = await apiClient.post<{ task: ProxyCheckTask }>(
+  async createCheckTask(
+    name: string,
+    sample = 10,
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+  ): Promise<TaskSnapshot<ProxyCheckTask>> {
+    const response = await apiClient.postAtConnection<CheckTaskResponse>(
+      connection,
       `/proxy-pools/${encodeURIComponent(name)}/check-tasks`,
       { sample }
     );
-    return response.task;
+    return checkTaskSnapshot(response);
   },
 
-  async getCheckTasks(name: string): Promise<ProxyCheckTask[]> {
-    const response = await apiClient.get<{ tasks?: ProxyCheckTask[] }>(
-      `/proxy-pools/${encodeURIComponent(name)}/check-tasks`
+  async getCheckTasks(
+    name: string,
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<TaskSnapshot<ProxyCheckTask>[]> {
+    const response = await readTaskSnapshot<{ tasks?: TaskSnapshot<ProxyCheckTask>[] }>(
+      `/proxy-pools/${encodeURIComponent(name)}/check-tasks`,
+      undefined,
+      connection
     );
     return Array.isArray(response.tasks) ? response.tasks : [];
   },
 
-  async getCheckTask(name: string, taskId: string): Promise<ProxyCheckTask> {
-    const response = await apiClient.get<{ task: ProxyCheckTask }>(
-      `/proxy-pools/${encodeURIComponent(name)}/check-tasks/${encodeURIComponent(taskId)}`
+  async getCheckTask(
+    name: string,
+    taskId: string,
+    signal?: AbortSignal,
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<TaskSnapshot<ProxyCheckTask>> {
+    const response = await readTaskSnapshot<CheckTaskResponse>(
+      `/proxy-pools/${encodeURIComponent(name)}/check-tasks/${encodeURIComponent(taskId)}`,
+      signal,
+      connection
     );
-    return response.task;
+    return checkTaskSnapshot(response);
   },
 
   async getRulesConfig(): Promise<ProxyRulesConfig> {

@@ -1540,11 +1540,14 @@ describe('structured proxy management API', () => {
   });
 
   test('checks all bound nodes with a bounded unbound-node sample', async () => {
-    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ results: [] });
+    const connection = apiClient.captureConnection();
+    const post = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({ results: [] });
 
     await proxyPoolsApi.checkPool('residential pool', 25);
 
-    expect(post).toHaveBeenCalledWith('/proxy-pools/residential%20pool/check', { sample: 25 });
+    expect(post).toHaveBeenCalledWith(connection, '/proxy-pools/residential%20pool/check', {
+      sample: 25,
+    });
   });
 
   test('reads and updates global proxy health settings without changing endpoint order', async () => {
@@ -1588,9 +1591,10 @@ describe('structured proxy management API', () => {
       sampled: 10,
       created_at: '2026-08-20T00:00:00Z',
     };
-    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ task });
+    const connection = apiClient.captureConnection();
+    const post = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({ task });
     const get = vi
-      .spyOn(apiClient, 'get')
+      .spyOn(apiClient, 'getAtConnection')
       .mockResolvedValueOnce({ tasks: [task] })
       .mockResolvedValueOnce({ task });
 
@@ -1598,10 +1602,14 @@ describe('structured proxy management API', () => {
     await expect(proxyPoolsApi.getCheckTasks('residential pool')).resolves.toEqual([task]);
     await expect(proxyPoolsApi.getCheckTask('residential pool', 'task/1')).resolves.toEqual(task);
 
-    expect(post).toHaveBeenCalledWith('/proxy-pools/residential%20pool/check-tasks', {
+    expect(post).toHaveBeenCalledWith(connection, '/proxy-pools/residential%20pool/check-tasks', {
       sample: 10,
     });
-    expect(get).toHaveBeenNthCalledWith(1, '/proxy-pools/residential%20pool/check-tasks');
-    expect(get).toHaveBeenNthCalledWith(2, '/proxy-pools/residential%20pool/check-tasks/task%2F1');
+    expect(get).toHaveBeenNthCalledWith(1, connection, '/proxy-pools/residential%20pool/check-tasks');
+    expect(get).toHaveBeenNthCalledWith(
+      2,
+      connection,
+      '/proxy-pools/residential%20pool/check-tasks/task%2F1'
+    );
   });
 });

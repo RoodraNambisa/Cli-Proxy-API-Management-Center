@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiClient, chatGptWebApi, type ApiClientConnectionSnapshot } from '@/services/api';
+import {
+  accountInfoRefreshSummary,
+  apiClient,
+  chatGptWebApi,
+  ManagementTaskError,
+  type ApiClientConnectionSnapshot,
+  type ManagementTaskSummary,
+} from '@/services/api';
 import { useNotificationStore } from '@/stores';
 import type { ChatGptWebAccountInfoRefreshTask } from '@/types';
-import { isChatGptWebAccountInfoRefreshTaskTerminal } from '@/types';
 import { getChatGptWebErrorMessage } from '@/utils/chatgptWeb';
 import {
   clearChatGptWebAccountInfoUnsupported,
@@ -35,8 +41,7 @@ type UseChatGptWebAccountInfoRefreshOptions = {
 
 type RefreshRunControl = {
   generation: number;
-  lifecycleGeneration: number;
-  connectionGenerationKey: string;
+  task?: ManagementTaskSummary;
   connection: ApiClientConnectionSnapshot;
   abortController: AbortController;
   automaticGeneration?: number;
@@ -44,23 +49,39 @@ type RefreshRunControl = {
   isCurrent: () => boolean;
 };
 
-type ActiveRefreshRun = {
-  abortController: AbortController;
-  automaticGeneration?: number;
-};
-
-type TrackedRefreshTask = {
-  runGeneration: number;
-  lifecycleGeneration: number;
-  connectionGenerationKey: string;
-  automaticGeneration?: number;
-};
-
 const getErrorStatus = (error: unknown): number | undefined => {
   if (error === null || typeof error !== 'object') return undefined;
   const status = (error as { status?: unknown }).status;
   return typeof status === 'number' ? status : undefined;
 };
+
+async function cancelRefreshTask(control: RefreshRunControl) {
+  const task = control.task;
+  control.task = undefined;
+  if (!task?.cancelable) return;
+  try {
+    await chatGptWebApi.cancelAccountInfoRefreshTask(
+      task.id,
+      { followCanceling: false },
+      control.connection
+    );
+  } catch (error) {
+    // A lost DELETE response may hide a completed refresh. Recheck once, only
+    // while the run is still active. Never re-submit or follow a retired page.
+    if (!control.isCurrent() || getErrorStatus(error) === 404) return;
+    try {
+      const latest = await chatGptWebApi.getAccountInfoRefreshTask(
+        task.id,
+        control.abortController.signal,
+        control.connection
+      );
+      const summary = accountInfoRefreshSummary(latest, task.id);
+      if (summary.terminal && summary.status !== 'canceled') return latest;
+    } catch {
+      // Preserve the original polling error or stall report.
+    }
+  }
+}
 
 const createFailedRefreshTask = (
   id: string,
@@ -102,7 +123,7 @@ const createStalledRefreshTask = (
   const failed = count('failed');
   const canceled = count('canceled');
   return {
-    ...task,
+    id: task.id,
     state: 'completed_with_errors',
     total: results.length,
     processed: results.length,
@@ -134,8 +155,7 @@ export function useChatGptWebAccountInfoRefresh({
   const disabledRef = useRef(disabled);
   const automaticRefreshEnabledRef = useRef(automaticRefreshEnabled);
   const timersRef = useRef(new Map<number, () => void>());
-  const activeTasksRef = useRef(new Map<string, TrackedRefreshTask>());
-  const activeRunsRef = useRef(new Map<number, ActiveRefreshRun>());
+  const activeRunsRef = useRef(new Map<number, RefreshRunControl>());
   const automaticScopeKeyRef = useRef('');
   const automaticScopeInitializedRef = useRef(false);
   const automaticScopeNamesRef = useRef(new Set<string>());
@@ -164,26 +184,12 @@ export function useChatGptWebAccountInfoRefresh({
     Array.from(new Set(visibleNames.map((name) => name.trim()).filter(Boolean)))
   );
 
-  const cancelTaskById = useCallback((taskId: string) => {
-    void chatGptWebApi.cancelAccountInfoRefreshTask(taskId).catch(() => {});
-  }, []);
-
-  const cancelTrackedTasks = useCallback(
-    (shouldCancel?: (task: TrackedRefreshTask) => boolean) => {
-      for (const [taskId, tracked] of activeTasksRef.current) {
-        if (shouldCancel && !shouldCancel(tracked)) continue;
-        activeTasksRef.current.delete(taskId);
-        cancelTaskById(taskId);
-      }
-    },
-    [cancelTaskById]
-  );
-
-  const abortActiveRuns = useCallback((shouldAbort?: (run: ActiveRefreshRun) => boolean) => {
+  const abortActiveRuns = useCallback((shouldAbort?: (run: RefreshRunControl) => boolean) => {
     for (const [generation, run] of activeRunsRef.current) {
       if (shouldAbort && !shouldAbort(run)) continue;
       activeRunsRef.current.delete(generation);
       run.abortController.abort();
+      void cancelRefreshTask(run);
     }
   }, []);
 
@@ -194,17 +200,14 @@ export function useChatGptWebAccountInfoRefresh({
     const runConnectionGenerationKey = connectionGenerationKeyRef.current;
     const connection = apiClient.captureConnection();
     const abortController = new AbortController();
-    activeRunsRef.current.set(generation, { abortController, automaticGeneration });
     const isLifecycleCurrent = () =>
       mountedRef.current &&
       activeRef.current &&
       !disabledRef.current &&
       lifecycleGenerationRef.current === lifecycleGeneration &&
       connectionGenerationKeyRef.current === runConnectionGenerationKey;
-    return {
+    const control: RefreshRunControl = {
       generation,
-      lifecycleGeneration,
-      connectionGenerationKey: runConnectionGenerationKey,
       connection,
       abortController,
       automaticGeneration,
@@ -217,19 +220,20 @@ export function useChatGptWebAccountInfoRefresh({
         (automaticGeneration === undefined ||
           automaticGenerationRef.current === automaticGeneration),
     };
+    activeRunsRef.current.set(generation, control);
+    return control;
   }, []);
 
   const markUnsupported = useCallback(() => {
     markChatGptWebAccountInfoUnsupported(connectionGenerationKeyRef.current);
     unsupportedRef.current = true;
     abortActiveRuns();
-    cancelTrackedTasks();
     if (mountedRef.current) {
       setUnsupported(true);
       setManualRefreshing(false);
       setManualRefreshingNames([]);
     }
-  }, [abortActiveRuns, cancelTrackedTasks]);
+  }, [abortActiveRuns]);
 
   const clearUnsupported = useCallback(() => {
     clearChatGptWebAccountInfoUnsupported(connectionGenerationKeyRef.current);
@@ -245,14 +249,13 @@ export function useChatGptWebAccountInfoRefresh({
       lifecycleGenerationRef.current += 1;
       manualRunGenerationRef.current = null;
       abortActiveRuns();
-      cancelTrackedTasks();
       timers.forEach((resolve, timer) => {
         window.clearTimeout(timer);
         resolve();
       });
       timers.clear();
     };
-  }, [abortActiveRuns, cancelTrackedTasks]);
+  }, [abortActiveRuns]);
 
   useEffect(() => {
     const synchronizeUnsupported = (key: string, nextUnsupported: boolean) => {
@@ -260,7 +263,6 @@ export function useChatGptWebAccountInfoRefresh({
       unsupportedRef.current = nextUnsupported;
       if (nextUnsupported) {
         abortActiveRuns();
-        cancelTrackedTasks();
         setManualRefreshing(false);
         setManualRefreshingNames([]);
       }
@@ -271,17 +273,16 @@ export function useChatGptWebAccountInfoRefresh({
       isChatGptWebAccountInfoUnsupported(connectionGenerationKeyRef.current)
     );
     return subscribeChatGptWebAccountInfoCapability(synchronizeUnsupported);
-  }, [abortActiveRuns, cancelTrackedTasks]);
+  }, [abortActiveRuns]);
 
   useEffect(() => {
     if (active && !disabled) return;
     lifecycleGenerationRef.current += 1;
     manualRunGenerationRef.current = null;
     abortActiveRuns();
-    cancelTrackedTasks();
     setManualRefreshing(false);
     setManualRefreshingNames([]);
-  }, [abortActiveRuns, active, cancelTrackedTasks, disabled]);
+  }, [abortActiveRuns, active, disabled]);
 
   useEffect(() => {
     const previous = previousAvailabilityRef.current;
@@ -297,7 +298,6 @@ export function useChatGptWebAccountInfoRefresh({
       lifecycleGenerationRef.current += 1;
       manualRunGenerationRef.current = null;
       abortActiveRuns();
-      cancelTrackedTasks();
       automaticScopeKeyRef.current = '';
       automaticScopeInitializedRef.current = false;
       automaticScopeNamesRef.current.clear();
@@ -345,7 +345,6 @@ export function useChatGptWebAccountInfoRefresh({
   }, [
     abortActiveRuns,
     active,
-    cancelTrackedTasks,
     clearUnsupported,
     connectionGenerationKey,
     disabled,
@@ -371,69 +370,52 @@ export function useChatGptWebAccountInfoRefresh({
       control: RefreshRunControl
     ): Promise<ChatGptWebAccountInfoRefreshTask> => {
       let task = initialTask;
+      let summary = accountInfoRefreshSummary(task);
+      control.task = summary;
       let consecutiveFailures = 0;
-      let lastProgressKey = `${task.state}:${task.processed ?? 0}`;
       let stalledPolls = 0;
-      while (
-        control.isCurrent() &&
-        activeTasksRef.current.has(task.id) &&
-        !isChatGptWebAccountInfoRefreshTaskTerminal(task.state)
-      ) {
+      while (!summary.terminal) {
+        // Each run owns at most one batch. IDs are only unique within a server.
         if (!control.isCurrent()) {
-          try {
-            return await chatGptWebApi.cancelAccountInfoRefreshTask(task.id);
-          } catch {
-            return task;
-          }
-        }
-        await waitForPoll();
-        if (!activeTasksRef.current.has(task.id)) {
+          void cancelRefreshTask(control);
           return task;
         }
-        if (!control.isCurrent()) {
-          try {
-            return await chatGptWebApi.cancelAccountInfoRefreshTask(task.id);
-          } catch {
-            return task;
-          }
-        }
+        await waitForPoll();
+        if (!control.isCurrent()) return task;
         try {
-          task = await chatGptWebApi.getAccountInfoRefreshTask(
-            task.id,
-            control.abortController.signal
+          const next = await chatGptWebApi.getAccountInfoRefreshTask(
+            summary.id,
+            control.abortController.signal,
+            control.connection
           );
+          if (!control.isCurrent()) return task;
+          const nextSummary = accountInfoRefreshSummary(next, summary.id);
           consecutiveFailures = 0;
-          const progressKey = `${task.state}:${task.processed ?? 0}`;
-          if (progressKey === lastProgressKey) {
-            stalledPolls += 1;
-          } else {
-            lastProgressKey = progressKey;
-            stalledPolls = 0;
-          }
-          if (
-            stalledPolls >= MAX_TASK_STALL_POLLS &&
-            !isChatGptWebAccountInfoRefreshTaskTerminal(task.state)
-          ) {
-            try {
-              await chatGptWebApi.cancelAccountInfoRefreshTask(task.id);
-            } catch {
-              // Report the stalled task even if the best-effort cancellation fails.
-            }
-            return createStalledRefreshTask(task, batchNames);
-          }
+          stalledPolls =
+            nextSummary.status === summary.status &&
+            nextSummary.progress.processed === summary.progress.processed
+              ? stalledPolls + 1
+              : 0;
+          task = next;
+          summary = nextSummary;
+          control.task = summary;
         } catch (error) {
           if (!control.isCurrent()) return task;
           if (getErrorStatus(error) === 404) {
-            return createFailedRefreshTask(task.id, batchNames, REFRESH_TASK_NOT_FOUND_ERROR);
+            return createFailedRefreshTask(summary.id, batchNames, REFRESH_TASK_NOT_FOUND_ERROR);
+          }
+          if (error instanceof ManagementTaskError && error.code === 'invalid_task_response') {
+            throw error;
           }
           consecutiveFailures += 1;
           if (consecutiveFailures < MAX_TASK_POLL_FAILURES) continue;
-          try {
-            await chatGptWebApi.cancelAccountInfoRefreshTask(task.id);
-          } catch {
-            // Preserve the polling failure that made task state unknowable.
-          }
+          const recovered = await cancelRefreshTask(control);
+          if (recovered) return recovered;
           throw error;
+        }
+        if (stalledPolls >= MAX_TASK_STALL_POLLS && !summary.terminal) {
+          const recovered = await cancelRefreshTask(control);
+          return recovered ?? createStalledRefreshTask(task, batchNames);
         }
       }
       return task;
@@ -513,25 +495,11 @@ export function useChatGptWebAccountInfoRefresh({
             if (getErrorStatus(error) === 404) markUnsupported();
             throw error;
           }
-          if (!control.isCurrent()) {
-            if (!isChatGptWebAccountInfoRefreshTaskTerminal(task.state)) {
-              cancelTaskById(task.id);
-            }
-            break;
-          }
-          activeTasksRef.current.set(task.id, {
-            runGeneration: control.generation,
-            lifecycleGeneration: control.lifecycleGeneration,
-            connectionGenerationKey: control.connectionGenerationKey,
-            automaticGeneration: control.automaticGeneration,
-          });
-          let completed: ChatGptWebAccountInfoRefreshTask;
           try {
-            completed = await pollTask(task, batchNames, control);
+            tasks.push(await pollTask(task, batchNames, control));
           } finally {
-            activeTasksRef.current.delete(task.id);
+            control.task = undefined;
           }
-          tasks.push(completed);
           if (!control.isCurrent()) break;
         }
       } finally {
@@ -549,7 +517,7 @@ export function useChatGptWebAccountInfoRefresh({
       }
       return control.isCurrent() ? tasks : [];
     },
-    [cancelTaskById, clearUnsupported, markUnsupported, pollTask, reloadFiles, waitForPoll]
+    [clearUnsupported, markUnsupported, pollTask, reloadFiles, waitForPoll]
   );
 
   useEffect(() => {
@@ -594,7 +562,6 @@ export function useChatGptWebAccountInfoRefresh({
           automaticGenerationRef.current += 1;
         }
         abortActiveRuns((run) => run.automaticGeneration === generation);
-        cancelTrackedTasks((task) => task.automaticGeneration === generation);
       };
     }
     const refreshAutomatically = async (names: string[]): Promise<void> => {
@@ -629,13 +596,11 @@ export function useChatGptWebAccountInfoRefresh({
         automaticGenerationRef.current += 1;
       }
       abortActiveRuns((run) => run.automaticGeneration === generation);
-      cancelTrackedTasks((task) => task.automaticGeneration === generation);
     };
   }, [
     abortActiveRuns,
     active,
     automaticRefreshEnabled,
-    cancelTrackedTasks,
     createRunControl,
     disabled,
     connectionGenerationKey,
@@ -671,10 +636,12 @@ export function useChatGptWebAccountInfoRefresh({
         const finalResults = targetNames
           .map((name) => latestResults.get(name))
           .filter((result): result is NonNullable<typeof result> => result !== undefined);
-        const taskFailed = tasks.some(
-          (task) => task.state === 'failed' || task.state === 'completed_with_errors'
-        );
+        const taskFailed = tasks.some((task) => {
+          const { status } = accountInfoRefreshSummary(task);
+          return status === 'failed' || status === 'completed_with_errors';
+        });
         if (
+          !taskFailed &&
           finalResults.length === targetNames.length &&
           finalResults.every((result) => ['updated', 'unchanged', 'fresh'].includes(result.status))
         ) {
