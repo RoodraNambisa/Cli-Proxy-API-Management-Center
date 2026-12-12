@@ -1,4 +1,4 @@
-import { OAUTH_PROVIDER_OPTIONS } from '@/utils/providers';
+import { OAUTH_PROVIDER_OPTIONS, type RuntimeProviderOption } from '@/utils/providers';
 
 export type CredentialAlias = {
   name: string;
@@ -10,16 +10,20 @@ export type CredentialAlias = {
 
 export const credentialAliasCapability = 'oauth-credential-model-aliases-supported';
 
-export function canEditCredentialAliases(json: Record<string, unknown> | null) {
-  if (!json || json.api_key || json['api-key'] || json.config_id) return false;
+export function canEditCredentialAliases(
+  json: Record<string, unknown> | null,
+  providers: readonly RuntimeProviderOption[] = OAUTH_PROVIDER_OPTIONS
+) {
+  if (!json || json.config_id) return false;
   const provider = String(json.type ?? '')
     .trim()
     .toLowerCase();
-  const kind = String(json.auth_kind ?? '').toLowerCase();
-  return (
-    !['api_key', 'apikey'].includes(kind) &&
-    OAUTH_PROVIDER_OPTIONS.some((p) => p.value === provider)
-  );
+  const kind = String(json.auth_kind ?? '').trim().toLowerCase();
+  if (kind === 'api_key' || kind === 'apikey') return false;
+  // Devin and Meta OAuth files also store a transport credential in api_key.
+  const oauthKey = kind === 'oauth' && (provider === 'devin' || provider === 'meta');
+  if ((json.api_key || json['api-key']) && !oauthKey) return false;
+  return providers.some((option) => option.value === provider);
 }
 
 export function readCredentialAliases(json: Record<string, unknown>): CredentialAlias[] {

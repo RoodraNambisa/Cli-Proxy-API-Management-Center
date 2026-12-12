@@ -1,4 +1,4 @@
-import { useChannelProviders } from '@/hooks/useChannelProviders';
+import { useOAuthModelProviders } from '@/hooks/useOAuthModelProviders';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -55,7 +55,7 @@ const mappingSignature = (entries: OAuthModelAliasEntry[]) => JSON.stringify(ent
 
 export function AuthFilesOAuthModelAliasEditPage() {
   const { t } = useTranslation();
-  const { oauth } = useChannelProviders();
+  const oauth = useOAuthModelProviders();
   const providerOptions = oauth.map((channel) => channel.value);
   const navigate = useNavigate();
   const location = useLocation();
