@@ -143,6 +143,12 @@ function splitApiKeysText(value: string): string[] {
 type YamlDocument = ReturnType<typeof parseDocument>;
 type YamlPath = string[];
 
+const catalogSourceFields = [
+  ['modelCatalogSource', 'catalog'],
+  ['codexCatalogSource', 'codex-catalog'],
+  ['devinCatalogSource', 'devin-catalog'],
+] as const;
+
 function docHas(doc: YamlDocument, path: YamlPath): boolean {
   return doc.hasIn(path);
 }
@@ -2528,7 +2534,7 @@ function getNextDirtyFields(
   if (Object.prototype.hasOwnProperty.call(patch, 'codexServiceTierRules')) {
     updateDirty('codexServiceTierRules', codexServiceTiersEqual(nextValues.codexServiceTierRules, baselineValues.codexServiceTierRules));
   }
-  for (const field of ['modelCatalogSource', 'codexCatalogSource', 'devinCatalogSource'] as const) {
+  for (const [field] of catalogSourceFields) {
     if (Object.prototype.hasOwnProperty.call(patch, field)) {
       updateDirty(field, nextValues[field] === baselineValues[field]);
     }
@@ -4400,14 +4406,21 @@ export function useVisualConfig() {
         setIntFromStringInDoc(doc, ['request-retry'], values.requestRetry);
         setIntFromStringInDoc(doc, ['max-retry-credentials'], values.maxRetryCredentials);
         setIntFromStringInDoc(doc, ['max-retry-interval'], values.maxRetryInterval);
-        if (values.modelCatalogSource !== baselineValues.modelCatalogSource) {
-          doc.setIn(['models', 'catalog'], values.modelCatalogSource.trim());
-        }
-        if (values.codexCatalogSource !== baselineValues.codexCatalogSource) {
-          doc.setIn(['models', 'codex-catalog'], values.codexCatalogSource.trim());
-        }
-        if (values.devinCatalogSource !== baselineValues.devinCatalogSource) {
-          doc.setIn(['models', 'devin-catalog'], values.devinCatalogSource.trim());
+        const changedSources = catalogSourceFields.filter(
+          ([field]) => values[field] !== baselineValues[field]
+        );
+        if (changedSources.length) {
+          const models = doc.getIn(['models'], true);
+          if (isMap(models)) {
+            detachErrorRuleAliases(doc, models);
+          } else {
+            // YAML merges are shallow. A new root models map shadows all inherited keys.
+            const inherited = asRecord(readMergedYamlField(doc, ['models']));
+            doc.setIn(['models'], doc.createNode(inherited ?? {}));
+          }
+          for (const [field, key] of changedSources) {
+            doc.setIn(['models', key], values[field].trim());
+          }
         }
         const inheritedCodex = asRecord(readMergedYamlField(doc, ['codex']));
         const tierRulesChanged = !codexServiceTiersEqual(values.codexServiceTierRules, baselineValues.codexServiceTierRules);
