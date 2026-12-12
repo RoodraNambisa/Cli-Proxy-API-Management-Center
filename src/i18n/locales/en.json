@@ -1,4 +1,15 @@
 {
+  "observability_workspace": {
+    "runtime": "General settings and logs",
+    "usage": "Usage and storage",
+    "diagnostics": "Performance diagnostics",
+    "restart": "Restart the server after saving",
+    "log_size_hint": "Age limits apply before the total size limit.",
+    "memory_only": "In memory for this run only",
+    "raw_warning": "Original IDs will appear in history and exported files.",
+    "local_only": "Keep the separate listener on localhost",
+    "server_state": "Server setting · {{state}}"
+  },
   "key_workspace": {
     "find": "Search names or key endings",
     "none": "No matching keys",

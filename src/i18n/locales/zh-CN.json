@@ -1,4 +1,15 @@
 {
+  "observability_workspace": {
+    "runtime": "常用开关与日志",
+    "usage": "使用统计与存储",
+    "diagnostics": "性能诊断",
+    "restart": "保存后需重启服务",
+    "log_size_hint": "先按保留天数清理，再按总量清理。",
+    "memory_only": "仅保留本次运行的统计",
+    "raw_warning": "原始 ID 会写入历史记录和导出文件。",
+    "local_only": "独立服务建议仅监听本机",
+    "server_state": "服务端配置{{state}}"
+  },
   "key_workspace": {
     "find": "搜索名称或密钥尾号",
     "none": "没有匹配的密钥",
