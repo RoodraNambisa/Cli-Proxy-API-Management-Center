@@ -60,12 +60,18 @@ it('keeps direct links and the quick finder inside the advertised console role',
     other: 'keep',
   });
 });
-function showSearch() {
+function showSearch(withChannels = false) {
+  const items = withChannels
+    ? navigationItems({ raw: { 'api-credential-management-supported': true } }, t)
+    : routes;
+  const finder = withChannels
+    ? { host: null, routes: items.flatMap((item) => [item, ...(item.shortcuts ?? [])]) }
+    : host;
   const router = createMemoryRouter([
     {
       path: '/',
       element: (
-        <SearchHost.Provider value={host}>
+        <SearchHost.Provider value={finder}>
           <ConsoleSearch />
         </SearchHost.Provider>
       ),
@@ -200,4 +206,17 @@ it('protects the same config draft across internal jumps, direct hashes, sign-ou
     stop();
     history.replaceState(prior, '', old);
   }
+});
+
+it.each([
+  ['API 渠道', 'api'],
+  ['API 凭证', 'api'],
+  ['认证文件', 'file'],
+])('preselects the advertised source for %s', async (term, source) => {
+  const router = showSearch(true);
+  const box = screen.getByRole('combobox');
+  fireEvent.change(box, { target: { value: term } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await waitFor(() => expect(router.state.location.pathname).toBe('/auth-files'));
+  expect(router.state.location.search).toBe('?source=' + source);
 });

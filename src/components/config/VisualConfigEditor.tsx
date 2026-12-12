@@ -190,7 +190,7 @@ export function VisualConfigEditor({
   }, [activePageId, focusTarget, searchParams, sectionParam, setSearchParams]);
 
   useEffect(() => {
-    if (!focusTarget || !currentLayer) return undefined;
+    if (!focusTarget || !currentLayer || !visualActive) return undefined;
     let highlightedTarget: HTMLElement | undefined;
     let highlightTimer: number | undefined;
     const timer = window.setTimeout(() => {
@@ -208,7 +208,8 @@ export function VisualConfigEditor({
       if (!target) return;
       const focusable = target.matches('input, textarea, select, button')
         ? target
-        : target.querySelector<HTMLElement>('input, textarea, select, button, [tabindex]');
+        : (target.querySelector<HTMLElement>('[data-settings-default-focus]') ??
+          target.querySelector<HTMLElement>('input, textarea, select, button, [tabindex]'));
       const visibleTarget =
         target.getClientRects().length > 0
           ? target
@@ -217,7 +218,11 @@ export function VisualConfigEditor({
         behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
           ? 'auto'
           : 'smooth',
-        block: 'center',
+        // Center a field, but keep the title and first row of long sections visible.
+        block:
+          visibleTarget.getBoundingClientRect().height > window.innerHeight * 0.55
+            ? 'start'
+            : 'center',
       });
       focusable?.focus({ preventScroll: true });
       visibleTarget.classList.add(styles.searchTargetHighlight);
@@ -235,6 +240,7 @@ export function VisualConfigEditor({
   }, [
     activePageId,
     currentLayer,
+    visualActive,
     disabled,
     focusTarget,
     focusRequest,

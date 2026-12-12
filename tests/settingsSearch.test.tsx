@@ -2,7 +2,7 @@ import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CONFIG_PAGE_DEFINITIONS } from '@/components/config/configCatalog';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
 import {
@@ -12,6 +12,7 @@ import {
   type SettingsCapabilities,
 } from '@/features/config/findSettings';
 import { readVisualDocument } from '@/features/config/document/read';
+import { useConfigStore } from '@/stores/useConfigStore';
 import cn from '@/i18n/locales/zh-CN.json';
 
 const i18n = createInstance();
@@ -139,6 +140,8 @@ test('an unknown priority is only added when explicitly requested', async () => 
 });
 
 test('the tier overview links to the original editors and separates client choices from request settings', async () => {
+  const previous = useConfigStore.getState().config;
+  useConfigStore.setState({ config: { raw: { 'api-credential-management-supported': true } } });
   const change = renderSettings('/config?section=' + tierSection);
   expect(screen.getByRole('link', { name: 'API 渠道' }).getAttribute('href')).toBe(
     '/auth-files?source=api'
@@ -149,6 +152,8 @@ test('the tier overview links to the original editors and separates client choic
   expect(document.getElementById('routing-service-tier-select')?.textContent).toContain(
     '允许客户端选择'
   );
+  act(() => useConfigStore.setState({ config: previous }));
+  await waitFor(() => expect(screen.queryByRole('link', { name: 'API 渠道' })).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: /优先级 5\s*强制 Fast/ }));
   await waitFor(() => expect(document.activeElement?.id).toBe('rule-5-tier'));
   expect(change).not.toHaveBeenCalled();

@@ -409,6 +409,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
             type="search"
             autoComplete="off"
             value={list.query}
+            data-settings-default-focus=""
             aria-label={t('key_workspace.find')}
             placeholder={t('key_workspace.find')}
             onChange={(e) => list.setQuery(e.target.value)}
@@ -440,7 +441,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
       {apiKeys.length === 0 ? (
         <div className={styles.emptyState}>{t('config_management.visual.api_keys.empty')}</div>
       ) : (
-        <div hidden={list.total === 0}>
+        <div className={keyStyles.table} hidden={list.total === 0}>
           <ConfigTable
             label={t('config_management.visual.api_keys.label')}
             columns={[
@@ -488,9 +489,9 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                   toggleLabel={t('config_management.visual.api_keys.restrictions')}
                   cells={[
                     <div>
-                      <strong>{title}</strong>
-                      <div>
-                        <code>{maskApiKey(String(key || ''))}</code>
+                      <div className={keyStyles.name}>
+                        <strong>{title}</strong>
+                        <code>{maskApiKey(key)}</code>
                       </div>
                       {traffic.visible && (
                         <TrafficSummary
@@ -523,7 +524,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                               : undefined,
                           ],
                           [
-                            t('traffic.key_rpm'),
+                            'RPM',
                             admissionSupported && (keyPriorities?.rpmLimit ?? 0) > 0
                               ? String(keyPriorities?.rpmLimit)
                               : undefined,
@@ -546,6 +547,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                   actions={
                     <>
                       <Button
+                        className={keyStyles.iconAction}
                         variant="ghost"
                         size="sm"
                         onClick={() => handleCopy(key)}
@@ -556,6 +558,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                         <IconCopy size={15} />
                       </Button>
                       <Button
+                        className={keyStyles.iconAction}
                         variant="ghost"
                         size="sm"
                         onClick={() => openEditModal(renderApiKeyIds[index] ?? '')}
@@ -566,13 +569,13 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                         <IconEdit size={15} />
                       </Button>
                       <Button
+                        className={`${keyStyles.iconAction} ${styles.destructiveAction}`}
                         variant="ghost"
                         size="sm"
                         onClick={() => handleDelete(renderApiKeyIds[index] ?? '')}
                         disabled={disabled}
                         title={t('config_management.visual.common.delete')}
                         aria-label={t('config_management.visual.common.delete')}
-                        className={styles.destructiveAction}
                       >
                         <IconTrash2 size={15} />
                       </Button>

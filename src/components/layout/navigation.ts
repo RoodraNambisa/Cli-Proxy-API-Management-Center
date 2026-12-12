@@ -7,6 +7,7 @@ export type NavigationItem = {
   path: string;
   label: string;
   aliases?: string[];
+  shortcuts?: { path: string; label: string; aliases?: string[] }[];
   icon: string;
   end?: boolean;
   group?: 'sources' | 'observe' | 'admin';
@@ -22,23 +23,44 @@ export function navigationItems(
     icon: 'config',
   };
   if (config?.runtimeRole === 'sentinel-solver') return [solver];
+  const channels = config?.raw?.['api-credential-management-supported'] === true;
   const items: NavigationItem[] = [
     { path: '/', label: t('nav.dashboard'), icon: 'dashboard', end: true },
     { path: '/config', label: t('nav.config_management'), icon: 'config' },
     {
       path: '/auth-files',
       label: t('console_find.credentials'),
-      aliases: [
-        t('nav.auth_files'),
-        t('auth_files.title'),
-        'API 凭证',
-        'API 渠道',
-        'API 憑證',
-        'API 管道',
-        'credentials',
-        '认证文件',
-        '認證檔案',
-      ],
+      aliases: channels
+        ? ['credentials']
+        : [t('nav.auth_files'), t('auth_files.title'), 'credentials', '认证文件', '認證檔案'],
+      shortcuts: channels
+        ? [
+            {
+              path: '/auth-files?source=api',
+              label: t('settings_hub.channels_api'),
+              aliases: [
+                t('api_credentials.source_api'),
+                'API 凭证',
+                'API 渠道',
+                'API 憑證',
+                'API 管道',
+                'API credential',
+                'API channel',
+              ],
+            },
+            {
+              path: '/auth-files?source=file',
+              label: t('api_credentials.source_file'),
+              aliases: [
+                t('nav.auth_files'),
+                t('auth_files.title'),
+                '认证文件',
+                '認證檔案',
+                'auth files',
+              ],
+            },
+          ]
+        : undefined,
       icon: 'authFiles',
       group: 'sources',
     },

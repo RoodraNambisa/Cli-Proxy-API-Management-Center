@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ConsoleHeader } from './ConsoleHeader';
@@ -177,7 +177,14 @@ export function MainLayout() {
     return () => window.clearInterval(timer);
   }, [connectionStatus, loadStartup, startup?.status, startupConnectionKey]);
 
-  const navItems = navigationItems(config, t);
+  const navItems = useMemo(() => navigationItems(config, t), [config, t]);
+  const finder = useMemo(
+    () => ({
+      host: searchHost,
+      routes: navItems.flatMap((item) => [item, ...(item.shortcuts ?? [])]),
+    }),
+    [searchHost, navItems]
+  );
   const { getRouteOrder, getTransitionVariant } = pageTransitions(navItems);
 
   const handleRefreshAll = async () => {
@@ -201,7 +208,7 @@ export function MainLayout() {
   };
 
   return (
-    <SearchHost.Provider value={{ host: searchHost, routes: navItems }}>
+    <SearchHost.Provider value={finder}>
       <div className={`app-shell ${sidebarCollapsed ? 'sidebar-is-collapsed' : ''}`}>
         <ConsoleHeader
           sidebarCollapsed={sidebarCollapsed}

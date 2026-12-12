@@ -6,7 +6,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--bg-primary) 92%, transparent);
   overflow: hidden;
-  scroll-margin-top: 96px;
+  scroll-margin-top: calc(var(--config-toolbar, 60px) + 24px);
 }
 
 .header {
@@ -29,6 +29,7 @@
   gap: 10px;
   min-width: 0;
   flex: 1 1 150px;
+  border-radius: 5px;
   text-align: left;
   color: inherit;
 

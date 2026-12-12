@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useConfigStore } from '@/stores/useConfigStore';
 import { Link } from 'react-router-dom';
 import { ConfigHelp } from '@/components/config/ConfigHelp';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
@@ -38,6 +39,9 @@ export function TierSettings({
   showReplacements,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
+  const apiSupported = useConfigStore(
+    (s) => s.config?.raw?.['api-credential-management-supported'] === true
+  );
   const policy = values.routingServiceTierPolicy;
   const global = t(policy === 'inherit' ? 'tier_policy.inherit_legacy' : 'tier_policy.' + policy);
   const rules = values.routingPriorityOverrides.filter((rule) =>
@@ -118,10 +122,12 @@ export function TierSettings({
               {t('settings_hub.credentials')}
               {arrow}
             </Link>
-            <Link to="/auth-files?source=api" className={styles.link}>
-              {t('settings_hub.channels_api')}
-              {arrow}
-            </Link>
+            {apiSupported && (
+              <Link to="/auth-files?source=api" className={styles.link}>
+                {t('settings_hub.channels_api')}
+                {arrow}
+              </Link>
+            )}
           </span>
         </div>
         <div className={styles.line}>

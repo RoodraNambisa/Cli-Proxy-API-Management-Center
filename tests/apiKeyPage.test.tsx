@@ -35,7 +35,7 @@ test('pages and filters by public labels and key endings, polls only the display
   expect(screen.queryByText('Example 25')).toBeNull();
   expect(screen.getByRole('table').textContent).not.toContain('fake-');
   expect(screen.getAllByText('traffic.concurrency_limit')).toHaveLength(1);
-  expect(screen.queryByText('traffic.key_rpm')).toBeNull();
+  expect(screen.queryByText('RPM')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'auth_files.pagination_next' }));
   expect(useTrafficBatch).toHaveBeenLastCalledWith('api-keys', ids(29).slice(25), true);
   const search = screen.getByRole('searchbox');
