@@ -1,367 +1,446 @@
 @use '../styles/variables' as *;
 @use '../styles/mixins' as *;
 
-.container {
+.container,
+.poolEditor {
   width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+
+  :is(button, summary, progress, ul):focus-visible,
+  input[type='checkbox']:focus-visible + span {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+    border-radius: $radius-sm;
+  }
+}
+
+.container {
   max-width: 1320px;
   margin: 0 auto;
+}
+
+.container,
+.viewSection,
+.poolList,
+.entryList,
+.poolEditor,
+.healthSettingsCard,
+.endpointList {
   display: flex;
   flex-direction: column;
-  gap: $spacing-lg;
+  gap: $spacing-md;
+}
+
+.viewSection,
+.poolList,
+.entryList {
+  min-width: 0;
 }
 
 .pageHeader,
 .sectionHeader,
+.toolbar,
+.filters,
+.rowActions,
 .poolHeader,
-.entryHeader {
+.poolSummary,
+.poolTitle,
+.checkActions,
+.metrics,
+.endpointHeader,
+.entryHeader,
+.latestTask,
+.taskProgress,
+.roundProgress,
+.taskHeading,
+.taskScope {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.pageHeader,
+.sectionHeader,
+.poolSummary,
+.poolHeader,
+.endpointHeader,
+.entryHeader,
+.latestTask {
   justify-content: space-between;
-  gap: $spacing-lg;
 }
 
-.pageHeader {
-  padding-bottom: $spacing-lg;
-  border-bottom: 1px solid var(--border-color);
-
-  h1 {
-    margin: 4px 0 6px;
-    font-size: 28px;
-    letter-spacing: 0;
-  }
-
-  p {
-    max-width: 760px;
-  }
-}
-
-.pageHeader p,
-.sectionHeader p,
-.entryHeader p {
+.pageHeader h1 {
   margin: 0;
-  color: var(--text-secondary);
-  line-height: 1.55;
+  font-size: 26px;
+  line-height: 1.3;
+  @include mobile {
+    font-size: 23px;
+  }
 }
 
-.eyebrow {
-  color: var(--primary-color);
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
+.sectionHeader h2,
+.poolTitle h2,
+.taskHeading h2,
+.entryHeader h3,
+.endpointHeader h3 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.rowActions,
+.checkActions {
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.rowActions,
+.checkActions,
+.toolbar,
+.poolItem,
+.endpointItem,
+.poolEditor {
+  :global(.btn.btn-sm) {
+    min-width: 0;
+    max-width: 100%;
+    padding: 6px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.45;
+
+    > span {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-width: 0;
+      svg {
+        flex: none;
+      }
+    }
+  }
 }
 
 .viewTabs {
-  display: inline-flex;
-  align-self: flex-start;
-  padding: 3px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: var(--bg-secondary);
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border-color);
 
   button {
-    min-height: 34px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
+    @include button-reset;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     color: var(--text-secondary);
-    cursor: pointer;
-    font-weight: 600;
+    padding: 8px 2px;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    font-weight: 500;
+    font-size: 14px;
+
+    &:hover {
+      color: var(--text-primary);
+    }
+    &[aria-selected='true'] {
+      color: var(--text-primary);
+      border-color: currentColor;
+      font-weight: 600;
+    }
   }
 }
 
-.viewTabActive {
-  background: var(--bg-primary) !important;
-  color: var(--text-primary) !important;
-  box-shadow: 0 0 0 1px var(--border-color);
-}
-
-.viewSection {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-lg;
-}
-
-.healthSettingsCard {
-  padding: $spacing-lg;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--bg-primary);
-}
-
-.healthSettingsGrid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: $spacing-md;
-  margin-top: $spacing-lg;
-}
-
-.healthRuntime {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: var(--bg-secondary);
-
-  strong {
-    font-size: 13px;
-  }
-
-  span {
-    color: var(--text-secondary);
-    font-size: 12px;
-    line-height: 1.5;
-  }
-}
-
-.endpointHeader {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: $spacing-md;
-  margin-top: $spacing-lg;
-  padding-top: $spacing-md;
-  border-top: 1px solid var(--border-color);
-
-  h3 {
-    margin: 0 0 4px;
-    font-size: 15px;
-  }
-
-  p {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: 12px;
-  }
-}
-
-.endpointList {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: $spacing-md;
-}
-
-.endpointItem {
-  display: grid;
-  grid-template-columns:
-    104px minmax(120px, 0.55fr) minmax(260px, 1.4fr) minmax(150px, 0.7fr)
-    auto auto;
-  align-items: end;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: var(--bg-secondary);
-}
-
-.endpointOrderControls {
-  align-self: end;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.endpointOrder {
-  align-self: center;
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
+.activeCount {
+  color: var(--text-primary);
   background: var(--bg-tertiary);
-  color: var(--text-secondary);
   font-size: 12px;
-  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: $radius-sm;
 }
 
-.endpointMode {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-
-  > label {
-    color: var(--text-primary);
-    font-size: 13px;
-    font-weight: 600;
-  }
-}
-
-.compatibilityNotice {
-  margin-top: $spacing-md;
-  padding: 10px 12px;
-  border-left: 3px solid var(--warning-color, #b7791f);
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
+.draftMark {
+  color: var(--failure-badge-text);
   font-size: 12px;
-  line-height: 1.5;
+  margin-left: 4px;
 }
 
-.taskProgress {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: $spacing-md;
-  padding: 10px 12px;
-  border-radius: 6px;
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-size: 12px;
+.toolbar {
+  gap: 10px;
+}
 
-  strong {
-    color: var(--text-primary);
+.search {
+  flex: 1 1 240px;
+  min-width: 0;
+
+  :global(.form-group) {
+    margin: 0;
   }
 
-  &[data-status='failed'] strong {
-    color: var(--danger-color, #c44536);
+  :global(.input) {
+    padding-right: 42px;
+    height: 36px;
+    font-size: 14px;
   }
-}
 
-.sectionHeader {
-  h2 {
-    margin: 0 0 4px;
-    font-size: 19px;
-  }
-}
-
-.rowActions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: $spacing-sm;
-  flex-wrap: wrap;
-}
-
-.checkSampleField {
-  display: grid;
-  grid-template-columns: auto 64px;
-  align-items: center;
-  gap: 8px;
-
-  label {
+  button {
+    @include button-reset;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
     color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
 
-  input {
+    &:hover {
+      color: var(--text-primary);
+    }
+  }
+}
+
+.searchIcon {
+  display: block;
+  margin: 6px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.filters {
+  gap: 4px;
+  button {
+    @include button-reset;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: $radius-md;
+    padding: 6px 9px;
     min-height: 34px;
-    padding: 6px 8px;
+
+    &:hover {
+      background: var(--bg-hover);
+    }
+    &[aria-pressed='true'] {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+    span {
+      font-size: 12px;
+      margin-left: 2px;
+    }
   }
 }
 
-.emptyState {
-  min-height: 150px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px dashed var(--border-color);
-  border-radius: 6px;
-  color: var(--text-tertiary);
-}
-
-.poolList,
-.ruleList,
-.entryList {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
-}
-
-.poolItem,
-.ruleItem {
+.poolList {
+  gap: 0;
+  border-radius: $radius-lg;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--bg-primary);
 }
 
 .poolItem {
-  padding: $spacing-lg;
-}
-
-.poolHeader {
-  h3 {
-    margin: 0 0 4px;
-    font-size: 16px;
-  }
-
-  span {
-    color: var(--text-tertiary);
-    font-size: 12px;
-  }
-}
-
-.poolMetrics {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: $spacing-md;
-  padding-top: $spacing-md;
-  border-top: 1px solid var(--border-color);
-  color: var(--text-secondary);
-  font-size: 12px;
+  flex-direction: column;
+  padding: 14px 16px;
+  gap: 8px;
+  min-width: 0;
+
+  & + & {
+    border-top: 1px solid var(--border-primary);
+  }
 }
 
-.spreadBindingsBadge {
-  color: var(--success-color, #18864b) !important;
-  font-weight: 700;
+.poolTitle,
+.taskHeading {
+  flex: 1 1 auto;
+}
+
+.poolTitle,
+.metrics,
+.taskScope,
+.taskHeading,
+.taskProgress,
+.roundProgress,
+.pageInfo,
+.checkSampleField,
+.entryHeader p,
+.entrySummary,
+.healthRuntime {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.metrics {
+  gap: 5px 15px;
 }
 
 .healthyText,
 .checkOk,
 .healthGood {
-  color: var(--success-color, #18864b) !important;
+  color: var(--success-badge-text);
 }
-
 .unhealthyText,
 .checkFailed,
-.healthBad {
-  color: var(--danger-color, #c44536) !important;
+.healthBad,
+.taskScope strong,
+.resultError {
+  color: var(--failure-badge-text);
+}
+.healthyText,
+.unhealthyText {
+  font-weight: 600;
+}
+
+.checkActions {
+  margin-left: auto;
+}
+
+.checkSampleField {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  input {
+    width: 65px;
+    min-height: 33px;
+    padding: 4px 6px;
+    font-size: 13px;
+  }
+}
+
+.poolDetails {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.poolItem .deletePool:global(.btn.btn-ghost) {
+  justify-self: end;
+  color: var(--failure-badge-text);
+  &:hover {
+    background: var(--failure-badge-bg);
+  }
+}
+
+.entrySummary {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  span:first-child {
+    flex: none;
+  }
+  span:last-child {
+    max-height: 108px;
+    overflow: auto;
+  }
+}
+
+.latestTask,
+.roundProgress {
+  border-top: 1px solid var(--border-color);
+  padding-top: 8px;
+}
+
+.taskHeading span:last-child {
+  margin-left: auto;
+}
+.taskHeading span {
+  font-size: 12px;
+}
+.taskProgress {
+  strong {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+  &[data-issues='true'] strong {
+    color: var(--failure-badge-text);
+  }
+}
+
+.taskProgress progress,
+.roundProgress progress {
+  width: clamp(84px, 13vw, 168px);
+  height: 6px;
+  border: none;
+  border-radius: $radius-full;
+  overflow: hidden;
+  appearance: none;
+  background: var(--bg-tertiary);
+  color: var(--primary-active);
+  &::-webkit-progress-bar {
+    background: var(--bg-tertiary);
+  }
+  &::-webkit-progress-value {
+    background: currentColor;
+  }
+  &::-moz-progress-bar {
+    background: currentColor;
+  }
+}
+
+.taskProgress[data-issues='true'] progress {
+  color: var(--danger-color);
+}
+.taskProgress[data-status='completed'][data-issues='false'] progress {
+  color: var(--success-color);
+}
+
+.resultGroup,
+.help,
+.advanced,
+.entryRegion {
+  font-size: 13px;
+  color: var(--text-secondary);
+  min-width: 0;
+  summary {
+    cursor: pointer;
+    width: fit-content;
+    padding-block: 5px;
+    font-weight: 500;
+    &:hover {
+      color: var(--text-primary);
+    }
+  }
+  p {
+    margin-top: 5px;
+  }
+}
+
+.resultFilter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0;
+  cursor: pointer;
 }
 
 .checkResults {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: $spacing-md;
-  padding: 10px 12px;
-  background: var(--bg-secondary);
-  border-radius: 6px;
+  border-radius: $radius-md;
+  padding: 4px 12px;
+  background: var(--bg-primary);
+  margin-top: 6px;
+  overflow: auto;
+  max-height: clamp(180px, 40vh, 420px);
 
-  > div {
+  li {
     display: grid;
-    grid-template-columns: minmax(130px, 0.9fr) minmax(150px, 1.2fr) 110px 80px minmax(160px, 1fr);
-    gap: 10px;
-    color: var(--text-secondary);
+    align-items: baseline;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(66px, auto);
+    padding: 8px 0;
     font-size: 12px;
+    gap: 5px 10px;
+    & + li {
+      border-top: 1px solid var(--border-color);
+    }
   }
 }
 
-@media (max-width: 1050px) {
-  .healthSettingsGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .endpointItem {
-    grid-template-columns: 104px minmax(120px, 0.6fr) minmax(220px, 1.4fr);
-  }
-}
-
-@media (max-width: 720px) {
-  .healthSettingsGrid,
-  .endpointItem {
-    grid-template-columns: 1fr;
-  }
-
-  .endpointOrderControls {
-    justify-content: flex-start;
-  }
+.resultError {
+  grid-column: 1/-1;
 }
 
 .checkOk,
@@ -369,62 +448,240 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+  svg {
+    flex: none;
+  }
 }
 
-.ruleNotice {
-  padding: 10px 12px;
-  border-left: 3px solid var(--warning-color, #b7791f);
-  background: var(--bg-secondary);
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.compatibilityNotice {
+  padding: 8px 12px;
+  border-left: 3px solid var(--warning-border);
   color: var(--text-secondary);
+  font-size: 13px;
   line-height: 1.5;
 }
 
-.ruleItem {
-  display: grid;
-  grid-template-columns: 54px minmax(0, 1fr) 38px;
-  gap: $spacing-md;
-  padding: $spacing-md;
-}
-
-.ruleOrder {
+.emptyState {
+  min-height: 94px;
   display: flex;
-  flex-direction: column;
+  justify-content: center;
   align-items: center;
-  gap: 4px;
-
-  strong {
-    width: 30px;
-    height: 30px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 4px;
-    background: var(--bg-tertiary);
-  }
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: $spacing-md;
+  color: var(--text-secondary);
+  font-size: 14px;
 
   button {
-    width: 28px;
-    height: 26px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: 0;
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
+    @include button-reset;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    color: var(--text-primary);
+  }
+}
 
-    &:disabled {
-      opacity: 0.35;
-      cursor: default;
+.healthSettingsCard {
+  padding-top: $spacing-md;
+  margin-top: 4px;
+  border-top: 1px solid var(--border-color);
+  scroll-margin-top: calc(var(--header-height, 64px) + 12px);
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 3px;
+    border-radius: $radius-md;
+  }
+
+  :global(.form-group) {
+    min-width: 0;
+    margin: 0;
+    font-size: 13px;
+  }
+
+  :global(.input) {
+    min-width: 0;
+    padding: 8px 10px;
+    height: 38px;
+    font-size: 14px;
+  }
+}
+
+.healthSettingsGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: $spacing-md;
+}
+
+.healthRuntime {
+  align-self: center;
+}
+.endpointHeader h3 {
+  font-size: 14px;
+}
+
+.endpointList {
+  gap: 10px;
+}
+
+.endpointItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 0.8fr) minmax(0, 1.6fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+
+  > button {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  > .checkOk,
+  > .checkFailed {
+    grid-column: 2/-1;
+  }
+}
+
+.endpointOrderControls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+}
+
+.endpointOrder {
+  font-size: 13px;
+  color: var(--text-secondary);
+  padding-right: 4px;
+}
+.endpointMode {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+  min-width: 0;
+  > label {
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
+@container (max-width: 850px) {
+  .healthSettingsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .endpointItem {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 12px;
+
+    .endpointOrderControls {
+      grid-column: 1;
+      grid-row: 1;
     }
+    > button {
+      grid-column: 3;
+      grid-row: 1;
+    }
+    > :global(.form-group):nth-child(2) {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    > :global(.form-group):nth-child(3) {
+      grid-column: 2/-1;
+      grid-row: 2;
+    }
+    .endpointMode {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    > .checkOk,
+    > .checkFailed {
+      grid-column: 1/-1;
+    }
+  }
+  .poolHeader,
+  .poolSummary {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .poolHeader .rowActions,
+  .checkActions {
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}
+
+@container (max-width: 540px) {
+  .viewTabs {
+    gap: 4px 12px;
+    button {
+      font-size: 13px;
+    }
+  }
+  .filters {
+    gap: 2px;
+  }
+  .filters button {
+    padding-inline: 6px;
+  }
+  .toolbar .search {
+    flex-basis: 100%;
+  }
+  .poolItem {
+    padding: 12px;
+  }
+  .poolHeader .rowActions {
+    gap: 3px;
+  }
+  .poolItem .rowActions :global(.btn.btn-sm) {
+    padding-inline: 6px;
+  }
+  .entryHeader .rowActions,
+  .sectionHeader .rowActions {
+    justify-content: flex-start;
+  }
+  .checkResults li {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .taskHeading span:last-child {
+    margin-left: 0;
+  }
+  .healthSettingsGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .endpointItem {
+    grid-template-columns: minmax(0, 1fr) auto;
+    > button {
+      grid-column: 2;
+    }
+    > :global(.form-group):nth-child(2),
+    > :global(.form-group):nth-child(3),
+    .endpointMode {
+      grid-column: 1/-1;
+      grid-row: auto;
+    }
+  }
+  .rowActions {
+    justify-content: flex-start;
   }
 }
 
 .ruleFields {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr);
+  grid-template-columns: minmax(0, 0.6fr) minmax(0, 1fr);
   gap: $spacing-md;
 }
 
@@ -474,7 +731,7 @@
 
 .ruleTargetItem {
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(150px, 190px) 34px;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, 190px) 34px;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
@@ -507,7 +764,7 @@
 
 .ruleTargetAdd {
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
 }
@@ -628,141 +885,99 @@
 .poolEditor {
   display: flex;
   flex-direction: column;
-  gap: $spacing-lg;
-  container-type: inline-size;
-
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 0;
   :global(.form-group) {
+    margin: 0;
     min-width: 0;
-    margin-bottom: 0;
-    gap: 8px;
     font-size: 13px;
   }
 }
 
 .editorGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 12px;
   gap: $spacing-md;
 }
 
 .entryHeader {
-  flex-wrap: wrap;
-  padding-top: $spacing-md;
   border-top: 1px solid var(--border-color);
-
-  h3 {
-    margin: 0 0 4px;
-    font-size: 16px;
-  }
-
+  padding-top: 12px;
   > div:first-child {
-    flex: 1 1 300px;
+    flex: 1 1 240px;
   }
-
   p {
-    font-size: 13px;
+    font-size: 12px;
+    margin-top: 3px;
   }
 }
 
+.entryList {
+  gap: 10px;
+}
 .entryItem {
   display: grid;
-  grid-template-columns: minmax(120px, 0.7fr) minmax(0, 1.8fr) minmax(100px, 0.65fr) 38px;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr) minmax(0, 0.65fr) auto;
   align-items: start;
-  gap: $spacing-sm;
-  padding: $spacing-md;
+  gap: 6px 10px;
+  padding: 12px;
+  border-radius: $radius-md;
   border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: var(--bg-secondary);
-}
-
-@include mobile {
-  .pageHeader,
-  .sectionHeader,
-  .poolHeader,
-  .entryHeader {
-    flex-direction: column;
-  }
-
-  .viewTabs {
-    width: 100%;
-
-    button {
-      flex: 1;
-      padding: 0 8px;
-    }
-  }
-
-  .ruleItem {
-    grid-template-columns: 42px minmax(0, 1fr);
-
-    > :last-child {
-      grid-column: 2;
-      justify-self: end;
-    }
-  }
-
-  .ruleFields,
-  .editorGrid,
-  .entryItem {
-    grid-template-columns: 1fr;
-  }
-
-  .ruleTargetItem {
-    grid-template-columns: 1fr minmax(130px, 170px) 34px;
-  }
-
-  .checkSampleField {
-    width: 100%;
-    grid-template-columns: minmax(0, 1fr) 72px;
-  }
-
-  .toggleField {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .checkResults > div {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 .entryActions {
   display: flex;
-  flex-direction: column;
   gap: 4px;
+  padding-top: 24px;
 }
 
 .entryRegion {
-  grid-column: 1 / -1;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-color);
+  grid-column: 1/-1;
+  > summary {
+    padding-block: 4px;
+  }
 }
 
 .poolRegion {
-  padding-top: 20px;
-  border-top: 1px solid var(--border-color);
+  padding-top: 8px;
+  color: var(--text-primary);
 }
 
-@container (max-width: 640px) {
+@container (max-width:700px) {
+  .ruleFields,
+  .editorGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .entryItem {
     grid-template-columns: minmax(0, 1fr) auto;
-
     > :global(.form-group) {
-      grid-column: 1 / -1;
+      grid-column: 1/-1;
     }
-
     > :global(.form-group):first-child {
       grid-column: 1;
       grid-row: 1;
     }
   }
-
   .entryActions {
     grid-column: 2;
     grid-row: 1;
-    flex-direction: row;
   }
 }
 
+@container (max-width:430px) {
+  .ruleTargetItem {
+    grid-template-columns: minmax(0, 1fr) auto;
+    strong {
+      grid-column: 1/-1;
+    }
+  }
+  .checkSampleField {
+    flex: 1 1 auto;
+  }
+}
 .regionBindingTable {
   min-width: 1260px;
   th,
