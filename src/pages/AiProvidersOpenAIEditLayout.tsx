@@ -1,3 +1,17 @@
+import {
+  targetChanged,
+  useEditorRoute,
+  useEditorSession,
+  type EditorRoute,
+} from '@/features/providers/useEditorSession';
+import {
+  prepareLegacyList,
+  isDraftConflict,
+  readDraft,
+  saveManagedDraft,
+} from '@/features/providers/editorDraft';
+import { emptyKeyRow, openAIChanges } from '@/features/providers/editorChanges';
+import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import type { Dispatch, SetStateAction } from 'react';
 import { isValidCredentialRequestRetry } from '@/utils/credentialRequestRetry';
 import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';
@@ -28,6 +42,11 @@ import type { KeyTestStatus, OpenAIEditBaseline } from '@/stores/useOpenAIEditDr
 type LocationState = { fromAiProviders?: boolean } | null;
 
 export type OpenAIEditOutletContext = {
+  standaloneId?: string;
+  connection: ApiClientConnectionSnapshot;
+  loadFailure: string;
+  retryLoad: () => void;
+  saveError: string;
   hasIndexParam: boolean;
   editIndex: number | null;
   invalidIndexParam: boolean;
@@ -62,12 +81,6 @@ const buildEmptyForm = (): OpenAIFormState => ({
   modelEntries: [{ name: '', alias: '' }],
   testModel: undefined,
 });
-
-const parseIndexParam = (value: string | undefined) => {
-  if (!value) return null;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) ? parsed : null;
-};
 
 const getErrorMessage = (err: unknown) => {
   if (err instanceof Error) return err.message;
@@ -110,6 +123,7 @@ const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
   (entries ?? []).reduce<
     Array<{
       apiKey: string;
+      credentialId?: string;
       tiers: string;
       weight: number | null;
       proxyUrl: string;
@@ -119,8 +133,15 @@ const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
     const apiKey = String(entry?.apiKey ?? '').trim();
     const proxyUrl = String(entry?.proxyUrl ?? '').trim();
     const headers = normalizeKeyHeaders(entry?.headers);
-    if (!apiKey && !proxyUrl && headers.length === 0 && entry.weight === undefined) return acc;
-    acc.push({ apiKey, proxyUrl, headers, tiers: JSON.stringify(entry.serviceTiers ?? {}), weight: entry.weight ?? null });
+    if (emptyKeyRow(entry)) return acc;
+    acc.push({
+      apiKey,
+      credentialId: entry.credentialId,
+      proxyUrl,
+      headers,
+      tiers: JSON.stringify(entry.serviceTiers ?? {}),
+      weight: entry.weight ?? null,
+    });
     return acc;
   }, []);
 
@@ -152,7 +173,8 @@ const areNormalizedApiKeyEntriesEqual = (
     const right = b[i];
     if (!left || !right) return false;
     if (
-      (left.tiers??'{}') !== right.tiers ||
+      (left.tiers ?? '{}') !== right.tiers ||
+      left.credentialId !== right.credentialId ||
       left.apiKey !== right.apiKey ||
       left.proxyUrl !== right.proxyUrl ||
       left.weight !== right.weight
@@ -164,6 +186,12 @@ const areNormalizedApiKeyEntriesEqual = (
 };
 
 export function AiProvidersOpenAIEditLayout() {
+  const route = useEditorRoute('openai');
+  return <OpenAIEditor key={route.key} route={route} />;
+}
+
+function OpenAIEditor({ route }: { route: EditorRoute }) {
+  const { active, begin, connection } = useEditorSession(route.scope);
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -171,28 +199,13 @@ export function AiProvidersOpenAIEditLayout() {
 
   const params = useParams<{ index?: string }>();
   const hasIndexParam = typeof params.index === 'string';
-  const editIndex = useMemo(() => parseIndexParam(params.index), [params.index]);
-  const invalidIndexParam = hasIndexParam && editIndex === null;
-
+  const { index: editIndex, invalid: invalidIndexParam, key: draftKey } = route;
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const disableControls = connectionStatus !== 'connected';
-
-  const config = useConfigStore((state) => state.config);
-  const fetchConfig = useConfigStore((state) => state.fetchConfig);
-  const updateConfigValue = useConfigStore((state) => state.updateConfigValue);
-  const isCacheValid = useConfigStore((state) => state.isCacheValid);
-
-  const [providers, setProviders] = useState<OpenAIProviderConfig[]>(
-    () => config?.openaiCompatibility ?? []
-  );
-  const [loading, setLoading] = useState(() => !isCacheValid('openai-compatibility'));
+  const disableControls = connectionStatus !== 'connected' || !active;
   const [saving, setSaving] = useState(false);
-
-  const draftKey = useMemo(() => {
-    if (invalidIndexParam) return `openai:invalid:${params.index ?? 'unknown'}`;
-    if (editIndex === null) return 'openai:new';
-    return `openai:${editIndex}`;
-  }, [editIndex, invalidIndexParam, params.index]);
+  const [loadFailure, setLoadFailure] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   const draft = useOpenAIEditDraftStore((state) => state.drafts[draftKey]);
   const acquireDraft = useOpenAIEditDraftStore((state) => state.acquireDraft);
@@ -257,12 +270,12 @@ export function AiProvidersOpenAIEditLayout() {
     [draftKey, resetDraftKeyTestStatuses]
   );
 
-  const initialData = useMemo(() => {
-    if (editIndex === null) return undefined;
-    return providers[editIndex];
-  }, [editIndex, providers]);
-
-  const invalidIndex = editIndex !== null && !initialData;
+  const source = draft?.source;
+  const initialData = source?.original;
+  const standaloneId =
+    initialData && !initialData.apiKeyEntries.length ? initialData.credentialId : undefined;
+  const invalidIndex = Boolean(loadFailure);
+  const loading = !source && !loadFailure && !invalidIndexParam;
 
   const availableModels = useMemo(
     () => form.modelEntries.map((entry) => entry.name.trim()).filter(Boolean),
@@ -284,90 +297,57 @@ export function AiProvidersOpenAIEditLayout() {
   }, [location.state, navigate]);
 
   useEffect(() => {
+    // Model selection opens a second route layer. Both layers use the same
+    // immutable source and baseline, including the original revision.
+    if (!active || source || invalidIndexParam) return;
+    const request = begin();
+    if (!request) return;
     let cancelled = false;
-    const hasValidCache = isCacheValid('openai-compatibility');
-    if (!hasValidCache) {
-      setLoading(true);
-    }
-
-    providersApi
-      .getOpenAIProviders()
-      .then((value) => {
-        if (cancelled) return;
-        const nextProviders = value || [];
-        setProviders(nextProviders);
-        updateConfigValue('openai-compatibility', nextProviders);
+    setLoadFailure('');
+    void readDraft<OpenAIProviderConfig>('openai', route, request)
+      .then((loaded) => {
+        if (cancelled || !request.current()) return;
+        const entry = loaded.original;
+        const seededForm: OpenAIFormState = entry
+          ? {
+              name: entry.name,
+              requestRetry: entry.requestRetry,
+              serviceTiers: entry.serviceTiers,
+              requestScopedErrors: entry.requestScopedErrors,
+              priority: entry.priority,
+              prefix: entry.prefix ?? '',
+              baseUrl: entry.baseUrl,
+              headers: headersToEntries(entry.headers),
+              testModel: entry.testModel,
+              modelEntries: modelsToEntries(entry.models),
+              apiKeyEntries: entry.apiKeyEntries,
+            }
+          : buildEmptyForm();
+        const available = seededForm.modelEntries.map((m) => m.name.trim()).filter(Boolean);
+        const initialTest =
+          entry?.testModel && available.includes(entry.testModel)
+            ? entry.testModel
+            : (available[0] ?? '');
+        initDraft(draftKey, {
+          source: loaded,
+          baseline: buildOpenAIBaseline(seededForm, initialTest),
+          form: seededForm,
+          testModel: initialTest,
+          testStatus: 'idle',
+          testMessage: '',
+          keyTestStatuses: [],
+        });
       })
-      .catch(async (err: unknown) => {
-        if (cancelled) return;
-        try {
-          const fallback = await fetchConfig('openai-compatibility');
-          if (cancelled) return;
-          setProviders(Array.isArray(fallback) ? (fallback as OpenAIProviderConfig[]) : []);
-        } catch {
-          if (cancelled) return;
-          const message = getErrorMessage(err) || t('notification.refresh_failed');
-          showNotification(`${t('notification.load_failed')}: ${message}`, 'error');
-        }
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setLoading(false);
+      .catch((err: unknown) => {
+        if (!cancelled && request.current())
+          setLoadFailure(
+            isDraftConflict(err) ? 'provider_draft.conflict' : 'provider_draft.load_failed'
+          );
       });
-
     return () => {
       cancelled = true;
     };
-  }, [fetchConfig, isCacheValid, showNotification, t, updateConfigValue]);
-
-  useEffect(() => {
-    if (loading) return;
-    if (draft?.initialized) return;
-
-    if (initialData) {
-      const modelEntries = modelsToEntries(initialData.models);
-      const seededForm: OpenAIFormState = {
-        name: initialData.name,
-        requestRetry: initialData.requestRetry,
-        serviceTiers: initialData.serviceTiers,
-        requestScopedErrors: initialData.requestScopedErrors,
-        priority: initialData.priority,
-        prefix: initialData.prefix ?? '',
-        baseUrl: initialData.baseUrl,
-        headers: headersToEntries(initialData.headers),
-        testModel: initialData.testModel,
-        modelEntries,
-        apiKeyEntries: initialData.apiKeyEntries?.length
-          ? initialData.apiKeyEntries
-          : [buildApiKeyEntry()],
-      };
-
-      const available = modelEntries.map((entry) => entry.name.trim()).filter(Boolean);
-      const initialTestModel =
-        initialData.testModel && available.includes(initialData.testModel)
-          ? initialData.testModel
-          : available[0] || '';
-      const baseline = buildOpenAIBaseline(seededForm, initialTestModel);
-      initDraft(draftKey, {
-        baseline,
-        form: seededForm,
-        testModel: initialTestModel,
-        testStatus: 'idle',
-        testMessage: '',
-        keyTestStatuses: [],
-      });
-    } else {
-      const emptyForm = buildEmptyForm();
-      initDraft(draftKey, {
-        baseline: buildOpenAIBaseline(emptyForm, ''),
-        form: emptyForm,
-        testModel: '',
-        testStatus: 'idle',
-        testMessage: '',
-        keyTestStatuses: [],
-      });
-    }
-  }, [draft?.initialized, draftKey, initDraft, initialData, loading]);
+  }, [active, attempt, begin, draftKey, initDraft, invalidIndexParam, route, source]);
 
   useEffect(() => {
     if (loading) return;
@@ -425,7 +405,6 @@ export function AiProvidersOpenAIEditLayout() {
     [setForm, showNotification, t]
   );
 
-  const resolvedLoading = !draft?.initialized;
   const baseline = draft?.baseline ?? null;
   const normalizedHeaders = useMemo(() => normalizeHeaderEntries(form.headers), [form.headers]);
   const normalizedModels = useMemo(
@@ -460,7 +439,7 @@ export function AiProvidersOpenAIEditLayout() {
     (baseline.name !== form.name.trim() ||
       baseline.priority !== normalizedPriority ||
       baseline.requestRetry !== (form.requestRetry ?? null) ||
-      (baseline.tiers??'{}') !== JSON.stringify(form.serviceTiers ?? {}) ||
+      (baseline.tiers ?? '{}') !== JSON.stringify(form.serviceTiers ?? {}) ||
       baseline.requestScopedErrors !== JSON.stringify(form.requestScopedErrors ?? []) ||
       baseline.prefix !== form.prefix.trim() ||
       baseline.baseUrl !== form.baseUrl.trim() ||
@@ -474,14 +453,14 @@ export function AiProvidersOpenAIEditLayout() {
     }
     return '/ai-providers/openai/new';
   }, [hasIndexParam, params.index]);
-  const canGuard = !resolvedLoading && !saving && !invalidIndexParam && !invalidIndex;
+  const canGuard = active && !loading && !saving && !invalidIndexParam && !invalidIndex;
 
   const { allowNextNavigation } = useUnsavedChangesGuard({
     enabled: canGuard,
     shouldBlock: ({ nextLocation }) => {
       const nextPath = nextLocation.pathname;
       const isWithinRoot = nextPath === editorRootPath || nextPath.startsWith(`${editorRootPath}/`);
-      return isDirty && !isWithinRoot;
+      return isDirty && (!isWithinRoot || targetChanged(route, nextLocation.state));
     },
     dialog: {
       title: t('common.unsaved_changes_title'),
@@ -493,6 +472,9 @@ export function AiProvidersOpenAIEditLayout() {
   });
 
   const handleSave = useCallback(async () => {
+    if (disableControls || saving || !source || invalidIndex || invalidIndexParam) return;
+    const request = begin();
+    if (!request) return;
     if (form.modelEntries.some((entry) => !isValidModelThinking(entry.thinking))) {
       showNotification(t('model_thinking.invalid'), 'error');
       return;
@@ -522,18 +504,25 @@ export function AiProvidersOpenAIEditLayout() {
       return;
     }
 
+    const entries = form.apiKeyEntries.filter((entry) => !emptyKeyRow(entry));
+    if (entries.some((entry) => !entry.apiKey.trim())) {
+      showNotification(t('provider_draft.key_required'), 'error');
+      return;
+    }
     setSaving(true);
+    setSaveError('');
     try {
       const payload: OpenAIProviderConfig = {
         ...initialData,
         name,
         requestRetry: form.requestRetry,
-        serviceTiers:form.serviceTiers,
+        serviceTiers: form.serviceTiers,
         requestScopedErrors: form.requestScopedErrors,
         prefix: form.prefix?.trim() || undefined,
         baseUrl,
         headers: buildHeaderObject(form.headers),
-        apiKeyEntries: form.apiKeyEntries.map((entry: ApiKeyEntry) => ({
+        priority: normalizedPriority ?? undefined,
+        apiKeyEntries: entries.map((entry: ApiKeyEntry) => ({
           ...entry,
           apiKey: entry.apiKey.trim(),
           weight: entry.weight,
@@ -541,32 +530,29 @@ export function AiProvidersOpenAIEditLayout() {
           headers: entry.headers,
         })),
       };
-      if (form.priority !== undefined && Number.isFinite(form.priority)) {
-        payload.priority = Math.trunc(form.priority);
+      if (baseline?.testModel !== normalizedTestModel)
+        payload.testModel = normalizedTestModel || undefined;
+      payload.models = entriesToModels(form.modelEntries);
+
+      if (source.managed) {
+        const changes = openAIChanges(
+          initialData,
+          payload,
+          isModelsDirty,
+          isHeadersDirty,
+          isApiKeyEntriesDirty
+        );
+        await saveManagedDraft('openai', initialData, changes, request);
+      } else {
+        const nextList = await prepareLegacyList('openai', source, editIndex, payload, request);
+        if (!request.current()) return;
+        await providersApi.saveOpenAIProviders(nextList);
+        if (!request.current()) return;
+        const { updateConfigValue, clearCache } = useConfigStore.getState();
+        updateConfigValue('openai-compatibility', nextList);
+        clearCache('openai-compatibility');
       }
-      const resolvedTestModel = testModel.trim();
-      if (resolvedTestModel) payload.testModel = resolvedTestModel;
-      const models = entriesToModels(form.modelEntries);
-      payload.models = models;
-
-      const nextList =
-        editIndex !== null
-          ? providers.map((item, idx) => (idx === editIndex ? payload : item))
-          : [...providers, payload];
-
-      if (initialData?.credentialId && editIndex !== null)
-        await providersApi.updateOpenAIProvider(editIndex, payload);
-      else await providersApi.saveOpenAIProviders(nextList);
-
-      let syncedProviders = nextList;
-      try {
-        syncedProviders = await providersApi.getOpenAIProviders();
-      } catch {
-        // Keep the saved local result if refreshing the provider list fails.
-      }
-
-      setProviders(syncedProviders);
-      updateConfigValue('openai-compatibility', syncedProviders);
+      if (!request.current()) return;
       showNotification(
         editIndex !== null
           ? t('notification.openai_provider_updated')
@@ -577,9 +563,12 @@ export function AiProvidersOpenAIEditLayout() {
       setDraftBaseline(draftKey, buildOpenAIBaseline(form, testModel));
       handleBack();
     } catch (err: unknown) {
-      showNotification(`${t('notification.update_failed')}: ${getErrorMessage(err)}`, 'error');
+      if (!request.current()) return;
+      const message = isDraftConflict(err) ? t('provider_draft.conflict') : getErrorMessage(err);
+      setSaveError(message);
+      showNotification(`${t('notification.update_failed')}: ${message}`, 'error');
     } finally {
-      setSaving(false);
+      if (request.current()) setSaving(false);
     }
   }, [
     allowNextNavigation,
@@ -588,12 +577,22 @@ export function AiProvidersOpenAIEditLayout() {
     form,
     handleBack,
     initialData,
-    providers,
+    source,
+    baseline,
+    begin,
+    disableControls,
+    invalidIndex,
+    invalidIndexParam,
+    isApiKeyEntriesDirty,
+    isModelsDirty,
+    isHeadersDirty,
+    normalizedPriority,
+    normalizedTestModel,
+    saving,
     setDraftBaseline,
     showNotification,
     t,
     testModel,
-    updateConfigValue,
   ]);
 
   return (
@@ -605,7 +604,12 @@ export function AiProvidersOpenAIEditLayout() {
           invalidIndexParam,
           invalidIndex,
           disableControls,
-          loading: resolvedLoading,
+          loading,
+          connection,
+          standaloneId,
+          loadFailure,
+          retryLoad: () => setAttempt((n) => n + 1),
+          saveError,
           saving,
           form,
           setForm,

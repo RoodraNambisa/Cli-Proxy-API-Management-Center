@@ -1,4 +1,10 @@
 {
+  "provider_draft": {
+    "conflict": "This channel changed or no longer exists. Reopen it from the list.",
+    "load_failed": "Could not load the channel settings.",
+    "retry": "Retry",
+    "key_required": "Enter the API key or remove the incomplete entry."
+  },
   "provider_workspace": {
     "updated_refresh_failed": "Status updated. Refresh the list to load the latest settings before making more changes.",
     "key_models": "Model overrides",

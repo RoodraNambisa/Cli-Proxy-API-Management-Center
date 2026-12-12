@@ -1,4 +1,10 @@
 {
+  "provider_draft": {
+    "conflict": "頻道已變更或不存在，請返回清單重新開啟。",
+    "load_failed": "無法讀取頻道設定。",
+    "retry": "重試",
+    "key_required": "請填寫新增的 API Key，或移除未完成的項目。"
+  },
   "provider_workspace": {
     "updated_refresh_failed": "狀態已更新，但無法讀取最新設定。請重新整理清單後再操作。",
     "key_models": "獨立模型",

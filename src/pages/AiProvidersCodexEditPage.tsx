@@ -1,3 +1,18 @@
+import {
+  targetChanged,
+  useEditorEscape,
+  useEditorRoute,
+  useEditorSession,
+  type EditorRoute,
+} from '@/features/providers/useEditorSession';
+import {
+  prepareLegacyList,
+  isDraftConflict,
+  readDraft,
+  saveManagedDraft,
+  type DraftSource,
+} from '@/features/providers/editorDraft';
+import { codexChanges } from '@/features/providers/editorChanges';
 import { useTierSupport } from '@/hooks/useTierSupport';
 import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
 import type { TierFields } from '@/utils/serviceTierPolicy';
@@ -15,7 +30,7 @@ import { isValidCredentialWeight } from '@/utils/credentialWeight';
 import { isValidModelContextLength } from '@/utils/modelContextLength';
 import { copyModelThinking, isValidModelThinking } from '@/utils/modelThinking';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -65,12 +80,6 @@ const buildEmptyForm = (): ProviderFormState => ({
   modelEntries: [{ name: '', alias: '' }],
   excludedText: '',
 });
-
-const parseIndexParam = (value: string | undefined) => {
-  if (!value) return null;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) ? parsed : null;
-};
 
 const getErrorMessage = (err: unknown) => {
   if (err instanceof Error) return err.message;
@@ -142,32 +151,33 @@ const buildCodexBaseline = (form: ProviderFormState): CodexFormBaseline => ({
 export function AiProvidersCodexEditPage({
   provider = 'codex',
 }: { provider?: 'codex' | 'xai' } = {}) {
+  const route = useEditorRoute(provider);
+  return <CodexEditor key={route.key} route={route} provider={provider} />;
+}
+
+function CodexEditor({ route, provider }: { route: EditorRoute; provider: 'codex' | 'xai' }) {
+  const { active, begin, connection } = useEditorSession(route.scope);
   const regionSupported = useProxyRegionCapability();
   const configKey = provider === 'xai' ? 'xai-api-key' : 'codex-api-key';
   const { t } = useTranslation();
-  const editorActive = useRef(true);
-  useEffect(() => {
-    editorActive.current = true;
-    return () => {
-      editorActive.current = false;
-    };
-  }, []);
   const navigate = useNavigate();
   const location = useLocation();
-  const params = useParams<{ index?: string }>();
 
   const { showNotification } = useNotificationStore();
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   const disableControls = connectionStatus !== 'connected';
 
-  const workModesSupported = useConfigStore(state => state.config?.raw?.['codex-work-modes-supported'] === true);
+  const workModesSupported = useConfigStore(
+    (state) => state.config?.raw?.['codex-work-modes-supported'] === true
+  );
   const tierSupported = useTierSupport();
   const imageSupported = useCodexImageSupport();
-  const fetchConfig = useConfigStore((state) => state.fetchConfig);
   const updateConfigValue = useConfigStore((state) => state.updateConfigValue);
   const clearCache = useConfigStore((state) => state.clearCache);
 
-  const [configs, setConfigs] = useState<ProviderKeyConfig[]>([]);
+  const [source, setSource] = useState<DraftSource<ProviderKeyConfig>>();
+  const [loadFailure, setLoadFailure] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -184,17 +194,9 @@ export function AiProvidersCodexEditPage({
   const autoFetchSignatureRef = useRef<string>('');
   const modelDiscoveryRequestIdRef = useRef(0);
 
-  const hasIndexParam = typeof params.index === 'string';
-  const editIndex = useMemo(() => parseIndexParam(params.index), [params.index]);
-  const invalidIndexParam = hasIndexParam && editIndex === null;
-
-  const initialData = useMemo(() => {
-    if (editIndex === null) return undefined;
-    return configs[editIndex];
-  }, [configs, editIndex]);
-
-  const invalidIndex = editIndex !== null && !initialData;
-
+  const { index: editIndex, invalid: invalidIndexParam } = route;
+  const initialData = source?.original;
+  const invalidIndex = !source && !loading;
   const title =
     editIndex !== null
       ? t(`ai_providers.${provider}_edit_modal_title`)
@@ -223,64 +225,46 @@ export function AiProvidersCodexEditPage({
     !loading && !invalidIndexParam && !invalidIndex
   );
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleBack();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleBack]);
+  useEditorEscape(handleBack, modelDiscoveryOpen || saving);
 
   useEffect(() => {
+    if (source || !active) return;
+    const request = begin();
+    if (!request) return;
     let cancelled = false;
     setLoading(true);
-    setError('');
-
-    fetchConfig(configKey)
-      .then((value) => {
-        if (cancelled) return;
-        setConfigs(Array.isArray(value) ? (value as ProviderKeyConfig[]) : []);
+    setLoadFailure('');
+    void readDraft<ProviderKeyConfig>(provider, route, request)
+      .then((loaded) => {
+        if (cancelled || !request.current()) return;
+        const entry = loaded.original;
+        const next: ProviderFormState = entry
+          ? {
+              ...entry,
+              websockets: Boolean(entry.websockets),
+              alphaSearch: Boolean(entry.alphaSearch),
+              headers: headersToEntries(entry.headers),
+              modelEntries: modelsToEntries(entry.models),
+              excludedText: excludedModelsToText(entry.excludedModels),
+            }
+          : buildEmptyForm();
+        if (!entry && provider === 'xai') next.baseUrl = 'https://api.x.ai/v1';
+        setSource(loaded);
+        setForm(next);
+        setBaseline(buildCodexBaseline(next));
+        setLoading(false);
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
-        const message = err instanceof Error ? err.message : '';
-        setError(message || t('notification.refresh_failed'));
-      })
-      .finally(() => {
-        if (cancelled) return;
+        if (cancelled || !request.current()) return;
+        setLoadFailure(
+          isDraftConflict(err) ? 'provider_draft.conflict' : 'provider_draft.load_failed'
+        );
         setLoading(false);
       });
-
     return () => {
       cancelled = true;
     };
-  }, [fetchConfig, t, configKey]);
-
-  useEffect(() => {
-    if (loading) return;
-
-    if (initialData) {
-      const nextForm: ProviderFormState = {
-        ...initialData,
-        websockets: Boolean(initialData.websockets),
-        alphaSearch: Boolean(initialData.alphaSearch),
-        serviceTiers: initialData.serviceTiers,
-        disableImageGeneration: initialData.disableImageGeneration,
-        headers: headersToEntries(initialData.headers),
-        modelEntries: modelsToEntries(initialData.models),
-        excludedText: excludedModelsToText(initialData.excludedModels),
-      };
-      setForm(nextForm);
-      setBaseline(buildCodexBaseline(nextForm));
-      return;
-    }
-    const nextForm = buildEmptyForm();
-    if (provider === 'xai') nextForm.baseUrl = 'https://api.x.ai/v1';
-    setForm(nextForm);
-    setBaseline(buildCodexBaseline(nextForm));
-  }, [initialData, loading, provider]);
+  }, [active, attempt, begin, provider, route, source]);
 
   const normalizedHeaders = useMemo(() => normalizeHeaderEntries(form.headers), [form.headers]);
   const normalizedModels = useMemo(
@@ -325,16 +309,23 @@ export function AiProvidersCodexEditPage({
     isHeadersDirty ||
     isModelsDirty ||
     isExcludedModelsDirty;
-  const tiers = provider === 'codex' && tierSupported ? {
-    fields: form.serviceTiers ?? {}, priority: form.priority,disabled: saving || disableControls,
-    onChange: (serviceTiers: TierFields) => setForm(prev => ({ ...prev, serviceTiers })),
-  }:undefined;
-  const canGuard = !loading && !saving && !invalidIndexParam && !invalidIndex;
+  const tiers =
+    provider === 'codex' && tierSupported
+      ? {
+          fields: form.serviceTiers ?? {},
+          priority: form.priority,
+          disabled: saving || disableControls,
+          onChange: (serviceTiers: TierFields) => setForm((prev) => ({ ...prev, serviceTiers })),
+        }
+      : undefined;
+  const canGuard = active && !loading && !saving && !invalidIndexParam && !invalidIndex;
 
   const { allowNextNavigation } = useUnsavedChangesGuard({
     enabled: canGuard,
     shouldBlock: ({ currentLocation, nextLocation }) =>
-      isDirty && currentLocation.pathname !== nextLocation.pathname,
+      isDirty &&
+      (currentLocation.pathname !== nextLocation.pathname ||
+        targetChanged(route, nextLocation.state)),
     dialog: {
       title: t('common.unsaved_changes_title'),
       message: t('common.unsaved_changes_message'),
@@ -344,7 +335,8 @@ export function AiProvidersCodexEditPage({
     },
   });
 
-  const canSave = !disableControls && !saving && !loading && !invalidIndexParam && !invalidIndex;
+  const canSave =
+    active && !disableControls && !saving && !loading && !invalidIndexParam && !invalidIndex;
 
   const discoveredModelsFiltered = useMemo(() => {
     const filter = modelDiscoverySearch.trim().toLowerCase();
@@ -428,13 +420,13 @@ export function AiProvidersCodexEditPage({
       if (modelDiscoveryRequestIdRef.current !== requestId) return;
       setDiscoveredModels([]);
       const message = getErrorMessage(err);
-      setModelDiscoveryError(`${t(`ai_providers.${provider}_models_fetch_error`)}: ${message}`);
+      setModelDiscoveryError(message);
     } finally {
       if (modelDiscoveryRequestIdRef.current === requestId) {
         setModelDiscoveryFetching(false);
       }
     }
-  }, [provider, form.apiKey, form.baseUrl, form.headers, t]);
+  }, [form.apiKey, form.baseUrl, form.headers]);
 
   useEffect(() => {
     if (!modelDiscoveryOpen) {
@@ -549,7 +541,9 @@ export function AiProvidersCodexEditPage({
       showNotification(t('ai_providers.weight_invalid'), 'error');
       return;
     }
-    if (!canSave) return;
+    if (!canSave || !source) return;
+    const request = begin();
+    if (!request) return;
 
     const trimmedBaseUrl = (form.baseUrl ?? '').trim();
     const baseUrl = trimmedBaseUrl || undefined;
@@ -572,7 +566,8 @@ export function AiProvidersCodexEditPage({
         baseUrl,
         websockets: Boolean(form.websockets),
         alphaSearch: Boolean(form.alphaSearch),
-        serviceTiers: provider === 'codex' && tierSupported ? form.serviceTiers : undefined,
+        serviceTiers:
+          provider === 'codex' && tierSupported ? form.serviceTiers : initialData?.serviceTiers,
         ...(provider === 'codex' && imageSupported
           ? { disableImageGeneration: form.disableImageGeneration }
           : {}),
@@ -583,22 +578,21 @@ export function AiProvidersCodexEditPage({
         excludedModels: parseExcludedModels(form.excludedText),
       };
 
-      const nextList =
-        editIndex !== null
-          ? configs.map((item, idx) => (idx === editIndex ? payload : item))
-          : [...configs, payload];
-
-      if (initialData?.credentialId && editIndex !== null)
-        await (provider === 'xai'
-          ? providersApi.updateXaiConfig(editIndex, payload)
-          : providersApi.updateCodexConfig(editIndex, payload));
-      else
-        await (provider === 'xai'
-          ? providersApi.saveXaiConfigs(nextList)
-          : providersApi.saveCodexConfigs(nextList));
-      if (!editorActive.current) return;
-      updateConfigValue(configKey, nextList);
-      clearCache(configKey);
+      if (source.managed && provider === 'codex') {
+        const changes = codexChanges(initialData, payload, isModelsDirty, isHeadersDirty);
+        await saveManagedDraft('codex', initialData, changes, request);
+      } else {
+        const nextList = await prepareLegacyList(provider, source, editIndex, payload, request);
+        if (!request.current()) return;
+        if (provider === 'xai' && initialData?.credentialId && editIndex !== null)
+          await providersApi.updateXaiConfig(editIndex, payload);
+        else if (provider === 'xai') await providersApi.saveXaiConfigs(nextList);
+        else await providersApi.saveCodexConfigs(nextList);
+        if (!request.current()) return;
+        updateConfigValue(configKey, nextList);
+        clearCache(configKey);
+      }
+      if (!request.current()) return;
       showNotification(
         editIndex !== null
           ? t(`notification.${provider}_config_updated`)
@@ -609,12 +603,12 @@ export function AiProvidersCodexEditPage({
       setBaseline(buildCodexBaseline(form));
       handleBack();
     } catch (err: unknown) {
-      if (!editorActive.current) return;
-      const message = err instanceof Error ? err.message : '';
+      if (!request.current()) return;
+      const message = isDraftConflict(err) ? t('provider_draft.conflict') : getErrorMessage(err);
       setError(message);
       showNotification(`${t('notification.update_failed')}: ${message}`, 'error');
     } finally {
-      if (editorActive.current) setSaving(false);
+      if (request.current()) setSaving(false);
     }
   }, [
     provider,
@@ -622,7 +616,10 @@ export function AiProvidersCodexEditPage({
     allowNextNavigation,
     canSave,
     clearCache,
-    configs,
+    begin,
+    source,
+    isModelsDirty,
+    isHeadersDirty,
     editIndex,
     form,
     imageSupported,
@@ -679,9 +676,24 @@ export function AiProvidersCodexEditPage({
       loadingLabel={t('common.loading')}
     >
       <Card>
-        {error && <div className="error-box">{error}</div>}
+        {error && (
+          <div role="alert" className="error-box">
+            {error}
+          </div>
+        )}
         {invalidIndexParam || invalidIndex ? (
-          <div className="hint">{t('common.invalid_provider_index')}</div>
+          <div role="alert" className="error-box">
+            {t(
+              invalidIndexParam
+                ? 'common.invalid_provider_index'
+                : loadFailure || 'provider_draft.load_failed'
+            )}
+            {!invalidIndexParam && (
+              <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+                {t('provider_draft.retry')}
+              </Button>
+            )}
+          </div>
         ) : (
           <>
             <Input
@@ -759,7 +771,18 @@ export function AiProvidersCodexEditPage({
                 <div className="hint">{t(`ai_providers.${provider}_alpha_search_hint`)}</div>
               </div>
             )}
-            {tiers && <TierEditor {...tiers} authName={initialData?.credentialId} configId={initialData?.credentialId} suggestions={[...form.modelEntries.map(m => m.name), ...discoveredModels.map(m => m.name)]} />}
+            {tiers && (
+              <TierEditor
+                {...tiers}
+                connection={connection}
+                authName={initialData?.credentialId}
+                configId={initialData?.credentialId}
+                suggestions={[
+                  ...form.modelEntries.map((m) => m.name),
+                  ...discoveredModels.map((m) => m.name),
+                ]}
+              />
+            )}
             {provider === 'codex' && imageSupported && (
               <CodexImageGenerationSelect
                 id="codex-image-generation"
@@ -826,7 +849,9 @@ export function AiProvidersCodexEditPage({
               <div className={styles.sectionHint}>{t(`ai_providers.${provider}_models_hint`)}</div>
 
               <CompatibleModelInputList
-                renderModelSetting={tiers ? model => <TierModelSelect {...tiers} model={model}/>:undefined}
+                renderModelSetting={
+                  tiers ? (model) => <TierModelSelect {...tiers} model={model} /> : undefined
+                }
                 showDisplayName
                 showContextLength
                 showThinking
@@ -953,7 +978,11 @@ export function AiProvidersCodexEditPage({
                     </div>
                   </div>
                 )}
-                {modelDiscoveryError && <div className="error-box">{modelDiscoveryError}</div>}
+                {modelDiscoveryError && (
+                  <div className="error-box">
+                    {t(`ai_providers.${provider}_models_fetch_error`)} · {modelDiscoveryError}
+                  </div>
+                )}
                 {modelDiscoveryFetching ? (
                   <div className={styles.sectionHint}>
                     {t(`ai_providers.${provider}_models_fetch_loading`)}

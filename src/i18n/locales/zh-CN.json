@@ -1,4 +1,10 @@
 {
+  "provider_draft": {
+    "conflict": "渠道已变更或不存在，请返回列表重新打开。",
+    "load_failed": "无法读取渠道配置。",
+    "retry": "重试",
+    "key_required": "请填写新增的 API Key，或移除未完成的项。"
+  },
   "provider_workspace": {
     "updated_refresh_failed": "状态已更新，但未能读取最新配置。请刷新列表后再操作。",
     "key_models": "独立模型",
