@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
 }));
 vi.mock('@/stores/useConfigStore', () => ({useConfigStore: (select: (state: unknown) => unknown) =>
-  select({ config: { raw: { 'gemini-nano-banana-3-supported': true, 'vertex-stream-function-call-arguments-supported':true } } })}));
+  select({ config: { raw: { 'codex-compat-compaction-supported': true, 'gemini-nano-banana-3-supported': true, 'vertex-stream-function-call-arguments-supported':true } } })}));
 vi.mock('@/features/network/useNetworkSupport', () => ({ useNetworkSupport: () => true }));
 
 vi.mock('react-i18next', async (original) => ({
@@ -270,6 +270,7 @@ it('keeps unfinished reasoning budgets editable and saves the corrected Codex de
     <ProviderCredentialEditor id="stable-id" workModesSupported onClose={vi.fn()} onSaved={vi.fn()} />
   );
   await screen.findByDisplayValue('upstream');
+  expect(screen.getByText('model_compatibility.compaction_hint')).toBeTruthy();
   const [min, max] = container.querySelectorAll('details input[type="number"]');
   fireEvent.change(min, { target: { value: '1' } });
   expect(screen.getByRole('alert').textContent).toContain('model_thinking.invalid');

@@ -52,6 +52,9 @@ export function ProviderCredentialEditor({
   const { t } = useTranslation();
   const vertexArguments = useConfigStore((s) => s.config?.raw?.['vertex-stream-function-call-arguments-supported'] === true);
   const nanoBanana = useConfigStore((s) => s.config?.raw?.['gemini-nano-banana-3-supported'] === true);
+  const compactionSupported = useConfigStore(
+    (state) => state.config?.raw?.['codex-compat-compaction-supported'] === true
+  );
   const networkSupported = useNetworkSupport();
   const { enabled } = useChannelProviders();
   const kinds = enabled.some((channel) => channel.value === 'meta')
@@ -504,6 +507,7 @@ export function ProviderCredentialEditor({
             <ModelInputList
               showThinking={kind === 'codex' && workModesSupported}
               showCompatibility={kind === 'codex' && workModesSupported}
+              compactionSupported={compactionSupported}
               showCodexOptions={kind === 'codex' && workModesSupported}
               entries={
                 models.map((model) => {
