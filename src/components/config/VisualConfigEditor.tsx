@@ -1099,6 +1099,9 @@ export function VisualConfigEditor({
   const admissionOptions = useAdmissionOptions();
   const admissionSupported = admissionOptions?.admission === true;
   const codexIdentitySupported = useCodexIdentitySupport();
+  const usageIdsSupported = useConfigStore(
+    (state) => typeof state.config?.raw?.['usage-correlation-id-mode'] === 'string'
+  );
   const spilloverSupported = useConfigStore(state => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true);
   const imagePrioritySupported = useConfigStore(state => state.config?.raw?.[AUTH_IMAGE_PRIORITY_CAPABILITY] === true);
   const routingAdmission = values.routingAdmission ?? defaultRoutingAdmission();
@@ -3912,6 +3915,25 @@ export function VisualConfigEditor({
                         onChange({ usageStatisticsPersistenceEnabled })
                       }
                     />
+                    {usageIdsSupported && (
+                      <FieldShell
+                        label={t('config_management.visual.sections.system.usage_id_mode')}
+                        hint={t('config_management.visual.sections.system.usage_id_hint')}
+                      >
+                        <Select
+                          ariaLabel={t('config_management.visual.sections.system.usage_id_mode')}
+                          value={values.usageCorrelationIdMode}
+                          options={['masked', 'raw', 'off'].map((value) => ({
+                            value,
+                            label: t(`config_management.visual.sections.system.usage_id_${value}`),
+                          }))}
+                          disabled={disabled}
+                          onChange={(value) => onChange({
+                            usageCorrelationIdMode: value as VisualConfigValues['usageCorrelationIdMode'],
+                          })}
+                        />
+                      </FieldShell>
+                    )}
                   </div>
                   <div id="config-pprof" className={styles.pageGroup}>
                     <ToggleRow

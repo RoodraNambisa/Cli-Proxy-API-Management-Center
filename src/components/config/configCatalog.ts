@@ -576,12 +576,13 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     labelKey: 'config_management.visual.sections.system.usage_statistics',
     yamlKeys: [
       'usage-statistics-enabled',
+      'usage-correlation-id-mode',
       'usage-statistics-persistence-enabled',
       'usage-statistics-persist-interval-seconds',
       'usage-statistics-detail-retention-days',
       'usage-statistics-max-storage-megabytes',
     ],
-    aliases: ['usage persistence', 'usage retention', '统计落盘', '统计保留', '历史清理'],
+    aliases: ['关联 ID', '会话 ID', '關聯 ID', 'session ID', 'usage persistence', 'usage retention', '统计落盘', '统计保留', '历史清理'],
   },
   {
     id: 'config-pprof',

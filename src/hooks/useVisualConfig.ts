@@ -2437,6 +2437,9 @@ function getNextDirtyFields(
       nextValues.usageStatisticsEnabled === baselineValues.usageStatisticsEnabled
     );
   }
+  if (Object.prototype.hasOwnProperty.call(patch, 'usageCorrelationIdMode')) {
+    updateDirty('usageCorrelationIdMode', nextValues.usageCorrelationIdMode === baselineValues.usageCorrelationIdMode);
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'usageStatisticsPersistenceEnabled')) {
     updateDirty(
       'usageStatisticsPersistenceEnabled',
@@ -3652,6 +3655,10 @@ export function useVisualConfig() {
         ),
         logsRetentionDays: String(parsed['logs-retention-days'] ?? parsed.logsRetentionDays ?? ''),
         usageStatisticsEnabled: Boolean(parsed['usage-statistics-enabled']),
+        usageCorrelationIdMode: (() => {
+          const mode = String(parsed['usage-correlation-id-mode'] ?? '').trim().toLowerCase();
+          return mode === 'raw' || mode === 'off' ? mode : 'masked';
+        })(),
         usageStatisticsPersistenceEnabled:
           parsed['usage-statistics-persistence-enabled'] === undefined &&
           parsed.usageStatisticsPersistenceEnabled === undefined
@@ -4251,6 +4258,9 @@ export function useVisualConfig() {
         setIntFromStringInDoc(doc, ['logs-max-total-size-mb'], values.logsMaxTotalSizeMb);
         setIntFromStringInDoc(doc, ['logs-retention-days'], values.logsRetentionDays);
         setBooleanInDoc(doc, ['usage-statistics-enabled'], values.usageStatisticsEnabled);
+        if (state.dirtyFields.has('usageCorrelationIdMode')) {
+          doc.setIn(['usage-correlation-id-mode'], values.usageCorrelationIdMode);
+        }
         if (
           docHas(doc, ['usage-statistics-persistence-enabled']) ||
           docHas(doc, ['usageStatisticsPersistenceEnabled']) ||

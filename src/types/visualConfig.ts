@@ -375,6 +375,7 @@ export type VisualConfigValues = {
   logsMaxTotalSizeMb: string;
   logsRetentionDays: string;
   usageStatisticsEnabled: boolean;
+  usageCorrelationIdMode: 'masked' | 'raw' | 'off';
   usageStatisticsPersistenceEnabled: boolean;
   usageStatisticsPersistIntervalSeconds: string;
   usageStatisticsDetailRetentionDays: string;
@@ -536,6 +537,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   logsMaxTotalSizeMb: '',
   logsRetentionDays: '',
   usageStatisticsEnabled: false,
+  usageCorrelationIdMode: 'masked',
   usageStatisticsPersistenceEnabled: true,
   usageStatisticsPersistIntervalSeconds: '',
   usageStatisticsDetailRetentionDays: '',

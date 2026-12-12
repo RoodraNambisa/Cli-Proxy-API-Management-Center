@@ -35,7 +35,18 @@ export const configFileApi = {
   } = {}): Promise<void> {
     const profileConnectionAtStart = options.connection ?? apiClient.captureConnection();
     const root = parseDocument(content).toJS();
-    const imageScopeRules = parseDocument(content, { merge: true }).toJS()?.['auth-model-exclusions'];
+    const merged = parseDocument(content, { merge: true }).toJS();
+    const imageScopeRules = merged?.['auth-model-exclusions'];
+    const idMode = merged?.['usage-correlation-id-mode'];
+    const idConnection = idMode !== undefined ? profileConnectionAtStart : undefined;
+    if (idConnection) {
+      const config = await apiClient.getAtConnection<Record<string, unknown>>(
+        idConnection, '/config', { signal: options.signal }
+      );
+      if (typeof config['usage-correlation-id-mode'] !== 'string') {
+        throw new Error(i18n.t('config_management.visual.sections.system.usage_id_upgrade'));
+      }
+    }
     const needsImagePriority = Array.isArray(imageScopeRules) && imageScopeRules.some(
       rule => rule && Array.isArray(rule['disable-image-generation-priorities']) &&
         rule['disable-image-generation-priorities'].length > 0
@@ -158,7 +169,7 @@ export const configFileApi = {
     const needsRegion = Boolean(
       needsManualRegion || root?.['proxy-ip'] || root?.codex?.['time-context']?.enabled === true
     );
-    const saveConnection = options.connection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? spilloverConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
+    const saveConnection = options.connection ?? idConnection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? spilloverConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
     if (needsRegion) {
       const caps = await apiClient.getAtConnection<{ capabilities?: Record<string, boolean> }>(
         saveConnection!,
