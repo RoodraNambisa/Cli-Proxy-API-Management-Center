@@ -332,6 +332,9 @@ export interface AuthFileItem {
   authModeLabel?: string;
   canConvertToAgentIdentity?: boolean;
   canConvertToOauth?: boolean;
+  'disable-image-generation'?: import('@/utils/codexImageGeneration').CodexImageMode;
+  disable_image_generation?: import('@/utils/codexImageGeneration').CodexImageMode;
+  capabilities?: Record<string, boolean>;
   codex_fingerprint_mode?: CodexFingerprintMode | string;
   codexFingerprintMode?: CodexFingerprintMode | string;
   lastRefresh?: string | number;

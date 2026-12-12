@@ -867,6 +867,13 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     ],
   },
   {
+    id: 'config-codex-credential-images',
+    pageId: 'provider-codex',
+    labelKey: 'codex_image_policy.label',
+    yamlKeys: ['codex-api-key[].disable-image-generation'],
+    aliases: ['disable_image_generation', 'image_generation', 'passthrough', '凭证禁图', '憑證生圖', 'генерация изображений'],
+  },
+  {
     id: 'config-codex-image-tool',
     pageId: 'provider-codex',
     labelKey: 'config_management.visual.sections.auth.disabled_image_tool_policy',

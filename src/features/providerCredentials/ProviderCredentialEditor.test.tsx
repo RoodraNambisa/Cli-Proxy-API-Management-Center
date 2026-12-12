@@ -11,7 +11,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/stores/useConfigStore', () => ({useConfigStore: (select: (state: unknown) => unknown) =>
   select({ config: { raw: { 'gemini-nano-banana-3-supported': true, 'vertex-stream-function-call-arguments-supported':true } } })}));
 vi.mock('@/features/network/useNetworkSupport', () => ({ useNetworkSupport: () => true }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+
+vi.mock('react-i18next', async (original) => ({
+  ...(await original<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 vi.mock('@/services/api/client', () => ({
   apiClient: { captureConnection: () => ({ apiBase: 'fixture' }) },
 }));
@@ -235,4 +239,13 @@ it('creates a Meta Muse key with discovered models when the backend supports it'
     'models-mode': 'selected',
     models: [{ name: 'muse-demo' }],
   });
+});
+
+it('keeps the image controls out of legacy channel edits without a capability', async () => {
+  render(<ProviderCredentialEditor id="stable-id" onClose={vi.fn()} onSaved={vi.fn()} />);
+  await screen.findByDisplayValue('Primary');
+  expect(screen.queryByLabelText('codex_image_policy.label')).toBeNull();
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('disable-image-generation');
 });

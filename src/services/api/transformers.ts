@@ -1,3 +1,4 @@
+import { CODEX_IMAGE_FIELD, normalizeCodexImageMode } from '@/utils/codexImageGeneration';
 import { readModelOutputFormats } from '@/features/chatgptWeb/imageOutputFormats';
 import { readCodexServiceTiers } from '@/utils/codexServiceTiers';
 import { normalizeCredentialWeight } from '@/utils/credentialWeight';
@@ -802,7 +803,7 @@ const normalizeCodexAlphaSearch = (value: unknown): boolean | undefined => {
   return value;
 };
 
-const normalizeCodexKeyConfig = (item: unknown): ProviderKeyConfig | null => {
+const normalizeCodexKeyConfig = (item: unknown, codex = true): ProviderKeyConfig | null => {
   const config = normalizeProviderKeyConfig(item);
   if (!config) return null;
   const raw = isRecord(item)
@@ -812,6 +813,10 @@ const normalizeCodexKeyConfig = (item: unknown): ProviderKeyConfig | null => {
     : undefined;
   const alphaSearch = normalizeCodexAlphaSearch(raw);
   if (alphaSearch !== undefined) config.alphaSearch = alphaSearch;
+  if (codex && isRecord(item)) {
+    const mode = normalizeCodexImageMode(item[CODEX_IMAGE_FIELD] ?? item.disableImageGeneration);
+    if (mode !== null) config.disableImageGeneration = mode;
+  }
   return config;
 };
 
@@ -1463,7 +1468,7 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
   const xaiList = raw['xai-api-key'] ?? raw.xaiApiKey ?? raw.xaiApiKeys;
   if (Array.isArray(xaiList)) {
     config.xaiApiKeys = xaiList
-      .map((item) => normalizeCodexKeyConfig(item))
+      .map((item) => normalizeCodexKeyConfig(item, false))
       .filter(Boolean) as ProviderKeyConfig[];
   }
 

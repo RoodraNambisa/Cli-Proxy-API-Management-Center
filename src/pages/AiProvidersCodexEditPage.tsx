@@ -1,3 +1,5 @@
+import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
+import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGeneration';
 import {
   ProxyRegionFields,
   useProxyRegionCapability,
@@ -105,6 +107,7 @@ type CodexFormBaseline = {
   baseUrl: string;
   websockets: boolean;
   alphaSearch: boolean;
+  disableImageGeneration: ProviderKeyConfig['disableImageGeneration'];
   proxyUrl: string;
   proxyRegion: string;
   headers: ReturnType<typeof normalizeHeaderEntries>;
@@ -125,6 +128,7 @@ const buildCodexBaseline = (form: ProviderFormState): CodexFormBaseline => ({
   baseUrl: String(form.baseUrl ?? '').trim(),
   websockets: Boolean(form.websockets),
   alphaSearch: Boolean(form.alphaSearch),
+  disableImageGeneration: form.disableImageGeneration ?? null,
   proxyUrl: String(form.proxyUrl ?? '').trim(),
   proxyRegion: JSON.stringify(form.proxyRegion ?? {}),
   headers: normalizeHeaderEntries(form.headers),
@@ -154,6 +158,7 @@ export function AiProvidersCodexEditPage({
   const disableControls = connectionStatus !== 'connected';
 
   const workModesSupported = useConfigStore(state => state.config?.raw?.['codex-work-modes-supported'] === true);
+  const imageSupported = useCodexImageSupport();
   const fetchConfig = useConfigStore((state) => state.fetchConfig);
   const updateConfigValue = useConfigStore((state) => state.updateConfigValue);
   const clearCache = useConfigStore((state) => state.clearCache);
@@ -208,7 +213,9 @@ export function AiProvidersCodexEditPage({
       ? 'codex-models'
       : focusSection === 'alpha-search'
         ? 'codex-alpha-search'
-        : undefined,
+        : focusSection === 'image-generation'
+          ? 'codex-image-generation'
+          : undefined,
     !loading && !invalidIndexParam && !invalidIndex
   );
 
@@ -255,6 +262,7 @@ export function AiProvidersCodexEditPage({
         ...initialData,
         websockets: Boolean(initialData.websockets),
         alphaSearch: Boolean(initialData.alphaSearch),
+        disableImageGeneration: initialData.disableImageGeneration,
         headers: headersToEntries(initialData.headers),
         modelEntries: modelsToEntries(initialData.models),
         excludedText: excludedModelsToText(initialData.excludedModels),
@@ -305,6 +313,7 @@ export function AiProvidersCodexEditPage({
     baseline.baseUrl !== String(form.baseUrl ?? '').trim() ||
     baseline.websockets !== Boolean(form.websockets) ||
     baseline.alphaSearch !== Boolean(form.alphaSearch) ||
+    baseline.disableImageGeneration !== (form.disableImageGeneration ?? null) ||
     baseline.proxyUrl !== String(form.proxyUrl ?? '').trim() ||
     baseline.proxyRegion !== JSON.stringify(form.proxyRegion ?? {}) ||
     isHeadersDirty ||
@@ -553,6 +562,9 @@ export function AiProvidersCodexEditPage({
         baseUrl,
         websockets: Boolean(form.websockets),
         alphaSearch: Boolean(form.alphaSearch),
+        ...(provider === 'codex' && imageSupported
+          ? { disableImageGeneration: form.disableImageGeneration }
+          : {}),
         proxyUrl: form.proxyUrl?.trim() || undefined,
         proxyRegion: form.proxyRegion,
         headers: buildHeaderObject(form.headers),
@@ -602,6 +614,8 @@ export function AiProvidersCodexEditPage({
     configs,
     editIndex,
     form,
+    imageSupported,
+    initialData,
     handleBack,
     showNotification,
     t,
@@ -732,6 +746,14 @@ export function AiProvidersCodexEditPage({
                 />
                 <div className="hint">{t(`ai_providers.${provider}_alpha_search_hint`)}</div>
               </div>
+            )}
+            {provider === 'codex' && imageSupported && (
+              <CodexImageGenerationSelect
+                id="codex-image-generation"
+                value={form.disableImageGeneration}
+                onChange={(mode) => setForm((prev) => ({ ...prev, disableImageGeneration: mode }))}
+                disabled={disableControls || saving}
+              />
             )}
             <Input
               label={t(`ai_providers.${provider}_add_modal_proxy_label`)}

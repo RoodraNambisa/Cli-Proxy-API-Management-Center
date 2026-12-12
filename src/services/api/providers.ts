@@ -1,3 +1,4 @@
+import { CODEX_IMAGE_FIELD, normalizeCodexImageMode } from '@/utils/codexImageGeneration';
 import { serializeCredentialWeight } from '@/utils/credentialWeight';
 import { normalizeModelDisplayName } from '@/utils/modelDisplayName';
 import { serializeModelContextLength } from '@/utils/modelContextLength';
@@ -187,6 +188,10 @@ const serializeCodexKey = (config: ProviderKeyConfig, patch = false) => {
   if (config.proxyRegion !== undefined) payload['proxy-region'] = config.proxyRegion;
   const alphaSearch = normalizeCodexAlphaSearch(config.alphaSearch);
   if (alphaSearch !== undefined) payload['alpha-search'] = alphaSearch;
+  if (config.disableImageGeneration !== undefined) {
+    const mode = normalizeCodexImageMode(config.disableImageGeneration);
+    if (patch || mode !== null) payload[CODEX_IMAGE_FIELD] = mode;
+  }
   return payload;
 };
 
@@ -374,21 +379,21 @@ export const providersApi = {
   async getXaiConfigs(): Promise<ProviderKeyConfig[]> {
     const data = await apiClient.getAtConnection(apiClient.captureConnection(), '/xai-api-key');
     const list = extractArrayPayload(data, 'xai-api-key');
-    return list.map((item) => normalizeCodexKeyConfig(item)).filter(Boolean) as ProviderKeyConfig[];
+    return list.map((item) => normalizeCodexKeyConfig(item, false)).filter(Boolean) as ProviderKeyConfig[];
   },
 
   saveXaiConfigs: (configs: ProviderKeyConfig[]) =>
     apiClient.putAtConnection(
       apiClient.captureConnection(),
       '/xai-api-key',
-      configs.map((item) => serializeCodexKey({ ...item, alphaSearch: false }))
+      configs.map((item) => serializeCodexKey({ ...item, alphaSearch: false, disableImageGeneration: undefined }))
     ),
 
   updateXaiConfig: (index: number, value: ProviderKeyConfig) =>
-    updateManagedProvider(value, serializeCodexKey({ ...value, alphaSearch: false }, true), () =>
+    updateManagedProvider(value, serializeCodexKey({ ...value, alphaSearch: false, disableImageGeneration: undefined }, true), () =>
       apiClient.patchAtConnection(apiClient.captureConnection(), '/xai-api-key', {
         index,
-        value: serializeCodexKey({ ...value, alphaSearch: false }, true),
+        value: serializeCodexKey({ ...value, alphaSearch: false, disableImageGeneration: undefined }, true),
       })
     ),
 

@@ -59,6 +59,7 @@ export interface ProviderKeyConfig extends ProviderManagement {
   baseUrl?: string;
   websockets?: boolean;
   alphaSearch?: boolean;
+  disableImageGeneration?: import('@/utils/codexImageGeneration').CodexImageMode | null;
   proxyUrl?: string;
   headers?: Record<string, string>;
   models?: ModelAlias[];

@@ -1,4 +1,5 @@
 import { strongConfigETag, type ConfigWriteVersion } from './configVersion';
+import { CODEX_IMAGE_FIELD, hasCodexImageCapability, normalizeCodexImageMode } from '@/utils/codexImageGeneration';
 import { IMAGE_REFILL_KEYS, readImageRefillRetries, readImageReturnPartial, supportsImageRefill } from '@/features/chatgptWeb/imageRefill';
 import { IMAGE_AGGREGATION_KEY, readImageAggregationConcurrency, supportsImageAggregation } from '@/features/chatgptWeb/imageAggregation';
 import { readImageUsageMode, readImageUsageModelProfiles, supportsImageUsageProfiles } from '@/features/chatgptWeb/imageUsageProfiles';
@@ -44,6 +45,19 @@ export const configFileApi = {
     const profileConnectionAtStart = options.connection ?? apiClient.captureConnection();
     const root = parseDocument(content).toJS();
     const merged = parseDocument(content, { merge: true }).toJS();
+    const codexChannels = merged?.['codex-api-key'];
+    let needsCredentialImages = false;
+    if (Array.isArray(codexChannels)) {
+      for (const key of codexChannels) {
+        if (key?.[CODEX_IMAGE_FIELD] == null) continue;
+        try {
+          normalizeCodexImageMode(key[CODEX_IMAGE_FIELD]);
+        } catch {
+          throw new Error(i18n.t('codex_image_policy.invalid'));
+        }
+        needsCredentialImages = true;
+      }
+    }
     const imageScopeRules = merged?.['auth-model-exclusions'];
     const idMode = merged?.['usage-correlation-id-mode'];
     const needsWindows = merged?.['oauth-settings'] !== undefined;
@@ -79,21 +93,28 @@ export const configFileApi = {
     const routing = merged?.routing;
     const needsRebind = routing?.['session-affinity-rebind-on'] !== undefined || routing?.['session-affinity-rebind-on-models'] !== undefined;
     const needsCooling = ['model-level-cooling', 'save-cooldown-status', 'transient-error-cooldown-seconds'].some(key => merged?.[key] !== undefined);
-    const policyConnection = needsRebind || needsCooling ? profileConnectionAtStart : undefined;
-    if (policyConnection) {
-      const caps = await apiClient.getAtConnection<Record<string, unknown>>(policyConnection, '/config', { signal: options.signal });
-      if ((needsRebind && caps['session-affinity-rebind-supported'] !== true) || (needsCooling && caps['cooldown-policy-supported'] !== true)) {
-        throw new Error(i18n.t('route_policy.upgrade'));
-      }
-    }
     const needsSpillover = routing?.['session-affinity-capacity-spillover'] !== undefined ||
       Array.isArray(routing?.['priority-overrides']) && routing['priority-overrides'].some((rule: Record<string,unknown>)=>rule?.['session-affinity-capacity-spillover'] !== undefined);
-    const spilloverConnection = needsSpillover ? options.connection ?? apiClient.captureConnection() : undefined;
-    if (spilloverConnection) {
-      const capabilities = await apiClient.getAtConnection<Record<string,unknown>>(spilloverConnection,'/config',{signal:options.signal});
-      if(capabilities['session-affinity-capacity-spillover-supported'] !== true) throw new Error(i18n.t('fill_order.unsupported'));
+    const policyConnection = needsRebind || needsCooling || needsSpillover || needsCredentialImages ? profileConnectionAtStart : undefined;
+    if (policyConnection) {
+      let capabilities: Record<string, unknown> = {};
+      try {
+        capabilities = await apiClient.getAtConnection<Record<string, unknown>>(
+          policyConnection, '/config', { signal: options.signal }
+        );
+      } catch (error) {
+        if (!needsCredentialImages || ![404, 405, 501].includes((error as { status?: number }).status ?? 0))
+          throw error;
+      }
+      if (needsCredentialImages && !hasCodexImageCapability(capabilities))
+        throw new Error(i18n.t('codex_image_policy.upgrade'));
+      if ((needsRebind && capabilities['session-affinity-rebind-supported'] !== true) ||
+          (needsCooling && capabilities['cooldown-policy-supported'] !== true))
+        throw new Error(i18n.t('route_policy.upgrade'));
+      if (needsSpillover && capabilities['session-affinity-capacity-spillover-supported'] !== true)
+        throw new Error(i18n.t('fill_order.unsupported'));
     }
-    const imageFormatsRoot = parseDocument(content, { merge: true }).toJS();
+    const imageFormatsRoot = merged;
     const imageUsage = imageFormatsRoot?.['chatgpt-web']?.['image-usage'];
     const previousImageUsage = options.previousContent === undefined ? undefined : parseDocument(options.previousContent, {merge:true}).toJS()?.['chatgpt-web']?.['image-usage'];
     readImageUsageMode(imageUsage?.['estimation-profile']);
@@ -190,7 +211,7 @@ export const configFileApi = {
     const needsRegion = Boolean(
       needsManualRegion || root?.['proxy-ip'] || root?.codex?.['time-context']?.enabled === true
     );
-    const saveConnection = options.connection ?? policyConnection ?? settingsConnection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? spilloverConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
+    const saveConnection = options.connection ?? policyConnection ?? settingsConnection ?? refillConnection ?? aggregationConnection ?? usageProfilesConnection ?? gifConnection ?? formatsConnection ?? imagePriorityConnection ?? tlsConnection ?? (needsRegion ? apiClient.captureConnection() : undefined);
     if (needsRegion) {
       const caps = await apiClient.getAtConnection<{ capabilities?: Record<string, boolean> }>(
         saveConnection!,

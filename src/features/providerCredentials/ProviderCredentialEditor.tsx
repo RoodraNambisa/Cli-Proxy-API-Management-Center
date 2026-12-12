@@ -1,5 +1,8 @@
 import { isValidModelThinking, serializeModelThinking } from '@/utils/modelThinking';
 import { useChannelProviders } from '@/hooks/useChannelProviders';
+import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
+import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGeneration';
+import { CODEX_IMAGE_FIELD } from '@/utils/codexImageGeneration';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
@@ -61,6 +64,7 @@ export function ProviderCredentialEditor({
     undefined
   );
   const [detail, setDetail] = useState<CredentialDetail>();
+  const imageSupported = useCodexImageSupport() || detail?.capabilities?.disable_image_generation === true;
   const [kind, setKind] = useState<ProviderKind>('codex');
   const [values, setValues] = useState<CredentialValues>({ 'models-mode': 'selected', models: [] });
   const [loading, setLoading] = useState(Boolean(id));
@@ -171,6 +175,7 @@ export function ProviderCredentialEditor({
         'excluded-models',
         'websockets',
         'alpha-search',
+        ...(kind === 'codex' && imageSupported ? [CODEX_IMAGE_FIELD] : []),
         'request-retry',
         'request-scoped-errors',
         'time-context',
@@ -417,6 +422,13 @@ export function ProviderCredentialEditor({
                 {t('api_credentials.add_key')}
               </Button>
             </section>
+          )}
+          {kind === 'codex' && imageSupported && (
+            <CodexImageGenerationSelect
+              value={values[CODEX_IMAGE_FIELD]}
+              onChange={(mode) => set(CODEX_IMAGE_FIELD, mode)}
+              disabled={busy}
+            />
           )}
           <ToggleSwitch
             label={t('api_credentials.enabled')}

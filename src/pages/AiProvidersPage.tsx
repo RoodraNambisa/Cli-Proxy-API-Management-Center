@@ -31,7 +31,7 @@ export function AiProvidersPage() {
   const [searchParams] = useSearchParams();
   const section = searchParams.get('section');
   const codexSection =
-    searchParams.get('provider') === 'codex' && (section === 'models' || section === 'alpha-search')
+    searchParams.get('provider') === 'codex' && (section === 'models' || section === 'alpha-search' || section === 'image-generation')
       ? section
       : undefined;
   const codexEditSearch = codexSection ? `?section=${codexSection}` : '';
@@ -552,7 +552,9 @@ export function AiProvidersPage() {
                 setting: t(
                   codexSection === 'models'
                     ? 'ai_providers.codex_models_label'
-                    : 'ai_providers.codex_alpha_search_label'
+                    : codexSection === 'image-generation'
+                      ? 'codex_image_policy.label'
+                      : 'ai_providers.codex_alpha_search_label'
                 ),
               })}
             </p>

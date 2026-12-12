@@ -1,5 +1,6 @@
 import { canEditCredentialAliases, credentialAliasCapability } from '../credentialAliases';
 import { CredentialAliasesEditor } from './CredentialAliasesEditor';
+import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGeneration';
 import {
   ProxyRegionFields,
   useProxyRegionCapability,
@@ -424,6 +425,13 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                           )}
                         </div>
                       </div>
+                      {editor.imagePolicySupported && (
+                        <CodexImageGenerationSelect
+                          value={editor.disableImageGeneration}
+                          disabled={disableControls || editor.saving || !editor.json}
+                          onChange={(mode) => onChange('disableImageGeneration', mode ?? 'inherit')}
+                        />
+                      )}
                       <div className="form-group">
                         <label>{t('ai_providers.codex_websockets_label')}</label>
                         <ToggleSwitch

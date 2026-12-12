@@ -56,15 +56,15 @@ describe('optional channel providers', () => {
   });
 
   it('uses the web callback mode for Devin and plain device URLs for Copilot and Meta', async () => {
-    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({});
+    const origin = { apiBase: 'https://mock.invalid', timeout: 1000, managementKey: 'fake' };
+    const get = vi.spyOn(apiClient, 'getAtConnection').mockResolvedValue({});
     for (const channel of ['copilot', 'devin', 'meta'] as const) {
-      await oauthApi.startAuth(channel);
-      expect(get).toHaveBeenLastCalledWith('/' + channel + '-auth-url', {
+      await oauthApi.startAuth(channel, undefined, undefined, origin);
+      expect(get).toHaveBeenLastCalledWith(origin, '/' + channel + '-auth-url', {
         params: channel === 'devin' ? { is_webui: true } : undefined,
       });
     }
     const cancel = vi.spyOn(apiClient, 'deleteAtConnection').mockResolvedValue({});
-    const origin = { apiBase: 'https://mock.invalid', timeout: 1000, managementKey: 'fake' };
     await oauthApi.cancelAuth('old', origin);
     expect(cancel).toHaveBeenCalledWith(origin, '/oauth-session', { params: { state: 'old' } });
   });
