@@ -6,6 +6,7 @@ import { readModelOutputFormats, imageFormatsInvalid } from '@/features/chatgptW
 import { readCodexIdentityOverride } from '@/types/codexIdentity';
 import { defaultRoutingAdmission, emptyQueue, type QueueSettings } from '@/features/traffic/types';
 import { readTrafficVisibility } from '@/features/traffic/visibility';
+import { invalidReplacement, readReplacementRules, writeReplacementRules } from '@/utils/payloadReplace';
 import { clientToolsEqual, readClientTools, validSearchDuration, validSearchLimit, writeClientTools } from '@/utils/codexClientTools';
 import { readCodexServiceTiers, writeCodexServiceTiers, codexServiceTiersEqual, codexServiceTiersError } from '@/utils/codexServiceTiers';
 import { readTLSTrustAnchors } from '@/features/chatgptWeb/tlsTrustAnchors';
@@ -1927,7 +1928,7 @@ function arePayloadModelEntriesEqual(
     const a = left[i];
     const b = right[i];
     if (!a || !b) return false;
-    if (a.id !== b.id || a.name !== b.name || a.protocol !== b.protocol) return false;
+    if (a.id !== b.id || a.name !== b.name || a.protocol !== b.protocol || a.fromProtocol !== b.fromProtocol) return false;
   }
   return true;
 }
@@ -2103,6 +2104,7 @@ function parsePayloadRules(rules: unknown): PayloadRule[] {
             id: `model-${index}-${modelIndex}`,
             name,
             protocol: parsePayloadProtocol(modelRecord?.protocol),
+            fromProtocol: parsePayloadProtocol(modelRecord?.['from-protocol']),
           };
         })
       : [];
@@ -2141,6 +2143,7 @@ function parsePayloadFilterRules(rules: unknown): PayloadFilterRule[] {
             id: `filter-model-${index}-${modelIndex}`,
             name,
             protocol: parsePayloadProtocol(modelRecord?.protocol),
+            fromProtocol: parsePayloadProtocol(modelRecord?.['from-protocol']),
           };
         })
       : [];
@@ -2169,6 +2172,7 @@ function parseRawPayloadRules(rules: unknown): PayloadRule[] {
             id: `raw-model-${index}-${modelIndex}`,
             name,
             protocol: parsePayloadProtocol(modelRecord?.protocol),
+            fromProtocol: parsePayloadProtocol(modelRecord?.['from-protocol']),
           };
         })
       : [];
@@ -2195,6 +2199,7 @@ function serializePayloadRulesForYaml(rules: PayloadRule[]): Array<Record<string
         .map((m) => {
           const obj: Record<string, unknown> = { name: m.name.trim() };
           if (m.protocol) obj.protocol = m.protocol;
+          if (m.fromProtocol) obj['from-protocol'] = m.fromProtocol;
           return obj;
         });
 
@@ -2232,6 +2237,7 @@ function serializePayloadFilterRulesForYaml(
         .map((m) => {
           const obj: Record<string, unknown> = { name: m.name.trim() };
           if (m.protocol) obj.protocol = m.protocol;
+          if (m.fromProtocol) obj['from-protocol'] = m.fromProtocol;
           return obj;
         });
 
@@ -2252,6 +2258,7 @@ function serializeRawPayloadRulesForYaml(rules: PayloadRule[]): Array<Record<str
         .map((m) => {
           const obj: Record<string, unknown> = { name: m.name.trim() };
           if (m.protocol) obj.protocol = m.protocol;
+          if (m.fromProtocol) obj['from-protocol'] = m.fromProtocol;
           return obj;
         });
 
@@ -3301,6 +3308,9 @@ function getNextDirtyFields(
       )
     );
   }
+  if (patch.payloadReplaceRules) {
+    updateDirty('payloadReplaceRules', JSON.stringify(nextValues.payloadReplaceRules) === JSON.stringify(baselineValues.payloadReplaceRules));
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'payloadFilterRules')) {
     updateDirty(
       'payloadFilterRules',
@@ -3420,11 +3430,13 @@ export function useVisualConfig() {
   );
   const visualHasPayloadValidationErrors = useMemo(
     () =>
+      visualValues.payloadReplaceRules.some(invalidReplacement) ||
       hasPayloadParamValidationErrors(visualValues.payloadDefaultRules) ||
       hasPayloadParamValidationErrors(visualValues.payloadDefaultRawRules) ||
       hasPayloadParamValidationErrors(visualValues.payloadOverrideRules) ||
       hasPayloadParamValidationErrors(visualValues.payloadOverrideRawRules),
     [
+      visualValues.payloadReplaceRules,
       visualValues.payloadDefaultRules,
       visualValues.payloadDefaultRawRules,
       visualValues.payloadOverrideRules,
@@ -3486,7 +3498,7 @@ export function useVisualConfig() {
       }
       const pprof = asRecord(parsed.pprof);
       const routing = asRecord(readMergedYamlField(document, ['routing']));
-      const payload = asRecord(parsed.payload);
+      const payload = asRecord(readMergedYamlField(document, ['payload']));
       const streaming = asRecord(parsed.streaming);
       const legacyImagesOverrideUnsupportedParams = Boolean(
         images?.['override-unsupported-params'] ?? images?.overrideUnsupportedParams
@@ -4097,6 +4109,7 @@ export function useVisualConfig() {
         payloadDefaultRawRules: parseRawPayloadRules(payload?.['default-raw']),
         payloadOverrideRules: parsePayloadRules(payload?.override),
         payloadOverrideRawRules: parseRawPayloadRules(payload?.['override-raw']),
+        payloadReplaceRules: readReplacementRules(payload?.replace),
         payloadFilterRules: parsePayloadFilterRules(payload?.filter),
 
         streaming: {
@@ -4150,6 +4163,12 @@ export function useVisualConfig() {
           doc.contents = doc.createNode({}) as unknown as typeof doc.contents;
         }
         const values = visualValues;
+        if (state.dirtyFields.has('payloadReplaceRules')) {
+          writeReplacementRules(doc, values.payloadReplaceRules);
+          if (state.dirtyFields.size === 1) {
+            return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+          }
+        }
         if (state.dirtyFields.has('codexClientTools')) {
           writeClientTools(doc, values.codexClientTools, baselineValues.codexClientTools);
           if (state.dirtyFields.size === 1) {
@@ -5489,7 +5508,7 @@ export function useVisualConfig() {
         return currentYaml;
       }
     },
-    [state.dirtyFields, baselineValues.codexClientTools, baselineValues.codexTimeContext, baselineValues.codexBaseUrl, baselineValues.codexAllowClientServiceTier, baselineValues.codexServiceTierRules, baselineValues.codexUpstreamRequestCompression, baselineValues.codexAutoCookie, baselineValues.codexAutoCookieOverride, baselineValues.codexResponseGuard, baselineValues.codexStateOverride, baselineValues.codexQuotaAutoDisable, baselineValues.grok, baselineValues.apiKeysText, baselineValues.apiKeyNames, baselineValues.codexLiveMediaRelay, baselineValues.fixedErrorCooldowns, baselineValues.nonRetryableErrors, baselineValues.errorResponseRewrites, baselineValues.responseModelRewrite, baselineValues.oauthRequestScopedErrors, baselineValues.routingPriorityOverrides, visualValues]
+    [state.dirtyFields, baselineValues, visualValues]
   );
 
   const setVisualValues = useCallback((newValues: Partial<VisualConfigValues>) => {

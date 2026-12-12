@@ -58,6 +58,8 @@ import type { ClientApiKeyGroup } from '@/types/config';
 import { API_KEY_NAME_LIMIT, normalizeApiKeyName } from '@/utils/apiKeyGroups';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
 import { ConfigHelp } from './ConfigHelp';
+import { useConfigStore } from '@/stores/useConfigStore';
+import { PayloadProtocolSelect } from './PayloadReplaceEditor';
 
 /** Minimum character count before the expand/collapse toggle appears. */
 const EXPAND_THRESHOLD = 30;
@@ -1261,6 +1263,7 @@ export const PayloadRulesEditor = memo(function PayloadRulesEditor({
 }) {
   const { t } = useTranslation();
   const rules = value;
+  const showSource = useConfigStore((state) => state.config?.raw?.['payload-replace-supported'] === true);
   const protocolOptions = useMemo(() => buildProtocolOptions(t, rules), [rules, t]);
   const payloadValueTypeOptions = useMemo(
     () =>
@@ -1444,8 +1447,8 @@ export const PayloadRulesEditor = memo(function PayloadRulesEditor({
               <div
                 key={model.id}
                 className={[
-                  styles.payloadRuleModelRow,
-                  protocolFirst ? styles.payloadRuleModelRowProtocolFirst : '',
+                  showSource ? styles.payloadReplacementModel : styles.payloadRuleModelRow,
+                  protocolFirst && !showSource ? styles.payloadRuleModelRowProtocolFirst : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -1496,6 +1499,10 @@ export const PayloadRulesEditor = memo(function PayloadRulesEditor({
                       }
                     />
                   </>
+                )}
+                {showSource && (
+                  <PayloadProtocolSelect source value={model.fromProtocol} disabled={disabled}
+                    onChange={(fromProtocol) => updateModel(ruleIndex, modelIndex, { fromProtocol })} />
                 )}
                 <Button
                   variant="ghost"
@@ -1616,6 +1623,7 @@ export const PayloadFilterRulesEditor = memo(function PayloadFilterRulesEditor({
 }) {
   const { t } = useTranslation();
   const rules = value;
+  const showSource = useConfigStore((state) => state.config?.raw?.['payload-replace-supported'] === true);
   const protocolOptions = useMemo(() => buildProtocolOptions(t, rules), [rules, t]);
 
   const addRule = () => onChange([...rules, { id: makeClientId(), models: [], params: [] }]);
@@ -1671,7 +1679,7 @@ export const PayloadFilterRulesEditor = memo(function PayloadFilterRulesEditor({
               {t('config_management.visual.payload_rules.models')}
             </div>
             {rule.models.map((model, modelIndex) => (
-              <div key={model.id} className={styles.payloadFilterModelRow}>
+              <div key={model.id} className={showSource ? styles.payloadReplacementModel : styles.payloadFilterModelRow}>
                 <ExpandableInput
                   placeholder={t('config_management.visual.payload_rules.model_name')}
                   ariaLabel={t('config_management.visual.payload_rules.model_name')}
@@ -1690,6 +1698,10 @@ export const PayloadFilterRulesEditor = memo(function PayloadFilterRulesEditor({
                     })
                   }
                 />
+                {showSource && (
+                  <PayloadProtocolSelect source value={model.fromProtocol} disabled={disabled}
+                    onChange={(fromProtocol) => updateModel(ruleIndex, modelIndex, { fromProtocol })} />
+                )}
                 <Button
                   variant="ghost"
                   size="sm"

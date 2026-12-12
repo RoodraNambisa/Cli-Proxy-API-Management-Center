@@ -10,6 +10,7 @@ import { readTrafficVisibility } from '@/features/traffic/visibility';
 import { defaultRoutingAdmission, emptyQueue } from '@/features/traffic/types';
 import { CodexServiceTiersEditor } from './CodexServiceTiersEditor';
 import { AuthImagePriorityFields } from './AuthImagePriorityFields';
+import { PayloadReplaceEditor } from './PayloadReplaceEditor';
 import { clientToolSupported, type CodexClientTools } from '@/utils/codexClientTools';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { AUTH_IMAGE_PRIORITY_CAPABILITY, authImagePriorityScope } from '@/utils/authModelExclusions';
@@ -1101,6 +1102,7 @@ export function VisualConfigEditor({
   const admissionSupported = admissionOptions?.admission === true;
   const codexIdentitySupported = useCodexIdentitySupport();
   const clientRaw = useConfigStore((state) => state.config?.raw);
+  const showReplacements = clientRaw?.['payload-replace-supported'] === true;
   const showToolSearch = clientToolSupported(clientRaw, 'toolSearch');
   const showApplyPatch = clientToolSupported(clientRaw, 'applyPatch');
   const showSessionInstructions = clientToolSupported(clientRaw, 'disableSessionInstructions');
@@ -1981,6 +1983,7 @@ export function VisualConfigEditor({
     if (!normalizedConfigSearchQuery) return [];
     const pageMap = new Map(pages.map((page) => [page.id, page]));
     return CONFIG_SEARCH_DEFINITIONS.flatMap((item) => {
+      if (item.id === 'config-payload-replace' && !showReplacements) return [];
       if (item.id === 'config-codex-tool-search' && !showToolSearch) return [];
       if (item.id === 'config-codex-apply-patch' && !showApplyPatch) return [];
       if (item.id === 'config-codex-session-instructions' && !showSessionInstructions) return [];
@@ -1999,7 +2002,7 @@ export function VisualConfigEditor({
     })
       .sort((a, b) => a.rank - b.rank || (a.rank === 3 ? b.yamlKey.length - a.yamlKey.length : 0))
       .slice(0, 12);
-  }, [normalizedConfigSearchQuery, pages, t, showToolSearch, showApplyPatch, showSearchCache, showSessionInstructions]);
+  }, [normalizedConfigSearchQuery, pages, t, showReplacements, showToolSearch, showApplyPatch, showSearchCache, showSessionInstructions]);
 
   const mobilePageOptions = pages.map((page) => {
     const status = [
@@ -6667,6 +6670,15 @@ export function VisualConfigEditor({
                     onChange={handlePayloadOverrideRawRulesChange}
                   />
                 </SectionSubsection>
+
+                {showReplacements && (
+                  <div id="config-payload-replace">
+                    <SectionSubsection title={t('payload_replace.title')} description={t('payload_replace.description')}>
+                      <PayloadReplaceEditor value={values.payloadReplaceRules} disabled={disabled}
+                        onChange={(payloadReplaceRules) => onChange({ payloadReplaceRules })} />
+                    </SectionSubsection>
+                  </div>
+                )}
 
                 <SectionSubsection
                   title={t('config_management.visual.sections.payload.filter_rules')}

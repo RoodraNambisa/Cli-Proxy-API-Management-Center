@@ -1328,6 +1328,13 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     yamlKeys: ['xai', 'grok', 'using_api', 'websockets'],
   },
   {
+    id: 'config-payload-replace',
+    pageId: 'advanced-payload',
+    labelKey: 'payload_replace.title',
+    yamlKeys: ['payload.replace', 'payload.replace.target.role', 'payload.replace.target.positions', 'payload.replace.target.paths', 'payload.replace.replacements'],
+    aliases: ['from-protocol', 'RE2', 'regex', '正则', '正規表示式', 'замена'],
+  },
+  {
     id: 'config-payload-rules',
     pageId: 'advanced-payload',
     labelKey: 'config_management.visual.sections.payload.title',

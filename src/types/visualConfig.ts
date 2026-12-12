@@ -1,3 +1,4 @@
+import type { ReplacementRule } from '@/utils/payloadReplace';
 import { defaultClientTools, type CodexClientTools } from '@/utils/codexClientTools';
 import type { CodexIdentityOverride } from './codexIdentity';
 import type { RoutingAdmission, QueueSettings } from '@/features/traffic/types';
@@ -190,6 +191,7 @@ export type PayloadParamEntry = {
 };
 
 export type PayloadModelEntry = {
+  fromProtocol?: string;
   id: string;
   name: string;
   protocol?: string;
@@ -508,6 +510,7 @@ export type VisualConfigValues = {
   payloadDefaultRawRules: PayloadRule[];
   payloadOverrideRules: PayloadRule[];
   payloadOverrideRawRules: PayloadRule[];
+  payloadReplaceRules: ReplacementRule[];
   payloadFilterRules: PayloadFilterRule[];
   streaming: StreamingConfig;
 };
@@ -740,6 +743,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   payloadDefaultRawRules: [],
   payloadOverrideRules: [],
   payloadOverrideRawRules: [],
+  payloadReplaceRules: [],
   payloadFilterRules: [],
   streaming: {
     keepaliveSeconds: '',
