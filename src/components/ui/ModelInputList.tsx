@@ -10,6 +10,7 @@ import { IconX } from './icons';
 import type { ModelEntry } from './modelInputListUtils';
 
 interface ModelInputListProps {
+  renderModelSetting?: (model: string) => React.ReactNode;
   entries: ModelEntry[];
   onChange: (entries: ModelEntry[]) => void;
   addLabel?: string;
@@ -35,6 +36,7 @@ interface ModelInputListProps {
 
 export function ModelInputList({
   entries,
+  renderModelSetting,
   onChange,
   addLabel,
   disabled = false,
@@ -113,6 +115,7 @@ export function ModelInputList({
               <IconX size={14} />
             </Button>
           </div>
+          {renderModelSetting?.(entry.name)}
           {showDisplayName && (
             <div className="form-group">
               <label htmlFor={`${displayNameId}-${index}`}>

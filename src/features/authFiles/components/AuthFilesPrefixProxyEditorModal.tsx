@@ -1,3 +1,4 @@
+import {TierEditor} from '@/components/providers/ServiceTierPolicy';
 import { useOAuthModelProviders } from '@/hooks/useOAuthModelProviders';
 import { canEditCredentialAliases, credentialAliasCapability } from '../credentialAliases';
 import { CredentialAliasesEditor } from './CredentialAliasesEditor';
@@ -429,6 +430,12 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                           )}
                         </div>
                       </div>
+                      {editor.tierSupported && (
+                        <TierEditor key={editor.fileName} authName={editor.fileName} connection={editor.connection} fields={editor.serviceTiers ?? {}} priority={Number(editor.priority||0)}
+                          disabled={disableControls || editor.saving || !editor.json}
+                          suggestions={editor.modelAliases?.map(m=>m.name)}
+                          onChange={serviceTiers => onChange('serviceTiers',{serviceTiers})}/>
+                      )}
                       {editor.imagePolicySupported && (
                         <CodexImageGenerationSelect
                           value={editor.disableImageGeneration}

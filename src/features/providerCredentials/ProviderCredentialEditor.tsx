@@ -1,3 +1,6 @@
+import { useTierSupport } from '@/hooks/useTierSupport';
+import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
+import { readTierFields, type TierFields } from '@/utils/serviceTierPolicy';
 import { isValidModelThinking, serializeModelThinking } from '@/utils/modelThinking';
 import { useChannelProviders } from '@/hooks/useChannelProviders';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
@@ -69,6 +72,7 @@ export function ProviderCredentialEditor({
   const [detail, setDetail] = useState<CredentialDetail>();
   const imageSupported = useCodexImageSupport() || detail?.capabilities?.disable_image_generation === true;
   const [kind, setKind] = useState<ProviderKind>('codex');
+  const tierSupported = useTierSupport() || detail?.capabilities?.service_tier_policy === true;
   const [values, setValues] = useState<CredentialValues>({ 'models-mode': 'selected', models: [] });
   const [loading, setLoading] = useState(Boolean(id));
   const [busy, setBusy] = useState(false);
@@ -85,6 +89,11 @@ export function ProviderCredentialEditor({
   const inherited = Boolean(detail?.parent);
   const modelInherited = inherited && values.models == null;
   const models = (modelInherited ? detail?.parent?.models : values.models) ?? [];
+  const tiers = tierSupported && (kind === 'codex' || kind === 'openai') ? {
+    fields: readTierFields(values), parent: detail?.parent, disabled: busy,
+    priority: values.priority ?? detail?.parent?.priority,
+    onChange: (fields: TierFields) => setValues(prev => ({...prev,...fields})),
+  } : undefined;
   const visible = catalog.filter((model) =>
     model.name.toLowerCase().includes(search.toLowerCase())
   );
@@ -160,6 +169,7 @@ export function ProviderCredentialEditor({
         throw new Error(t('network_settings.pool_invalid'));
       }
       const allowed = [
+        ...(tiers ? ['service-tier-policy','service-tier-models'] : []),
         ...(networkSupported ? ['connection-pool'] : []),
         ...(vertexArguments && kind === 'vertex' ? ['stream-function-call-arguments'] : []),
         'channel-name',
@@ -426,6 +436,15 @@ export function ProviderCredentialEditor({
               </Button>
             </section>
           )}
+          {tiers && (
+            <TierEditor
+              key={targetId ?? kind}
+              authName={detail?.is_parent ? undefined : targetId}
+              connection={connection}
+              {...tiers}
+              suggestions={[...models.map((m) => String(m.name ?? '')), ...catalog.map((m) => m.name)]}
+            />
+          )}
           {kind === 'codex' && imageSupported && (
             <CodexImageGenerationSelect
               value={values[CODEX_IMAGE_FIELD]}
@@ -505,6 +524,7 @@ export function ProviderCredentialEditor({
               </div>
             )}
             <ModelInputList
+              renderModelSetting={tiers ? model => <TierModelSelect {...tiers} model={model} /> : undefined}
               showThinking={kind === 'codex' && workModesSupported}
               showCompatibility={kind === 'codex' && workModesSupported}
               compactionSupported={compactionSupported}

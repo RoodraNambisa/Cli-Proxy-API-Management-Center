@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 const mocks = vi.hoisted(() => ({
   definitions: vi.fn(),
+  catalog: vi.fn(),
   get: vi.fn(),
   save: vi.fn(),
   create: vi.fn(),
@@ -25,7 +26,7 @@ vi.mock('@/stores/useAuthStore', () => ({
     select({ connectionStatus: 'connected', apiBase: 'fixture', connectionGeneration: 1 }),
 }));
 vi.mock('@/services/api/authFiles', () => ({
-  authFilesApi: { probeModel: vi.fn(), getModelDefinitions: mocks.definitions },
+  authFilesApi: { getModelsForAuthFile:mocks.catalog, probeModel: vi.fn(), getModelDefinitions: mocks.definitions },
 }));
 vi.mock('@/components/ui/Modal', () => ({
   Modal: ({ children, footer }: { children: ReactNode; footer: ReactNode }) => (
@@ -287,4 +288,35 @@ it('keeps unfinished reasoning budgets editable and saves the corrected Codex de
     'support-configuration-update': true,
     thinking: { min: 1, max: 1024, levels: ['low'], modes: ['persistent'], zero_allowed: true },
   });
+});
+
+it('uses the upstream model for tier overrides and fetches the catalog only on expansion', async () => {
+  const saved = vi.fn();
+  mocks.get.mockResolvedValue({ ...fixture, capabilities: { service_tier_policy: true } });
+  mocks.catalog.mockResolvedValue([{ id: 'public', upstream_id: 'upstream' }]);
+  render(<ProviderCredentialEditor id="stable-id" onClose={vi.fn()} onSaved={saved} />);
+  const tier = await screen.findByLabelText('tier_policy.title · upstream');
+  expect(mocks.catalog).not.toHaveBeenCalled();
+  fireEvent.click(tier);
+  fireEvent.click(await screen.findByRole('option', { name: 'tier_policy.force-fast' }));
+  fireEvent.click(screen.getByText('tier_policy.exceptions'));
+  await waitFor(() => expect(mocks.catalog).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+  expect(mocks.save.mock.calls[0][1]).toMatchObject({
+    'service-tier-models': { upstream: 'force-fast' },
+    'models-mode': 'selected',
+    models: [{ name: 'upstream', alias: 'public' }],
+  });
+});
+
+it('omits tier controls and payload fields when the server lacks support', async () => {
+  const saved = vi.fn();
+  render(<ProviderCredentialEditor id="stable-id" onClose={vi.fn()} onSaved={saved} />);
+  await screen.findByDisplayValue('Primary');
+  expect(screen.queryByText('tier_policy.title')).toBeNull();
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+  expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('service-tier-policy');
+  expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('service-tier-models');
 });

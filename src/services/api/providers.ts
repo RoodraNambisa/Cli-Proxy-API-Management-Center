@@ -112,6 +112,7 @@ const serializeModelAliases = (
 
 const managementFields = (value: ProviderManagement) => ({
   ...value.management,
+  ...value.serviceTiers,
   ...(value.disabled !== undefined ? { disabled: value.disabled } : {}),
 });
 

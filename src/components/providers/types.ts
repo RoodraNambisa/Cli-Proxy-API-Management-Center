@@ -8,6 +8,7 @@ export interface ModelEntry extends ModelAlias {
 }
 
 export interface OpenAIFormState {
+  serviceTiers?: import('@/utils/serviceTierPolicy').TierFields;
   name: string;
   requestRetry?: number;
   requestScopedErrors?: RequestScopedErrorRule[];

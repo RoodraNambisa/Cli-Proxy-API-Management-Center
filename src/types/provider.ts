@@ -84,6 +84,7 @@ export interface OpenAIProviderConfig extends ProviderManagement {
 }
 
 export interface ProviderManagement {
+  serviceTiers?: import('@/utils/serviceTierPolicy').TierFields;
   disabled?: boolean;
   credentialId?: string;
   revision?: string;

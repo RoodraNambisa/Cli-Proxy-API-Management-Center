@@ -110,6 +110,7 @@ const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
   (entries ?? []).reduce<
     Array<{
       apiKey: string;
+      tiers: string;
       weight: number | null;
       proxyUrl: string;
       headers: Array<{ key: string; value: string }>;
@@ -119,13 +120,14 @@ const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
     const proxyUrl = String(entry?.proxyUrl ?? '').trim();
     const headers = normalizeKeyHeaders(entry?.headers);
     if (!apiKey && !proxyUrl && headers.length === 0 && entry.weight === undefined) return acc;
-    acc.push({ apiKey, proxyUrl, headers, weight: entry.weight ?? null });
+    acc.push({ apiKey, proxyUrl, headers, tiers: JSON.stringify(entry.serviceTiers ?? {}), weight: entry.weight ?? null });
     return acc;
   }, []);
 
 const buildOpenAIBaseline = (form: OpenAIFormState, testModel: string): OpenAIEditBaseline => ({
   name: String(form.name ?? '').trim(),
   requestRetry: form.requestRetry ?? null,
+  tiers: JSON.stringify(form.serviceTiers ?? {}),
   requestScopedErrors: JSON.stringify(form.requestScopedErrors ?? []),
   priority:
     form.priority !== undefined && Number.isFinite(form.priority)
@@ -150,6 +152,7 @@ const areNormalizedApiKeyEntriesEqual = (
     const right = b[i];
     if (!left || !right) return false;
     if (
+      (left.tiers??'{}') !== right.tiers ||
       left.apiKey !== right.apiKey ||
       left.proxyUrl !== right.proxyUrl ||
       left.weight !== right.weight
@@ -326,6 +329,7 @@ export function AiProvidersOpenAIEditLayout() {
       const seededForm: OpenAIFormState = {
         name: initialData.name,
         requestRetry: initialData.requestRetry,
+        serviceTiers: initialData.serviceTiers,
         requestScopedErrors: initialData.requestScopedErrors,
         priority: initialData.priority,
         prefix: initialData.prefix ?? '',
@@ -456,6 +460,7 @@ export function AiProvidersOpenAIEditLayout() {
     (baseline.name !== form.name.trim() ||
       baseline.priority !== normalizedPriority ||
       baseline.requestRetry !== (form.requestRetry ?? null) ||
+      (baseline.tiers??'{}') !== JSON.stringify(form.serviceTiers ?? {}) ||
       baseline.requestScopedErrors !== JSON.stringify(form.requestScopedErrors ?? []) ||
       baseline.prefix !== form.prefix.trim() ||
       baseline.baseUrl !== form.baseUrl.trim() ||
@@ -523,6 +528,7 @@ export function AiProvidersOpenAIEditLayout() {
         ...initialData,
         name,
         requestRetry: form.requestRetry,
+        serviceTiers:form.serviceTiers,
         requestScopedErrors: form.requestScopedErrors,
         prefix: form.prefix?.trim() || undefined,
         baseUrl,
@@ -581,6 +587,7 @@ export function AiProvidersOpenAIEditLayout() {
     editIndex,
     form,
     handleBack,
+    initialData,
     providers,
     setDraftBaseline,
     showNotification,

@@ -1,3 +1,4 @@
+import { readTierFields, readTierPolicy } from '@/utils/serviceTierPolicy';
 import { CODEX_IMAGE_FIELD, normalizeCodexImageMode } from '@/utils/codexImageGeneration';
 import { readModelOutputFormats } from '@/features/chatgptWeb/imageOutputFormats';
 import { readCodexServiceTiers } from '@/utils/codexServiceTiers';
@@ -229,6 +230,8 @@ const normalizeRoutingPriorityOverrides = (
         ? item['per-auth-request-window-minutes']
         : item.perAuthRequestWindowMinutes;
       const entry: NonNullable<Config['routingPriorityOverrides']>[number] = { priority };
+      const tier = readTierPolicy(item['service-tier-policy'] ?? item.serviceTierPolicy);
+      if (tier) entry.serviceTierPolicy = tier;
 
       if (strategy) {
         entry.strategy = strategy;
@@ -1538,6 +1541,7 @@ function providerManagement(record: Record<string, unknown> | null) {
   ];
   return {
     disabled: typeof record.disabled === 'boolean' ? record.disabled : undefined,
+    ...('service-tier-policy' in record || 'service-tier-models' in record ? {serviceTiers:readTierFields(record)} : {}),
     credentialId: typeof record['credential-id'] === 'string' ? record['credential-id'] : undefined,
     revision: typeof record.revision === 'string' ? record.revision : undefined,
     channelName: typeof record['channel-name'] === 'string' ? record['channel-name'] : undefined,

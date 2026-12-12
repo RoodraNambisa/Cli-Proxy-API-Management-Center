@@ -1,3 +1,4 @@
+import {TierSummary} from '@/components/providers/ServiceTierPolicy';
 import { CodexImageGenerationSummary } from '@/components/providers/CodexImageGeneration';
 import { CodexIdentityPreview } from '@/features/codexIdentity/CodexIdentityPreview';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
@@ -571,6 +572,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
           </div>
 
           {file.fill_order && props.onReorder && <div className={styles.metaItem}><span className={styles.metaLabel}>{t('fill_order.position')}</span><span className={styles.metaValue}>{file.fill_order.position}</span><Button variant="ghost" size="sm" disabled={disableControls} onClick={()=>props.onReorder?.(file)}>{t('fill_order.adjust')}</Button></div>}
+          <TierSummary file={file} />
           <AuthFileProxyStatus file={file} disabled={disableControls || isRetiredGeminiCli}
             traffic={props.traffic} trafficStale={props.trafficStale} />
           <AuthFileStateStatus file={file} disabled={disableControls || isRetiredGeminiCli} />

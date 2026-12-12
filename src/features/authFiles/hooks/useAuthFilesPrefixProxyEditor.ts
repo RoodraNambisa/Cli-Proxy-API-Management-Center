@@ -1,3 +1,5 @@
+import { readTierFields, tierCapability, type TierFields } from '@/utils/serviceTierPolicy';
+import { useTierSupport } from '@/hooks/useTierSupport';
 import {
   aliasesInvalid, credentialAliasCapability, readCredentialAliases, serializeAliases,
   type CredentialAlias,
@@ -84,6 +86,7 @@ export type PrefixProxyEditorField =
   | 'vertexStreamingArguments'
   | 'websockets'
   | 'codexFingerprintMode'
+  | 'serviceTiers'
   | 'disableImageGeneration'
   | 'note'
   | 'headersText'
@@ -94,6 +97,7 @@ export type PrefixProxyEditorFieldValue =
   | string
   | boolean
   | RequestScopedErrorRule[]
+  | { serviceTiers: TierFields }
   | { modelAliases: CredentialAlias[] }
   | GrokModelRoutingDraft;
 
@@ -139,6 +143,8 @@ export type PrefixProxyEditorState = {
   websockets: boolean;
   codexFingerprintMode: CodexFingerprintMode;
   disableImageGeneration?: CodexImageMode | null;
+  serviceTiers?: TierFields;
+  tierSupported?: boolean;
   imagePolicySupported?: boolean;
   codexFingerprintModeTouched: boolean;
   note: string;
@@ -200,6 +206,12 @@ export const buildAuthFileFieldsPatch = (
   isVertexFile = false
 ): AuthFileFieldsPatch => {
   const patch: AuthFileFieldsPatch = {};
+  if (isCodexFile) {
+    if (!jsonValuesEqual(previous['service-tier-policy'],next['service-tier-policy']))
+      patch['service-tier-policy']=readTierFields(next)['service-tier-policy']??null;
+    if (!jsonValuesEqual(previous['service-tier-models'],next['service-tier-models']))
+      patch['service-tier-models']=readTierFields(next)['service-tier-models']??null;
+  }
   if (isVertexFile && typeof next.stream_function_call_arguments === 'boolean' &&
       previous.stream_function_call_arguments !== next.stream_function_call_arguments) {
     patch.stream_function_call_arguments = next.stream_function_call_arguments;
@@ -437,6 +449,13 @@ const buildPrefixProxyUpdatedText = (
   if (editor.isVertexFile && editor.touchedFields?.includes('vertexStreamingArguments')) {
     next.stream_function_call_arguments = editor.vertexStreamingArguments === true;
   }
+  if (editor.isCodexFile && editor.touchedFields?.includes('serviceTiers')) {
+    for (const key of ['service-tier-policy','service-tier-models'] as const) {
+      const value=editor.serviceTiers?.[key];
+      if (value==null) delete next[key];
+      else next[key]=value;
+    }
+  }
   if (editor.isCodexFile && editor.touchedFields?.includes('disableImageGeneration')) {
     delete next.disable_image_generation;
     if (editor.disableImageGeneration == null) delete next[CODEX_IMAGE_FIELD];
@@ -505,6 +524,7 @@ const readEditorFields = (json: Record<string, unknown>, t: (key: string) => str
     disableCooling: disableCoolingValue === undefined ? '' : disableCoolingValue ? 'true' : 'false',
     vertexStreamingArguments: json.stream_function_call_arguments === true,
     websockets: websocketsValue,
+    serviceTiers: readTierFields(json),
     disableImageGeneration,
     timeContextText: JSON.stringify(json.codex_time_context ?? { mode: 'inherit' }),
     webRegionText: JSON.stringify(json.chatgpt_web_browser_region ?? {}),
@@ -531,6 +551,7 @@ export function useAuthFilesPrefixProxyEditor(
 ): UseAuthFilesPrefixProxyEditorResult {
   const { disableControls, loadFiles } = options;
   const { t } = useTranslation();
+  const tierSupported = useTierSupport();
   const supportsImagePolicy = useCodexImageSupport();
   const showNotification = useNotificationStore((state) => state.showNotification);
 
@@ -621,6 +642,7 @@ export function useAuthFilesPrefixProxyEditor(
       fileName: name,
       fileInfoText: JSON.stringify(file, null, 2),
       isVertexFile: [normalizedType, normalizedProvider].includes('vertex'),
+      tierSupported,
       imagePolicySupported: supportsImagePolicy || file.capabilities?.disable_image_generation === true,
       isCodexFile,
       isChatGptWebFile,
@@ -788,6 +810,8 @@ export function useAuthFilesPrefixProxyEditor(
         return isChatGptWebLoginMethod(value) ? { ...prev, loginMethod: value } : prev;
       }
       if (field === 'api798Url') return { ...prev, api798Url: String(value) };
+      if (field === 'serviceTiers' && prev.tierSupported && typeof value === 'object' && 'serviceTiers' in value)
+        return {...prev, serviceTiers: value.serviceTiers};
       if (field === 'disableImageGeneration') {
         if (!prev.imagePolicySupported) return prev;
         return {
@@ -932,6 +956,11 @@ export function useAuthFilesPrefixProxyEditor(
         }
         if (editorRequest.current !== request) return;
       }
+      if (prefixProxyEditor.isCodexFile && ['service-tier-policy','service-tier-models'].some(key => !jsonValuesEqual(original[key],nextJson[key]))) {
+        const caps=await apiClient.getAtConnection<Record<string, unknown>>(connection,'/config');
+        if(caps[tierCapability] !== true) throw new Error(t('tier_policy.upgrade'));
+        if (editorRequest.current !== request) return;
+      }
       if (prefixProxyEditor.isCodexFile && codexImageFieldChanged(original, nextJson)) {
         if (!prefixProxyEditor.imagePolicySupported) throw new Error(t('codex_image_policy.upgrade'));
         if (CODEX_IMAGE_FIELD in nextJson && 'disable_image_generation' in nextJson)
@@ -961,6 +990,8 @@ export function useAuthFilesPrefixProxyEditor(
         const result =
           fieldsPatch.model_aliases !== undefined ||
           fieldsPatch.stream_function_call_arguments !== undefined ||
+          fieldsPatch['service-tier-policy'] !== undefined ||
+          fieldsPatch['service-tier-models'] !== undefined ||
           fieldsPatch[CODEX_IMAGE_FIELD] !== undefined ||
           fieldsPatch.codex_time_context !== undefined ||
           fieldsPatch.chatgpt_web_browser_region !== undefined

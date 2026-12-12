@@ -1273,6 +1273,24 @@ $openai-toolbar-control-height: 36px;
 }
 
 // 列定义
+.keyTiers {
+  grid-column: 1 / -1;
+  min-width: 0;
+
+  > summary {
+    width: fit-content;
+    max-width: 100%;
+    cursor: pointer;
+    color: var(--text-secondary);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  &[open] > summary {
+    margin-bottom: $spacing-sm;
+  }
+}
+
 .keyTableColIndex {
   display: flex;
   align-items: center;

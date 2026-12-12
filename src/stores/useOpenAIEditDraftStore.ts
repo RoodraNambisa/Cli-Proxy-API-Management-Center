@@ -25,11 +25,13 @@ export type OpenAIEditBaseline = {
   name: string;
   requestRetry: number | null;
   requestScopedErrors: string;
+  tiers?: string;
   priority: number | null;
   prefix: string;
   baseUrl: string;
   headers: Array<{ key: string; value: string }>;
   apiKeyEntries: Array<{
+    tiers?: string;
     apiKey: string;
     weight: number | null;
     proxyUrl: string;

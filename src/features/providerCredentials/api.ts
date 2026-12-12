@@ -10,14 +10,14 @@ export type ProviderKind =
   | 'meta'
   | 'vertex'
   | 'openai';
-export type CredentialValues = Record<string, unknown> & {
+export type CredentialValues = import('@/utils/serviceTierPolicy').TierFields & Record<string, unknown> & {
   models?: Record<string, unknown>[] | null;
   priority?: number | null;
   'connection-pool'?: import('@/features/network/settings').PoolSettings | null;
   'disable-image-generation'?: import('@/utils/codexImageGeneration').CodexImageMode | null;
 };
 export type CredentialDetail = {
-  capabilities?: { disable_image_generation?: boolean };
+  capabilities?: { service_tier_policy?: boolean; disable_image_generation?: boolean };
   keys?: { id: string; name: string; disabled: boolean }[];
   id: string;
   kind: ProviderKind;

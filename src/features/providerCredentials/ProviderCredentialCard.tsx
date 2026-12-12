@@ -1,3 +1,4 @@
+import {TierSummary} from '@/components/providers/ServiceTierPolicy';
 import { CodexImageGenerationSummary } from '@/components/providers/CodexImageGeneration';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -179,6 +180,7 @@ export function ProviderCredentialCard({
             </div>
           )}
         </div>
+        <TierSummary file={file} />
         <AuthFileProxyStatus
           file={file}
           disabled={disabled}

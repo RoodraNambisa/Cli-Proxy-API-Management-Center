@@ -191,6 +191,8 @@ export type AuthFileFieldsPatch = {
   disable_cooling?: boolean;
   login_method?: 'auto' | 'passkey' | 'password_totp' | 'api798';
   api798_url?: string;
+  'service-tier-policy'?: import('@/utils/serviceTierPolicy').TierPolicy | null;
+  'service-tier-models'?: Record<string,import('@/utils/serviceTierPolicy').TierPolicy> | null;
   'disable-image-generation'?: import('@/utils/codexImageGeneration').CodexImageMode | null;
   codex_fingerprint_mode?: CodexFingerprintMode;
 };

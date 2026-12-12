@@ -1,3 +1,6 @@
+import { useTierSupport } from '@/hooks/useTierSupport';
+import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
+import type { TierFields } from '@/utils/serviceTierPolicy';
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { CredentialRequestRetryInput } from '@/components/providers/CredentialRequestRetryInput';
 import { CredentialRequestScopedErrorsEditor } from '@/components/providers/RequestScopedErrorsEditor';
@@ -370,10 +373,15 @@ export function AiProvidersOpenAIEditPage() {
     navigate('models');
   };
 
+  const tierSupported = useTierSupport();
+  const tiers = {
+    fields: form.serviceTiers ?? {},priority: form.priority,disabled: saving || disableControls,
+    onChange: (serviceTiers: TierFields) => setForm(prev => ({ ...prev, serviceTiers })),
+  };
   const renderKeyEntries = (entries: ApiKeyEntry[]) => {
     const list = entries.length ? entries : [buildApiKeyEntry()];
 
-    const updateEntry = (idx: number, field: keyof ApiKeyEntry, value: string | number | undefined) => {
+    const updateEntry = (idx: number, field: keyof ApiKeyEntry, value: string | number | TierFields | undefined) => {
       const next = list.map((entry, i) => (i === idx ? { ...entry, [field]: value } : entry));
       setForm((prev) => ({ ...prev, apiKeyEntries: next }));
       setDraftKeyTestStatus(idx, { status: 'idle', message: '' });
@@ -434,7 +442,7 @@ export function AiProvidersOpenAIEditPage() {
             const canTestKey = Boolean(entry.apiKey?.trim()) && hasConfiguredModels;
 
             return (
-              <div key={index} className={styles.keyTableRow}>
+              <div key={entry.credentialId ?? index} className={styles.keyTableRow}>
                 {/* 序号 */}
                 <div className={styles.keyTableColIndex}>{index + 1}</div>
 
@@ -500,6 +508,24 @@ export function AiProvidersOpenAIEditPage() {
                     {t('common.delete')}
                   </Button>
                 </div>
+                {tierSupported && (
+                  <details className={styles.keyTiers}>
+                    <summary>
+                      {t('tier_policy.title')} · {entry.channelName || `Key ${index + 1}`}
+                      {entry.serviceTiers?.['service-tier-policy'] &&
+                        ' · ' + t('tier_policy.' + entry.serviceTiers['service-tier-policy'])}
+                    </summary>
+                    <TierEditor
+                      authName={entry.credentialId}
+                      fields={entry.serviceTiers ?? {}}
+                      parent={form.serviceTiers ?? {}}
+                      priority={Number(entry.management?.priority ?? form.priority ?? 0)}
+                      disabled={saving || disableControls}
+                      suggestions={form.modelEntries.map((m) => m.name)}
+                      onChange={(v) => updateEntry(index, 'serviceTiers', v)}
+                    />
+                  </details>
+                )}
               </div>
             );
           })}
@@ -640,7 +666,9 @@ export function AiProvidersOpenAIEditPage() {
               <div className={styles.sectionHint}>{t('ai_providers.openai_models_hint')}</div>
 
               {/* 模型列表 */}
+              {tierSupported && <TierEditor {...tiers} suggestions={form.modelEntries.map(m => m.name)} />}
               <ModelInputList
+                renderModelSetting={tierSupported ? model => <TierModelSelect {...tiers} model={model}/>:undefined}
                 showDisplayName
                 showContextLength
                 showThinking

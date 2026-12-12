@@ -1,3 +1,6 @@
+import { useTierSupport } from '@/hooks/useTierSupport';
+import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
+import type { TierFields } from '@/utils/serviceTierPolicy';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGeneration';
 import {
@@ -98,6 +101,7 @@ const normalizeModelEntries = (entries: ModelEntry[]) =>
   }, []);
 
 type CodexFormBaseline = {
+  tiers: string;
   apiKey: string;
   priority: number | null;
   weight: number | null;
@@ -128,6 +132,7 @@ const buildCodexBaseline = (form: ProviderFormState): CodexFormBaseline => ({
   baseUrl: String(form.baseUrl ?? '').trim(),
   websockets: Boolean(form.websockets),
   alphaSearch: Boolean(form.alphaSearch),
+  tiers: JSON.stringify(form.serviceTiers ?? {}),
   disableImageGeneration: form.disableImageGeneration ?? null,
   proxyUrl: String(form.proxyUrl ?? '').trim(),
   proxyRegion: JSON.stringify(form.proxyRegion ?? {}),
@@ -158,6 +163,7 @@ export function AiProvidersCodexEditPage({
   const disableControls = connectionStatus !== 'connected';
 
   const workModesSupported = useConfigStore(state => state.config?.raw?.['codex-work-modes-supported'] === true);
+  const tierSupported = useTierSupport();
   const imageSupported = useCodexImageSupport();
   const fetchConfig = useConfigStore((state) => state.fetchConfig);
   const updateConfigValue = useConfigStore((state) => state.updateConfigValue);
@@ -262,6 +268,7 @@ export function AiProvidersCodexEditPage({
         ...initialData,
         websockets: Boolean(initialData.websockets),
         alphaSearch: Boolean(initialData.alphaSearch),
+        serviceTiers: initialData.serviceTiers,
         disableImageGeneration: initialData.disableImageGeneration,
         headers: headersToEntries(initialData.headers),
         modelEntries: modelsToEntries(initialData.models),
@@ -313,12 +320,17 @@ export function AiProvidersCodexEditPage({
     baseline.baseUrl !== String(form.baseUrl ?? '').trim() ||
     baseline.websockets !== Boolean(form.websockets) ||
     baseline.alphaSearch !== Boolean(form.alphaSearch) ||
+    baseline.tiers !== JSON.stringify(form.serviceTiers ?? {}) ||
     baseline.disableImageGeneration !== (form.disableImageGeneration ?? null) ||
     baseline.proxyUrl !== String(form.proxyUrl ?? '').trim() ||
     baseline.proxyRegion !== JSON.stringify(form.proxyRegion ?? {}) ||
     isHeadersDirty ||
     isModelsDirty ||
     isExcludedModelsDirty;
+  const tiers = provider === 'codex' && tierSupported ? {
+    fields: form.serviceTiers ?? {}, priority: form.priority,disabled: saving || disableControls,
+    onChange: (serviceTiers: TierFields) => setForm(prev => ({ ...prev, serviceTiers })),
+  }:undefined;
   const canGuard = !loading && !saving && !invalidIndexParam && !invalidIndex;
 
   const { allowNextNavigation } = useUnsavedChangesGuard({
@@ -562,6 +574,7 @@ export function AiProvidersCodexEditPage({
         baseUrl,
         websockets: Boolean(form.websockets),
         alphaSearch: Boolean(form.alphaSearch),
+        serviceTiers: provider === 'codex' && tierSupported ? form.serviceTiers : undefined,
         ...(provider === 'codex' && imageSupported
           ? { disableImageGeneration: form.disableImageGeneration }
           : {}),
@@ -615,6 +628,7 @@ export function AiProvidersCodexEditPage({
     editIndex,
     form,
     imageSupported,
+    tierSupported,
     initialData,
     handleBack,
     showNotification,
@@ -747,6 +761,7 @@ export function AiProvidersCodexEditPage({
                 <div className="hint">{t(`ai_providers.${provider}_alpha_search_hint`)}</div>
               </div>
             )}
+            {tiers && <TierEditor {...tiers} authName={initialData?.credentialId} suggestions={[...form.modelEntries.map(m => m.name), ...discoveredModels.map(m => m.name)]} />}
             {provider === 'codex' && imageSupported && (
               <CodexImageGenerationSelect
                 id="codex-image-generation"
@@ -813,6 +828,7 @@ export function AiProvidersCodexEditPage({
               <div className={styles.sectionHint}>{t(`ai_providers.${provider}_models_hint`)}</div>
 
               <CompatibleModelInputList
+                renderModelSetting={tiers ? model => <TierModelSelect {...tiers} model={model}/>:undefined}
                 showDisplayName
                 showContextLength
                 showThinking

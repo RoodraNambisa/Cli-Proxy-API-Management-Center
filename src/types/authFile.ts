@@ -332,6 +332,8 @@ export interface AuthFileItem {
   authModeLabel?: string;
   canConvertToAgentIdentity?: boolean;
   canConvertToOauth?: boolean;
+  service_tier_policy?: string;
+  service_tier_models_count?: number;
   'disable-image-generation'?: import('@/utils/codexImageGeneration').CodexImageMode;
   disable_image_generation?: import('@/utils/codexImageGeneration').CodexImageMode;
   capabilities?: Record<string, boolean>;
