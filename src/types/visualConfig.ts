@@ -1,3 +1,5 @@
+import type { ReplacementRule } from '@/utils/payloadReplace';
+import { defaultClientTools, type CodexClientTools } from '@/utils/codexClientTools';
 import type { CodexIdentityOverride } from './codexIdentity';
 import type { RoutingAdmission, QueueSettings } from '@/features/traffic/types';
 import type { CodexServiceTierRule } from '@/utils/codexServiceTiers';
@@ -30,6 +32,8 @@ export type PayloadParamValidationErrorCode =
 export type VisualConfigFieldPath =
   | 'codexBaseUrl'
   | 'codexStreamBootstrapTimeout'
+  | 'codexClientTools.cacheTTL'
+  | 'codexClientTools.cacheLimit'
   | 'codexServiceTierRules'
   | 'port'
   | 'rmAccessPath'
@@ -115,6 +119,8 @@ export type VisualConfigValidationErrorCode =
   | 'codex_base_url'
   | 'codex_stream_bootstrap_timeout'
   | 'codex_identity_user_agent'
+  | 'codex_cache_duration'
+  | 'codex_cache_limit'
   | 'codex_service_tiers'
   | CodexLiveMediaValidationCode
   | 'port_range'
@@ -187,6 +193,7 @@ export type PayloadParamEntry = {
 };
 
 export type PayloadModelEntry = {
+  fromProtocol?: string;
   id: string;
   name: string;
   protocol?: string;
@@ -409,6 +416,7 @@ export type VisualConfigValues = {
   codexStateOverride: CodexStateOverride;
   codexResponseGuard: CodexResponseGuard;
   codexOrphanDelegationCompatibility: boolean;
+  codexClientTools: CodexClientTools;
   codexOptimizeMultiAgentV2: boolean;
   codexSpoofSessionIdentity: boolean;
   codexTurnStatePolicy: CodexTurnStatePolicy;
@@ -508,6 +516,7 @@ export type VisualConfigValues = {
   payloadDefaultRawRules: PayloadRule[];
   payloadOverrideRules: PayloadRule[];
   payloadOverrideRawRules: PayloadRule[];
+  payloadReplaceRules: ReplacementRule[];
   payloadFilterRules: PayloadFilterRule[];
   streaming: StreamingConfig;
 };
@@ -574,6 +583,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   codexStateOverride: DEFAULT_CODEX_STATE,
   codexResponseGuard: readResponseGuard(undefined),
   codexOrphanDelegationCompatibility: false,
+  codexClientTools: defaultClientTools,
   codexOptimizeMultiAgentV2: false,
   codexSpoofSessionIdentity: false,
   codexTurnStatePolicy: DEFAULT_CODEX_TURN_STATE_POLICY,
@@ -743,6 +753,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   payloadDefaultRawRules: [],
   payloadOverrideRules: [],
   payloadOverrideRawRules: [],
+  payloadReplaceRules: [],
   payloadFilterRules: [],
   streaming: {
     keepaliveSeconds: '',

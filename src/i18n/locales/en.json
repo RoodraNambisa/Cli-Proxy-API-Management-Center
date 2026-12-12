@@ -60,6 +60,49 @@
     "remove": "Remove invalid selection",
     "upgrade": "Upgrade the backend before saving image priority scopes. This backend would ignore the scope and disable images for all matches."
   },
+  "codex_client_tools": {
+    "instructions": "Allow session instructions",
+    "instructions_hint": "Send client_metadata.cpa_session_instructions as start with instructions, then reuse with the same Session-Id, caller, credential and model. The server stores up to 512 baselines of 32 KiB for 24 hours.",
+    "title": "Client tools and search history",
+    "description": "Choose tools and a retention period for web results.",
+    "search": "Advertise tool search",
+    "search_hint": "List tool_search for text models with client search support on every route.",
+    "patch": "Advertise freeform patches",
+    "patch_hint": "Add apply_patch for supported text models. Native declarations are preserved by default.",
+    "cache": "Restore web search results",
+    "cache_hint": "Fill missing results for the same caller, credential, session and model. Existing results take priority.",
+    "ttl": "Cache lifetime",
+    "ttl_hint": "Enter a duration such as 30m or 24h.",
+    "limit": "Maximum entries",
+    "limit_hint": "Shared across sessions with a 32 MiB total limit."
+  },
+  "payload_replace": {
+    "title": "Request text replacement",
+    "description": "Rules run in order after overrides and before filters. Each step receives the previous result.",
+    "source_protocol": "Source protocol",
+    "target_protocol": "Upstream protocol",
+    "any_source": "Any source protocol",
+    "any_target": "Any upstream protocol",
+    "target": "Target",
+    "user": "User messages",
+    "developer": "Developer messages",
+    "system": "System messages",
+    "paths": "JSON paths",
+    "all": "All messages with this role",
+    "positions": "Positions, starting at 1",
+    "roles_hint": "Positions count the chosen role in the translated request, including messages without text. Top-level system instructions count first.",
+    "paths_hint": "Enter one path per line, relative to the provider payload. Only existing strings change. Overlapping paths apply once per rule.",
+    "steps": "Replacement steps",
+    "mode": "Match type",
+    "literal": "Literal text",
+    "regex": "Go regex",
+    "find": "Find",
+    "replace": "Replace with",
+    "step_hint": "Leave the replacement empty to delete matches. Go RE2 supports $1 and ${1} captures. Invalid patterns are skipped by the server.",
+    "invalid": "Enter a model, valid positions or paths and a nonempty search string for each step.",
+    "add_step": "Add step",
+    "add_rule": "Add replacement rule"
+  },
   "codex_service_tiers": {
     "title": "Model speed tiers",
     "description": "Choose the speed tiers and initial default shown in Codex App.",
@@ -385,6 +428,7 @@
     }
   },
   "model_compatibility": {
+    "compaction_hint": "On this model, a final compaction_trigger with full conversation history also makes one billable summary request. Resend the full history after a server restart. The separate /responses/compact endpoint keeps its current behavior.",
     "label": "Reasoning history compatibility",
     "hint": "is-compat preserves thinking blocks or empty signatures required by compatible upstream models during protocol conversion. Off by default; it does not decrypt history or change declared reasoning capabilities. Saved changes apply when a new request attempt selects this model; attempts already running keep their captured value."
   },
@@ -3208,6 +3252,8 @@
       "validation": {
         "codex_stream_bootstrap_timeout": "Enter a non-negative duration such as 20s or 1m30s, or enter 0 to remove the limit.",
         "codex_base_url": "Enter an HTTP(S) base URL without user information, query parameters or a fragment.",
+        "codex_cache_duration": "Enter a positive duration such as 30m or 24h.",
+        "codex_cache_limit": "Enter a whole number from 1 to 65536.",
         "codex_service_tiers": "Use unique exact model names or * and a default from the selected tiers. Limit: 64 rules and 64 models per rule.",
         "grok_image_tool_policy": "Choose remove, reject or allow.",
         "grok_headers": "Use valid, unique HTTP header names and values (up to 64).",

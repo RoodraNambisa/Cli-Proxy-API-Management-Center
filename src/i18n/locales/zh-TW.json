@@ -65,6 +65,49 @@
     "remove": "移除失效選擇",
     "upgrade": "目前後端不支援按優先級限定禁圖範圍，請先升級後端，避免忽略範圍後擴大禁圖對象。"
   },
+  "codex_client_tools": {
+    "instructions": "允許重用工作階段指令",
+    "instructions_hint": "首次請求附上 instructions 並將 client_metadata.cpa_session_instructions 設為 start，之後用 reuse。呼叫端、Session-Id、憑證與模型須相同。基準指令保留 24 小時，最多 512 筆，每筆不超過 32 KiB。",
+    "title": "用戶端工具與搜尋歷史",
+    "description": "設定 Codex 用戶端可探索的工具與搜尋結果保留時間。",
+    "search": "宣告工具搜尋能力",
+    "search_hint": "僅對所有路由均支援用戶端搜尋的文字模型宣告 tool_search。",
+    "patch": "宣告自由格式修補能力",
+    "patch_hint": "為支援的文字模型宣告 apply_patch。預設保留模型原生宣告。",
+    "cache": "重播網頁搜尋結果",
+    "cache_hint": "僅為同一呼叫端、憑證、工作階段與模型補齊遺漏的結果。優先採用請求附帶的結果。",
+    "ttl": "快取有效期",
+    "ttl_hint": "填寫時長，例如 30m 或 24h。",
+    "limit": "快取筆數上限",
+    "limit_hint": "所有工作階段共用，快取總量另有 32 MiB 上限。"
+  },
+  "payload_replace": {
+    "title": "請求文字替換",
+    "description": "依序執行，位於覆寫規則之後、過濾規則之前。每一步處理上一步的結果。",
+    "source_protocol": "來源協定",
+    "target_protocol": "上游協定",
+    "any_source": "所有來源協定",
+    "any_target": "所有上游協定",
+    "target": "替換目標",
+    "user": "使用者訊息",
+    "developer": "開發者訊息",
+    "system": "系統訊息",
+    "paths": "JSON 路徑",
+    "all": "此角色的所有訊息",
+    "positions": "訊息位置，從 1 開始",
+    "roles_hint": "依轉換後的角色計數，沒有文字的訊息也佔一個位置。頂層系統指令排在系統訊息之前。",
+    "paths_hint": "每行填寫一條相對上游請求內容的路徑。只修改現有字串，同一規則命中同一處時只替換一次。",
+    "steps": "替換步驟",
+    "mode": "比對方式",
+    "literal": "一般文字",
+    "regex": "Go 正規表示式",
+    "find": "尋找內容",
+    "replace": "替換為",
+    "step_hint": "替換內容留空可刪除符合項目。Go RE2 支援 $1 與 ${1} 擷取群組，伺服器會略過無效的正規表示式。",
+    "invalid": "請填寫模型、有效的位置或路徑，並為每一步填寫尋找內容。",
+    "add_step": "新增步驟",
+    "add_rule": "新增替換規則"
+  },
   "codex_service_tiers": {
     "title": "模型速度層級",
     "description": "設定 Codex App 可選的速度層級與初始預設值。",
@@ -390,6 +433,7 @@
     }
   },
   "model_compatibility": {
+    "compaction_hint": "啟用後，完整對話末尾的 compaction_trigger 會額外呼叫一次此模型產生摘要，可能消耗額度。服務重新啟動後需重送完整歷史。獨立的 /responses/compact 仍沿用原有處理方式。",
     "label": "思考歷史相容模式",
     "hint": "is-compat 在協定轉換時保留相容上游需要的思考區塊或空簽章，預設關閉。不會解密歷史內容，也不改變宣告的推理能力。儲存後，新請求嘗試選用該模型時生效；已經開始的嘗試維持原設定。"
   },
@@ -3202,6 +3246,8 @@
       "validation": {
         "codex_stream_bootstrap_timeout": "請輸入非負時長，例如 20s、1m30s，或填 0 關閉時限。",
         "codex_base_url": "請輸入 HTTP(S) 基底位址，不得包含使用者名稱、密碼、查詢參數或片段。",
+        "codex_cache_duration": "請填寫正時長，例如 30m 或 24h。",
+        "codex_cache_limit": "請填寫 1 至 65536 之間的整數。",
         "codex_service_tiers": "請填寫不重複的完整模型名或 *，且預設層級須屬於所選層級。最多 64 條規則，每條最多 64 個模型。",
         "grok_image_tool_policy": "請選擇移除、報錯或允許。",
         "grok_headers": "請求頭名稱和值必須合法，同名頭不能重複，最多 64 項。",

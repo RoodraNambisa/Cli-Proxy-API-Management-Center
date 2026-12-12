@@ -60,6 +60,49 @@
     "remove": "移除失效选择",
     "upgrade": "当前后端不支持按优先级限定禁图范围，请先升级后端，避免忽略范围后扩大禁图对象。"
   },
+  "codex_client_tools": {
+    "instructions": "允许复用会话指令",
+    "instructions_hint": "首次请求携带 instructions 并将 client_metadata.cpa_session_instructions 设为 start，之后用 reuse。调用方、Session-Id、凭证和模型须一致。基线保留 24 小时，最多 512 条，每条不超过 32 KiB。",
+    "title": "客户端工具与搜索历史",
+    "description": "设置 Codex 客户端可发现的工具和搜索结果保留时间。",
+    "search": "声明工具搜索能力",
+    "search_hint": "仅对所有路由都支持客户端搜索的文本模型声明 tool_search。",
+    "patch": "声明自由格式补丁能力",
+    "patch_hint": "为支持的文本模型声明 apply_patch。默认保留模型原生声明。",
+    "cache": "回放网页搜索结果",
+    "cache_hint": "仅为同一调用方、凭证、会话和模型补全缺失结果。优先使用请求自带的结果。",
+    "ttl": "缓存有效期",
+    "ttl_hint": "填写时长，例如 30m 或 24h。",
+    "limit": "缓存条数上限",
+    "limit_hint": "所有会话共用，缓存总量另有 32 MiB 上限。"
+  },
+  "payload_replace": {
+    "title": "请求文本替换",
+    "description": "按顺序执行，位于覆盖规则之后、过滤规则之前。每一步处理上一步的结果。",
+    "source_protocol": "来源协议",
+    "target_protocol": "上游协议",
+    "any_source": "所有来源协议",
+    "any_target": "所有上游协议",
+    "target": "替换目标",
+    "user": "用户消息",
+    "developer": "开发者消息",
+    "system": "系统消息",
+    "paths": "JSON 路径",
+    "all": "该角色的所有消息",
+    "positions": "消息位置，从 1 开始",
+    "roles_hint": "按转换后的角色计数，无文本的消息也占一个位置。顶层系统指令排在系统消息之前。",
+    "paths_hint": "每行填写一条相对上游请求体的路径。只修改已有字符串，同一规则命中同一处时只替换一次。",
+    "steps": "替换步骤",
+    "mode": "匹配方式",
+    "literal": "普通文本",
+    "regex": "Go 正则",
+    "find": "查找内容",
+    "replace": "替换为",
+    "step_hint": "替换内容留空可删除匹配项。Go RE2 支持 $1 和 ${1} 捕获组，服务端跳过无效正则。",
+    "invalid": "请填写模型、有效的位置或路径，并为每一步填写查找内容。",
+    "add_step": "添加步骤",
+    "add_rule": "添加替换规则"
+  },
   "codex_service_tiers": {
     "title": "模型速度档位",
     "description": "设置 Codex App 可选的速度档位和初始默认项。",
@@ -385,6 +428,7 @@
     }
   },
   "model_compatibility": {
+    "compaction_hint": "开启后，完整对话末尾的 compaction_trigger 会额外调用一次该模型生成摘要，可能消耗额度。服务重启后需重发完整历史。独立的 /responses/compact 仍沿用原有处理方式。",
     "label": "思考历史兼容模式",
     "hint": "is-compat 在协议转换时保留兼容上游需要的思考块或空签名，默认关闭。不会解密历史内容，也不改变声明的推理能力。保存后，新请求尝试选用该模型时生效；已经开始的尝试保持原配置。"
   },
@@ -3208,6 +3252,8 @@
       "validation": {
         "codex_stream_bootstrap_timeout": "请输入非负时长，例如 20s、1m30s，或填 0 关闭时限。",
         "codex_base_url": "请输入 HTTP(S) 基地址，不得包含用户名、密码、查询参数或片段。",
+        "codex_cache_duration": "请填写正时长，例如 30m 或 24h。",
+        "codex_cache_limit": "请填写 1 至 65536 之间的整数。",
         "codex_service_tiers": "请填写不重复的完整模型名或 *，默认档位必须属于所选档位。最多 64 条规则，每条最多 64 个模型。",
         "grok_image_tool_policy": "请选择移除、报错或允许。",
         "grok_headers": "请求头名称和值必须合法，同名头不能重复，最多 64 项。",

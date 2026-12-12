@@ -1339,6 +1339,26 @@
   margin: 0;
 }
 
+.payloadReplacementModel,
+.payloadReplacementStep {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 0.65fr) minmax(140px, 0.65fr) auto;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+.payloadReplacementStep {
+  grid-template-columns: minmax(120px, 0.65fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+
+  textarea {
+    resize: vertical;
+  }
+}
+
 .payloadFilterModelRow {
   display: grid;
   grid-template-columns: 1fr 160px auto;
@@ -1437,6 +1457,8 @@
   .priorityOverrideGrid,
   .subscriptionOverrideGrid,
   .codexCustomModelGroups,
+  .payloadReplacementModel,
+  .payloadReplacementStep,
   .payloadRuleModelRow,
   .payloadRuleModelRowProtocolFirst,
   .payloadRuleParamRow,
