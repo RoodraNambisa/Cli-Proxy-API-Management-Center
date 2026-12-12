@@ -120,6 +120,14 @@ export function PayloadReplaceEditor({
               onChange(value.map((r) => (r === rule ? { ...r, ...changes } : r)));
             const invalid = invalidReplacement(rule);
             const target = t('payload_replace.' + rule.role);
+            const interactionsOnly =
+              rule.models.length > 0 &&
+              rule.models.every((model) => model.protocol?.trim().toLowerCase() === 'interactions');
+            // Keep existing YAML selections visible until the user changes them.
+            const targetOptions =
+              interactionsOnly && rule.role !== 'developer'
+                ? roles.filter((option) => option.value !== 'developer')
+                : roles;
             return (
               <ConfigTableRow
                 key={rule.id}
@@ -212,7 +220,7 @@ export function PayloadReplaceEditor({
                   <div className={styles.blockLabel}>{targetTitle}</div>
                   <div className={styles.sectionGrid}>
                     <Select
-                      options={roles}
+                      options={targetOptions}
                       ariaLabel={targetTitle}
                       value={rule.role}
                       onChange={(role) => patch({ role: role as ReplaceRole })}
@@ -227,6 +235,9 @@ export function PayloadReplaceEditor({
                       />
                     )}
                   </div>
+                  {interactionsOnly && rule.role !== 'paths' && (
+                    <div className="hint">{t('payload_replace.interactions_hint')}</div>
+                  )}
                   {rule.role === 'paths' ? (
                     <textarea
                       className="input"

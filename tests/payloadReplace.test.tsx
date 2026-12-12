@@ -181,3 +181,33 @@ test('old servers hide the editor, new servers can build and reorder a scoped ru
     CONFIG_SEARCH_DEFINITIONS.find((d) => d.id === 'config-payload-replace')?.yamlKeys
   ).toContain('payload.replace');
 });
+
+test('Gemini Interactions keeps user and system role selectors on the upstream request', () => {
+  useConfigStore.setState({
+    config: normalizeConfigResponse({ 'payload-replace-supported': true }),
+  });
+  render(<Editor />);
+  const editor = within(document.getElementById('config-payload-replace')!);
+  fireEvent.click(editor.getByText('payload_replace.add_rule'));
+  fireEvent.change(editor.getByLabelText('payload_replace.find'), { target: { value: 'before' } });
+  fireEvent.click(editor.getByLabelText('payload_replace.target_protocol'));
+  fireEvent.click(screen.getByRole('option', { name: /Gemini Interactions/ }));
+  const saved = () => parse(screen.getByTestId('yaml').textContent!).payload.replace;
+  expect(saved()[0].models).toEqual([{ name: '*', protocol: 'interactions' }]);
+  expect(saved()[0].target).toEqual({ role: 'user', positions: [1] });
+  expect(editor.getByText('payload_replace.interactions_hint')).toBeTruthy();
+  fireEvent.click(editor.getByLabelText('payload_replace.target'));
+  expect(screen.queryByRole('option', { name: 'payload_replace.developer' })).toBeNull();
+  fireEvent.click(screen.getByRole('option', { name: 'payload_replace.system' }));
+  expect(saved()[0].target).toEqual({ role: 'system', positions: [1] });
+  expect(serializeReplacementRules(readReplacementRules(saved()))).toEqual(saved());
+  fireEvent.click(editor.getByLabelText('payload_replace.target_protocol'));
+  fireEvent.click(screen.getByRole('option', { name: /provider_codex/ }));
+  expect(editor.queryByText('payload_replace.interactions_hint')).toBeNull();
+  fireEvent.click(editor.getByLabelText('payload_replace.target'));
+  expect(screen.getByRole('option', { name: 'payload_replace.developer' })).toBeTruthy();
+  for (const language of [en, ru, zhCN, zhTW]) {
+    expect(language.payload_replace.interactions_hint).toContain('user_input');
+    expect(language.payload_replace.interactions_hint).toContain('system_instruction');
+  }
+});
