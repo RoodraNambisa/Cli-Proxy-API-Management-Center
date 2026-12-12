@@ -1,8 +1,8 @@
 /**
- * OAuth 与设备码登录相关 API
+ * OAuth and device-code login API.
  */
 
-import { apiClient } from './client';
+import { apiClient, type ApiClientConnectionSnapshot } from './client';
 
 export type OAuthProvider = 'codex' | 'anthropic' | 'antigravity' | 'kimi' | 'xai';
 
@@ -26,30 +26,58 @@ export interface OAuthCancelResponse {
 
 const WEBUI_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity'];
 
+export interface OAuthLoginProxy {
+  proxy_url: string;
+  save_proxy: boolean;
+}
+
 export const oauthApi = {
-  startAuth: (provider: OAuthProvider, flow?: 'device' | 'pkce') => {
+  startAuth: async (
+    provider: OAuthProvider,
+    flow?: 'device' | 'pkce',
+    proxy?: OAuthLoginProxy,
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+  ) => {
     const params: Record<string, string | boolean> = {};
     if (provider === 'xai' && flow) params.flow = flow;
     if (WEBUI_SUPPORTED.includes(provider)) {
       params.is_webui = true;
     }
-    return apiClient.get<OAuthStartResponse>(`/${provider}-auth-url`, {
+    if (proxy?.proxy_url.trim()) {
+      const caps = await apiClient.getAtConnection<Record<string, unknown>>(connection, '/config');
+      if (caps['oauth-login-proxy-supported'] !== true) throw new Error('login proxy unsupported');
+      return apiClient.postAtConnection<OAuthStartResponse>(
+        connection,
+        `/${provider}-auth-url`,
+        { proxy_url: proxy.proxy_url.trim(), save_proxy: proxy.save_proxy },
+        { params }
+      );
+    }
+    return apiClient.getAtConnection<OAuthStartResponse>(connection, `/${provider}-auth-url`, {
       params: Object.keys(params).length ? params : undefined,
     });
   },
 
-  getAuthStatus: (state: string) =>
-    apiClient.get<{ status: 'ok' | 'wait' | 'error'; error?: string }>(`/get-auth-status`, {
+  getAuthStatus: (state: string, connection = apiClient.captureConnection()) =>
+    apiClient.getAtConnection<{ status: 'ok' | 'wait' | 'error'; error?: string }>(
+      connection,
+      `/get-auth-status`,
+      {
+        params: { state },
+      }
+    ),
+
+  cancelAuth: (state: string, connection = apiClient.captureConnection()) =>
+    apiClient.deleteAtConnection<OAuthCancelResponse>(connection, '/oauth-session', {
       params: { state },
     }),
 
-  cancelAuth: (state: string) =>
-    apiClient.delete<OAuthCancelResponse>('/oauth-session', {
-      params: { state },
-    }),
-
-  submitCallback: (provider: OAuthProvider, redirectUrl: string) => {
-    return apiClient.post<OAuthCallbackResponse>('/oauth-callback', {
+  submitCallback: (
+    provider: OAuthProvider,
+    redirectUrl: string,
+    connection = apiClient.captureConnection()
+  ) => {
+    return apiClient.postAtConnection<OAuthCallbackResponse>(connection, '/oauth-callback', {
       provider,
       redirect_url: redirectUrl,
     });

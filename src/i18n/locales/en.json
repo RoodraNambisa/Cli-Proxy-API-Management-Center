@@ -1,4 +1,13 @@
 {
+  "oauth_proxy": {
+    "title": "Login proxy",
+    "url": "Proxy for this login",
+    "hint": "Leave blank for the current settings or enter direct to bypass proxies. Only the server’s login requests use this address.",
+    "save": "Save for inference and token refresh on this credential after login",
+    "failure": "Proxy login failed. Check the proxy and server support.",
+    "cancelled": "Login cancelled",
+    "cancel_failed": "Could not cancel login"
+  },
   "credential_recovery": {
     "title": "Refresh and verify",
     "hint": "Selected credentials {{n}}. Refreshing tokens preserves cooldowns and manual disables.",
