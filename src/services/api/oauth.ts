@@ -4,7 +4,7 @@
 
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 
-export type OAuthProvider = 'codex' | 'anthropic' | 'antigravity' | 'kimi' | 'xai';
+export type OAuthProvider = 'codex' | 'anthropic' | 'antigravity' | 'kimi' | 'xai' | 'google-ultra';
 
 export interface OAuthStartResponse {
   status?: 'ok';
@@ -24,7 +24,7 @@ export interface OAuthCancelResponse {
   cancelled: boolean;
 }
 
-const WEBUI_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity'];
+const WEBUI_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity', 'google-ultra'];
 
 export interface OAuthLoginProxy {
   proxy_url: string;
@@ -32,6 +32,11 @@ export interface OAuthLoginProxy {
 }
 
 export const oauthApi = {
+  saveGoogleUltra: (settings: {
+    'client-id': string;
+    'client-secret'?: string;
+    'client-version': string;
+  }) => apiClient.patch('/google-ultra', settings),
   startAuth: async (
     provider: OAuthProvider,
     flow?: 'device' | 'pkce',

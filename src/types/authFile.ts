@@ -74,6 +74,7 @@ export interface CodexStateSnapshot {
  */
 
 export type AuthFileType =
+  | 'google-ultra'
   | 'kimi'
   | 'gemini'
   | 'gemini-cli'

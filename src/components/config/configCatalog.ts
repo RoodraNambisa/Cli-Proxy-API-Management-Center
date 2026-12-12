@@ -72,6 +72,7 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
     titleKey: 'config_management.settings_center.pages.global_network.title',
     descriptionKey: 'config_management.settings_center.pages.global_network.description',
     dirtyPrefixes: [
+      'network',
       'proxyUrl',
       'requestRetry',
       'maxRetry',
@@ -224,7 +225,7 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
     group: 'providers',
     titleKey: 'config_management.settings_center.pages.provider_grok.title',
     descriptionKey: 'config_management.settings_center.pages.provider_grok.description',
-    dirtyPrefixes: ['grok'],
+    dirtyPrefixes: ['grok', 'videoBindingTTL'],
   },
   {
     id: 'advanced-payload',
@@ -324,6 +325,13 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'global-credentials',
     labelKey: 'config_management.visual.sections.auth.auth_model_exclusions',
     yamlKeys: ['auth-model-exclusions', 'auth-model-exclusions[].disable-image-generation-priorities'],
+  },
+  {
+    id: 'config-network-settings',
+    pageId: 'global-network',
+    labelKey: 'network_settings.title',
+    yamlKeys: ['response-compression.enabled', 'response-compression.min-bytes', 'max-request-body-bytes', 'trusted-proxies', 'shutdown-timeout', 'tls-handshake-timeout-seconds', 'codex.websocket-compression', 'codex.upstream-request-compression-min-bytes'],
+    aliases: ['gzip', 'zstd', 'SSE', 'WS'],
   },
   {
     id: 'config-proxy-url',
@@ -1358,6 +1366,13 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
   },
   {
     id: 'config-grok-parameters', pageId: 'provider-grok', labelKey: 'config_management.grok.parameters', yamlKeys: ['xai.request-defaults', 'xai.inject-web-search', 'xai.inject-x-search'], aliases: ['grok'],
+  },
+  {
+    id: 'config-grok-videos',
+    pageId: 'provider-grok',
+    labelKey: 'openai_videos.title',
+    yamlKeys: ['video-result-auth-cache-ttl'],
+    aliases: ['/openai/v1/videos', 'xai', 'sora-2'],
   },
   {
     id: 'config-grok-auth',

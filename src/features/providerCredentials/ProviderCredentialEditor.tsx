@@ -19,6 +19,10 @@ import {
   type CredentialValues,
   type ProviderKind,
 } from './api';
+import { useConfigStore } from '@/stores/useConfigStore';
+import { PoolEditor } from '@/features/network/PoolEditor';
+import { useNetworkSupport } from '@/features/network/useNetworkSupport';
+import { validPool } from '@/features/network/settings';
 import styles from './ProviderCredentialEditor.module.scss';
 
 const kinds: ProviderKind[] = [
@@ -42,6 +46,9 @@ export function ProviderCredentialEditor({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
+  const vertexArguments = useConfigStore((s) => s.config?.raw?.['vertex-stream-function-call-arguments-supported'] === true);
+  const nanoBanana = useConfigStore((s) => s.config?.raw?.['gemini-nano-banana-3-supported'] === true);
+  const networkSupported = useNetworkSupport();
   const connection = useMemo(() => apiClient.captureConnection(), []);
   const controller = useRef<AbortController | null>(null);
   const executing = useRef(false);
@@ -137,7 +144,12 @@ export function ProviderCredentialEditor({
         !values.models?.some((m) => String(m.name ?? '').trim())
       )
         throw new Error(t('api_credentials.models_required'));
+      if (networkSupported && !validPool(values['connection-pool'])) {
+        throw new Error(t('network_settings.pool_invalid'));
+      }
       const allowed = [
+        ...(networkSupported ? ['connection-pool'] : []),
+        ...(vertexArguments && kind === 'vertex' ? ['stream-function-call-arguments'] : []),
         'channel-name',
         'api-key',
         'base-url',
@@ -331,6 +343,18 @@ export function ProviderCredentialEditor({
               disabled={busy || detail?.is_parent}
             />
           </div>
+          {vertexArguments && kind === 'vertex' && (
+            <div className={styles.field}>
+              <ToggleSwitch label={t('vertex_arguments.label')} disabled={busy}
+                checked={values['stream-function-call-arguments'] === true}
+                onChange={(on) => set('stream-function-call-arguments', on)} />
+              <div className={styles.hint}>{t('vertex_arguments.hint')}</div>
+            </div>
+          )}
+          {networkSupported && (
+            <PoolEditor value={values['connection-pool']} inherited={inherited} disabled={busy}
+              onChange={(pool) => set('connection-pool', pool)} />
+          )}
           {detail?.is_parent && (
             <section className={styles.section}>
               <strong>{t('api_credentials.channel_keys')}</strong>
@@ -447,6 +471,18 @@ export function ProviderCredentialEditor({
                 disabled={busy}
               />
             </div>
+            {nanoBanana && (kind === 'gemini' || kind === 'vertex') && (
+              <div className={styles.toolbar}>
+                <Button variant="secondary" size="sm" disabled={busy || models.some((m) => m.name === 'gemini-nano-banana-3')}
+                  onClick={() => setValues((current) => ({
+                    ...current, 'models-mode': 'selected',
+                    models: [...models.filter((m) => String(m.name ?? '').trim()), { name: 'gemini-nano-banana-3' }],
+                  }))}>
+                  {t('nano_banana.add')}
+                </Button>
+                <span className={styles.hint}>{t('nano_banana.hint')}</span>
+              </div>
+            )}
             <ModelInputList
               showThinking={kind === 'codex' && workModesSupported}
               showCompatibility={kind === 'codex' && workModesSupported}

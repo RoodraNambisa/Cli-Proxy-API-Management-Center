@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/Input';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { apiClient } from '@/services/api/client';
 import { useAuthStore, useConfigStore, useNotificationStore, useThemeStore } from '@/stores';
+import iconGemini from '@/assets/icons/gemini.svg';
+import { GoogleUltraClientEditor } from '@/features/googleUltra/GoogleUltraClientEditor';
 import { oauthApi, type OAuthProvider } from '@/services/api/oauth';
 import { authFilesApi } from '@/services/api/authFiles';
 import { vertexApi, type VertexImportResponse } from '@/services/api/vertex';
@@ -94,6 +96,13 @@ const PROVIDERS: {
     icon: iconClaude,
   },
   {
+    id: 'google-ultra',
+    titleKey: 'auth_login.google_ultra_oauth_title',
+    hintKey: 'auth_login.google_ultra_oauth_hint',
+    urlLabelKey: 'auth_login.google_ultra_oauth_url_label',
+    icon: iconGemini,
+  },
+  {
     id: 'antigravity',
     titleKey: 'auth_login.antigravity_oauth_title',
     hintKey: 'auth_login.antigravity_oauth_hint',
@@ -116,7 +125,7 @@ const PROVIDERS: {
   },
 ];
 
-const CALLBACK_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity'];
+const CALLBACK_SUPPORTED: OAuthProvider[] = ['codex', 'anthropic', 'antigravity', 'google-ultra'];
 const SUCCESS_RESET_DELAY_MS = 5000;
 const getProviderI18nPrefix = (provider: OAuthProvider) => provider.replace('-', '_');
 const getAuthKey = (provider: OAuthProvider, suffix: string) =>
@@ -143,6 +152,9 @@ function OAuthLoginPage() {
   const loginProxySupported = useConfigStore(state => state.config?.raw?.['oauth-login-proxy-supported'] === true);
   const mounted = useRef(false);
   const { t } = useTranslation();
+  const rawConfig = useConfigStore((state) => state.config?.raw);
+  const ultraSupported = rawConfig?.['google-ultra-supported'] === true;
+  const ultraReady = rawConfig?.['google-ultra-configured'] === true;
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedProvider = searchParams.get('provider')?.trim().toLowerCase();
@@ -203,7 +215,7 @@ function OAuthLoginPage() {
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [requestedProvider]);
+  }, [requestedProvider, ultraSupported]);
 
   const updateProviderState = (provider: OAuthProvider, next: Partial<ProviderState>) => {
     setStates((prev) => ({
@@ -267,7 +279,7 @@ function OAuthLoginPage() {
       remainingSeconds: undefined,
       cancelling: false,
     });
-    if (provider === 'xai') {
+    if (provider === 'xai' || provider === 'google-ultra') {
       void authFilesApi.list().catch(() => {});
     }
     successResetTimers.current[provider] = window.setTimeout(() => {
@@ -315,8 +327,8 @@ function OAuthLoginPage() {
         return;
       }
 
-      failProviderAuth(provider, t('auth_login.xai_oauth_timeout'), { cancelPending: true });
-      showNotification(t('auth_login.xai_oauth_timeout'), 'error');
+      failProviderAuth(provider, t(getAuthKey(provider, 'oauth_timeout')), { cancelPending: true });
+      showNotification(t(getAuthKey(provider, 'oauth_timeout')), 'error');
     }, 1000);
   };
 
@@ -326,6 +338,7 @@ function OAuthLoginPage() {
       try {
         const res = await oauthApi.getAuthStatus(state,connection);
         if (!mounted.current || pollingTimers.current[provider] !== timer) return;
+        if (provider === 'google-ultra' && activeSessions.current[provider] !== state) return;
         if (res.status === 'ok') {
           completeProviderAuth(provider);
           showNotification(t(getAuthKey(provider, 'oauth_status_success')), 'success');
@@ -339,6 +352,7 @@ function OAuthLoginPage() {
         }
       } catch (err: unknown) {
         if (!mounted.current || pollingTimers.current[provider] !== timer) return;
+        if (provider === 'google-ultra' && activeSessions.current[provider] !== state) return;
         const message = getErrorMessage(err) || t(getAuthKey(provider, 'oauth_polling_error'));
         failProviderAuth(provider, message, { cancelPending: true });
         showNotification(`${t(getAuthKey(provider, 'oauth_polling_error'))} ${message}`, 'error');
@@ -376,7 +390,7 @@ function OAuthLoginPage() {
     try {
       const res = await oauthApi.startAuth(provider, provider === 'xai' ? xaiFlow : undefined,proxy,connection);
       if (!mounted.current) {
-        if (res.state && (proxy || provider === 'xai')) void oauthApi.cancelAuth(res.state, connection).catch(()=>{});
+        if (res.state && (proxy || provider === 'xai' || provider === 'google-ultra')) void oauthApi.cancelAuth(res.state, connection).catch(()=>{});
         return;
       }
       if (!res.state) {
@@ -391,7 +405,7 @@ function OAuthLoginPage() {
         showNotification(message, 'error');
         return;
       }
-      if (provider === 'xai' || proxy) {
+      if (provider === 'xai' || provider === 'google-ultra' || proxy) {
         activeSessions.current[provider] = res.state;
       }
       updateProviderState(provider, {
@@ -402,8 +416,8 @@ function OAuthLoginPage() {
         flow: res.flow,
         userCode: typeof res.user_code === 'string' ? res.user_code.trim() : undefined,
       });
-      if (provider === 'xai') {
-        window.open(res.url, '_blank', 'noopener,noreferrer');
+      if (provider === 'xai' || provider === 'google-ultra') {
+        if (provider === 'xai') window.open(res.url, '_blank', 'noopener,noreferrer');
         startCountdown(provider, res.state, res.expires_in);
       }
       startPolling(provider, res.state);
@@ -561,6 +575,7 @@ function OAuthLoginPage() {
 
       <div className={styles.content}>
         {PROVIDERS.map((provider) => {
+          if (provider.id === 'google-ultra' && !ultraSupported) return null;
           const state = states[provider.id] || {};
           const canSubmitCallback = (CALLBACK_SUPPORTED.includes(provider.id) || (provider.id === 'xai' && state.flow === 'pkce')) && Boolean(state.url);
           const loginButtonLabel =
@@ -593,7 +608,8 @@ function OAuthLoginPage() {
                   </span>
                 }
                 extra={
-                  <Button onClick={() => startAuth(provider.id)} loading={state.polling}>
+                  <Button onClick={() => startAuth(provider.id)} loading={state.polling}
+                    disabled={provider.id === 'google-ultra' && !ultraReady}>
                     {loginButtonLabel}
                   </Button>
                 }
@@ -613,6 +629,10 @@ function OAuthLoginPage() {
                         onChange={saveProxy => updateProviderState(provider.id,{saveProxy})}/>
                     </details>
                   )}
+                  {provider.id === 'google-ultra' && (
+                    <GoogleUltraClientEditor configured={ultraReady} disabled={state.polling}
+                      settings={rawConfig?.['google-ultra']} />
+                  )}
                   {provider.id === 'xai' && <Select ariaLabel={t('config_management.grok.login_flow')} value={xaiFlow} disabled={state.polling} onChange={(value) => setXaiFlow(value as 'device' | 'pkce')} options={[{value: 'device', label: t('config_management.grok.device')}, {value: 'pkce', label: t('config_management.grok.pkce')}]} />}
                   {provider.id === 'xai' && state.flow === 'pkce' && state.status === 'waiting' && <p className={styles.cardHint}>{t('config_management.grok.pkce_hint')} {typeof state.remainingSeconds === 'number' && formatCountdown(state.remainingSeconds)}</p>}
                   {state.url && (
@@ -630,14 +650,14 @@ function OAuthLoginPage() {
                         >
                           {t(getAuthKey(provider.id, 'open_link'))}
                         </Button>
-                        {(provider.id === 'xai' || state.proxied) && state.status === 'waiting' && (
+                        {(provider.id === 'xai' || provider.id === 'google-ultra' || state.proxied) && state.status === 'waiting' && (
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => void cancelAuth(provider.id)}
                             loading={state.cancelling}
                           >
-                            {t(provider.id === 'xai' ? 'auth_login.xai_oauth_cancel' : 'common.cancel')}
+                            {t(provider.id === 'xai' || provider.id === 'google-ultra' ? getAuthKey(provider.id,'oauth_cancel') : 'common.cancel')}
                           </Button>
                         )}
                       </div>

@@ -2,6 +2,8 @@ import { ChatGptWebImageRefill } from '@/features/chatgptWeb/components/ChatGptW
 import { ChatGptWebImageAggregation } from '@/features/chatgptWeb/components/ChatGptWebImageAggregation';
 import { ChatGptWebGIFAspectRatio } from '@/features/chatgptWeb/components/ChatGptWebGIFAspectRatio';
 import { ChatGptWebImageFormatsEditor } from '@/features/chatgptWeb/components/ChatGptWebImageFormatsEditor';
+import { NetworkSettingsEditor } from '@/features/network/NetworkSettingsEditor';
+import { useNetworkSupport, useOpenAIVideoSupport } from '@/features/network/useNetworkSupport';
 import { CodexIdentityEditor, useCodexIdentitySupport } from '@/features/codexIdentity/CodexIdentityEditor';
 import trafficStyles from '@/features/traffic/Traffic.module.scss';
 import { QueueFields } from '@/features/traffic/QueueFields';
@@ -1108,6 +1110,8 @@ export function VisualConfigEditor({
   const streamTimeoutSupported = useConfigStore(
     (state) => typeof state.config?.codex?.streamBootstrapTimeout === 'string'
   );
+  const networkSupported = useNetworkSupport();
+  const videosSupported = useOpenAIVideoSupport();
   const codexIdentitySupported = useCodexIdentitySupport();
   const clientRaw = useConfigStore((state) => state.config?.raw);
   const showReplacements = clientRaw?.['payload-replace-supported'] === true;
@@ -1805,6 +1809,7 @@ export function VisualConfigEditor({
       'global-credentials': authModelExclusionsErrorCount + countErrors(['oauthSettings']),
       'global-network':
         countErrors([
+          'network',
           'requestRetry',
           'maxRetryCredentials',
           'maxRetryInterval',
@@ -1891,7 +1896,7 @@ export function VisualConfigEditor({
           'chatgptWebImageBootstrapRetries',
           'chatgptWebImageMemoryFinalizerConcurrency',
         ]),
-      'provider-grok': 0,
+      'provider-grok': countErrors(['videoBindingTTL']),
       'advanced-payload': hasPayloadValidationErrors ? 1 : 0,
     }),
     [
@@ -2007,6 +2012,8 @@ export function VisualConfigEditor({
       if (item.id === 'config-codex-apply-patch' && !showApplyPatch) return [];
       if (item.id === 'config-codex-session-instructions' && !showSessionInstructions) return [];
       if (item.id === 'config-codex-search-cache' && !showSearchCache) return [];
+      if (item.id === 'config-network-settings' && !networkSupported) return [];
+      if (item.id === 'config-grok-videos' && !videosSupported) return [];
       const page = pageMap.get(item.pageId);
       if (!page) return [];
       const label = t(item.labelKey);
@@ -2021,7 +2028,7 @@ export function VisualConfigEditor({
     })
       .sort((a, b) => a.rank - b.rank || (a.rank === 3 ? b.yamlKey.length - a.yamlKey.length : 0))
       .slice(0, 12);
-  }, [normalizedConfigSearchQuery, pages, steeringSupported, streamTimeoutSupported, t, showReplacements, showToolSearch, showApplyPatch, showSearchCache, showSessionInstructions]);
+  }, [normalizedConfigSearchQuery, pages, networkSupported, videosSupported, steeringSupported, streamTimeoutSupported, t, showReplacements, showToolSearch, showApplyPatch, showSearchCache, showSessionInstructions]);
 
   const mobilePageOptions = pages.map((page) => {
     const status = [
@@ -3228,6 +3235,19 @@ export function VisualConfigEditor({
               className={styles.providerHub}
               hidden={activePageId !== 'provider-grok'}
             >
+              {videosSupported && (
+                <SettingsDisclosure
+                  id="config-grok-videos" title={t('openai_videos.title')}
+                  description={t('openai_videos.description')} focusTarget={focusTarget}
+                  dirty={hasDirtyConfigField(dirtyFields, ['videoBindingTTL'])}
+                  errorCount={countErrors(['videoBindingTTL'])}
+                >
+                  <Input label={t('openai_videos.ttl')} hint={t('openai_videos.hint')}
+                    placeholder="3h" disabled={disabled} value={values.videoBindingTTL}
+                    error={getValidationMessage(t, validationErrors?.videoBindingTTL)}
+                    onChange={(event) => onChange({ videoBindingTTL: event.target.value })} />
+                </SettingsDisclosure>
+              )}
               <SettingsDisclosure
                 id="config-grok-auth"
                 title={t('config_management.grok.login_diagnostics')}
@@ -4112,6 +4132,10 @@ export function VisualConfigEditor({
             >
               <SectionStack>
                 <PageGroup active={activePageId === 'global-network'}>
+                  {networkSupported && (
+                    <NetworkSettingsEditor value={values.network} onChange={(network) => onChange({ network })}
+                      disabled={disabled} dirty={hasDirtyConfigField(dirtyFields, ['network'])} focusTarget={focusTarget} />
+                  )}
                   <SettingsDisclosure
                     id="config-network-proxy"
                     title={t('config_management.settings_center.disclosures.proxy.title')}
@@ -5603,7 +5627,7 @@ export function VisualConfigEditor({
                       <div id="config-codex-request-compression">
                         <ToggleRow
                           title={t('config_management.visual.sections.network.codex_upstream_request_compression')}
-                          description={t('config_management.visual.sections.network.codex_upstream_request_compression_desc')}
+                          description={t(networkSupported ? 'network_settings.request_hint' : 'config_management.visual.sections.network.codex_upstream_request_compression_desc')}
                           checked={values.codexUpstreamRequestCompression === 'zstd'}
                           disabled={disabled}
                           onChange={(enabled) => onChange({ codexUpstreamRequestCompression: enabled ? 'zstd' : 'off' })}

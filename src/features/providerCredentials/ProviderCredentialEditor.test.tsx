@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   discover: vi.fn(),
 }));
+vi.mock('@/stores/useConfigStore', () => ({useConfigStore: (select: (state: unknown) => unknown) =>
+  select({ config: { raw: { 'gemini-nano-banana-3-supported': true, 'vertex-stream-function-call-arguments-supported':true } } })}));
+vi.mock('@/features/network/useNetworkSupport', () => ({ useNetworkSupport: () => true }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/services/api/client', () => ({
   apiClient: { captureConnection: () => ({ apiBase: 'fixture' }) },
@@ -160,4 +163,44 @@ it.each([
   render(<ProviderCredentialEditor onClose={vi.fn()} onSaved={vi.fn()} />);
   fireEvent.click(screen.getByText('api_credentials.fetch_models'));
   expect((await screen.findByRole('alert')).textContent).toBe(label);
+});
+
+it('saves the pool override without changing the credential revision or key', async () => {
+  mocks.get.mockResolvedValue({
+    ...fixture,
+    values: { ...fixture.values, 'connection-pool': { enabled: true, 'idle-conn-timeout': '90s' } },
+  });
+  render(<ProviderCredentialEditor id="stable-id" onClose={vi.fn()} onSaved={vi.fn()} />);
+  fireEvent.change(await screen.findByLabelText('network_settings.count'), {
+    target: { value: '0' },
+  });
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  expect(mocks.save.mock.calls[0][0].revision).toBe('version-a');
+  expect(mocks.save.mock.calls[0][1]['connection-pool']).toEqual({
+    enabled: true,
+    'idle-conn-timeout': '90s',
+    'max-idle-conns-per-host': 0,
+  });
+});
+
+it('adds Nano Banana 3 once to a Gemini selection while preserving existing aliases', async () => {
+  mocks.get.mockResolvedValue({ ...fixture, kind: 'gemini' });
+  render(<ProviderCredentialEditor id="stable-id" onClose={vi.fn()} onSaved={vi.fn()} />);
+  fireEvent.click(await screen.findByText('nano_banana.add'));
+  expect(screen.getByText('nano_banana.add').closest('button')?.disabled).toBe(true);
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  expect(mocks.save.mock.calls[0][1].models).toEqual([
+    {name:'upstream',alias:'public'}, {name:'gemini-nano-banana-3'},
+  ]);
+});
+
+it('persists the Vertex streaming arguments switch only on Vertex credentials', async () => {
+  mocks.get.mockResolvedValue({ ...fixture, kind: 'vertex' });
+  render(<ProviderCredentialEditor id="stable-id" onClose={vi.fn()} onSaved={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('checkbox',{name:'vertex_arguments.label'}));
+  fireEvent.click(screen.getByText('common.save'));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  expect(mocks.save.mock.calls[0][1]['stream-function-call-arguments']).toBe(true);
 });

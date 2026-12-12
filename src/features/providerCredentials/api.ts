@@ -12,6 +12,7 @@ export type ProviderKind =
 export type CredentialValues = Record<string, unknown> & {
   models?: Record<string, unknown>[] | null;
   priority?: number | null;
+  'connection-pool'?: import('@/features/network/settings').PoolSettings | null;
 };
 export type CredentialDetail = {
   keys?: { id: string; name: string; disabled: boolean }[];
