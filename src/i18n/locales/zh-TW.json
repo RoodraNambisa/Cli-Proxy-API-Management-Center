@@ -1,4 +1,27 @@
 {
+  "credential_desk": {
+    "with_message": "有狀態訊息",
+    "with_message_hint": "依狀態訊息是否為空篩選，包含正常訊息。",
+    "delete_selected": "確定刪除選取的 {{count}} 筆憑證嗎？其中包含 {{api}} 筆 API 設定。此操作無法復原。",
+    "delete_impact": "保留 {{keep}} 個來源，刪除 {{files}} 個已選檔案和 {{api}} 筆 API 設定，另刪 {{extra}} 個關聯副本。",
+    "all_copies_selected": "已選取 {{count}} 個來源的全部副本，這些來源也會被刪除。",
+    "confirm_delete": "確認刪除",
+    "irreversible": "此操作無法復原。",
+    "name": "名稱",
+    "search": "搜尋名稱、電子郵件或錯誤，支援 *",
+    "provider": "供應商",
+    "filters": "篩選",
+    "clear": "清除篩選",
+    "problem": "異常",
+    "cooldown": "冷卻中",
+    "refresh": "重新整理清單",
+    "list": "清單",
+    "regular": "卡片",
+    "compact": "精簡",
+    "select": "選取 {{name}}",
+    "batch": "更多批次操作",
+    "delete_matching": "確定刪除篩選出的 {{count}} 筆憑證嗎？其中包含 {{api}} 筆 API 設定。此操作無法復原。"
+  },
   "usage_workspace": {
     "cost_window": "費用僅統計 {{from}} 至 {{to}}，請求與 Token 仍按所選範圍統計。",
     "cost_truncated": "費用僅涵蓋部分時段，請求與 Token 仍按所選範圍統計。",

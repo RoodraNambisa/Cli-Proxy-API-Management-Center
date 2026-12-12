@@ -17,12 +17,27 @@ type Page = { enabled: boolean; items: Binding[]; total: number };
 const endpoint = '/routing/session-bindings';
 const size = 10;
 
-export function SessionBindings({ disabled, index }: { disabled: boolean; index?: string }) {
+export function SessionBindings({
+  disabled,
+  index,
+  menuItem,
+}: {
+  disabled: boolean;
+  index?: string;
+  menuItem?: boolean;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="secondary" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
+      <Button
+        role={menuItem ? 'menuitem' : undefined}
+        tabIndex={menuItem ? -1 : undefined}
+        variant="secondary"
+        size="sm"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
         {t('route_policy.bindings')}
       </Button>
       {open && <BindingList index={index} close={() => setOpen(false)} />}

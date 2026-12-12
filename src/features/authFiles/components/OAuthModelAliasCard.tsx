@@ -24,7 +24,12 @@ export type OAuthModelAliasCardProps = {
   allProviderModels: Record<string, AuthFileModelItem[]>;
   onUpdate: (provider: string, sourceModel: string, newAlias: string) => Promise<void>;
   onDeleteLink: (provider: string, sourceModel: string, alias: string) => void;
-  onToggleFork: (provider: string, sourceModel: string, alias: string, fork: boolean) => Promise<void>;
+  onToggleFork: (
+    provider: string,
+    sourceModel: string,
+    alias: string,
+    fork: boolean
+  ) => Promise<void>;
   onRenameAlias: (oldAlias: string, newAlias: string) => Promise<void>;
   onDeleteAlias: (aliasName: string) => void;
 };
@@ -46,33 +51,48 @@ export function OAuthModelAliasCard(props: OAuthModelAliasCardProps) {
     onDeleteLink,
     onToggleFork,
     onRenameAlias,
-    onDeleteAlias
+    onDeleteAlias,
   } = props;
 
+  const entries = Object.entries(modelAlias);
+  const hasRules = !modelAliasError && entries.length > 0;
   return (
     <Card
-      title={t('oauth_model_alias.title')}
+      className={styles.oauthRules}
+      collapsible={hasRules}
+      defaultOpen={false}
+      title={
+        <>
+          {t('oauth_model_alias.title')}
+          {hasRules && <span className={styles.countBadge}>{entries.length}</span>}
+        </>
+      }
       extra={
         <div className={styles.cardExtraButtons}>
-          <div className={styles.viewModeSwitch}>
-            <Button
-              variant={viewMode === 'list' ? 'secondary' : 'ghost'}
-              size="sm"
-              onClick={() => onViewModeChange('list')}
-              disabled={disableControls || modelAliasError === 'unsupported'}
-            >
-              {t('oauth_model_alias.view_mode_list')}
-            </Button>
-            <Button
-              variant={viewMode === 'diagram' ? 'secondary' : 'ghost'}
-              size="sm"
-              onClick={() => onViewModeChange('diagram')}
-              disabled={disableControls || modelAliasError === 'unsupported'}
-            >
-              {t('oauth_model_alias.view_mode_diagram')}
-            </Button>
-          </div>
+          {hasRules && (
+            <div className={styles.viewModeSwitch}>
+              <Button
+                variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+                size="sm"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => onViewModeChange('list')}
+                disabled={disableControls || modelAliasError === 'unsupported'}
+              >
+                {t('oauth_model_alias.view_mode_list')}
+              </Button>
+              <Button
+                variant={viewMode === 'diagram' ? 'secondary' : 'ghost'}
+                size="sm"
+                aria-pressed={viewMode === 'diagram'}
+                onClick={() => onViewModeChange('diagram')}
+                disabled={disableControls || modelAliasError === 'unsupported'}
+              >
+                {t('oauth_model_alias.view_mode_diagram')}
+              </Button>
+            </div>
+          )}
           <Button
+            variant="secondary"
             size="sm"
             onClick={onAdd}
             disabled={disableControls || modelAliasError === 'unsupported'}
@@ -87,44 +107,38 @@ export function OAuthModelAliasCard(props: OAuthModelAliasCardProps) {
           title={t('oauth_model_alias.upgrade_required_title')}
           description={t('oauth_model_alias.upgrade_required_desc')}
         />
-      ) : viewMode === 'diagram' ? (
-        Object.keys(modelAlias).length === 0 ? (
-          <EmptyState title={t('oauth_model_alias.list_empty_all')} />
-        ) : (
-          <div className={styles.aliasChartSection}>
-            <div className={styles.aliasChartHeader}>
-              <h4 className={styles.aliasChartTitle}>{t('oauth_model_alias.chart_title')}</h4>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => diagramRef.current?.collapseAll()}
-                disabled={disableControls || modelAliasError === 'unsupported'}
-                title={t('oauth_model_alias.diagram_collapse')}
-                aria-label={t('oauth_model_alias.diagram_collapse')}
-              >
-                <IconChevronUp size={16} />
-              </Button>
-            </div>
-            <ModelMappingDiagram
-              ref={diagramRef}
-              modelAlias={modelAlias}
-              allProviderModels={allProviderModels}
-              onUpdate={onUpdate}
-              onDeleteLink={onDeleteLink}
-              onToggleFork={onToggleFork}
-              onRenameAlias={onRenameAlias}
-              onDeleteAlias={onDeleteAlias}
-              onEditProvider={onEditProvider}
-              onDeleteProvider={onDeleteProvider}
-              className={styles.aliasChart}
-            />
+      ) : !hasRules ? null : viewMode === 'diagram' ? (
+        <div className={styles.aliasChartSection}>
+          <div className={styles.aliasChartHeader}>
+            <h4 className={styles.aliasChartTitle}>{t('oauth_model_alias.chart_title')}</h4>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => diagramRef.current?.collapseAll()}
+              disabled={disableControls || modelAliasError === 'unsupported'}
+              title={t('oauth_model_alias.diagram_collapse')}
+              aria-label={t('oauth_model_alias.diagram_collapse')}
+            >
+              <IconChevronUp size={16} />
+            </Button>
           </div>
-        )
-      ) : Object.keys(modelAlias).length === 0 ? (
-        <EmptyState title={t('oauth_model_alias.list_empty_all')} />
+          <ModelMappingDiagram
+            ref={diagramRef}
+            modelAlias={modelAlias}
+            allProviderModels={allProviderModels}
+            onUpdate={onUpdate}
+            onDeleteLink={onDeleteLink}
+            onToggleFork={onToggleFork}
+            onRenameAlias={onRenameAlias}
+            onDeleteAlias={onDeleteAlias}
+            onEditProvider={onEditProvider}
+            onDeleteProvider={onDeleteProvider}
+            className={styles.aliasChart}
+          />
+        </div>
       ) : (
         <div className={styles.excludedList}>
-          {Object.entries(modelAlias).map(([provider, mappings]) => (
+          {entries.map(([provider, mappings]) => (
             <div key={provider} className={styles.excludedItem}>
               <div className={styles.excludedInfo}>
                 <div className={styles.excludedProvider}>{provider}</div>
@@ -149,4 +163,3 @@ export function OAuthModelAliasCard(props: OAuthModelAliasCardProps) {
     </Card>
   );
 }
-

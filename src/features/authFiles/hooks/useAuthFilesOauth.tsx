@@ -74,8 +74,9 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
     return Array.from(providers);
   }, [files, modelAlias]);
 
+  const hasAliases = Object.keys(modelAlias).length > 0;
   useEffect(() => {
-    if (viewMode !== 'diagram') return;
+    if (viewMode !== 'diagram' || !hasAliases) return;
 
     let cancelled = false;
 
@@ -113,7 +114,7 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
     return () => {
       cancelled = true;
     };
-  }, [providerList, viewMode]);
+  }, [hasAliases, providerList, viewMode]);
 
   const loadExcluded = useCallback(async () => {
     try {

@@ -19,11 +19,26 @@ export function OAuthExcludedCard(props: OAuthExcludedCardProps) {
   const { t } = useTranslation();
   const { disableControls, excludedError, excluded, onAdd, onEdit, onDelete } = props;
 
+  const entries = Object.entries(excluded);
+  const hasRules = !excludedError && entries.length > 0;
   return (
     <Card
-      title={t('oauth_excluded.title')}
+      className={styles.oauthRules}
+      collapsible={hasRules}
+      defaultOpen={false}
+      title={
+        <>
+          {t('oauth_excluded.title')}
+          {hasRules && <span className={styles.countBadge}>{entries.length}</span>}
+        </>
+      }
       extra={
-        <Button size="sm" onClick={onAdd} disabled={disableControls || excludedError === 'unsupported'}>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onAdd}
+          disabled={disableControls || excludedError === 'unsupported'}
+        >
           {t('oauth_excluded.add')}
         </Button>
       }
@@ -33,11 +48,9 @@ export function OAuthExcludedCard(props: OAuthExcludedCardProps) {
           title={t('oauth_excluded.upgrade_required_title')}
           description={t('oauth_excluded.upgrade_required_desc')}
         />
-      ) : Object.keys(excluded).length === 0 ? (
-        <EmptyState title={t('oauth_excluded.list_empty_all')} />
-      ) : (
+      ) : hasRules ? (
         <div className={styles.excludedList}>
-          {Object.entries(excluded).map(([provider, models]) => (
+          {entries.map(([provider, models]) => (
             <div key={provider} className={styles.excludedItem}>
               <div className={styles.excludedInfo}>
                 <div className={styles.excludedProvider}>{provider}</div>
@@ -58,8 +71,7 @@ export function OAuthExcludedCard(props: OAuthExcludedCardProps) {
             </div>
           ))}
         </div>
-      )}
+      ) : null}
     </Card>
   );
 }
-

@@ -1,4 +1,27 @@
 {
+  "credential_desk": {
+    "with_message": "有状态消息",
+    "with_message_hint": "按状态消息是否非空筛选，包含正常消息。",
+    "delete_selected": "确定删除选中的 {{count}} 项凭证吗？其中包含 {{api}} 项 API 配置。此操作无法撤销。",
+    "delete_impact": "保留 {{keep}} 个来源，删除 {{files}} 个已选文件和 {{api}} 项 API 配置，另删 {{extra}} 个关联副本。",
+    "all_copies_selected": "已选中 {{count}} 个来源的全部副本，这些来源也会被删除。",
+    "confirm_delete": "确认删除",
+    "irreversible": "此操作无法撤销。",
+    "name": "名称",
+    "search": "搜索名称、邮箱或错误，支持 *",
+    "provider": "提供方",
+    "filters": "筛选",
+    "clear": "清空筛选",
+    "problem": "异常",
+    "cooldown": "冷却中",
+    "refresh": "刷新列表",
+    "list": "列表",
+    "regular": "卡片",
+    "compact": "简略",
+    "select": "选择 {{name}}",
+    "batch": "更多批量操作",
+    "delete_matching": "确定删除筛选出的 {{count}} 项凭证吗？其中包含 {{api}} 项 API 配置。此操作无法撤销。"
+  },
   "usage_workspace": {
     "cost_window": "费用仅统计 {{from}} 至 {{to}}，请求和 Token 仍按所选范围统计。",
     "cost_truncated": "费用仅覆盖部分时段，请求和 Token 仍按所选范围统计。",

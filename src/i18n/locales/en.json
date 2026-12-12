@@ -1,4 +1,27 @@
 {
+  "credential_desk": {
+    "with_message": "With status message",
+    "with_message_hint": "Include any nonempty status message, including healthy states.",
+    "delete_selected": "Delete {{count}} selected credentials, including {{api}} API configurations? This cannot be undone.",
+    "delete_impact": "Keep {{keep}} sources. Delete {{files}} selected files, {{api}} API configurations and {{extra}} additional linked copies.",
+    "all_copies_selected": "All copies of {{count}} sources are selected. Those sources will also be deleted.",
+    "confirm_delete": "Confirm deletion",
+    "irreversible": "This cannot be undone.",
+    "name": "Name",
+    "search": "Search names, emails or errors · *",
+    "provider": "Provider",
+    "filters": "Filters",
+    "clear": "Clear filters",
+    "problem": "Issues",
+    "cooldown": "Cooling down",
+    "refresh": "Refresh list",
+    "list": "List",
+    "regular": "Cards",
+    "compact": "Compact",
+    "select": "Select {{name}}",
+    "batch": "More batch actions",
+    "delete_matching": "Delete {{count}} matching credentials, including {{api}} API configurations? This cannot be undone."
+  },
   "usage_workspace": {
     "cost_window": "Costs cover only {{from}} to {{to}}. Requests and tokens cover the selected range.",
     "cost_truncated": "Costs cover only part of the selected range. Requests and tokens cover the full range.",
