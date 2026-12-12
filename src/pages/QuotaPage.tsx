@@ -1,14 +1,14 @@
-/**
- * Quota management page - coordinates the three quota sections.
- */
-
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import { useAuthStore } from '@/stores';
-import { authFilesApi, configFileApi } from '@/services/api';
+import { useAuthStore, useQuotaStore } from '@/stores';
+import { authFilesApi } from '@/services/api';
+import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
+import { IconChartLine, IconSearch, IconX } from '@/components/ui/icons';
 import {
   QuotaSection,
   ANTIGRAVITY_CONFIG,
@@ -16,122 +16,262 @@ import {
   CODEX_CONFIG,
   KIMI_CONFIG,
   XAI_CONFIG,
+  type QuotaConfig,
 } from '@/components/quota';
+import type { QuotaStatusState } from '@/components/quota/QuotaCard';
+import type { QuotaSectionProps } from '@/components/quota/QuotaSection';
+import { matchesQuotaSearch } from '@/features/quota/quotaSearch';
 import type { AuthFileItem } from '@/types';
 import styles from './QuotaPage.module.scss';
 
-export function QuotaPage() {
-  const { t } = useTranslation();
-  const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const [searchParams] = useSearchParams();
-  const requestedProvider = searchParams.get('provider')?.trim().toLowerCase();
+function quotaProvider<State extends QuotaStatusState, Data, Reset>(
+  config: QuotaConfig<State, Data, Reset>
+) {
+  return {
+    type: config.type,
+    i18nPrefix: config.i18nPrefix,
+    filter: config.filterFn,
+    Section: (props: QuotaSectionProps) => <QuotaSection config={config} {...props} />,
+  };
+}
 
+const providers = [
+  quotaProvider(CLAUDE_CONFIG),
+  quotaProvider(ANTIGRAVITY_CONFIG),
+  quotaProvider(CODEX_CONFIG),
+  quotaProvider(KIMI_CONFIG),
+  quotaProvider(XAI_CONFIG),
+];
+
+export function QuotaPage() {
+  const generation = useQuotaStore((state) => state.generation);
+  return <QuotaWorkspace key={generation} />;
+}
+
+function QuotaWorkspace() {
+  const { t } = useTranslation();
+  const current = usePageTransitionLayer()?.isCurrentLayer ?? true;
+  const connected = useAuthStore((state) => state.connectionStatus === 'connected');
+  const reconcileFiles = useQuotaStore((state) => state.reconcileFiles);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = searchParams.get('provider')?.trim().toLowerCase();
+  const provider = requested === 'grok' || requested === 'x-ai' ? 'xai' : requested;
+  const selected = providers.find(({ type }) => type === provider);
   const [files, setFiles] = useState<AuthFileItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const pending = useRef<AbortController | null>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const initialProvider = useRef(selected?.type);
+  const selectedGroup = useRef<HTMLDivElement>(null);
+  const enabled = current && connected;
 
-  const disableControls = connectionStatus !== 'connected';
-
-  const loadConfig = useCallback(async () => {
-    try {
-      await configFileApi.fetchConfigYaml();
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : t('notification.refresh_failed');
-      setError((prev) => prev || errorMessage);
-    }
-  }, [t]);
-
-  const loadFiles = useCallback(async () => {
+  const refreshFiles = useCallback(async () => {
+    if (!enabled) return;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
     setLoading(true);
     setError('');
+    const message = (reason: unknown) =>
+      reason instanceof Error ? reason.message : t('notification.refresh_failed');
     try {
-      const data = await authFilesApi.list();
-      setFiles(data?.files || []);
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : t('notification.refresh_failed');
-      setError(errorMessage);
+      const response = await authFilesApi.list(undefined, signal);
+      if (signal.aborted) return;
+      const latest = response.files ?? [];
+      reconcileFiles(latest.filter((file) => providers.some((entry) => entry.filter(file))));
+      setFiles(latest);
+      return latest;
+    } catch (reason) {
+      if (!signal.aborted) setError(message(reason));
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [t]);
+  }, [enabled, reconcileFiles, t]);
 
-  const handleHeaderRefresh = useCallback(async () => {
-    await Promise.all([loadConfig(), loadFiles()]);
-  }, [loadConfig, loadFiles]);
-
-  useHeaderRefresh(handleHeaderRefresh);
+  useHeaderRefresh(async () => {
+    await refreshFiles();
+  }, enabled);
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || !enabled) return;
+      setFiles([]);
+      void refreshFiles();
+    });
+    return () => {
+      cancelled = true;
+      pending.current?.abort();
+    };
+  }, [refreshFiles, enabled]);
 
   useEffect(() => {
-    loadFiles();
-    loadConfig();
-  }, [loadFiles, loadConfig]);
+    if (!enabled || loading || !initialProvider.current) return;
+    const target = selectedGroup.current;
+    initialProvider.current = undefined;
+    if (!target || target.hidden || searchRef.current?.contains(document.activeElement)) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'nearest' });
+  }, [enabled, loading]);
 
-  useEffect(() => {
-    if (requestedProvider !== 'xai' && requestedProvider !== 'grok') return undefined;
-    const timer = window.setTimeout(() => {
-      const target = document.getElementById('quota-provider-xai');
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
-    }, 80);
-    return () => window.clearTimeout(timer);
-  }, [requestedProvider]);
+  const selectProvider = (type?: string) => {
+    initialProvider.current = undefined;
+    const params = new URLSearchParams(searchParams);
+    if (type) params.set('provider', type);
+    else params.delete('provider');
+    setSearchParams(params, { replace: true });
+  };
+
+  // Only the matching subset changes during search. Each section keeps its full cache.
+  const groups = useMemo(
+    () =>
+      providers.map((entry) => ({
+        ...entry,
+        sectionFiles: files.filter(entry.filter),
+      })),
+    [files]
+  );
+  const term = search.trim().toLowerCase();
+  const results = useMemo(
+    () =>
+      groups.map((group) => ({
+        ...group,
+        visibleFiles: term
+          ? group.sectionFiles.filter((file) => matchesQuotaSearch(file, term, group.type))
+          : group.sectionFiles,
+      })),
+    [groups, term]
+  );
+  const total = results.reduce((count, group) => count + group.visibleFiles.length, 0);
+  const matches = selected
+    ? results.find(({ type }) => type === selected.type)?.visibleFiles.length
+    : total;
+
+  const clearSearch = () => {
+    setSearch('');
+    searchRef.current?.querySelector('input')?.focus();
+  };
 
   return (
     <div className={styles.container}>
-      <div className={styles.pageHeader}>
+      <header className={styles.pageHeader}>
         <h1 className={styles.pageTitle}>{t('quota_management.title')}</h1>
-        <p className={styles.description}>{t('quota_management.description')}</p>
-      </div>
-
-      <div className={styles.searchPanel}>
+        <Link to="/quota/codex-analytics">
+          <IconChartLine size={16} />
+          {t('quota_management.codex_analytics')}
+        </Link>
+      </header>
+      <div className={styles.searchPanel} ref={searchRef}>
         <Input
-          label={t('quota_management.search_label')}
+          aria-label={t('quota_management.search_label')}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing) clearSearch();
+          }}
           placeholder={t('quota_management.search_placeholder')}
           autoComplete="off"
+          rightElement={
+            search ? (
+              <button
+                type="button"
+                className={styles.searchClear}
+                aria-label={t('console_overview.clear_search')}
+                onClick={clearSearch}
+              >
+                <IconX size={16} />
+              </button>
+            ) : (
+              <IconSearch size={16} className={styles.searchIcon} />
+            )
+          }
         />
+        <div className={styles.filters} role="group" aria-label={t('nav.ai_providers')}>
+          <button type="button" aria-pressed={!selected} onClick={() => selectProvider()}>
+            {t('auth_files.filter_all')} <span>{total}</span>
+          </button>
+          {results.map(({ type, visibleFiles }) => (
+            <button
+              key={type}
+              type="button"
+              aria-pressed={selected?.type === type}
+              onClick={() => selectProvider(type)}
+            >
+              {t(`auth_files.filter_${type}`)} <span>{visibleFiles.length}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
-      {error && <div className={styles.errorBox}>{error}</div>}
-
-      <QuotaSection
-        config={CLAUDE_CONFIG}
-        files={files}
-        loading={loading}
-        disabled={disableControls}
-        searchTerm={search}
-      />
-      <QuotaSection
-        config={ANTIGRAVITY_CONFIG}
-        files={files}
-        loading={loading}
-        disabled={disableControls}
-        searchTerm={search}
-      />
-      <QuotaSection
-        config={CODEX_CONFIG}
-        files={files}
-        loading={loading}
-        disabled={disableControls}
-        searchTerm={search}
-      />
-      <QuotaSection
-        config={KIMI_CONFIG}
-        files={files}
-        loading={loading}
-        disabled={disableControls}
-        searchTerm={search}
-      />
-      <div id="quota-provider-xai" className={styles.providerAnchor} tabIndex={-1}>
-        <QuotaSection
-          config={XAI_CONFIG}
-          files={files}
-          loading={loading}
-          disabled={disableControls}
-          searchTerm={search}
-        />
+      {error && (
+        <div className={styles.errorBox} role="alert">
+          {error}
+          <Button variant="ghost" size="sm" disabled={!enabled || loading} onClick={refreshFiles}>
+            {t('common.refresh')}
+          </Button>
+        </div>
+      )}
+      <div className={styles.results} aria-busy={enabled && loading}>
+        {!connected ? (
+          <span role="status">{t('common.disconnected')}</span>
+        ) : loading && !files.length ? (
+          <span role="status">{t('common.loading')}</span>
+        ) : (
+          !matches &&
+          (!error || files.length > 0) && (
+            <EmptyState
+              title={
+                term
+                  ? t('quota_management.search_empty_title')
+                  : selected
+                    ? t(`${selected.i18nPrefix}.empty_title`)
+                    : t('console_overview.quota_empty')
+              }
+              description={!term && selected ? t(`${selected.i18nPrefix}.empty_desc`) : undefined}
+              action={
+                term ? (
+                  <Button variant="secondary" size="sm" onClick={clearSearch}>
+                    {t('console_overview.clear_search')}
+                  </Button>
+                ) : (
+                  <Link
+                    className="btn btn-secondary btn-sm"
+                    to={selected ? `/auth-files?provider=${selected.type}` : '/auth-files'}
+                  >
+                    {t('nav.auth_files')}
+                  </Link>
+                )
+              }
+            />
+          )
+        )}
+        {results.map(({ type, Section, sectionFiles, visibleFiles }) => (
+          <div
+            id={`quota-provider-${type}`}
+            key={type}
+            ref={selected?.type === type ? selectedGroup : undefined}
+            className={styles.providerAnchor}
+            hidden={
+              !connected ||
+              (selected !== undefined && selected.type !== type) ||
+              !visibleFiles.length
+            }
+            role="region"
+            aria-label={t(`auth_files.filter_${type}`)}
+            tabIndex={-1}
+          >
+            <Section
+              sectionFiles={sectionFiles}
+              visibleFiles={visibleFiles}
+              active={connected && (!selected || selected.type === type)}
+              loading={loading || !enabled}
+              disabled={!enabled}
+              refreshFiles={refreshFiles}
+            />
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -1,47 +1,60 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card } from '@/components/ui/Card';
+import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Input } from '@/components/ui/Input';
+import { matchesLiveFilters, useLiveQuery } from '@/features/logViewer/liveFilters';
+import { LogSearch } from '@/features/logViewer/LogSearch';
+import { LogFilterPanel } from '@/features/logViewer/LogFilterPanel';
 import { Modal } from '@/components/ui/Modal';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import {
   IconChevronDown,
   IconChevronUp,
-  IconCode,
   IconDownload,
-  IconEyeOff,
+  IconCopy,
   IconRefreshCw,
-  IconSearch,
   IconSlidersHorizontal,
-  IconTimer,
   IconTrash2,
-  IconX,
 } from '@/components/ui/icons';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
-import { logsApi } from '@/services/api/logs';
-import type { LiveLogEvent, LiveLogQuery } from '@/services/api/liveLogs';
+import { logsApi, type ErrorLogFile } from '@/services/api/logs';
+import type { LiveLogEvent } from '@/services/api/liveLogs';
 import { copyToClipboard } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
 import { MANAGEMENT_API_PREFIX } from '@/utils/constants';
 import { formatUnixTimestamp } from '@/utils/format';
-import { HTTP_METHODS, STATUS_GROUPS, resolveStatusGroup, type LogState } from './hooks/logTypes';
+import { resolveStatusGroup, type LogState, type ParsedLogLine } from './hooks/logTypes';
 import { parseLogLine, parseLiveLogEvent } from './hooks/logParsing';
 import { useLogCredentialNames } from './hooks/useLogCredentialNames';
-import { useLogFilters } from './hooks/useLogFilters';
+import { useLogFilters, emptyLiveFilters, liveFields } from './hooks/useLogFilters';
 import { useLiveLogs } from './hooks/useLiveLogs';
 import { isNearBottom, useLogScroller } from './hooks/useLogScroller';
 import { isTraceableRequestPath, useTraceResolver } from './hooks/useTraceResolver';
 import styles from './LogsPage.module.scss';
 
-interface ErrorLogItem {
-  name: string;
-  size?: number;
-  modified?: number;
+const isIssue = (line: ParsedLogLine) =>
+  line.level === 'warn' ||
+  line.level === 'error' ||
+  line.level === 'fatal' ||
+  line.level === 'panic' ||
+  (line.statusCode ?? 0) >= 400;
+
+function subscribeToVisibility(callback: () => void) {
+  document.addEventListener('visibilitychange', callback);
+  return () => document.removeEventListener('visibilitychange', callback);
 }
 
 // Render the latest 100 lines initially and expand when scrolling upward.
@@ -69,12 +82,18 @@ export function LogsPage() {
   const apiBase = useAuthStore((state) => state.apiBase);
   const managementAccessPath = useAuthStore((state) => state.managementAccessPath);
   const managementKey = useAuthStore((state) => state.managementKey);
-  const traceScopeKey = `${apiBase}::${managementAccessPath}::${managementKey}`;
+  const generation = useAuthStore((state) => state.connectionGeneration);
+  const traceScopeKey = JSON.stringify([apiBase, managementAccessPath, managementKey, generation]);
   const credentialNames = useLogCredentialNames(traceScopeKey, connectionStatus === 'connected');
   const config = useConfigStore((state) => state.config);
   const requestLogEnabled = config?.requestLog ?? false;
 
+  const current = usePageTransitionLayer()?.isCurrentLayer ?? true;
+  const visible = useSyncExternalStore(subscribeToVisibility, () => !document.hidden);
   const [activeTab, setActiveTab] = useState<TabType>('logs');
+  const logsActive = current && visible && activeTab === 'logs';
+  const [issuesOnly, setIssuesOnly] = useState(false);
+  const [fallbackPolling, setFallbackPolling] = useState(true);
   const [logState, setLogState] = useState<LogState>({ buffer: [], visibleFrom: 0 });
   const [liveEnabled, setLiveEnabled] = useLocalStorage('logsPage.liveEnabled', false);
   const [loading, setLoading] = useState(!liveEnabled);
@@ -82,23 +101,17 @@ export function LogsPage() {
   const [fileLogsUnavailable, setFileLogsUnavailable] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [livePaused, setLivePaused] = useState(false);
-  const [liveLevel, setLiveLevel] = useState('');
-  const [liveProvider, setLiveProvider] = useState('');
-  const [liveAuthIndex, setLiveAuthIndex] = useState('');
-  const [liveStage, setLiveStage] = useState('');
-  const [liveCode, setLiveCode] = useState('');
-  const [liveStatus, setLiveStatus] = useState('');
-  const [liveMethod, setLiveMethod] = useState('');
-  const [livePath, setLivePath] = useState('');
+  const [liveFilters, setLiveFilters] = useState(emptyLiveFilters);
+  const [errorQuery, setErrorQuery] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [hideManagementLogs, setHideManagementLogs] = useState(true);
   const [showRawLogs, setShowRawLogs] = useState(false);
   const [structuredFiltersExpanded, setStructuredFiltersExpanded] = useLocalStorage(
     'logsPage.structuredFiltersExpanded',
-    true
+    false
   );
-  const [errorLogs, setErrorLogs] = useState<ErrorLogItem[]>([]);
+  const [errorLogs, setErrorLogs] = useState<ErrorLogFile[]>([]);
   const [loadingErrors, setLoadingErrors] = useState(false);
   const [errorLogsError, setErrorLogsError] = useState('');
   const [requestLogId, setRequestLogId] = useState<string | null>(null);
@@ -118,9 +131,13 @@ export function LogsPage() {
     startY: number;
     fired: boolean;
   } | null>(null);
-  const logRequestInFlightRef = useRef(false);
+  const actionsRef = useRef<AbortController | null>(null);
+  const errorRequestRef = useRef<AbortController | null>(null);
+  const loadedSourceRef = useRef('');
+  const fileRequestRef = useRef<{ controller: AbortController; incremental: boolean } | null>(null);
   const pendingFullReloadRef = useRef(false);
-  const fileLoadGenerationRef = useRef(0);
+  const limitUnsupported = useRef(false);
+  const lastRead = useRef<Date | null>(null);
   const logSourceRef = useRef('');
 
   // Retain the latest timestamp for incremental file loading.
@@ -150,34 +167,14 @@ export function LogsPage() {
     latestTimestampRef.current = 0;
   }, []);
 
-  const liveQuery = useMemo<LiveLogQuery>(
-    () => ({
-      level: liveLevel,
-      contains: deferredSearchQuery.trim(),
-      provider: liveProvider,
-      authIndex: liveAuthIndex,
-      stage: liveStage,
-      code: liveCode,
-      status: /^\d{3}$/.test(liveStatus.trim()) ? liveStatus.trim() : undefined,
-      method: liveMethod,
-      path: livePath,
-      hideManagement: hideManagementLogs,
-    }),
-    [
-      deferredSearchQuery,
-      hideManagementLogs,
-      liveAuthIndex,
-      liveCode,
-      liveLevel,
-      liveMethod,
-      livePath,
-      liveProvider,
-      liveStage,
-      liveStatus,
-    ]
-  );
+  const {
+    query: liveQuery,
+    local: localQuery,
+    apply: applyLiveFilters,
+  } = useLiveQuery(liveFilters, deferredSearchQuery, hideManagementLogs);
   const live = useLiveLogs({
     enabled: liveEnabled,
+    active: logsActive,
     paused: livePaused,
     connected: connectionStatus === 'connected',
     scopeKey: traceScopeKey,
@@ -185,35 +182,39 @@ export function LogsPage() {
     onLine: appendLiveLine,
     onReset: resetLiveLines,
   });
-  const liveFallback = liveEnabled && live.state === 'fallback';
+  const liveFallback = live.usingFallback;
   const usingLiveLogs = liveEnabled && !liveFallback;
+  const filePolling = liveFallback ? fallbackPolling : autoRefresh;
   const fileLogsDisabled = config?.loggingToFile === false || fileLogsUnavailable;
   const clearDisplayOnly = usingLiveLogs || fileLogsDisabled;
   const logSourceKey = `${traceScopeKey}\u0000${usingLiveLogs}\u0000${fileLogsDisabled}`;
-  logSourceRef.current = logSourceKey;
+
+  const cancelFileRead = useCallback(() => {
+    const request = fileRequestRef.current;
+    if (request && !request.incremental) loadedSourceRef.current = '';
+    request?.controller.abort();
+    fileRequestRef.current = null;
+    pendingFullReloadRef.current = false;
+  }, []);
 
   const loadLogs = async (incremental = false) => {
-    if (connectionStatus !== 'connected' || usingLiveLogs || fileLogsDisabled) {
+    if (!logsActive || connectionStatus !== 'connected' || usingLiveLogs || fileLogsDisabled) {
       setLoading(false);
       return;
     }
 
-    if (logRequestInFlightRef.current) {
+    if (fileRequestRef.current) {
       if (!incremental) {
         pendingFullReloadRef.current = true;
       }
       return;
     }
 
-    logRequestInFlightRef.current = true;
-    const generation = fileLoadGenerationRef.current;
-    const isCurrentLoad = () =>
-      generation === fileLoadGenerationRef.current && logSourceRef.current === logSourceKey;
-
-    if (!incremental) {
-      setLoading(true);
-    }
-    setError('');
+    const controller = new AbortController();
+    fileRequestRef.current = { controller, incremental };
+    const { signal } = controller;
+    const isCurrentLoad = () => !signal.aborted && logSourceRef.current === logSourceKey;
+    if (!incremental) setLoading(true);
 
     try {
       const scrollerInstance = logScrollerRef.current;
@@ -223,19 +224,33 @@ export function LogsPage() {
         scrollerInstance?.requestScrollToBottom();
       }
 
-      const params =
-        incremental && latestTimestampRef.current > 0 ? { after: latestTimestampRef.current } : {};
-      const data = await logsApi.fetchLogs(params);
+      const after = incremental ? latestTimestampRef.current : 0;
+      const cursor = after > 0 ? { after } : {};
+      const params = limitUnsupported.current ? cursor : { ...cursor, limit: MAX_BUFFER_LINES };
+      const data = await logsApi.fetchLogs(params, signal).catch((err: unknown) => {
+        const status = (err as { status?: number })?.status;
+        if (
+          !isCurrentLoad() ||
+          limitUnsupported.current ||
+          (status !== 400 && status !== 422) ||
+          !/limit/i.test(getErrorMessage(err))
+        )
+          throw err;
+        // Older file readers may reject the limit parameter. Retry only this read without it.
+        limitUnsupported.current = true;
+        return logsApi.fetchLogs(cursor, signal);
+      });
       if (!isCurrentLoad()) return;
+      setError('');
+      lastRead.current = new Date();
+      const timestamp = Number(data['latest-timestamp']);
+      latestTimestampRef.current = Number.isFinite(timestamp) && timestamp > 0 ? timestamp : 0;
+      const newLines = Array.isArray(data.lines)
+        ? data.lines.slice(-MAX_BUFFER_LINES).map(parseLogLine)
+        : [];
 
-      // Update the incremental cursor only for the active source.
-      if (data['latest-timestamp']) {
-        latestTimestampRef.current = data['latest-timestamp'];
-      }
-
-      const newLines = Array.isArray(data.lines) ? data.lines.map(parseLogLine) : [];
-
-      if (incremental && newLines.length > 0) {
+      // Without an 'after' cursor a legacy server returns a complete snapshot on every poll.
+      if (after > 0 && newLines.length > 0) {
         // Bound the buffered history during incremental updates.
         setLogState((prev) => {
           const prevRenderedCount = prev.buffer.length - prev.visibleFrom;
@@ -246,14 +261,17 @@ export function LogsPage() {
 
           // Keep the rendered window bounded while following new entries.
           if (stickToBottom) {
-            visibleFrom = Math.max(buffer.length - prevRenderedCount, 0);
+            visibleFrom = Math.max(
+              buffer.length - Math.max(prevRenderedCount, INITIAL_DISPLAY_LINES),
+              0
+            );
           }
 
           return { buffer, visibleFrom };
         });
-      } else if (!incremental) {
+      } else if (!after) {
         // Initially show only the latest lines after a full reload.
-        const buffer = newLines.slice(-MAX_BUFFER_LINES);
+        const buffer = newLines;
         const visibleFrom = Math.max(buffer.length - INITIAL_DISPLAY_LINES, 0);
         setLogState({ buffer, visibleFrom });
       }
@@ -265,15 +283,20 @@ export function LogsPage() {
         setError('');
         return;
       }
-      console.error('Failed to load logs:', err);
-      if (!incremental && isCurrentLoad()) {
-        setError(getErrorMessage(err) || t('logs.load_error'));
-      }
+      const reason = getErrorMessage(err) || t('logs.load_error');
+      setError(
+        incremental && lastRead.current
+          ? t('console_overview.log_poll_failed', {
+              time: lastRead.current.toLocaleTimeString(),
+              reason,
+            })
+          : reason
+      );
     } finally {
       if (!incremental && isCurrentLoad()) {
         setLoading(false);
       }
-      if (isCurrentLoad()) logRequestInFlightRef.current = false;
+      if (isCurrentLoad()) fileRequestRef.current = null;
       if (pendingFullReloadRef.current && isCurrentLoad()) {
         pendingFullReloadRef.current = false;
         void loadLogs(false);
@@ -282,42 +305,41 @@ export function LogsPage() {
   };
 
   const refreshLogs = () => (usingLiveLogs ? live.retry() : loadLogs(false));
-  useHeaderRefresh(refreshLogs);
 
   const clearLogs = async () => {
     if (clearDisplayOnly) {
-      fileLoadGenerationRef.current += 1;
-      pendingFullReloadRef.current = false;
+      cancelFileRead();
       live.clearDisplay();
       setError('');
       setLoading(false);
       showNotification(t('logs.clear_display_success'), 'success');
       return;
     }
+    const signal = actionsRef.current?.signal;
+    if (!signal || signal.aborted) return;
     showConfirmation({
-      title: t('logs.clear_confirm_title', { defaultValue: 'Clear Logs' }),
+      title: t('logs.clear_button'),
       message: t('logs.clear_confirm'),
       variant: 'danger',
       confirmText: t('common.confirm'),
       onConfirm: async () => {
-        if (logSourceRef.current !== logSourceKey) return;
+        if (signal.aborted || logSourceRef.current !== logSourceKey) return;
         try {
-          await logsApi.clearLogs();
-          if (logSourceRef.current !== logSourceKey) return;
-          fileLoadGenerationRef.current += 1;
-          pendingFullReloadRef.current = false;
+          await logsApi.clearLogs(signal);
+          if (signal.aborted || logSourceRef.current !== logSourceKey) return;
+          cancelFileRead();
+          loadedSourceRef.current = logSourceKey;
+          lastRead.current = null;
+          setError('');
           setLogState({ buffer: [], visibleFrom: 0 });
           latestTimestampRef.current = 0;
-          logRequestInFlightRef.current = false;
           setLoading(false);
           showNotification(t('logs.clear_success'), 'success');
         } catch (err: unknown) {
-          if (logSourceRef.current !== logSourceKey) return;
+          if (signal.aborted || logSourceRef.current !== logSourceKey) return;
           const message = getErrorMessage(err);
           if (message.toLowerCase().includes('logging to file disabled')) {
-            fileLoadGenerationRef.current += 1;
-            logRequestInFlightRef.current = false;
-            pendingFullReloadRef.current = false;
+            cancelFileRead();
             setFileLogsUnavailable(true);
             live.clearDisplay();
             setError('');
@@ -346,30 +368,45 @@ export function LogsPage() {
       return;
     }
 
+    if (requestLogEnabled) {
+      setErrorLogs([]);
+      setLoadingErrors(false);
+      setErrorLogsError('');
+      return;
+    }
+    errorRequestRef.current?.abort();
+    const request = new AbortController();
+    errorRequestRef.current = request;
     setLoadingErrors(true);
     setErrorLogsError('');
     try {
-      const res = await logsApi.fetchErrorLogs();
-      // The API returns a file metadata envelope.
+      const res = await logsApi.fetchErrorLogs(request.signal);
+      if (request.signal.aborted) return;
       setErrorLogs(Array.isArray(res.files) ? res.files : []);
     } catch (err: unknown) {
-      console.error('Failed to load error logs:', err);
+      if (request.signal.aborted) return;
       setErrorLogs([]);
       const message = getErrorMessage(err);
       setErrorLogsError(
         message ? `${t('logs.error_logs_load_error')}: ${message}` : t('logs.error_logs_load_error')
       );
     } finally {
-      setLoadingErrors(false);
+      if (!request.signal.aborted) setLoadingErrors(false);
     }
   };
 
+  useHeaderRefresh(activeTab === 'errors' ? loadErrorLogs : refreshLogs, current && visible);
+
   const downloadErrorLog = async (name: string) => {
+    const signal = actionsRef.current?.signal;
+    if (!signal || signal.aborted) return;
     try {
-      const response = await logsApi.downloadErrorLog(name);
+      const response = await logsApi.downloadErrorLog(name, signal);
+      if (signal.aborted) return;
       downloadBlob({ filename: name, blob: new Blob([response.data], { type: 'text/plain' }) });
       showNotification(t('logs.error_log_download_success'), 'success');
     } catch (err: unknown) {
+      if (signal.aborted) return;
       const message = getErrorMessage(err);
       showNotification(
         `${t('notification.download_failed')}${message ? `: ${message}` : ''}`,
@@ -379,13 +416,36 @@ export function LogsPage() {
   };
 
   useEffect(() => {
-    fileLoadGenerationRef.current += 1;
-    logRequestInFlightRef.current = false;
-    pendingFullReloadRef.current = false;
-  }, [logSourceKey]);
+    setRequestLogDownloading(false);
+    setRequestLogId(null);
+    if (!current || connectionStatus !== 'connected') return;
+    const actions = new AbortController();
+    actionsRef.current = actions;
+    return () => {
+      actions.abort();
+      actionsRef.current = null;
+    };
+  }, [current, connectionStatus, traceScopeKey]);
+
+  useEffect(() => {
+    logSourceRef.current = logSourceKey;
+    loadedSourceRef.current = '';
+    lastRead.current = null;
+    return () => {
+      cancelFileRead();
+      logSourceRef.current = '';
+    };
+  }, [logSourceKey, connectionStatus, cancelFileRead]);
+
+  useEffect(() => {
+    if (!logsActive) cancelFileRead();
+  }, [logsActive, cancelFileRead]);
 
   useEffect(() => {
     setLogState({ buffer: [], visibleFrom: 0 });
+    setErrorLogs([]);
+    setErrorLogsError('');
+    limitUnsupported.current = false;
   }, [traceScopeKey]);
 
   useEffect(() => {
@@ -394,122 +454,127 @@ export function LogsPage() {
   }, [config?.loggingToFile, traceScopeKey]);
 
   useEffect(() => {
+    if (!logsActive || connectionStatus !== 'connected') return;
+    if (loadedSourceRef.current === logSourceKey) return;
+    loadedSourceRef.current = logSourceKey;
     setError('');
-    if (connectionStatus === 'connected') {
-      latestTimestampRef.current = 0;
-      if (!usingLiveLogs) void loadLogs(false);
-      else setLoading(false);
-    }
+    latestTimestampRef.current = 0;
+    if (!usingLiveLogs) void loadLogs(false);
+    else setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connectionStatus, usingLiveLogs, fileLogsDisabled, traceScopeKey]);
+  }, [connectionStatus, logsActive, logSourceKey, usingLiveLogs]);
 
   useEffect(() => {
-    if (activeTab !== 'errors') return;
-    if (connectionStatus !== 'connected') return;
+    if (!current || !visible || activeTab !== 'errors' || connectionStatus !== 'connected') return;
     void loadErrorLogs();
+    return () => errorRequestRef.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, connectionStatus, requestLogEnabled]);
+  }, [activeTab, current, visible, connectionStatus, requestLogEnabled, traceScopeKey]);
 
   useEffect(() => {
-    const shouldPollFileLogs = liveFallback || (!liveEnabled && autoRefresh);
-    if (!shouldPollFileLogs || fileLogsDisabled || connectionStatus !== 'connected') {
+    if (
+      !logsActive ||
+      !filePolling ||
+      usingLiveLogs ||
+      fileLogsDisabled ||
+      connectionStatus !== 'connected'
+    )
       return;
-    }
     const id = window.setInterval(() => {
-      loadLogs(true);
+      void loadLogs(true);
     }, 8000);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRefresh, connectionStatus, liveEnabled, liveFallback, fileLogsDisabled]);
+  }, [logsActive, filePolling, connectionStatus, usingLiveLogs, fileLogsDisabled, logSourceKey]);
 
-  const visibleLines = useMemo(
-    () => logState.buffer.slice(logState.visibleFrom),
-    [logState.buffer, logState.visibleFrom]
-  );
-
-  const trimmedSearchQuery = deferredSearchQuery.trim();
-  const isSearching = trimmedSearchQuery.length > 0;
-  const baseLines = isSearching ? logState.buffer : visibleLines;
-
+  const search = deferredSearchQuery.trim().toLowerCase();
   const parsedSearchLines = useMemo(() => {
-    let working = baseLines;
-
-    if (hideManagementLogs) {
-      working = working.filter((line) => !(line.path || line.raw).includes(MANAGEMENT_API_PREFIX));
-    }
-
-    if (trimmedSearchQuery) {
-      const queryLowered = trimmedSearchQuery.toLowerCase();
-      working = working.filter((line) =>
-        `${line.raw} ${line.authIndex ? credentialNames.get(line.authIndex) || '' : ''}`
-          .toLowerCase()
-          .includes(queryLowered)
-      );
-    }
-
-    return working;
-  }, [baseLines, hideManagementLogs, trimmedSearchQuery, credentialNames]);
-
-  const filters = useLogFilters({ parsedLines: parsedSearchLines });
-  const structuredFiltersPanelId = 'logs-structured-filters';
-  const structuredFilterCount =
-    filters.methodFilters.length + filters.statusFilters.length + filters.pathFilters.length;
-
-  const { filteredParsedLines, filteredLines, removedCount } = useMemo(() => {
-    const filteredParsed = parsedSearchLines.filter((line) => {
-      if (
-        filters.methodFilterSet.size > 0 &&
-        (!line.method || !filters.methodFilterSet.has(line.method))
-      ) {
+    const localLive = usingLiveLogs && livePaused;
+    if (!hideManagementLogs && !search && !localLive) return logState.buffer;
+    return logState.buffer.filter((line) => {
+      if (localLive && !matchesLiveFilters(line, localQuery)) return false;
+      if (hideManagementLogs && (line.path || line.raw).includes(MANAGEMENT_API_PREFIX))
         return false;
-      }
+      if (!search) return true;
+      const name = line.authIndex ? credentialNames.get(line.authIndex) : '';
+      return line.raw.toLowerCase().includes(search) || name?.toLowerCase().includes(search);
+    });
+  }, [
+    logState.buffer,
+    hideManagementLogs,
+    search,
+    credentialNames,
+    usingLiveLogs,
+    livePaused,
+    localQuery,
+  ]);
 
+  const filters = useLogFilters({
+    parsedLines: parsedSearchLines,
+    expanded: structuredFiltersExpanded,
+  });
+  const structuredFiltersPanelId = useId();
+  const filterCount =
+    filters.methodFilters.length +
+    filters.statusFilters.length +
+    filters.pathFilters.length +
+    (usingLiveLogs ? liveFields.filter((key) => liveFilters[key].trim()).length : 0);
+  const clearFilters = () => {
+    filters.clearStructuredFilters();
+    if (liveEnabled) setLiveFilters(emptyLiveFilters);
+    setIssuesOnly(false);
+  };
+
+  // Filter the full buffer before taking a render window, so older matches remain findable.
+  const matchingLines = useMemo(() => {
+    if (!filters.hasStructuredFilters) return parsedSearchLines;
+    return parsedSearchLines.filter((line) => {
+      if (
+        filters.methodFilterSet.size &&
+        (!line.method || !filters.methodFilterSet.has(line.method))
+      )
+        return false;
       const statusGroup = resolveStatusGroup(line.statusCode);
       if (
-        filters.statusFilterSet.size > 0 &&
+        filters.statusFilterSet.size &&
         (!statusGroup || !filters.statusFilterSet.has(statusGroup))
-      ) {
+      )
         return false;
-      }
-
-      if (filters.pathFilterSet.size > 0 && (!line.path || !filters.pathFilterSet.has(line.path))) {
-        return false;
-      }
-
-      return true;
+      return !filters.pathFilterSet.size || (line.path && filters.pathFilterSet.has(line.path));
     });
-
-    return {
-      filteredParsedLines: filteredParsed,
-      filteredLines: filteredParsed.map((line) => line.raw),
-      removedCount: Math.max(baseLines.length - filteredParsed.length, 0),
-    };
   }, [
-    baseLines,
+    filters.hasStructuredFilters,
     filters.methodFilterSet,
     filters.pathFilterSet,
     filters.statusFilterSet,
     parsedSearchLines,
   ]);
-
-  const parsedVisibleLines = useMemo(
-    () => (showRawLogs ? [] : filteredParsedLines),
-    [filteredParsedLines, showRawLogs]
+  const issues = useMemo(() => matchingLines.filter(isIssue), [matchingLines]);
+  const results = issuesOnly ? issues : matchingLines;
+  // Keep filtered raw text in one selectable block for multiline copy.
+  const rawMatches = showRawLogs && (search || issuesOnly || filters.hasStructuredFilters);
+  const visibleFrom = rawMatches
+    ? 0
+    : Math.max(results.length - (logState.buffer.length - logState.visibleFrom), 0);
+  const parsedVisibleLines = useMemo(() => results.slice(visibleFrom), [results, visibleFrom]);
+  const rawVisibleText = useMemo(
+    () => (showRawLogs ? parsedVisibleLines.map((line) => line.raw).join('\n') : ''),
+    [parsedVisibleLines, showRawLogs]
   );
-
-  const rawVisibleText = useMemo(() => filteredLines.join('\n'), [filteredLines]);
 
   const scroller = useLogScroller({
     logState,
     setLogState,
     loading,
-    isSearching,
-    filteredLineCount: filteredLines.length,
+    canLoadMore: visibleFrom > 0,
+    filteredLineCount: parsedVisibleLines.length,
     hasStructuredFilters: filters.hasStructuredFilters,
     showRawLogs,
   });
-
   logScrollerRef.current = scroller;
+
+  const errorSearch = errorQuery.trim().toLowerCase();
+  const matchingErrors = errorLogs.filter((item) => item.name.toLowerCase().includes(errorSearch));
 
   const copyLogLine = async (raw: string) => {
     const ok = await copyToClipboard(raw);
@@ -567,9 +632,12 @@ export function LogsPage() {
   };
 
   const downloadRequestLog = async (id: string) => {
+    const signal = actionsRef.current?.signal;
+    if (!signal || signal.aborted) return;
     setRequestLogDownloading(true);
     try {
-      const response = await logsApi.downloadRequestLogById(id);
+      const response = await logsApi.downloadRequestLogById(id, signal);
+      if (signal.aborted) return;
       downloadBlob({
         filename: `request-${id}.log`,
         blob: new Blob([response.data], { type: 'text/plain' }),
@@ -577,13 +645,14 @@ export function LogsPage() {
       showNotification(t('logs.request_log_download_success'), 'success');
       setRequestLogId(null);
     } catch (err: unknown) {
+      if (signal.aborted) return;
       const message = getErrorMessage(err);
       showNotification(
         `${t('notification.download_failed')}${message ? `: ${message}` : ''}`,
         'error'
       );
     } finally {
-      setRequestLogDownloading(false);
+      if (!signal.aborted) setRequestLogDownloading(false);
     }
   };
 
@@ -598,373 +667,246 @@ export function LogsPage() {
 
   return (
     <div className={styles.container}>
-      <h1 className={styles.pageTitle}>{t('logs.title')}</h1>
-
-      <div className={styles.tabBar}>
-        <button
-          type="button"
-          className={`${styles.tabItem} ${activeTab === 'logs' ? styles.tabActive : ''}`}
-          onClick={() => setActiveTab('logs')}
-        >
-          {t('logs.log_content')}
-        </button>
-        <button
-          type="button"
-          className={`${styles.tabItem} ${activeTab === 'errors' ? styles.tabActive : ''}`}
-          onClick={() => setActiveTab('errors')}
-        >
-          {t('logs.error_logs_modal_title')}
-        </button>
-      </div>
+      <header className={styles.header}>
+        <h1 className={styles.pageTitle}>{t('logs.title')}</h1>
+        <div className={styles.tabBar} role="group" aria-label={t('logs.title')}>
+          <button
+            type="button"
+            aria-pressed={activeTab === 'logs'}
+            onClick={() => setActiveTab('logs')}
+          >
+            {t('logs.log_content')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={activeTab === 'errors'}
+            onClick={() => setActiveTab('errors')}
+          >
+            {t('logs.error_logs_modal_title')}
+          </button>
+        </div>
+      </header>
 
       <div className={styles.content}>
         {activeTab === 'logs' && (
-          <Card className={styles.logCard}>
-            {!usingLiveLogs && error && <div className="error-box">{error}</div>}
-            {fileLogsDisabled && (
-              <div className={styles.liveHint} role="status">
-                {t('logs.file_logging_disabled_hint')}
-              </div>
-            )}
-
-            <div className={styles.filters}>
-              <div className={styles.searchWrapper}>
-                <Input
+          <>
+            <div className={styles.controls}>
+              <div className={styles.toolbar}>
+                <LogSearch
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t('logs.search_placeholder')}
-                  className={styles.searchInput}
-                  rightElement={
-                    searchQuery ? (
-                      <button
-                        type="button"
-                        className={styles.searchClear}
-                        onClick={() => setSearchQuery('')}
-                        title="Clear"
-                        aria-label="Clear"
-                      >
-                        <IconX size={16} />
-                      </button>
-                    ) : (
-                      <IconSearch size={16} className={styles.searchIcon} />
-                    )
-                  }
+                  onChange={setSearchQuery}
+                  label={t('logs.search_placeholder')}
                 />
-              </div>
-
-              <div className={styles.liveLogPanel}>
-                <div className={styles.liveLogHeader}>
-                  <ToggleSwitch
-                    checked={liveEnabled}
-                    onChange={(enabled) => {
-                      setLiveEnabled(enabled);
-                      setLivePaused(false);
-                      if (enabled) {
-                        setAutoRefresh(false);
-                        setLoading(false);
-                        setLogState({ buffer: [], visibleFrom: 0 });
-                        latestTimestampRef.current = 0;
-                      }
-                    }}
-                    disabled={disableControls}
-                    label={t('logs.live_connection')}
-                  />
-                  <span className={`${styles.liveStatus} ${styles[`liveStatus_${live.state}`]}`}>
-                    {t(`logs.live_state_${live.state}`)}
-                  </span>
-                  {live.gapCount > 0 ? (
-                    <span className={styles.liveGap}>
-                      {t('logs.live_gap', { count: live.gapCount })}
-                    </span>
-                  ) : null}
-                  {liveEnabled && live.state !== 'fallback' ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setLivePaused((current) => !current)}
-                    >
-                      {livePaused ? t('logs.live_resume') : t('logs.live_pause')}
-                    </Button>
-                  ) : null}
-                  {liveEnabled && (live.lastError || live.state === 'fallback') ? (
-                    <Button variant="ghost" size="sm" onClick={live.retry}>
-                      {t('logs.live_reconnect')}
-                    </Button>
-                  ) : null}
-                </div>
-                {liveEnabled ? (
-                  <div className={styles.liveFilterGrid}>
-                    <Input
-                      value={liveLevel}
-                      onChange={(event) => setLiveLevel(event.target.value)}
-                      placeholder={t('logs.live_filter_level')}
-                    />
-                    <Input
-                      value={liveProvider}
-                      onChange={(event) => setLiveProvider(event.target.value)}
-                      placeholder={t('logs.live_filter_provider')}
-                    />
-                    <Input
-                      value={liveAuthIndex}
-                      onChange={(event) => setLiveAuthIndex(event.target.value)}
-                      placeholder={t('logs.live_filter_auth')}
-                    />
-                    <Input
-                      value={liveStage}
-                      onChange={(event) => setLiveStage(event.target.value)}
-                      placeholder={t('logs.live_filter_stage')}
-                    />
-                    <Input
-                      value={liveCode}
-                      onChange={(event) => setLiveCode(event.target.value)}
-                      placeholder={t('logs.live_filter_code')}
-                    />
-                    <Input
-                      value={liveStatus}
-                      onChange={(event) =>
-                        setLiveStatus(event.target.value.replace(/\D/g, '').slice(0, 3))
-                      }
-                      placeholder={t('logs.live_filter_status')}
-                    />
-                    <Input
-                      value={liveMethod}
-                      onChange={(event) => setLiveMethod(event.target.value.toUpperCase())}
-                      placeholder={t('logs.live_filter_method')}
-                    />
-                    <Input
-                      value={livePath}
-                      onChange={(event) => setLivePath(event.target.value)}
-                      placeholder={t('logs.live_filter_path')}
-                    />
-                  </div>
-                ) : null}
-                {liveFallback ? (
-                  <span className={styles.liveHint}>
-                    {t(
-                      fileLogsDisabled
-                        ? 'logs.live_and_file_unavailable_hint'
-                        : 'logs.live_fallback_hint'
-                    )}
-                  </span>
-                ) : live.lastError ? (
-                  <span className={styles.liveHint}>{live.lastError}</span>
-                ) : null}
-              </div>
-
-              <div className={styles.filterPanelHeader}>
-                <Button
+                <button
                   type="button"
-                  variant="secondary"
-                  size="sm"
-                  className={styles.filterPanelToggle}
+                  className={styles.filterButton}
+                  aria-pressed={issuesOnly}
+                  onClick={() => setIssuesOnly((value) => !value)}
+                >
+                  {t('console_overview.issues')} <span>{issues.length}</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.filterButton}
                   onClick={() => setStructuredFiltersExpanded((prev) => !prev)}
                   aria-expanded={structuredFiltersExpanded}
                   aria-controls={structuredFiltersPanelId}
-                  title={
+                  title={t(
                     structuredFiltersExpanded
-                      ? t('logs.filter_panel_collapse')
-                      : t('logs.filter_panel_expand')
-                  }
+                      ? 'logs.filter_panel_collapse'
+                      : 'logs.filter_panel_expand'
+                  )}
                 >
-                  <span className={styles.filterPanelButtonContent}>
-                    <IconSlidersHorizontal size={16} />
-                    <span>{t('logs.filter_panel_title')}</span>
-                    {structuredFilterCount > 0 && (
-                      <span className={styles.filterPanelCount}>
-                        {t('logs.filter_panel_active_count', { count: structuredFilterCount })}
-                      </span>
+                  <IconSlidersHorizontal size={15} />
+                  {t('console_overview.filters')}
+                  {filterCount > 0 && <span>{filterCount}</span>}
+                  {structuredFiltersExpanded ? (
+                    <IconChevronUp size={14} />
+                  ) : (
+                    <IconChevronDown size={14} />
+                  )}
+                </button>
+                <div className={styles.actions}>
+                  <button
+                    type="button"
+                    onClick={refreshLogs}
+                    disabled={
+                      disableControls ||
+                      loading ||
+                      (!usingLiveLogs && fileLogsDisabled) ||
+                      (usingLiveLogs && livePaused)
+                    }
+                    title={t('logs.refresh_button')}
+                    aria-label={t('logs.refresh_button')}
+                  >
+                    <IconRefreshCw size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={downloadLogs}
+                    disabled={!logState.buffer.length}
+                    title={t('console_overview.download_buffer', { count: logState.buffer.length })}
+                    aria-label={t('console_overview.download_buffer', {
+                      count: logState.buffer.length,
+                    })}
+                  >
+                    <IconDownload size={16} />
+                    {results.length < logState.buffer.length && t('console_overview.download_all')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearLogs}
+                    disabled={disableControls}
+                    className={clearDisplayOnly ? undefined : styles.destructive}
+                    title={t(clearDisplayOnly ? 'logs.clear_display_button' : 'logs.clear_button')}
+                    aria-label={t(
+                      clearDisplayOnly ? 'logs.clear_display_button' : 'logs.clear_button'
                     )}
-                    {structuredFiltersExpanded ? (
-                      <IconChevronUp size={16} />
-                    ) : (
-                      <IconChevronDown size={16} />
-                    )}
-                  </span>
-                </Button>
+                  >
+                    <IconTrash2 size={16} />
+                  </button>
+                </div>
               </div>
 
-              {structuredFiltersExpanded && (
-                <div id={structuredFiltersPanelId} className={styles.structuredFilters}>
-                  <div className={styles.filterChipGroup}>
-                    <span className={styles.filterChipLabel}>{t('logs.filter_method')}</span>
-                    <div className={styles.filterChipList}>
-                      {HTTP_METHODS.map((method) => {
-                        const active = filters.methodFilters.includes(method);
-                        const count = filters.methodCounts[method] ?? 0;
-                        return (
-                          <button
-                            key={method}
-                            type="button"
-                            className={`${styles.filterChip} ${active ? styles.filterChipActive : ''}`}
-                            onClick={() => filters.toggleMethodFilter(method)}
-                            disabled={count === 0 && !active}
-                            aria-pressed={active}
-                          >
-                            {method} ({count})
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className={styles.filterChipGroup}>
-                    <span className={styles.filterChipLabel}>{t('logs.filter_status')}</span>
-                    <div className={styles.filterChipList}>
-                      {STATUS_GROUPS.map((statusGroup) => {
-                        const active = filters.statusFilters.includes(statusGroup);
-                        const count = filters.statusCounts[statusGroup] ?? 0;
-                        return (
-                          <button
-                            key={statusGroup}
-                            type="button"
-                            className={`${styles.filterChip} ${active ? styles.filterChipActive : ''}`}
-                            onClick={() => filters.toggleStatusFilter(statusGroup)}
-                            disabled={count === 0 && !active}
-                            aria-pressed={active}
-                          >
-                            {t(`logs.filter_status_${statusGroup}`)} ({count})
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className={styles.filterChipGroup}>
-                    <span className={styles.filterChipLabel}>{t('logs.filter_path')}</span>
-                    <div className={styles.filterChipList}>
-                      {filters.pathOptions.length === 0 ? (
-                        <span className={styles.filterChipHint}>{t('logs.filter_path_empty')}</span>
-                      ) : (
-                        filters.pathOptions.map(({ path, count }) => {
-                          const active = filters.pathFilters.includes(path);
-                          return (
-                            <button
-                              key={path}
-                              type="button"
-                              className={`${styles.filterChip} ${active ? styles.filterChipActive : ''}`}
-                              onClick={() => filters.togglePathFilter(path)}
-                              aria-pressed={active}
-                              title={path}
-                            >
-                              {path} ({count})
-                            </button>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-
+              <div className={styles.sources}>
+                <ToggleSwitch
+                  checked={liveEnabled}
+                  onChange={(enabled) => {
+                    setLiveEnabled(enabled);
+                    setLivePaused(false);
+                    if (enabled) {
+                      setAutoRefresh(false);
+                      setFallbackPolling(true);
+                      setLoading(false);
+                      resetLiveLines();
+                    }
+                  }}
+                  disabled={disableControls}
+                  label={t('logs.live_connection')}
+                />
+                {liveEnabled && (
+                  <span role="status" className={styles.liveStatus} data-state={live.state}>
+                    {t(
+                      live.state === 'error'
+                        ? 'console_overview.live_failed'
+                        : `logs.live_state_${live.state}`
+                    )}
+                  </span>
+                )}
+                {usingLiveLogs ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      if (livePaused) applyLiveFilters();
+                      setLivePaused(!livePaused);
+                    }}
+                  >
+                    {t(livePaused ? 'logs.live_resume' : 'logs.live_pause')}
+                  </Button>
+                ) : (
+                  <ToggleSwitch
+                    checked={filePolling && !fileLogsDisabled}
+                    onChange={liveFallback ? setFallbackPolling : setAutoRefresh}
+                    disabled={disableControls || fileLogsDisabled}
+                    label={t('logs.auto_refresh')}
+                  />
+                )}
+                {liveEnabled && (live.lastError || liveFallback) && (
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={filters.clearStructuredFilters}
-                    disabled={!filters.hasStructuredFilters}
+                    onClick={live.retry}
+                    disabled={livePaused || disableControls}
                   >
-                    {t('logs.clear_filters')}
+                    {t('logs.live_reconnect')}
                   </Button>
+                )}
+                <div className={styles.viewOptions}>
+                  {!loading && logState.buffer.length > 0 && (
+                    <span
+                      className={styles.resultCount}
+                      title={t('logs.filtered_lines', {
+                        count: logState.buffer.length - results.length,
+                      })}
+                    >
+                      {results.length} / {logState.buffer.length} {t('logs.lines')}
+                    </span>
+                  )}
+                  <ToggleSwitch
+                    checked={showRawLogs}
+                    onChange={setShowRawLogs}
+                    label={
+                      <span title={t('logs.show_raw_logs_hint')}>{t('logs.show_raw_logs')}</span>
+                    }
+                  />
+                </div>
+              </div>
+              <div id={structuredFiltersPanelId} hidden={!structuredFiltersExpanded}>
+                {structuredFiltersExpanded && (
+                  <LogFilterPanel
+                    filters={filters}
+                    liveFilters={usingLiveLogs ? liveFilters : undefined}
+                    onLiveChange={setLiveFilters}
+                    hideManagement={hideManagementLogs}
+                    setHideManagement={setHideManagementLogs}
+                    clear={clearFilters}
+                    canClear={filterCount > 0 || issuesOnly}
+                  />
+                )}
+              </div>
+              {!usingLiveLogs && error && (
+                <div role="alert" className="error-box">
+                  {error}
                 </div>
               )}
-
-              <ToggleSwitch
-                checked={hideManagementLogs}
-                onChange={setHideManagementLogs}
-                label={
-                  <span className={styles.switchLabel}>
-                    <IconEyeOff size={16} />
-                    {t('logs.hide_management_logs', { prefix: MANAGEMENT_API_PREFIX })}
+              {liveEnabled && live.gapCount > 0 && (
+                <span className={styles.liveGap} role="status">
+                  {t('logs.live_gap', { count: live.gapCount })}
+                </span>
+              )}
+              {liveFallback ? (
+                <span className={styles.liveHint} role="status">
+                  {t(
+                    fileLogsDisabled
+                      ? 'logs.live_and_file_unavailable_hint'
+                      : fallbackPolling
+                        ? 'logs.live_fallback_hint'
+                        : 'console_overview.polling_stopped'
+                  )}
+                </span>
+              ) : usingLiveLogs && live.lastError ? (
+                <span className={styles.liveHint} role="status">
+                  {live.lastError}
+                </span>
+              ) : (
+                fileLogsDisabled &&
+                !usingLiveLogs && (
+                  <span className={styles.liveHint} role="status">
+                    {t('logs.file_logging_disabled_hint')}
                   </span>
-                }
-              />
-
-              <ToggleSwitch
-                checked={showRawLogs}
-                onChange={setShowRawLogs}
-                label={
-                  <span
-                    className={styles.switchLabel}
-                    title={t('logs.show_raw_logs_hint', {
-                      defaultValue: 'Show original log text for easier multi-line copy',
-                    })}
-                  >
-                    <IconCode size={16} />
-                    {t('logs.show_raw_logs', { defaultValue: 'Show raw logs' })}
-                  </span>
-                }
-              />
-
-              <div className={styles.toolbar}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={refreshLogs}
-                  disabled={disableControls || loading || (!usingLiveLogs && fileLogsDisabled)}
-                  className={styles.actionButton}
-                >
-                  <span className={styles.buttonContent}>
-                    <IconRefreshCw size={16} />
-                    {t('logs.refresh_button')}
-                  </span>
-                </Button>
-                <ToggleSwitch
-                  checked={autoRefresh}
-                  onChange={(value) => setAutoRefresh(value)}
-                  disabled={disableControls || usingLiveLogs || fileLogsDisabled}
-                  label={
-                    <span className={styles.switchLabel}>
-                      <IconTimer size={16} />
-                      {t('logs.auto_refresh')}
-                    </span>
-                  }
-                />
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={downloadLogs}
-                  disabled={logState.buffer.length === 0}
-                  className={styles.actionButton}
-                >
-                  <span className={styles.buttonContent}>
-                    <IconDownload size={16} />
-                    {t('logs.download_button')}
-                  </span>
-                </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={clearLogs}
-                  disabled={disableControls}
-                  className={styles.actionButton}
-                >
-                  <span className={styles.buttonContent}>
-                    <IconTrash2 size={16} />
-                    {t(clearDisplayOnly ? 'logs.clear_display_button' : 'logs.clear_button')}
-                  </span>
-                </Button>
-              </div>
+                )
+              )}
             </div>
 
             {loading ? (
-              <div className="hint">{t('logs.loading')}</div>
-            ) : logState.buffer.length > 0 && filteredLines.length > 0 ? (
+              <div className="hint" role="status">
+                {t('logs.loading')}
+              </div>
+            ) : parsedVisibleLines.length > 0 ? (
               <div
                 ref={scroller.logViewerRef}
                 className={styles.logPanel}
                 onScroll={scroller.handleLogScroll}
+                tabIndex={0}
+                role="region"
+                aria-label={t('logs.log_content')}
               >
                 {scroller.canLoadMore && (
                   <div className={styles.loadMoreBanner}>
                     <span>{t('logs.load_more_hint')}</span>
-                    <div className={styles.loadMoreStats}>
-                      <span>{t('logs.loaded_lines', { count: filteredLines.length })}</span>
-                      {removedCount > 0 && (
-                        <span className={styles.loadMoreCount}>
-                          {t('logs.filtered_lines', { count: removedCount })}
-                        </span>
-                      )}
-                      <span className={styles.loadMoreCount}>
-                        {t('logs.hidden_lines', { count: logState.visibleFrom })}
-                      </span>
-                    </div>
+                    <span>{t('logs.loaded_lines', { count: parsedVisibleLines.length })}</span>
+                    <span>{t('logs.hidden_lines', { count: visibleFrom })}</span>
                   </div>
                 )}
                 {showRawLogs ? (
@@ -978,18 +920,22 @@ export function LogsPage() {
                         line.authName ||
                         (line.authIndex ? credentialNames.get(line.authIndex) : '');
                       const canTraceRequest = isTraceableRequestPath(line.path);
-                      const rowClassNames = [styles.logRow];
-                      if (line.level === 'warn') rowClassNames.push(styles.rowWarn);
-                      if (line.level === 'error' || line.level === 'fatal')
-                        rowClassNames.push(styles.rowError);
+                      const error =
+                        line.level === 'error' ||
+                        line.level === 'fatal' ||
+                        line.level === 'panic' ||
+                        (line.statusCode ?? 0) >= 500;
                       return (
                         <div
-                          key={`${logState.visibleFrom + index}-${line.raw}`}
-                          className={rowClassNames.join(' ')}
+                          key={`${visibleFrom + index}-${line.raw}`}
+                          className={`${styles.logRow} ${error ? styles.rowError : isIssue(line) ? styles.rowWarn : ''}`}
                           onDoubleClick={() => {
                             void copyLogLine(line.raw);
                           }}
-                          onPointerDown={(event) => startLongPress(event, line.requestId)}
+                          onPointerDown={(event) => {
+                            if (!(event.target as Element).closest('button, details'))
+                              startLongPress(event, line.requestId);
+                          }}
                           onPointerUp={cancelLongPress}
                           onPointerLeave={cancelLongPress}
                           onPointerCancel={cancelLongPress}
@@ -1008,7 +954,9 @@ export function LogsPage() {
                                   styles.badge,
                                   line.level === 'info' ? styles.levelInfo : '',
                                   line.level === 'warn' ? styles.levelWarn : '',
-                                  line.level === 'error' || line.level === 'fatal'
+                                  line.level === 'error' ||
+                                  line.level === 'fatal' ||
+                                  line.level === 'panic'
                                     ? styles.levelError
                                     : '',
                                   line.level === 'debug' ? styles.levelDebug : '',
@@ -1018,38 +966,6 @@ export function LogsPage() {
                                   .join(' ')}
                               >
                                 {line.level.toUpperCase()}
-                              </span>
-                            )}
-
-                            {line.source && (
-                              <span className={styles.source} title={line.source}>
-                                {line.source}
-                              </span>
-                            )}
-
-                            {line.requestId && (
-                              <span
-                                className={[styles.badge, styles.requestIdBadge].join(' ')}
-                                title={line.requestId}
-                              >
-                                {t('logs.request_id_label')}: {line.requestId}
-                              </span>
-                            )}
-
-                            {line.authIndex && (
-                              <span
-                                className={`${styles.pill} ${styles.credentialName}`}
-                                title={`${credentialName || t('logs.credential_unknown')}\n${line.authIndex}`}
-                              >
-                                {t('logs.credential_label')}: {credentialName || line.authIndex}
-                              </span>
-                            )}
-                            {line.provider && <span className={styles.badge}>{line.provider}</span>}
-                            {line.code && <span className={styles.pill}>{line.code}</span>}
-                            {line.stage && <span className={styles.pill}>{line.stage}</span>}
-                            {line.upstreamRequestId && (
-                              <span className={styles.pill}>
-                                {t('logs.upstream_request_id_label')}: {line.upstreamRequestId}
                               </span>
                             )}
 
@@ -1071,9 +987,6 @@ export function LogsPage() {
                               </span>
                             )}
 
-                            {line.latency && <span className={styles.pill}>{line.latency}</span>}
-                            {line.ip && <span className={styles.pill}>{line.ip}</span>}
-
                             {line.method && (
                               <span className={[styles.badge, styles.methodBadge].join(' ')}>
                                 {line.method}
@@ -1083,6 +996,53 @@ export function LogsPage() {
                             {line.path && (
                               <span className={styles.path} title={line.path}>
                                 {line.path}
+                              </span>
+                            )}
+
+                            {line.latency && <span className={styles.pill}>{line.latency}</span>}
+                            {line.ip && <span className={styles.pill}>{line.ip}</span>}
+
+                            {line.source && (
+                              <span className={styles.source} title={line.source}>
+                                {line.source}
+                              </span>
+                            )}
+
+                            {line.requestId && requestLogEnabled ? (
+                              <button
+                                type="button"
+                                className={styles.requestDownload}
+                                title={t('logs.request_log_download_title')}
+                                aria-label={`${t('logs.request_log_download_title')} ${line.requestId}`}
+                                onClick={() => setRequestLogId(line.requestId ?? null)}
+                              >
+                                {t('logs.request_id_label')}: {line.requestId}
+                              </button>
+                            ) : (
+                              line.requestId && (
+                                <span
+                                  className={[styles.badge, styles.requestIdBadge].join(' ')}
+                                  title={line.requestId}
+                                >
+                                  {t('logs.request_id_label')}: {line.requestId}
+                                </span>
+                              )
+                            )}
+
+                            {line.authIndex && (
+                              <span
+                                className={`${styles.pill} ${styles.credentialName}`}
+                                title={`${credentialName || t('logs.credential_unknown')}\n${line.authIndex}`}
+                              >
+                                {t('logs.credential_label')}: {credentialName || line.authIndex}
+                              </span>
+                            )}
+                            {line.provider && <span className={styles.badge}>{line.provider}</span>}
+                            {line.code && <span className={styles.pill}>{line.code}</span>}
+                            {line.stage && <span className={styles.pill}>{line.stage}</span>}
+                            {line.upstreamRequestId && (
+                              <span className={styles.pill}>
+                                {t('logs.upstream_request_id_label')}: {line.upstreamRequestId}
                               </span>
                             )}
 
@@ -1109,6 +1069,16 @@ export function LogsPage() {
                               </button>
                             )}
                           </div>
+                          <button
+                            type="button"
+                            className={styles.copyButton}
+                            aria-label={t('console_overview.copy_line')}
+                            title={t('console_overview.copy_line')}
+                            onClick={() => void copyLogLine(line.raw)}
+                            onDoubleClick={(event) => event.stopPropagation()}
+                          >
+                            <IconCopy size={14} />
+                          </button>
                         </div>
                       );
                     })}
@@ -1118,26 +1088,47 @@ export function LogsPage() {
             ) : logState.buffer.length > 0 ? (
               <EmptyState
                 title={t('logs.search_empty_title')}
-                description={t('logs.search_empty_desc')}
+                action={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setSearchQuery('');
+                      clearFilters();
+                      if (!search && !issuesOnly && !filterCount) setHideManagementLogs(false);
+                    }}
+                  >
+                    {t(
+                      !search && !issuesOnly && !filterCount
+                        ? 'console_overview.show_management'
+                        : 'logs.clear_filters'
+                    )}
+                  </Button>
+                }
               />
             ) : (
-              <EmptyState
-                title={t('logs.empty_title')}
-                description={t(
-                  usingLiveLogs
-                    ? 'logs.live_empty_desc'
-                    : fileLogsDisabled
-                      ? 'logs.file_disabled_empty_desc'
-                      : 'logs.empty_desc'
-                )}
-              />
+              !error && (
+                <EmptyState
+                  title={t('logs.empty_title')}
+                  description={
+                    usingLiveLogs
+                      ? t(livePaused ? 'logs.live_state_paused' : 'logs.live_empty_desc')
+                      : undefined
+                  }
+                />
+              )
             )}
-          </Card>
+          </>
         )}
 
         {activeTab === 'errors' && (
-          <Card
-            extra={
+          <>
+            <div className={styles.toolbar}>
+              <LogSearch
+                value={errorQuery}
+                onChange={setErrorQuery}
+                label={t('console_overview.search_errors')}
+              />
               <Button
                 variant="secondary"
                 size="sm"
@@ -1147,54 +1138,54 @@ export function LogsPage() {
               >
                 {t('common.refresh')}
               </Button>
-            }
-          >
-            <div className="stack">
-              <div className="hint">{t('logs.error_logs_description')}</div>
-
-              {requestLogEnabled && (
-                <div>
-                  <div className="status-badge warning">
-                    {t('logs.error_logs_request_log_enabled')}
-                  </div>
-                </div>
-              )}
-
-              {errorLogsError && <div className="error-box">{errorLogsError}</div>}
-
-              <div className={styles.errorPanel}>
-                {loadingErrors ? (
-                  <div className="hint">{t('common.loading')}</div>
-                ) : errorLogs.length === 0 ? (
-                  <div className="hint">{t('logs.error_logs_empty')}</div>
-                ) : (
-                  <div className="item-list">
-                    {errorLogs.map((item) => (
-                      <div key={item.name} className="item-row">
-                        <div className="item-meta">
-                          <div className="item-title">{item.name}</div>
-                          <div className="item-subtitle">
-                            {item.size ? `${(item.size / 1024).toFixed(1)} KB` : ''}{' '}
-                            {item.modified ? formatUnixTimestamp(item.modified) : ''}
-                          </div>
-                        </div>
-                        <div className="item-actions">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => downloadErrorLog(item.name)}
-                            disabled={disableControls}
-                          >
-                            {t('logs.error_logs_download')}
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
             </div>
-          </Card>
+            {requestLogEnabled && (
+              <div className={styles.liveGap}>{t('logs.error_logs_request_log_enabled')}</div>
+            )}
+            {errorLogsError && (
+              <div className="error-box" role="alert">
+                {errorLogsError}
+              </div>
+            )}
+            {loadingErrors ? (
+              <div className="hint" role="status">
+                {t('common.loading')}
+              </div>
+            ) : (
+              !errorLogsError &&
+              (matchingErrors.length === 0 ? (
+                <EmptyState
+                  title={t(errorSearch ? 'logs.search_empty_title' : 'logs.error_logs_empty')}
+                  description={
+                    requestLogEnabled || errorSearch ? undefined : t('logs.error_logs_description')
+                  }
+                />
+              ) : (
+                <ul className={styles.errorPanel} aria-label={t('logs.error_logs_modal_title')}>
+                  {matchingErrors.map((item) => (
+                    <li key={item.name}>
+                      <div>
+                        <strong>{item.name}</strong>
+                        <span>
+                          {item.modified ? formatUnixTimestamp(item.modified) : ''}
+                          {typeof item.size === 'number' && `  ${(item.size / 1024).toFixed(1)} KB`}
+                        </span>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => downloadErrorLog(item.name)}
+                        aria-label={`${t('logs.error_logs_download')} ${item.name}`}
+                        disabled={disableControls}
+                      >
+                        {t('logs.error_logs_download')}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ))
+            )}
+          </>
         )}
       </div>
 

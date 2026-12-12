@@ -4,7 +4,7 @@ export type HttpMethod = (typeof HTTP_METHODS)[number];
 export const STATUS_GROUPS = ['2xx', '3xx', '4xx', '5xx'] as const;
 export type StatusGroup = (typeof STATUS_GROUPS)[number];
 
-export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
+export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal' | 'panic';
 
 export type LogState = {
   buffer: ParsedLogLine[];

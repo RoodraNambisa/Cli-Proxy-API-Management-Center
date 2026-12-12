@@ -5,7 +5,7 @@ const HTTP_METHOD_REGEX = new RegExp(`\\b(${HTTP_METHODS.join('|')})\\b`);
 
 const LOG_TIMESTAMP_REGEX =
   /^\[?(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})?)\]?/;
-const LOG_LEVEL_REGEX = /^\[?(trace|debug|info|warn|warning|error|fatal)\s*\]?(?=\s|\[|$)\s*/i;
+const LOG_LEVEL_REGEX = /^\[?(trace|debug|info|warn|warning|error|fatal|panic)\s*\]?(?=\s|\[|$)\s*/i;
 const LOG_SOURCE_REGEX = /^\[([^\]]+)\]/;
 const LOG_LATENCY_REGEX =
   /\b(?:\d+(?:\.\d+)?\s*(?:µs|us|ms|s|m))(?:\s*\d+(?:\.\d+)?\s*(?:µs|us|ms|s|m))*\b/i;
@@ -72,6 +72,7 @@ const extractLogLevel = (value: string): LogLevel | undefined => {
   if (normalized === 'warn') return 'warn';
   if (normalized === 'info') return 'info';
   if (normalized === 'error') return 'error';
+  if (normalized === 'panic') return 'panic';
   if (normalized === 'fatal') return 'fatal';
   if (normalized === 'debug') return 'debug';
   if (normalized === 'trace') return 'trace';

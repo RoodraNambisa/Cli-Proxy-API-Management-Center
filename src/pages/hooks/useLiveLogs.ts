@@ -7,10 +7,12 @@ export type LiveLogConnectionState =
   | 'connected'
   | 'reconnecting'
   | 'paused'
+  | 'error'
   | 'fallback';
 
 type UseLiveLogsOptions = {
   enabled: boolean;
+  active?: boolean;
   paused: boolean;
   connected: boolean;
   scopeKey: string;
@@ -35,12 +37,19 @@ const waitForRetry = (milliseconds: number, signal: AbortSignal): Promise<void> 
   });
 
 export const useLiveLogs = (options: UseLiveLogsOptions) => {
-  const { enabled, paused, connected, scopeKey, query, onLine, onReset } = options;
+  const { enabled, active = true, paused, connected, scopeKey, query, onLine, onReset } = options;
   const [streamState, setStreamState] = useState<LiveLogConnectionState>('idle');
+  // A reconnect is only a probe. Keep the file source until a live stream actually opens.
+  const [fileScope, setFileScope] = useState<string | null>(null);
+  if (fileScope !== null && (!enabled || !connected || fileScope !== scopeKey)) {
+    setFileScope(null);
+  }
   const [gapState, setGapState] = useState({ streamKey: scopeKey, count: 0 });
   const [errorState, setErrorState] = useState({ streamKey: scopeKey, message: '' });
   const [retryGeneration, setRetryGeneration] = useState(0);
   const cursorRef = useRef(0);
+  const appliedKey = useRef('');
+  const fallbackScope = useRef<string | null>(null);
   const onLineRef = useRef(onLine);
   const onResetRef = useRef(onReset);
 
@@ -57,12 +66,22 @@ export const useLiveLogs = (options: UseLiveLogsOptions) => {
   }, [onReset]);
 
   useEffect(() => {
-    cursorRef.current = 0;
-    if (enabled) onResetRef.current?.();
-  }, [enabled, streamKey]);
-
-  useEffect(() => {
-    if (!enabled || !connected || paused) return;
+    if (!enabled || !connected) {
+      fallbackScope.current = null;
+      appliedKey.current = '';
+      return;
+    }
+    // While paused or reading files, search only the retained buffer. Reconnect explicitly
+    // after a fallback, so changing local filters cannot restart stopped polling.
+    if (!active || paused || fallbackScope.current === scopeKey) return;
+    fallbackScope.current = null;
+    // A failed retry on a legacy server must leave its file buffer intact.
+    const resetOnOpen = () => {
+      if (appliedKey.current === streamKey) return;
+      appliedKey.current = streamKey;
+      cursorRef.current = 0;
+      onResetRef.current?.();
+    };
 
     const controller = new AbortController();
     let retryAttempt = 0;
@@ -71,10 +90,12 @@ export const useLiveLogs = (options: UseLiveLogsOptions) => {
         setStreamState(retryAttempt === 0 ? 'connecting' : 'reconnecting');
         try {
           await streamLiveLogs(
-            { ...requestQuery, cursor: cursorRef.current },
+            { ...requestQuery, cursor: appliedKey.current === streamKey ? cursorRef.current : 0 },
             {
               onOpen: () => {
                 if (controller.signal.aborted) return;
+                resetOnOpen();
+                setFileScope(null);
                 retryAttempt = 0;
                 setErrorState({ streamKey, message: '' });
                 setStreamState('connected');
@@ -108,7 +129,14 @@ export const useLiveLogs = (options: UseLiveLogsOptions) => {
           const message = error instanceof Error ? error.message : String(error);
           setErrorState({ streamKey, message });
           if (status === 404 || status === 405 || status === 503) {
+            fallbackScope.current = scopeKey;
+            setFileScope(scopeKey);
+            appliedKey.current = '';
             setStreamState('fallback');
+            return;
+          }
+          if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+            setStreamState('error');
             return;
           }
           retryAttempt += 1;
@@ -122,9 +150,10 @@ export const useLiveLogs = (options: UseLiveLogsOptions) => {
     };
     void run();
     return () => controller.abort();
-  }, [connected, enabled, paused, requestQuery, retryGeneration, streamKey]);
+  }, [active, connected, enabled, paused, requestQuery, retryGeneration, scopeKey, streamKey]);
 
   const retry = useCallback(() => {
+    fallbackScope.current = null;
     setErrorState({ streamKey, message: '' });
     setRetryGeneration((current) => current + 1);
   }, [streamKey]);
@@ -140,5 +169,12 @@ export const useLiveLogs = (options: UseLiveLogsOptions) => {
   const gapCount = gapState.streamKey === streamKey ? gapState.count : 0;
   const lastError = errorState.streamKey === streamKey ? errorState.message : '';
 
-  return { state, gapCount, lastError, retry, clearDisplay };
+  return {
+    state,
+    usingFallback: enabled && connected && fileScope === scopeKey,
+    gapCount,
+    lastError,
+    retry,
+    clearDisplay,
+  };
 };

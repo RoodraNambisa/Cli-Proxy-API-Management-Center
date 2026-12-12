@@ -57,8 +57,10 @@ export const apiKeysApi = {
     }
   },
 
-  async listDetails(): Promise<Pick<ApiKeyAccessSnapshot, 'keys' | 'lastUsed' | 'keyIds' | 'admissionSupported'>> {
-    const data = await apiClient.get<Record<string, unknown>>('/api-keys');
+  async listDetails(signal?: AbortSignal): Promise<Pick<ApiKeyAccessSnapshot, 'keys' | 'lastUsed' | 'keyIds' | 'admissionSupported'>> {
+    const data = signal
+      ? await apiClient.get<Record<string, unknown>>('/api-keys', { signal })
+      : await apiClient.get<Record<string, unknown>>('/api-keys');
     const keys = data['api-keys'] ?? data.apiKeys;
     const result: Pick<ApiKeyAccessSnapshot, 'keys' | 'lastUsed' | 'keyIds' | 'admissionSupported'> = {
       keys: Array.isArray(keys) ? keys.map((key) => String(key)) : [],
@@ -74,8 +76,8 @@ export const apiKeysApi = {
     return result;
   },
 
-  async list(): Promise<string[]> {
-    return (await apiKeysApi.listDetails()).keys;
+  async list(signal?: AbortSignal): Promise<string[]> {
+    return (await apiKeysApi.listDetails(signal)).keys;
   },
 
   async listGroups(): Promise<ApiKeyGroup[]> {

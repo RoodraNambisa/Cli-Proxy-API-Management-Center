@@ -5,8 +5,8 @@
 import { useTranslation } from 'react-i18next';
 import type { ReactElement, ReactNode } from 'react';
 import type { TFunction } from 'i18next';
-import type { AuthFileItem, CodexRateLimitResetCredit, ResolvedTheme, ThemeColors } from '@/types';
-import { TYPE_COLORS } from '@/utils/quota';
+import type { AuthFileItem, CodexRateLimitResetCredit } from '@/types';
+import { IconRefreshCw } from '@/components/ui/icons';
 import styles from '@/pages/QuotaPage.module.scss';
 
 type QuotaStatus = 'idle' | 'loading' | 'success' | 'error';
@@ -59,11 +59,9 @@ export interface QuotaRenderHelpers {
 interface QuotaCardProps<TState extends QuotaStatusState> {
   item: AuthFileItem;
   quota?: TState;
-  resolvedTheme: ResolvedTheme;
   i18nPrefix: string;
   cardIdleMessageKey?: string;
   cardClassName: string;
-  defaultType: string;
   canRefresh?: boolean;
   onRefresh?: () => void;
   renderResetCreditAction?: (credit: CodexRateLimitResetCredit) => ReactNode;
@@ -73,11 +71,9 @@ interface QuotaCardProps<TState extends QuotaStatusState> {
 export function QuotaCard<TState extends QuotaStatusState>({
   item,
   quota,
-  resolvedTheme,
   i18nPrefix,
   cardIdleMessageKey,
   cardClassName,
-  defaultType,
   canRefresh = false,
   onRefresh,
   renderResetCreditAction,
@@ -85,76 +81,57 @@ export function QuotaCard<TState extends QuotaStatusState>({
 }: QuotaCardProps<TState>) {
   const { t } = useTranslation();
 
-  const displayType = item.type || item.provider || defaultType;
-  const typeColorSet = TYPE_COLORS[displayType] || TYPE_COLORS.unknown;
-  const typeColor: ThemeColors =
-    resolvedTheme === 'dark' && typeColorSet.dark ? typeColorSet.dark : typeColorSet.light;
-
   const quotaStatus = quota?.status ?? 'idle';
   const quotaErrorMessage = resolveQuotaErrorMessage(
     t,
     quota?.errorStatus,
     quota?.error || t('common.unknown_error')
   );
-  const idleMessageKey = onRefresh
-    ? `${i18nPrefix}.idle`
-    : (cardIdleMessageKey ?? `${i18nPrefix}.idle`);
-
-  const getTypeLabel = (type: string): string => {
-    const key = `auth_files.filter_${type}`;
-    const translated = t(key);
-    if (translated !== key) return translated;
-    return type.charAt(0).toUpperCase() + type.slice(1);
-  };
+  const refreshLabel = t('console_overview.refresh_one', { name: item.name });
 
   return (
     <div className={`${styles.fileCard} ${cardClassName}`}>
       <div className={styles.cardHeader}>
-        <span
-          className={styles.typeBadge}
-          style={{
-            backgroundColor: typeColor.bg,
-            color: typeColor.text,
-            ...(typeColor.border ? { border: typeColor.border } : {}),
-          }}
-        >
-          {getTypeLabel(displayType)}
-        </span>
         <span className={styles.fileName}>{item.name}</span>
-      </div>
-
-      <div className={styles.quotaSection}>
-        {quotaStatus === 'loading' ? (
-          <div className={styles.quotaMessage}>{t(`${i18nPrefix}.loading`)}</div>
-        ) : quotaStatus === 'idle' ? (
-          onRefresh ? (
-            <button
-              type="button"
-              className={`${styles.quotaMessage} ${styles.quotaMessageAction}`}
-              onClick={onRefresh}
-              disabled={!canRefresh}
-            >
-              {t(idleMessageKey)}
-            </button>
-          ) : (
-            <div className={styles.quotaMessage}>{t(idleMessageKey)}</div>
-          )
-        ) : quotaStatus === 'error' ? (
-          <div className={styles.quotaError}>
-            {t(`${i18nPrefix}.load_failed`, {
-              message: quotaErrorMessage,
-            })}
-          </div>
-        ) : quota ? (
-          renderQuotaItems(quota, t, {
-            styles,
-            QuotaProgressBar,
-            renderResetCreditAction,
-          })
-        ) : (
-          <div className={styles.quotaMessage}>{t(idleMessageKey)}</div>
+        {onRefresh && (
+          <button
+            type="button"
+            className={styles.quotaMessageAction}
+            onClick={onRefresh}
+            disabled={!canRefresh}
+            aria-label={refreshLabel}
+            title={refreshLabel}
+          >
+            <IconRefreshCw size={15} />
+            {quotaStatus === 'idle' && <span>{t('common.refresh')}</span>}
+          </button>
         )}
       </div>
+      {(quotaStatus !== 'idle' || !onRefresh) && (
+        <div className={styles.quotaSection}>
+          {quotaStatus === 'loading' ? (
+            <div className={styles.quotaMessage} role="status">
+              {t(`${i18nPrefix}.loading`)}
+            </div>
+          ) : quotaStatus === 'error' ? (
+            <div className={styles.quotaError}>
+              {t(`${i18nPrefix}.load_failed`, {
+                message: quotaErrorMessage,
+              })}
+            </div>
+          ) : quotaStatus === 'success' && quota ? (
+            renderQuotaItems(quota, t, {
+              styles,
+              QuotaProgressBar,
+              renderResetCreditAction,
+            })
+          ) : (
+            <div className={styles.quotaMessage}>
+              {t(cardIdleMessageKey ?? `${i18nPrefix}.idle`)}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -20,10 +20,13 @@ interface ModelsState {
   error: string | null;
   cache: ModelsCache | null;
 
-  fetchModels: (apiBase: string, apiKey?: string, forceRefresh?: boolean) => Promise<ModelInfo[]>;
+  fetchModels: (apiBase: string, apiKey?: string, forceRefresh?: boolean, signal?: AbortSignal) => Promise<ModelInfo[]>;
   clearCache: () => void;
   isCacheValid: (apiBase: string, apiKey?: string) => boolean;
 }
+
+// A response may arrive after the transport was canceled or the active server changed.
+let pending: AbortController | undefined;
 
 export const useModelsStore = create<ModelsState>((set, get) => ({
   models: [],
@@ -31,20 +34,34 @@ export const useModelsStore = create<ModelsState>((set, get) => ({
   error: null,
   cache: null,
 
-  fetchModels: async (apiBase, apiKey, forceRefresh = false) => {
+  fetchModels: async (apiBase, apiKey, forceRefresh = false, signal) => {
+    signal?.throwIfAborted();
+    pending?.abort();
+    pending = undefined;
     const { cache, isCacheValid } = get();
     const apiKeyScope = apiKey?.trim() || '';
 
     // 检查缓存
     if (!forceRefresh && isCacheValid(apiBase, apiKeyScope) && cache) {
-      set({ models: cache.data, error: null });
+      set({ models: cache.data, error: null, loading: false });
       return cache.data;
     }
 
+    const controller = new AbortController();
+    pending = controller;
+    const cancel = () => {
+      controller.abort();
+      if (pending === controller) {
+        pending = undefined;
+        set({ loading: false });
+      }
+    };
+    signal?.addEventListener('abort', cancel, { once: true });
     set({ loading: true, error: null });
 
     try {
-      const list = await modelsApi.fetchModels(apiBase, apiKeyScope || undefined);
+      const list = await modelsApi.fetchModels(apiBase, apiKeyScope || undefined, {}, controller.signal);
+      controller.signal.throwIfAborted();
       const now = Date.now();
 
       set({
@@ -55,6 +72,7 @@ export const useModelsStore = create<ModelsState>((set, get) => ({
 
       return list;
     } catch (error: unknown) {
+      if (pending !== controller || controller.signal.aborted) throw error;
       const message =
         error instanceof Error ? error.message : typeof error === 'string' ? error : 'Failed to fetch models';
       set({
@@ -63,11 +81,16 @@ export const useModelsStore = create<ModelsState>((set, get) => ({
         models: []
       });
       throw error;
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+      if (pending === controller) pending = undefined;
     }
   },
 
   clearCache: () => {
-    set({ cache: null, models: [] });
+    pending?.abort();
+    pending = undefined;
+    set({ cache: null, models: [], error: null, loading: false });
   },
 
   isCacheValid: (apiBase, apiKey) => {

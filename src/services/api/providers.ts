@@ -317,8 +317,8 @@ const updateManagedProvider = (
 };
 
 export const providersApi = {
-  async getGeminiKeys(): Promise<GeminiKeyConfig[]> {
-    const data = await apiClient.get('/gemini-api-key');
+  async getGeminiKeys(signal?: AbortSignal): Promise<GeminiKeyConfig[]> {
+    const data = await apiClient.get('/gemini-api-key', { signal });
     const list = extractArrayPayload(data, 'gemini-api-key');
     return list.map((item) => normalizeGeminiKeyConfig(item)).filter(Boolean) as GeminiKeyConfig[];
   },
@@ -357,8 +357,8 @@ export const providersApi = {
   deleteInteractionsKey: (apiKey: string, baseUrl?: string) =>
     apiClient.delete(`/interactions-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`),
 
-  async getCodexConfigs(): Promise<ProviderKeyConfig[]> {
-    const data = await apiClient.get('/codex-api-key');
+  async getCodexConfigs(signal?: AbortSignal): Promise<ProviderKeyConfig[]> {
+    const data = await apiClient.get('/codex-api-key', { signal });
     const list = extractArrayPayload(data, 'codex-api-key');
     return list.map((item) => normalizeCodexKeyConfig(item)).filter(Boolean) as ProviderKeyConfig[];
   },
@@ -404,8 +404,8 @@ export const providersApi = {
       `/xai-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`
     ),
 
-  async getClaudeConfigs(): Promise<ProviderKeyConfig[]> {
-    const data = await apiClient.get('/claude-api-key');
+  async getClaudeConfigs(signal?: AbortSignal): Promise<ProviderKeyConfig[]> {
+    const data = await apiClient.get('/claude-api-key', { signal });
     const list = extractArrayPayload(data, 'claude-api-key');
     return list
       .map((item) => normalizeProviderKeyConfig(item))
@@ -448,8 +448,8 @@ export const providersApi = {
   deleteVertexConfig: (apiKey: string, baseUrl?: string) =>
     apiClient.delete(`/vertex-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`),
 
-  async getOpenAIProviders(): Promise<OpenAIProviderConfig[]> {
-    const data = await apiClient.get('/openai-compatibility');
+  async getOpenAIProviders(signal?: AbortSignal): Promise<OpenAIProviderConfig[]> {
+    const data = await apiClient.get('/openai-compatibility', { signal });
     const list = extractArrayPayload(data, 'openai-compatibility');
     return list
       .map((item) => normalizeOpenAIProvider(item))
