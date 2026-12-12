@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { OAUTH_PROVIDER_OPTIONS } from '@/utils/providers';
+import { useOAuthModelProviders } from '@/hooks/useOAuthModelProviders';
 import { MAX_MODEL_CONTEXT_LENGTH } from '@/utils/modelContextLength';
 import { validOAuthWindow, type OAuthWindowRule } from '@/utils/oauthSettings';
 import { ConfigTable, ConfigTableRow } from './ConfigTable';
@@ -26,7 +26,8 @@ export function OAuthSettingsEditor({
   ];
   const patch = (index: number, update: Partial<OAuthWindowRule>) =>
     onChange(value.map((row, i) => (i === index ? { ...row, ...update } : row)));
-  const providers = [...OAUTH_PROVIDER_OPTIONS];
+  const oauth = useOAuthModelProviders();
+  const providers = [...oauth];
   for (const row of value) {
     if (!providers.some((p) => p.value === row.provider))
       providers.push({ value: row.provider, label: row.provider });

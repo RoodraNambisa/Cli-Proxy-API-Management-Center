@@ -1,3 +1,4 @@
+import { useOAuthModelProviders } from '@/hooks/useOAuthModelProviders';
 import { canEditCredentialAliases, credentialAliasCapability } from '../credentialAliases';
 import { CredentialAliasesEditor } from './CredentialAliasesEditor';
 import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGeneration';
@@ -43,6 +44,9 @@ export type AuthFilesPrefixProxyEditorModalProps = {
 
 export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEditorModalProps) {
   const aliasesSupported = useConfigStore((state) => state.config?.raw?.[credentialAliasCapability] === true);
+  const oauth = useOAuthModelProviders(
+    aliasesSupported ? String(props.editor?.json?.type ?? '').trim().toLowerCase() : ''
+  );
   const vertexArguments = useConfigStore((s) => s.config?.raw?.['vertex-stream-function-call-arguments-supported'] === true);
   const regionSupported = useProxyRegionCapability();
   const { t } = useTranslation();
@@ -344,7 +348,7 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                     disabled={disableControls || editor.saving || !editor.json}
                     onChange={(e) => onChange('priority', e.target.value)}
                   />
-                  {aliasesSupported && canEditCredentialAliases(editor.json) && (
+                  {aliasesSupported && canEditCredentialAliases(editor.json, oauth) && (
                     <CredentialAliasesEditor
                       rows={editor.modelAliases ?? []}
                       disabled={disableControls || editor.saving || !editor.json}

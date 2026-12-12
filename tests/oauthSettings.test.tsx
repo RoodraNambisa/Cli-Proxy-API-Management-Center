@@ -1,15 +1,30 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { expect, it, vi } from 'vitest';
+import { authFilesApi } from '@/services/api/authFiles';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { useConfigStore } from '@/stores/useConfigStore';
+import { afterEach, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { OAuthSettingsEditor } from '@/components/config/OAuthSettingsEditor';
-import { validOAuthWindow, type OAuthWindowRule } from '@/utils/oauthSettings';
+import {
+  serializeOAuthSettings,
+  validOAuthWindow,
+  type OAuthWindowRule,
+} from '@/utils/oauthSettings';
 
 vi.mock('react-i18next', async (original) => ({
   ...(await original<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+
+const initialAuth = useAuthStore.getState();
+const initialConfig = useConfigStore.getState();
+afterEach(() => {
+  vi.restoreAllMocks();
+  useAuthStore.setState(initialAuth, true);
+  useConfigStore.setState(initialConfig, true);
+});
 
 const original = `# keep this
 oauth-model-alias:
@@ -67,7 +82,12 @@ it('keeps global aliases, channel isolation and unknown fields through visual se
 
 function Editor() {
   const [value, onChange] = useState<OAuthWindowRule[]>([]);
-  return <OAuthSettingsEditor value={value} onChange={onChange} />;
+  return (
+    <>
+      <OAuthSettingsEditor value={value} onChange={onChange} />
+      <output data-testid="windows">{JSON.stringify(serializeOAuthSettings(value))}</output>
+    </>
+  );
 }
 
 it('adds, validates and removes a rule with the existing portable context bound', () => {
@@ -89,4 +109,43 @@ it('adds, validates and removes a rule with the existing portable context bound'
   expect(screen.queryByRole('table')).toBeNull();
   for (const bad of ['-1', '1.2', '1e7'])
     expect(validOAuthWindow({ provider: 'codex', name: 'a', alias: '', limit: bad })).toBe(false);
+});
+
+it('edits discovered channels and uses the Ultra support flag independently of login readiness', async () => {
+  useAuthStore.setState({ connectionStatus: 'connected' });
+  const definitions = vi
+    .spyOn(authFilesApi, 'getModelDefinitions')
+    .mockImplementation(async (provider) => [{ id: provider }]);
+  render(<Editor />);
+  fireEvent.click(screen.getByText('oauth_model_alias.windows_add'));
+  fireEvent.change(screen.getByLabelText('oauth_model_alias.alias_name_placeholder'), {
+    target: { value: 'source' },
+  });
+  fireEvent.change(screen.getByLabelText('common.model_alias_placeholder'), {
+    target: { value: 'public' },
+  });
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '32768' } });
+  const open = () => fireEvent.click(screen.getByLabelText('oauth_model_alias.provider_label'));
+  open();
+  await screen.findByRole('option', { name: 'GitHub Copilot' });
+  expect(screen.queryByRole('option', { name: 'Google AI Ultra' })).toBeNull();
+  act(() =>
+    useConfigStore.setState({
+      config: { raw: { 'google-ultra-supported': true, 'google-ultra-configured': false } },
+    })
+  );
+  for (const [provider, name] of [
+    ['copilot', 'GitHub Copilot'],
+    ['devin', 'Devin'],
+    ['meta', 'Meta Muse'],
+    ['google-ultra', 'Google AI Ultra'],
+  ]) {
+    fireEvent.click(screen.getByRole('option', { name }));
+    expect(JSON.parse(screen.getByTestId('windows').textContent!)).toEqual({
+      [provider]: [{ name: 'source', alias: 'public', 'max-context-length': 32768 }],
+    });
+    open();
+  }
+  expect(definitions).toHaveBeenCalledTimes(3);
+  expect(definitions).not.toHaveBeenCalledWith('google-ultra');
 });

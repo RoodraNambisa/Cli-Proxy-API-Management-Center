@@ -33,9 +33,11 @@ function discover(scope: string) {
   return request;
 }
 
-export function useChannelProviders() {
+export function useChannelProviders(credentialProvider?: string) {
+  const discoverModels =
+    credentialProvider === undefined || channels.some(({ value }) => value === credentialProvider);
   const scope = useAuthStore((state) =>
-    state.connectionStatus === 'connected'
+    discoverModels && state.connectionStatus === 'connected'
       ? JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration])
       : ''
   );

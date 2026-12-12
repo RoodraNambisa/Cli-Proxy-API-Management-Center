@@ -923,7 +923,11 @@ export function useAuthFilesPrefixProxyEditor(
           throw new Error(t('oauth_model_alias.credential_invalid'));
         }
         const capabilities = await apiClient.getAtConnection<Record<string, unknown>>(connection, '/config');
-        if (capabilities[credentialAliasCapability] !== true) {
+        if (
+          capabilities[credentialAliasCapability] !== true ||
+          (String(nextJson.type ?? '').trim().toLowerCase() === 'google-ultra' &&
+            capabilities['google-ultra-supported'] !== true)
+        ) {
           throw new Error(t('oauth_model_alias.credential_upgrade'));
         }
         if (editorRequest.current !== request) return;
