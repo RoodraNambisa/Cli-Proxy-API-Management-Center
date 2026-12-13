@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
+import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { useTranslation } from 'react-i18next';
-import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import {
@@ -11,7 +11,13 @@ import {
   type CodexTurnStatePolicy,
 } from '@/types/config';
 import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
-import { ToggleRow, SectionGrid, PageGroup, FieldShell } from '@/features/config/SettingsLayout';
+import {
+  ToggleRow,
+  SectionGrid,
+  PageGroup,
+  FieldShell,
+  SettingInput,
+} from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
 export function CodexRuntimeSettings({
@@ -113,17 +119,17 @@ export function CodexRuntimeSettings({
           ])}
           errorCount={countErrors(['codexBaseUrl', 'codexFingerprintSessionIdentityPoolSize'])}
         >
+          <SettingInput
+            id="config-codex-base-url"
+            label={t('codex_upstream.global_label')}
+            hint={t('codex_upstream.global_hint')}
+            placeholder="https://chatgpt.com/backend-api/codex"
+            value={values.codexBaseUrl}
+            disabled={disabled}
+            error={getValidationMessage(t, validationErrors?.codexBaseUrl)}
+            onChange={(event) => onChange({ codexBaseUrl: event.target.value })}
+          />
           <SectionGrid>
-            <Input
-              id="config-codex-base-url"
-              label={t('codex_upstream.global_label')}
-              hint={t('codex_upstream.global_hint')}
-              placeholder="https://chatgpt.com/backend-api/codex"
-              value={values.codexBaseUrl}
-              disabled={disabled}
-              error={getValidationMessage(t, validationErrors?.codexBaseUrl)}
-              onChange={(event) => onChange({ codexBaseUrl: event.target.value })}
-            />
             <ToggleRow
               title={t('config_management.visual.sections.network.codex_identity_confuse')}
               description={t(
@@ -164,13 +170,18 @@ export function CodexRuntimeSettings({
               disabled={disabled}
               onChange={(codexSpoofSessionIdentity) => onChange({ codexSpoofSessionIdentity })}
             />
+          </SectionGrid>
+          <SectionGrid>
             <FieldShell
               label={t('config_management.visual.sections.network.codex_turn_state_policy')}
               htmlFor="config-codex-turn-state-policy"
+              compactHint
+              hintId="config-codex-turn-state-policy-hint"
               hint={codexTurnStatePolicyHint}
             >
               <Select
                 id="config-codex-turn-state-policy"
+                ariaDescribedBy="config-codex-turn-state-policy-hint"
                 value={values.codexTurnStatePolicy}
                 options={codexTurnStatePolicyOptions}
                 disabled={disabled}
@@ -184,12 +195,15 @@ export function CodexRuntimeSettings({
             <FieldShell
               label={t('config_management.visual.sections.network.codex_fingerprint_default_mode')}
               htmlFor="config-codex-fingerprint-default-mode"
+              compactHint
+              hintId="config-codex-fingerprint-default-mode-hint"
               hint={t(
                 'config_management.visual.sections.network.codex_fingerprint_default_mode_desc'
               )}
             >
               <Select
                 id="config-codex-fingerprint-default-mode"
+                ariaDescribedBy="config-codex-fingerprint-default-mode-hint"
                 value={values.codexFingerprintDefaultMode}
                 options={codexFingerprintDefaultModeOptions}
                 disabled={disabled}
@@ -201,7 +215,7 @@ export function CodexRuntimeSettings({
                 }
               />
             </FieldShell>
-            <Input
+            <SettingInput
               id="config-codex-fingerprint-session-identity-pool-size"
               type="number"
               min={MIN_CODEX_SESSION_IDENTITY_POOL_SIZE}
@@ -222,6 +236,8 @@ export function CodexRuntimeSettings({
                 })
               }
             />
+          </SectionGrid>
+          <SectionGrid>
             <ToggleRow
               title={t('config_management.visual.sections.network.codex_fingerprint_ja3')}
               description={t(
@@ -273,22 +289,20 @@ export function CodexRuntimeSettings({
             />
           </SectionGrid>
 
-          <div id="config-codex-headers">
+          <div id="config-codex-headers" className={styles.sectionStack}>
+            <ToggleRow
+              title={t('config_management.visual.sections.network.codex_enforce_software_identity')}
+              description={t(
+                'config_management.visual.sections.network.codex_enforce_software_identity_desc'
+              )}
+              checked={values.codexEnforceSoftwareIdentity}
+              disabled={disabled}
+              onChange={(codexEnforceSoftwareIdentity) =>
+                onChange({ codexEnforceSoftwareIdentity })
+              }
+            />
             <SectionGrid>
-              <ToggleRow
-                title={t(
-                  'config_management.visual.sections.network.codex_enforce_software_identity'
-                )}
-                description={t(
-                  'config_management.visual.sections.network.codex_enforce_software_identity_desc'
-                )}
-                checked={values.codexEnforceSoftwareIdentity}
-                disabled={disabled}
-                onChange={(codexEnforceSoftwareIdentity) =>
-                  onChange({ codexEnforceSoftwareIdentity })
-                }
-              />
-              <Input
+              <SettingInput
                 label={t(
                   'config_management.visual.sections.network.codex_header_defaults_user_agent'
                 )}
@@ -299,7 +313,7 @@ export function CodexRuntimeSettings({
                 )}
                 disabled={disabled}
               />
-              <Input
+              <SettingInput
                 label={t(
                   'config_management.visual.sections.network.codex_header_defaults_beta_features'
                 )}
@@ -307,7 +321,7 @@ export function CodexRuntimeSettings({
                 onChange={(e) => onChange({ codexHeaderDefaultsBetaFeatures: e.target.value })}
                 disabled={disabled}
               />
-              <Input
+              <SettingInput
                 label={t(
                   'config_management.visual.sections.network.codex_header_defaults_originator'
                 )}

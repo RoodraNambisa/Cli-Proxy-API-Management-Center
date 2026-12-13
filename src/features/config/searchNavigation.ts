@@ -20,8 +20,9 @@ export const SearchHost = createContext<{ host: HTMLElement | null; routes: Look
 export function queryForSetting(dest: JumpTarget, current?: URLSearchParams) {
   const search = new URLSearchParams(current);
   search.set('section', dest.targetId ?? dest.pageId);
-  for (const key of ['priority', 'credential', 'field']) search.delete(key);
+  for (const key of ['priority', 'credential', 'field', 'subscription']) search.delete(key);
   if (dest.priority !== undefined) search.set('priority', dest.priority);
+  if (dest.subscription !== undefined) search.set('subscription', String(dest.subscription));
   if (dest.field && dest.field !== 'priority') search.set('field', dest.field);
   return search;
 }
@@ -50,11 +51,11 @@ export function commonSettings(
   t: TFunction
 ): SettingsHit[] {
   const shortcuts = [
+    'config-proxy-url',
+    'config-routing-concurrency',
     tierSection,
     prioritySection,
-    'config-routing-concurrency',
     'config-api-keys',
-    'config-proxy-url',
   ];
   return shortcuts.flatMap((key) => {
     const item = CONFIG_SEARCH_DEFINITIONS.find((d) => d.id === key);

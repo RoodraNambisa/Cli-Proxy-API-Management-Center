@@ -21,8 +21,8 @@ export function useVisualConfig() {
   const visualDirty = state.dirtyFields.size > 0;
   const visualDirtyFields = useMemo(() => Array.from(state.dirtyFields), [state.dirtyFields]);
   const visualValidationErrors = useMemo(
-    () => getVisualConfigValidationErrors(visualValues),
-    [visualValues]
+    () => getVisualConfigValidationErrors(visualValues, baselineValues),
+    [visualValues, baselineValues]
   );
   const visualCodexCustomModelValidationErrors = useMemo(
     () => getCodexCustomModelValidationErrors(visualValues.codexCustomModels),

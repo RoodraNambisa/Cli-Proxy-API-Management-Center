@@ -62,6 +62,8 @@ export function useCachedSettingsCapabilities(admission?: boolean) {
     (state) => state.config?.raw?.['session-affinity-capacity-spillover-supported'] === true
   );
 
+  const cooldownSupported = clientRaw?.['cooldown-policy-supported'] === true;
+  const rebindSupported = clientRaw?.['session-affinity-rebind-supported'] === true;
   const credentialImagesSupported = useCodexImageSupport();
   return {
     admissionSupported,
@@ -77,6 +79,8 @@ export function useCachedSettingsCapabilities(admission?: boolean) {
     showSearchCache,
     tierSupported,
     spilloverSupported,
+    rebindSupported,
+    cooldownSupported,
     credentialImagesSupported,
   };
 }

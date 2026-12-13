@@ -1,11 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { IconExternalLink } from '@/components/ui/icons';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
-import { SectionGrid } from '@/features/config/SettingsLayout';
+import { SectionGrid, SettingInput } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
 export function RetrySettings({
@@ -44,15 +43,15 @@ export function RetrySettings({
         focusTarget={focusTarget}
         targetIds={[
           'config-request-retry',
-          'config-credential-request-retry',
           'config-max-retry-credentials',
           'config-max-retry-interval',
+          'config-credential-request-retry',
         ]}
         dirty={retrySettingsDirty}
         errorCount={retrySettingsErrorCount}
       >
         <SectionGrid>
-          <Input
+          <SettingInput
             id="config-request-retry"
             label={t('config_management.visual.sections.network.request_retry')}
             type="number"
@@ -63,7 +62,7 @@ export function RetrySettings({
             hint={t('config_management.visual.sections.network.request_retry_hint')}
             error={requestRetryError}
           />
-          <Input
+          <SettingInput
             id="config-max-retry-credentials"
             label={t('config_management.visual.sections.network.max_retry_credentials')}
             type="number"
@@ -74,7 +73,7 @@ export function RetrySettings({
             hint={t('config_management.visual.sections.network.max_retry_credentials_hint')}
             error={maxRetryCredentialsError}
           />
-          <Input
+          <SettingInput
             id="config-max-retry-interval"
             label={t('config_management.visual.sections.network.max_retry_interval')}
             type="number"

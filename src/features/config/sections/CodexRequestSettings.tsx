@@ -134,23 +134,6 @@ export function CodexRequestSettings({
               />
             </div>
 
-            {streamTimeoutSupported && (
-              <Input
-                id="config-codex-stream-timeout"
-                label={t(
-                  'config_management.visual.sections.network.codex_stream_bootstrap_timeout'
-                )}
-                hint={t(
-                  'config_management.visual.sections.network.codex_stream_bootstrap_timeout_desc'
-                )}
-                placeholder="20s"
-                value={values.codexStreamBootstrapTimeout}
-                disabled={disabled || !values.codexStreamBootstrapBuffering}
-                error={getValidationMessage(t, validationErrors?.codexStreamBootstrapTimeout)}
-                onChange={(event) => onChange({ codexStreamBootstrapTimeout: event.target.value })}
-              />
-            )}
-
             {steeringSupported && (
               <div id="config-codex-response-steering">
                 <ToggleRow
@@ -193,6 +176,20 @@ export function CodexRequestSettings({
               />
             </div>
           </SectionGrid>
+          {streamTimeoutSupported && (
+            <Input
+              id="config-codex-stream-timeout"
+              label={t('config_management.visual.sections.network.codex_stream_bootstrap_timeout')}
+              hint={t(
+                'config_management.visual.sections.network.codex_stream_bootstrap_timeout_desc'
+              )}
+              placeholder="20s"
+              value={values.codexStreamBootstrapTimeout}
+              disabled={disabled || !values.codexStreamBootstrapBuffering}
+              error={getValidationMessage(t, validationErrors?.codexStreamBootstrapTimeout)}
+              onChange={(event) => onChange({ codexStreamBootstrapTimeout: event.target.value })}
+            />
+          )}
           <CodexServiceTiersEditor
             rules={values.codexServiceTierRules}
             enabled={values.codexAllowClientServiceTier}

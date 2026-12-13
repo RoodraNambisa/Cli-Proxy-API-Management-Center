@@ -167,3 +167,26 @@ test('Codex client choices lead to the separate catalog settings', async () => {
   expect(document.getElementById('config-codex-service-tier-rules-content')?.hidden).toBe(false);
   expect(change).not.toHaveBeenCalled();
 });
+
+test('filters unsupported settings in named, indexed and add-priority searches', () => {
+  const legacy = { ...caps, tierSupported: false, admissionSupported: false };
+  for (const key of [
+    'priority 5 spillover',
+    'priority -5 concurrency',
+    'priority 8 queue',
+    '优先级 5 档位',
+    '优先级 5 临时借号',
+    '优先级排队',
+    'priority tier',
+    '優先級 5 並發',
+    'routing.priority-overrides[0].subscription-overrides[0].per-auth-concurrency',
+    'routing.priority-overrides[0].queue.max-waiting',
+    'transient-error-cooldown-seconds',
+  ]) {
+    expect(find(key, legacy), key).toEqual([]);
+  }
+  expect(find('priority -5 per-auth-request-limit', legacy)[0]).toMatchObject({ field: 'limit' });
+  expect(
+    find('transient-error-cooldown-seconds', { ...caps, cooldownSupported: true })[0]
+  ).toMatchObject({ targetId: 'cooldown-seconds' });
+});

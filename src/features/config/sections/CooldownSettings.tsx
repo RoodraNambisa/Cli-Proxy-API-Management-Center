@@ -1,4 +1,3 @@
-import { useConfigStore } from '@/stores/useConfigStore';
 import { useCallback, useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -23,6 +22,7 @@ export function CooldownSettings({
   activePageId,
   focusTarget,
   fixedErrorCooldownsErrorCount,
+  cooldownSupported,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
 
@@ -44,10 +44,6 @@ export function CooldownSettings({
       },
     ],
     [t]
-  );
-
-  const cooldownSupported = useConfigStore(
-    (state) => state.config?.raw?.['cooldown-policy-supported'] === true
   );
 
   const noCooldownStatusCodesError = getValidationMessage(
@@ -105,6 +101,86 @@ export function CooldownSettings({
   return (
     <>
       <PageGroup active={activePageId === 'global-request'}>
+        {cooldownSupported && (
+          <SettingsDisclosure
+            id="config-cooldown-policy"
+            title={t('route_policy.cooling')}
+            description={t('route_policy.cooling_hint')}
+            focusTarget={focusTarget}
+            targetIds={[
+              'cooldown-seconds',
+              'config-save-cooldown-status',
+              'config-model-level-cooling',
+            ]}
+            dirty={hasDirtyConfigField(dirtyFields, [
+              'cooldownScopes',
+              'cooldownSeconds',
+              'cooldownPersist',
+            ])}
+            errorCount={validationErrors?.cooldownSeconds ? 1 : 0}
+          >
+            <ToggleRow
+              id="config-save-cooldown-status"
+              title={t('route_policy.persist')}
+              description={t('route_policy.persist_hint')}
+              checked={values.cooldownPersist}
+              disabled={disabled}
+              onChange={(cooldownPersist) => onChange({ cooldownPersist })}
+            />
+            <SectionGrid>
+              <FieldShell
+                htmlFor="cooldown-seconds"
+                label={t('route_policy.seconds')}
+                hint={t('route_policy.seconds_hint')}
+                error={validationErrors?.cooldownSeconds ? t('route_policy.range') : undefined}
+              >
+                <input
+                  className="input"
+                  type="number"
+                  id="cooldown-seconds"
+                  min={-1}
+                  max={9223372036}
+                  step={1}
+                  value={values.cooldownSeconds}
+                  disabled={disabled}
+                  aria-invalid={Boolean(validationErrors?.cooldownSeconds)}
+                  onChange={(e) => onChange({ cooldownSeconds: e.target.value })}
+                />
+              </FieldShell>
+              {Array.from(
+                new Set(['codex', 'claude', 'devin', ...Object.keys(values.cooldownScopes)])
+              ).map((provider) => (
+                <FieldShell
+                  key={provider}
+                  labelId={`cooling-${provider}`}
+                  label={t('route_policy.scope', { provider })}
+                >
+                  <Select
+                    id={provider === 'codex' ? 'config-model-level-cooling' : undefined}
+                    ariaLabelledBy={`cooling-${provider}`}
+                    disabled={disabled}
+                    value={
+                      values.cooldownScopes[provider] === undefined
+                        ? ''
+                        : String(values.cooldownScopes[provider])
+                    }
+                    options={[
+                      { value: '', label: t('route_policy.inherit') },
+                      { value: 'true', label: t('route_policy.model') },
+                      { value: 'false', label: t('route_policy.credential') },
+                    ]}
+                    onChange={(value) => {
+                      const cooldownScopes = { ...values.cooldownScopes };
+                      if (!value) delete cooldownScopes[provider];
+                      else cooldownScopes[provider] = value === 'true';
+                      onChange({ cooldownScopes });
+                    }}
+                  />
+                </FieldShell>
+              ))}
+            </SectionGrid>
+          </SettingsDisclosure>
+        )}
         <SettingsDisclosure
           id="config-fixed-error-cooldowns"
           title={t('config_management.visual.sections.quota.fixed_error_cooldowns')}
@@ -208,7 +284,7 @@ export function CooldownSettings({
                       </Button>
                     }
                   >
-                    <div className={styles.fixedCooldownGrid}>
+                    <SectionGrid>
                       <Input
                         label={t(
                           'config_management.visual.sections.quota.fixed_error_cooldowns_status_code'
@@ -257,7 +333,7 @@ export function CooldownSettings({
                           }
                         />
                       </div>
-                    </div>
+                    </SectionGrid>
                     <Input
                       label={t(
                         'config_management.visual.sections.quota.fixed_error_cooldowns_message_contains'
@@ -283,79 +359,6 @@ export function CooldownSettings({
             </ConfigTable>
           )}
         </SettingsDisclosure>
-        {cooldownSupported && (
-          <SettingsDisclosure
-            id="config-cooldown-policy"
-            title={t('route_policy.cooling')}
-            description={t('route_policy.cooling_hint')}
-            focusTarget={focusTarget}
-            dirty={hasDirtyConfigField(dirtyFields, [
-              'cooldownScopes',
-              'cooldownSeconds',
-              'cooldownPersist',
-            ])}
-            errorCount={validationErrors?.cooldownSeconds ? 1 : 0}
-          >
-            <SectionGrid>
-              <ToggleRow
-                title={t('route_policy.persist')}
-                description={t('route_policy.persist_hint')}
-                checked={values.cooldownPersist}
-                disabled={disabled}
-                onChange={(cooldownPersist) => onChange({ cooldownPersist })}
-              />
-              <FieldShell
-                htmlFor="cooldown-seconds"
-                label={t('route_policy.seconds')}
-                hint={t('route_policy.seconds_hint')}
-                error={validationErrors?.cooldownSeconds ? t('route_policy.range') : undefined}
-              >
-                <input
-                  className="input"
-                  type="number"
-                  id="cooldown-seconds"
-                  min={-1}
-                  max={9223372036}
-                  step={1}
-                  value={values.cooldownSeconds}
-                  disabled={disabled}
-                  aria-invalid={Boolean(validationErrors?.cooldownSeconds)}
-                  onChange={(e) => onChange({ cooldownSeconds: e.target.value })}
-                />
-              </FieldShell>
-              {Array.from(
-                new Set(['codex', 'claude', 'devin', ...Object.keys(values.cooldownScopes)])
-              ).map((provider) => (
-                <FieldShell
-                  key={provider}
-                  labelId={`cooling-${provider}`}
-                  label={t('route_policy.scope', { provider })}
-                >
-                  <Select
-                    ariaLabelledBy={`cooling-${provider}`}
-                    disabled={disabled}
-                    value={
-                      values.cooldownScopes[provider] === undefined
-                        ? ''
-                        : String(values.cooldownScopes[provider])
-                    }
-                    options={[
-                      { value: '', label: t('route_policy.inherit') },
-                      { value: 'true', label: t('route_policy.model') },
-                      { value: 'false', label: t('route_policy.credential') },
-                    ]}
-                    onChange={(value) => {
-                      const cooldownScopes = { ...values.cooldownScopes };
-                      if (!value) delete cooldownScopes[provider];
-                      else cooldownScopes[provider] = value === 'true';
-                      onChange({ cooldownScopes });
-                    }}
-                  />
-                </FieldShell>
-              ))}
-            </SectionGrid>
-          </SettingsDisclosure>
-        )}
         <SettingsDisclosure
           id="config-no-cooldown-status-codes"
           title={t('config_management.settings_center.disclosures.cooldown_exceptions.title')}

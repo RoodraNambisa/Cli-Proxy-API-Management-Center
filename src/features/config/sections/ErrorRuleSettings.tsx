@@ -10,7 +10,7 @@ import type { NonRetryableErrorVisualEntry } from '@/types/visualConfig';
 import { makeClientId } from '@/types/visualConfig';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
-import { PageGroup } from '@/features/config/SettingsLayout';
+import { PageGroup, SectionGrid } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
 export function ErrorRuleSettings({
@@ -186,7 +186,7 @@ export function ErrorRuleSettings({
                       </Button>
                     }
                   >
-                    <div className={styles.nonRetryableErrorGrid}>
+                    <SectionGrid>
                       <Input
                         label={t(
                           'config_management.visual.sections.network.non_retryable_errors_status_code'
@@ -231,7 +231,7 @@ export function ErrorRuleSettings({
                         }
                         disabled={disabled}
                       />
-                    </div>
+                    </SectionGrid>
                     <Input
                       label={t(
                         'config_management.visual.sections.network.non_retryable_errors_message_contains'

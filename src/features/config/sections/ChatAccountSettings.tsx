@@ -291,7 +291,7 @@ export function ChatAccountSettings({
           </FieldShell>
         </div>
       </div>
-      <div className={styles.webImageModelGrid}>
+      <SectionGrid>
         <FieldShell
           htmlFor="config-chatgpt-web-image-reasoning-mode"
           label={t('config_management.settings_center.chatgpt_web.image_reasoning_mode')}
@@ -304,7 +304,7 @@ export function ChatAccountSettings({
             id="config-chatgpt-web-image-reasoning-mode"
             value={values.chatgptWebImageReasoningMode}
             disabled={disabled}
-            aria-describedby="config-chatgpt-web-image-reasoning-mode-hint"
+            ariaDescribedBy="config-chatgpt-web-image-reasoning-mode-hint"
             aria-invalid={Boolean(validationErrors?.chatgptWebImageReasoningMode)}
             options={[
               {
@@ -340,25 +340,25 @@ export function ChatAccountSettings({
             onChange={(event) => onChange({ chatgptWebImageUpstreamModel: event.target.value })}
           />
         </FieldShell>
-        <div id="config-chatgpt-web-image-models" className={styles.webImageAliases} tabIndex={-1}>
-          <FieldShell
-            label={t('config_management.settings_center.chatgpt_web.image_models')}
-            hint={t('config_management.settings_center.chatgpt_web.image_models_description')}
-            compactHint
-          >
-            <ChatGptWebImageFormatsEditor
-              key={chatGptWebConnectionGenerationKey}
-              models={values.chatgptWebImageModels}
-              overrides={values.chatgptWebModelOutputFormats}
-              usageProfiles={values.chatgptWebImageUsageModelProfiles}
-              legacyModel={values.images.imageModel}
-              connectionKey={chatGptWebConnectionGenerationKey}
-              active={activePageId === 'provider-chatgpt-web'}
-              disabled={disabled}
-              onChange={onChange}
-            />
-          </FieldShell>
-        </div>
+      </SectionGrid>
+      <div id="config-chatgpt-web-image-models" tabIndex={-1}>
+        <FieldShell
+          label={t('config_management.settings_center.chatgpt_web.image_models')}
+          hint={t('config_management.settings_center.chatgpt_web.image_models_description')}
+          compactHint
+        >
+          <ChatGptWebImageFormatsEditor
+            key={chatGptWebConnectionGenerationKey}
+            models={values.chatgptWebImageModels}
+            overrides={values.chatgptWebModelOutputFormats}
+            usageProfiles={values.chatgptWebImageUsageModelProfiles}
+            legacyModel={values.images.imageModel}
+            connectionKey={chatGptWebConnectionGenerationKey}
+            active={activePageId === 'provider-chatgpt-web'}
+            disabled={disabled}
+            onChange={onChange}
+          />
+        </FieldShell>
       </div>
       <ToggleRow
         title={t('config_management.settings_center.chatgpt_web.ignore_unsupported_image_params')}

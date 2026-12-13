@@ -38,7 +38,7 @@
     padding-block: 0;
   }
 
-  :global(textarea.input) {
+  :global(textarea.input):not(.fieldTextarea) {
     min-height: 120px;
   }
 
@@ -150,6 +150,66 @@
   }
 }
 
+// Use the space left by both navigation rails, including inside rule tables.
+.visualEditor .sectionGrid {
+  --config-field-width: max(248px, (100% - 24px) / 3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--config-field-width)), 1fr));
+  align-items: stretch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  // Keep four controls in two pairs instead of leaving the last one alone.
+  &:has(> :nth-child(4):last-child) {
+    --config-field-width: max(248px, (100% - 12px) / 2);
+  }
+
+  > * {
+    min-width: 0;
+  }
+
+  > div:has(> .toggleRow:only-child) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// Share caption, control, hint and error tracks across each row of fields.
+// A wrapped caption moves the entire row of controls. Tag lists also share a chip row.
+@supports (grid-template-rows: subgrid) {
+  .visualEditor
+    .sectionGrid:has(> .fieldShell, > :global(.form-group), > .pageGroup > .fieldShell) {
+    row-gap: 4px;
+
+    > .fieldShell,
+    > .pageGroup > .fieldShell,
+    > :global(.form-group) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: subgrid;
+      grid-row: span 4;
+      align-items: start;
+      row-gap: 4px;
+
+      > :first-child {
+        align-self: end;
+        margin-bottom: 4px;
+      }
+    }
+
+    > .fieldShell:has(> .tagListEditor) {
+      grid-row: span 5;
+
+      > .tagListEditor {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: subgrid;
+        grid-row: span 2;
+        align-items: start;
+      }
+    }
+  }
+}
+
 .sectionStack {
   display: flex;
   flex-direction: column;
@@ -162,29 +222,36 @@
 }
 
 .toggleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 48px;
-  padding: 9px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  align-content: start;
+  gap: 4px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 12px;
   border-radius: 7px;
   background: color-mix(in srgb, var(--text-primary) 3.5%, transparent);
 }
 .toggleNotice {
-  width: 100%;
+  grid-column: 1 / -1;
   color: var(--text-secondary);
   line-height: 1.4;
   font-size: 12px;
 }
 .toggleCopy {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: start;
   min-width: 0;
   gap: 4px;
+
+  &:has(> .fieldHint) {
+    flex-direction: column;
+  }
 }
 .toggleTitle {
+  padding-block: 3px;
+  min-width: 0;
   color: var(--text-primary);
   font-size: 13.5px;
   font-weight: 650;
@@ -224,6 +291,19 @@
   gap: 4px;
   min-width: 0;
 }
+.toggleCopy,
+.fieldCaption,
+.routingQueue :global(.queue-caption) {
+  > div:has(> button:only-child) {
+    flex-shrink: 0;
+  }
+}
+
+.fieldCaption > .blockLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .readerHint {
   position: absolute;
   width: 1px;
@@ -234,6 +314,8 @@
 }
 
 .fieldLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
@@ -245,7 +327,6 @@
 }
 
 .fieldTextarea {
-  min-height: 88px;
   resize: vertical;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -502,21 +583,6 @@
   min-width: 0;
 }
 
-.webImageModelGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 12px;
-
-  @media (max-width: 767px) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.webImageAliases {
-  grid-column: 1 / -1;
-}
-
 .compactStringItems {
   display: flex;
   flex: 1;
@@ -596,6 +662,8 @@
 }
 
 .tagListEditor {
+  container: config-tags / inline-size;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -685,13 +753,30 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
-  align-items: center;
+  align-items: start;
 }
 
 .tagListInputActions {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+@container config-tags (width < 440px) {
+  .tagListInputRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tagListInputActions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+
+    :global(.btn) {
+      justify-content: center;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
 }
 
 .tagSuggestionModal {
@@ -746,30 +831,6 @@
   gap: 12px;
 }
 
-.fixedCooldownGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.nonRetryableErrorGrid {
-  display: grid;
-  grid-template-columns: minmax(120px, 0.7fr) repeat(2, minmax(180px, 1fr));
-  gap: 12px;
-}
-
-.errorResponseRewriteGrid {
-  display: grid;
-  grid-template-columns: minmax(140px, 0.7fr) minmax(220px, 1.4fr) minmax(180px, 0.9fr);
-  gap: 12px;
-}
-
-.errorResponseRewriteFilterGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
 .errorRewriteFilterWarning {
   padding: 9px 12px;
   border-left: 3px solid var(--warning-border);
@@ -802,27 +863,24 @@
   align-items: start;
 }
 
-.priorityOverrideGrid {
+.routingQueue {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 12px;
-  align-items: start;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
 
-  :global(.form-group > label),
-  :global(.queue-caption),
-  .fieldCaption {
-    min-height: 32px;
-    display: flex;
-    align-items: center;
-    line-height: 1.35;
-    @include mobile {
-      min-height: 22px;
-    }
+  > :not(.sectionGrid) {
+    grid-template-columns: minmax(0, 1fr);
   }
-}
 
-.priorityOverrideGridWithFill {
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  :global(.form-group) {
+    min-width: 0;
+  }
+
+  :global(.form-group > label) {
+    min-height: auto;
+  }
 }
 
 .subscriptionOverrideSection {
@@ -852,21 +910,6 @@
 
   &:last-child {
     padding-bottom: 0;
-  }
-}
-
-.subscriptionOverrideGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  align-items: start;
-
-  :global(.form-group > label),
-  .fieldLabel {
-    min-height: 34px;
-    display: flex;
-    align-items: flex-end;
-    line-height: 1.35;
   }
 }
 
@@ -1023,13 +1066,7 @@
 
 @media (max-width: 900px) {
   .codexCustomModelFieldGrid,
-  .fixedCooldownGrid,
-  .nonRetryableErrorGrid,
-  .errorResponseRewriteGrid,
-  .errorResponseRewriteFilterGrid,
   .authModelExclusionGrid,
-  .priorityOverrideGrid,
-  .subscriptionOverrideGrid,
   .codexCustomModelGroups,
   .payloadReplacementModel,
   .payloadReplacementStep,
@@ -1102,20 +1139,6 @@
 
   .stringListRow {
     align-items: stretch;
-  }
-
-  .tagListInputRow {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tagListInputRow :global(.btn) {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .tagListInputActions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .tagSuggestionOptions {
@@ -1330,6 +1353,9 @@
 }
 
 .providerHub {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   padding: 20px 0;
   border-bottom: 1px solid var(--border-color);
 }
@@ -1387,8 +1413,13 @@
   border-radius: 6px;
 }
 
-.historyPolicyPaused input:disabled + span {
+.toggleRow:has(.toggleNotice) input:disabled + span {
   opacity: 0.45;
+}
+
+.toggleRow input:focus-visible + span {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 3px;
 }
 
 @media (max-width: 960px) {
@@ -1417,8 +1448,4 @@
     padding: 16px 0;
     border-radius: 0;
   }
-}
-
-.subscriptionCredentialPicker {
-  grid-column: 1 / -1;
 }

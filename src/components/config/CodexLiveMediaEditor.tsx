@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { ToggleRow } from '@/features/config/SettingsLayout';
 import { ConfigHelp } from './ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
 import type { CodexLiveMediaVisualConfig, CodexLiveICEVisualEntry } from '@/types/codexLiveMedia';
@@ -29,14 +29,13 @@ export function CodexLiveMediaEditor({ value, onChange, disabled }: {
 
   return (
     <div className={styles.blockStack}>
-      <div className={styles.toggleRow}>
-        <div className={styles.toggleCopy}>
-          <div className={styles.toggleTitle}>{text('enabled')}</div>
-          <ConfigHelp title={text('enabled')} text={text('enabled_desc')} />
-        </div>
-        <ToggleSwitch checked={value.enabled} disabled={disabled} ariaLabel={text('enabled')}
-          onChange={(enabled) => patch({ enabled })} />
-      </div>
+      <ToggleRow
+        title={text('enabled')}
+        description={text('enabled_desc')}
+        checked={value.enabled}
+        disabled={disabled}
+        onChange={(enabled) => patch({ enabled })}
+      />
       <div className={styles.sectionGrid}>
         <Input label={text('max_sessions')} hint={text('max_sessions_hint')} type="number" min={0} max={2147483647} step={1}
           value={value.maxSessions} disabled={disabled} error={error('maxSessions')}
@@ -50,14 +49,13 @@ export function CodexLiveMediaEditor({ value, onChange, disabled }: {
           value={value.udpPortMax} disabled={disabled} error={error('udpPortMax')}
           onChange={(event) => patch({ udpPortMax: event.target.value })} />
       </div>
-      <div className={styles.toggleRow}>
-        <div className={styles.toggleCopy}>
-          <div className={styles.toggleTitle}>{text('disable_private')}</div>
-          <ConfigHelp title={text('disable_private')} text={text('disable_private_desc')} />
-        </div>
-        <ToggleSwitch checked={value.disablePrivateRemoteIps} disabled={disabled} ariaLabel={text('disable_private')}
-          onChange={(disablePrivateRemoteIps) => patch({ disablePrivateRemoteIps })} />
-      </div>
+      <ToggleRow
+        title={text('disable_private')}
+        description={text('disable_private_desc')}
+        checked={value.disablePrivateRemoteIps}
+        disabled={disabled}
+        onChange={(disablePrivateRemoteIps) => patch({ disablePrivateRemoteIps })}
+      />
       <ConfigHelp title={text('ice_server')} text={text('ice_hint')} />
       {value.iceServers.length > 0 && <ConfigTable numbered label={text('ice_server')} columns={[
         t('config_management.visual.common.rule_column'), text('ice_urls'), t('config_management.visual.common.actions'),

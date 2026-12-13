@@ -5,6 +5,7 @@ import { ConfigHelp } from '@/components/config/ConfigHelp';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 
 type ToggleRowProps = {
+  id?: string;
   title: string;
   description?: string;
   notice?: string;
@@ -14,6 +15,7 @@ type ToggleRowProps = {
 };
 
 export function ToggleRow({
+  id,
   title,
   description,
   notice,
@@ -22,13 +24,13 @@ export function ToggleRow({
   onChange,
 }: ToggleRowProps) {
   return (
-    <div className={styles.toggleRow}>
+    <div id={id} className={styles.toggleRow}>
       <div className={styles.toggleCopy}>
         <div className={styles.toggleTitle}>{title}</div>
         {description ? <ConfigHelp compact title={title} text={description} /> : null}
-        {notice && <span className={styles.toggleNotice}>{notice}</span>}
       </div>
       <ToggleSwitch checked={checked} onChange={onChange} disabled={disabled} ariaLabel={title} />
+      {notice && <span className={styles.toggleNotice}>{notice}</span>}
     </div>
   );
 }

@@ -1,11 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { IconExternalLink } from '@/components/ui/icons';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
-import { ToggleRow, SectionGrid, SectionStack } from '@/features/config/SettingsLayout';
+import {
+  ToggleRow,
+  SectionGrid,
+  SectionStack,
+  SettingInput,
+} from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
 export function ChatCapacitySettings({
@@ -140,7 +144,7 @@ export function ChatCapacitySettings({
       >
         <SectionStack>
           <SectionGrid>
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-memory-capacity-megabytes"
               type="number"
               min={1}
@@ -160,7 +164,7 @@ export function ChatCapacitySettings({
                 })
               }
             />
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-max-in-flight"
               type="number"
               min={1}
@@ -174,7 +178,7 @@ export function ChatCapacitySettings({
               disabled={disabled}
               onChange={(event) => onChange({ chatgptWebImageMaxInFlight: event.target.value })}
             />
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-poll-concurrency"
               type="number"
               min={1}
@@ -188,22 +192,24 @@ export function ChatCapacitySettings({
               disabled={disabled}
               onChange={(event) => onChange({ chatgptWebImagePollConcurrency: event.target.value })}
             />
-            <div id="config-chatgpt-web-image-poll-stall-breaker-enabled">
-              <ToggleRow
-                title={t(
-                  'config_management.settings_center.chatgpt_web.image_poll_stall_breaker_enabled'
-                )}
-                description={t(
-                  'config_management.settings_center.chatgpt_web.image_poll_stall_breaker_enabled_description'
-                )}
-                checked={values.chatgptWebImagePollStallBreakerEnabled}
-                disabled={disabled}
-                onChange={(chatgptWebImagePollStallBreakerEnabled) =>
-                  onChange({ chatgptWebImagePollStallBreakerEnabled })
-                }
-              />
-            </div>
-            <Input
+          </SectionGrid>
+          <div id="config-chatgpt-web-image-poll-stall-breaker-enabled">
+            <ToggleRow
+              title={t(
+                'config_management.settings_center.chatgpt_web.image_poll_stall_breaker_enabled'
+              )}
+              description={t(
+                'config_management.settings_center.chatgpt_web.image_poll_stall_breaker_enabled_description'
+              )}
+              checked={values.chatgptWebImagePollStallBreakerEnabled}
+              disabled={disabled}
+              onChange={(chatgptWebImagePollStallBreakerEnabled) =>
+                onChange({ chatgptWebImagePollStallBreakerEnabled })
+              }
+            />
+          </div>
+          <SectionGrid>
+            <SettingInput
               id="config-chatgpt-web-image-poll-stall-seconds"
               type="number"
               min={30}
@@ -220,7 +226,7 @@ export function ChatCapacitySettings({
                 onChange({ chatgptWebImagePollStallSeconds: event.target.value })
               }
             />
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-request-timeout-seconds"
               type="number"
               min={0}
@@ -240,7 +246,7 @@ export function ChatCapacitySettings({
                 onChange({ chatgptWebImageRequestTimeoutSeconds: event.target.value })
               }
             />
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-bootstrap-timeout-seconds"
               type="number"
               min={0}
@@ -260,7 +266,7 @@ export function ChatCapacitySettings({
                 onChange({ chatgptWebImageBootstrapTimeoutSeconds: event.target.value })
               }
             />
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-bootstrap-retries"
               type="number"
               min={0}
@@ -278,7 +284,7 @@ export function ChatCapacitySettings({
                 onChange({ chatgptWebImageBootstrapRetries: event.target.value })
               }
             />
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-admission-queue-size"
               type="number"
               min={0}
@@ -294,7 +300,7 @@ export function ChatCapacitySettings({
                 onChange({ chatgptWebImageAdmissionQueueSize: event.target.value })
               }
             />
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-admission-wait-milliseconds"
               type="number"
               min={0}
@@ -314,7 +320,7 @@ export function ChatCapacitySettings({
                 })
               }
             />
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-max-finalizers"
               type="number"
               min={1}
@@ -328,7 +334,7 @@ export function ChatCapacitySettings({
               disabled={disabled}
               onChange={(event) => onChange({ chatgptWebImageMaxFinalizers: event.target.value })}
             />
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-completion-reserve-megabytes"
               type="number"
               min={0}
@@ -348,7 +354,7 @@ export function ChatCapacitySettings({
                 })
               }
             />
-            <Input
+            <SettingInput
               id="config-chatgpt-web-image-memory-finalizer-concurrency"
               type="number"
               min={1}

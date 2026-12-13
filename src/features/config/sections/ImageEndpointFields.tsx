@@ -257,22 +257,6 @@ export function LegacyImagesSettings({
           disabled={disabled}
           hint={t('config_management.visual.sections.images.image_model_hint')}
         />
-        <div id="config-images-tool-models" tabIndex={-1}>
-          <FieldShell
-            label={t('config_management.visual.sections.images.image_models')}
-            hint={t('config_management.visual.sections.images.image_models_hint')}
-            compactHint
-          >
-            <StringListEditor
-              compact
-              value={values.images.imageModels}
-              disabled={disabled}
-              placeholder="gpt-image-2.5"
-              inputAriaLabel={t('config_management.visual.sections.images.image_models')}
-              onChange={(imageModels) => onChange({ images: { ...values.images, imageModels } })}
-            />
-          </FieldShell>
-        </div>
         <Input
           label={t('config_management.visual.sections.images.unsupported_status_code')}
           type="number"
@@ -291,6 +275,22 @@ export function LegacyImagesSettings({
           error={unsupportedStatusCodeError}
         />
       </SectionGrid>
+      <div id="config-images-tool-models" tabIndex={-1}>
+        <FieldShell
+          label={t('config_management.visual.sections.images.image_models')}
+          hint={t('config_management.visual.sections.images.image_models_hint')}
+          compactHint
+        >
+          <StringListEditor
+            compact
+            value={values.images.imageModels}
+            disabled={disabled}
+            placeholder="gpt-image-2.5"
+            inputAriaLabel={t('config_management.visual.sections.images.image_models')}
+            onChange={(imageModels) => onChange({ images: { ...values.images, imageModels } })}
+          />
+        </FieldShell>
+      </div>
       <SectionGrid>
         <ToggleRow
           title={t('config_management.visual.sections.images.enable_free_plan_image_model')}

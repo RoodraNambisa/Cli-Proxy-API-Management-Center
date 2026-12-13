@@ -1,5 +1,4 @@
-import trafficStyles from '@/features/traffic/Traffic.module.scss';
-import { QueueFields } from '@/features/traffic/QueueFields';
+import { RoutingQueueFields } from './RoutingQueueFields';
 import { defaultRoutingAdmission, emptyQueue } from '@/features/traffic/types';
 import { Link } from 'react-router-dom';
 import { useConfigStore } from '@/stores/useConfigStore';
@@ -21,6 +20,7 @@ export function RoutingSettings({
   onChange,
   focusTarget,
   admissionSupported,
+  routingAdmissionErrorCount,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
 
@@ -60,13 +60,21 @@ export function RoutingSettings({
     'routingPerAuthRequestWindowMinutes',
   ]);
 
-  const routingSettingsErrorCount = [
-    validationErrors?.routingAdmission,
-    routingFillFirstRangeError,
-    routingFillFirstPerAuthRpmError,
-    routingPerAuthRequestLimitError,
-    routingPerAuthRequestWindowMinutesError,
-  ].filter(Boolean).length;
+  const fillFirst = values.routingStrategy === 'fill-first';
+  const showFillFirst =
+    fillFirst ||
+    values.routingPriorityOverrides.some((rule) => rule.strategy === 'fill-first') ||
+    focusTarget?.startsWith('config-routing-fill-first-') ||
+    hasDirtyConfigField(dirtyFields, ['routingFillFirstRange', 'routingFillFirstPerAuthRpm']);
+
+  const routingSettingsErrorCount =
+    routingAdmissionErrorCount +
+    [
+      routingFillFirstRangeError,
+      routingFillFirstPerAuthRpmError,
+      routingPerAuthRequestLimitError,
+      routingPerAuthRequestWindowMinutesError,
+    ].filter(Boolean).length;
   return (
     <>
       <SettingsDisclosure
@@ -76,16 +84,22 @@ export function RoutingSettings({
         focusTarget={focusTarget}
         targetIds={[
           'config-routing',
+          'config-routing-fill-first-range',
+          'config-routing-fill-first-per-auth-rpm',
           'config-routing-concurrency',
-          'config-routing-queue',
           'config-routing-per-auth-request-limit',
           'config-routing-per-auth-request-window-minutes',
+          'config-routing-queue',
+          'config-routing-queue-max-waiting',
+          'config-routing-queue-wait-timeout-seconds',
+          'config-routing-max-queued-requests',
+          'config-routing-max-queued-bytes',
         ]}
         dirty={routingSettingsDirty}
         errorCount={routingSettingsErrorCount}
       >
         {hasBoard && (
-          <Link to="/routing" className="btn btn-secondary btn-sm" style={{ marginBottom: 12 }}>
+          <Link to="/routing" className="btn btn-secondary btn-sm" style={{ alignSelf: 'start' }}>
             {t('route_board.title')} →
           </Link>
         )}
@@ -149,53 +163,8 @@ export function RoutingSettings({
               }
             />
           )}
-          {admissionSupported && (
-            <div style={{ gridColumn: '1 / -1', display: 'grid', gap: 20 }}>
-              <QueueFields
-                id="config-routing-queue"
-                value={routingAdmission.queue}
-                disabled={disabled}
-                onChange={(queue) =>
-                  onChange({
-                    routingAdmission: { ...routingAdmission, queue: queue ?? emptyQueue() },
-                  })
-                }
-              />
-              <div className={trafficStyles.fields}>
-                <SettingInput
-                  label={t('traffic.process_requests')}
-                  type="number"
-                  min={0}
-                  value={routingAdmission.maxQueuedRequests}
-                  disabled={disabled}
-                  hint={t('traffic.process_defaults')}
-                  onChange={(e) =>
-                    onChange({
-                      routingAdmission: {
-                        ...routingAdmission,
-                        maxQueuedRequests: Number(e.target.value),
-                      },
-                    })
-                  }
-                />
-                <SettingInput
-                  label={t('traffic.process_bytes')}
-                  type="number"
-                  min={0}
-                  value={routingAdmission.maxQueuedBytes}
-                  disabled={disabled}
-                  onChange={(e) =>
-                    onChange({
-                      routingAdmission: {
-                        ...routingAdmission,
-                        maxQueuedBytes: Number(e.target.value),
-                      },
-                    })
-                  }
-                />
-              </div>
-            </div>
-          )}
+        </SectionGrid>
+        <SectionGrid>
           <SettingInput
             id="config-routing-per-auth-request-limit"
             label={t('config_management.visual.sections.network.routing_per_auth_request_limit')}
@@ -228,43 +197,108 @@ export function RoutingSettings({
             )}
             error={routingPerAuthRequestWindowMinutesError}
           />
-          {values.routingStrategy === 'fill-first' && (
-            <>
+        </SectionGrid>
+        {showFillFirst && !fillFirst && (
+          <div className="hint">
+            {t('config_management.visual.sections.network.fill_first_inactive')}
+          </div>
+        )}
+        {showFillFirst && (
+          <SectionGrid>
+            <SettingInput
+              id="config-routing-fill-first-range"
+              label={t('config_management.visual.sections.network.routing_fill_first_range')}
+              type="number"
+              min={1}
+              placeholder="1"
+              value={values.routingFillFirstRange}
+              onChange={(e) => onChange({ routingFillFirstRange: e.target.value })}
+              disabled={disabled}
+              hint={t('config_management.visual.sections.network.routing_fill_first_range_hint')}
+              error={routingFillFirstRangeError}
+            />
+            <SettingInput
+              id="config-routing-fill-first-per-auth-rpm"
+              label={t('config_management.visual.sections.network.routing_fill_first_per_auth_rpm')}
+              type="number"
+              min={0}
+              placeholder="0"
+              value={values.routingFillFirstPerAuthRpm}
+              onChange={(e) => onChange({ routingFillFirstPerAuthRpm: e.target.value })}
+              disabled={disabled}
+              hint={`${t(
+                'config_management.visual.sections.network.routing_fill_first_per_auth_rpm_hint'
+              )}${
+                Number(values.routingPerAuthRequestLimit) > 0
+                  ? ` ${t(
+                      'config_management.visual.sections.network.routing_generic_limit_precedence'
+                    )}`
+                  : ''
+              }`}
+              error={routingFillFirstPerAuthRpmError}
+            />
+          </SectionGrid>
+        )}
+        {admissionSupported && (
+          <div className={styles.routingQueue}>
+            <RoutingQueueFields
+              id="config-routing-queue"
+              path="routingAdmission.queue"
+              validationErrors={validationErrors}
+              focusTarget={focusTarget}
+              value={routingAdmission.queue}
+              disabled={disabled}
+              onChange={(queue) =>
+                onChange({
+                  routingAdmission: { ...routingAdmission, queue: queue ?? emptyQueue() },
+                })
+              }
+            />
+            <SectionGrid>
               <SettingInput
-                label={t('config_management.visual.sections.network.routing_fill_first_range')}
-                type="number"
-                min={1}
-                placeholder="1"
-                value={values.routingFillFirstRange}
-                onChange={(e) => onChange({ routingFillFirstRange: e.target.value })}
-                disabled={disabled}
-                hint={t('config_management.visual.sections.network.routing_fill_first_range_hint')}
-                error={routingFillFirstRangeError}
-              />
-              <SettingInput
-                label={t(
-                  'config_management.visual.sections.network.routing_fill_first_per_auth_rpm'
-                )}
+                id="config-routing-max-queued-requests"
+                label={t('traffic.process_requests')}
                 type="number"
                 min={0}
-                placeholder="0"
-                value={values.routingFillFirstPerAuthRpm}
-                onChange={(e) => onChange({ routingFillFirstPerAuthRpm: e.target.value })}
+                value={routingAdmission.maxQueuedRequests}
+                error={getValidationMessage(
+                  t,
+                  validationErrors?.['routingAdmission.maxQueuedRequests']
+                )}
                 disabled={disabled}
-                hint={`${t(
-                  'config_management.visual.sections.network.routing_fill_first_per_auth_rpm_hint'
-                )}${
-                  Number(values.routingPerAuthRequestLimit) > 0
-                    ? ` ${t(
-                        'config_management.visual.sections.network.routing_generic_limit_precedence'
-                      )}`
-                    : ''
-                }`}
-                error={routingFillFirstPerAuthRpmError}
+                hint={t('traffic.process_defaults')}
+                onChange={(e) =>
+                  onChange({
+                    routingAdmission: {
+                      ...routingAdmission,
+                      maxQueuedRequests: Number(e.target.value),
+                    },
+                  })
+                }
               />
-            </>
-          )}
-        </SectionGrid>
+              <SettingInput
+                id="config-routing-max-queued-bytes"
+                label={t('traffic.process_bytes')}
+                type="number"
+                min={0}
+                value={routingAdmission.maxQueuedBytes}
+                error={getValidationMessage(
+                  t,
+                  validationErrors?.['routingAdmission.maxQueuedBytes']
+                )}
+                disabled={disabled}
+                onChange={(e) =>
+                  onChange({
+                    routingAdmission: {
+                      ...routingAdmission,
+                      maxQueuedBytes: Number(e.target.value),
+                    },
+                  })
+                }
+              />
+            </SectionGrid>
+          </div>
+        )}
       </SettingsDisclosure>
     </>
   );

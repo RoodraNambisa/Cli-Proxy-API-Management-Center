@@ -2,7 +2,7 @@ import { validOAuthWindow } from '@/utils/oauthSettings';
 import { imageUsageProfilesInvalid } from '@/features/chatgptWeb/imageUsageProfiles';
 import { imageFormatsInvalid } from '@/features/chatgptWeb/imageOutputFormats';
 import { networkErrors, validVideoBindingTTL } from '@/features/network/settings';
-import { defaultRoutingAdmission } from '@/features/traffic/types';
+import { defaultRoutingAdmission, type QueueSettings } from '@/features/traffic/types';
 import { validSearchDuration, validSearchLimit } from '@/utils/codexClientTools';
 import { codexServiceTiersError } from '@/utils/codexServiceTiers';
 import { validTimeContext } from '@/features/proxyIp/settings';
@@ -169,20 +169,41 @@ function getHttpStatusListError(value: string): 'integer_list' | 'http_status_li
     : 'http_status_list';
 }
 
+function optionalRoutingLimit(value?: string, minimum: 0 | 1 = 0) {
+  return value?.trim() ? getCapacityIntegerError(value, minimum) : undefined;
+}
+
+function validateQueue(errors: VisualConfigValidationErrors, path: string, queue: QueueSettings) {
+  const waiting = getCapacityIntegerError(String(queue['max-waiting']), 0);
+  const timeout = getIntegerRangeError(
+    String(queue['wait-timeout-seconds']),
+    0,
+    86400,
+    'integer_range_0_86400'
+  );
+  if (waiting) errors[`${path}.max-waiting`] = waiting;
+  if (timeout) errors[`${path}.wait-timeout-seconds`] = timeout;
+}
+
 export function getVisualConfigValidationErrors(
-  values: VisualConfigValues
+  values: VisualConfigValues,
+  baseline: VisualConfigValues = values
 ): VisualConfigValidationErrors {
   const routingFillFirstRangeValue = parsePositiveIntegerString(values.routingFillFirstRange);
   const routingFillFirstPerAuthRpmValue = parseNonNegativeIntegerString(
     values.routingFillFirstPerAuthRpm
   );
+  // Keep inactive legacy values untouched, but do not hide an invalid draft
+  // when switching away from fill-first.
   const routingFillFirstRangeBaseError =
-    values.routingStrategy === 'fill-first'
-      ? getPositiveIntegerError(values.routingFillFirstRange)
+    values.routingStrategy === 'fill-first' ||
+    values.routingFillFirstRange !== baseline.routingFillFirstRange
+      ? getCapacityIntegerError(values.routingFillFirstRange, 1)
       : undefined;
   const routingFillFirstPerAuthRpmBaseError =
-    values.routingStrategy === 'fill-first'
-      ? getNonNegativeIntegerError(values.routingFillFirstPerAuthRpm)
+    values.routingStrategy === 'fill-first' ||
+    values.routingFillFirstPerAuthRpm !== baseline.routingFillFirstPerAuthRpm
+      ? optionalRoutingLimit(values.routingFillFirstPerAuthRpm)
       : undefined;
   const routingFillFirstControlsConflict =
     values.routingStrategy === 'fill-first' &&
@@ -197,22 +218,22 @@ export function getVisualConfigValidationErrors(
     ? 'fill_first_controls_conflict'
     : routingFillFirstPerAuthRpmBaseError;
   const routingAdmission = values.routingAdmission ?? defaultRoutingAdmission();
-  const routingAdmissionError =
-    [
-      routingAdmission.concurrency,
-      routingAdmission.maxQueuedRequests,
-      routingAdmission.maxQueuedBytes,
-      routingAdmission.queue['max-waiting'],
-      routingAdmission.queue['wait-timeout-seconds'],
-    ].some((n) => !Number.isSafeInteger(n) || n < 0) ||
-    routingAdmission.queue['wait-timeout-seconds'] > 86400
-      ? getNonNegativeIntegerError('-1')
-      : undefined;
-  const routingPerAuthRequestLimitError = getNonNegativeIntegerError(
-    values.routingPerAuthRequestLimit
-  );
-  const routingPerAuthRequestWindowMinutesError = getPositiveIntegerError(
-    values.routingPerAuthRequestWindowMinutes
+  const admissionErrors: VisualConfigValidationErrors = {
+    routingAdmission: getCapacityIntegerError(String(routingAdmission.concurrency), 0),
+    'routingAdmission.maxQueuedRequests': getCapacityIntegerError(
+      String(routingAdmission.maxQueuedRequests),
+      0
+    ),
+    'routingAdmission.maxQueuedBytes': getCapacityIntegerError(
+      String(routingAdmission.maxQueuedBytes),
+      0
+    ),
+  };
+  validateQueue(admissionErrors, 'routingAdmission.queue', routingAdmission.queue);
+  const routingPerAuthRequestLimitError = optionalRoutingLimit(values.routingPerAuthRequestLimit);
+  const routingPerAuthRequestWindowMinutesError = getCapacityIntegerError(
+    values.routingPerAuthRequestWindowMinutes,
+    1
   );
   const priorityCounts = values.routingPriorityOverrides.reduce<Map<number, number>>(
     (result, rule) => {
@@ -223,6 +244,9 @@ export function getVisualConfigValidationErrors(
       return result;
     },
     new Map()
+  );
+  const savedRules = new Map(
+    baseline.routingPriorityOverrides.map((rule) => [rule.clientId, rule])
   );
   const routingPriorityOverrideErrors =
     values.routingPriorityOverrides.reduce<VisualConfigValidationErrors>((result, rule) => {
@@ -244,49 +268,42 @@ export function getVisualConfigValidationErrors(
       } else if (priority !== null && (priorityCounts.get(priority) ?? 0) > 1) {
         result[`routingPriorityOverrides.${rule.clientId}.priority`] = 'priority_duplicate';
       }
-      const maxRetryCredentialsError = getNonNegativeIntegerError(rule.maxRetryCredentials);
+      const maxRetryCredentialsError = optionalRoutingLimit(rule.maxRetryCredentials);
       if (maxRetryCredentialsError) {
         result[`routingPriorityOverrides.${rule.clientId}.maxRetryCredentials`] =
           maxRetryCredentialsError;
       }
       const effectiveStrategy = rule.strategy || values.routingStrategy;
+      const saved = savedRules.get(rule.clientId);
       const fillFirstRangeError =
-        effectiveStrategy === 'fill-first' && rule.fillFirstRange.trim()
-          ? getPositiveIntegerError(rule.fillFirstRange)
+        effectiveStrategy === 'fill-first' || rule.fillFirstRange !== saved?.fillFirstRange
+          ? optionalRoutingLimit(rule.fillFirstRange, 1)
           : undefined;
       if (fillFirstRangeError) {
         result[`routingPriorityOverrides.${rule.clientId}.fillFirstRange`] = fillFirstRangeError;
       }
       const fillFirstPerAuthRpmError =
-        effectiveStrategy === 'fill-first' && rule.fillFirstPerAuthRpm.trim()
-          ? getNonNegativeIntegerError(rule.fillFirstPerAuthRpm)
+        effectiveStrategy === 'fill-first' ||
+        rule.fillFirstPerAuthRpm !== saved?.fillFirstPerAuthRpm
+          ? optionalRoutingLimit(rule.fillFirstPerAuthRpm)
           : undefined;
       if (fillFirstPerAuthRpmError) {
         result[`routingPriorityOverrides.${rule.clientId}.fillFirstPerAuthRpm`] =
           fillFirstPerAuthRpmError;
       }
-      if (rule.perAuthConcurrency?.trim() && getNonNegativeIntegerError(rule.perAuthConcurrency))
-        result[`routingPriorityOverrides.${rule.clientId}.perAuthRequestLimit`] =
-          getNonNegativeIntegerError(rule.perAuthConcurrency);
-      if (
-        rule.queue &&
-        (rule.queue['wait-timeout-seconds'] > 86400 ||
-          [rule.queue['max-waiting'], rule.queue['wait-timeout-seconds']].some(
-            (n) => !Number.isSafeInteger(n) || n < 0
-          ))
-      )
-        result[`routingPriorityOverrides.${rule.clientId}.perAuthRequestLimit`] =
-          getNonNegativeIntegerError('-1');
-      const perAuthRequestLimitError = rule.perAuthRequestLimit.trim()
-        ? getNonNegativeIntegerError(rule.perAuthRequestLimit)
-        : undefined;
+      const path = `routingPriorityOverrides.${rule.clientId}`;
+      const concurrencyError = optionalRoutingLimit(rule.perAuthConcurrency);
+      if (concurrencyError) result[`${path}.perAuthConcurrency`] = concurrencyError;
+      if (rule.queue) validateQueue(result, `${path}.queue`, rule.queue);
+      const perAuthRequestLimitError = optionalRoutingLimit(rule.perAuthRequestLimit);
       if (perAuthRequestLimitError) {
         result[`routingPriorityOverrides.${rule.clientId}.perAuthRequestLimit`] =
           perAuthRequestLimitError;
       }
-      const perAuthRequestWindowMinutesError = rule.perAuthRequestWindowMinutes.trim()
-        ? getPositiveIntegerError(rule.perAuthRequestWindowMinutes)
-        : undefined;
+      const perAuthRequestWindowMinutesError = optionalRoutingLimit(
+        rule.perAuthRequestWindowMinutes,
+        1
+      );
       if (perAuthRequestWindowMinutesError) {
         result[`routingPriorityOverrides.${rule.clientId}.perAuthRequestWindowMinutes`] =
           perAuthRequestWindowMinutesError;
@@ -301,7 +318,7 @@ export function getVisualConfigValidationErrors(
         : (routingFillFirstPerAuthRpmValue ?? 0);
       if (
         effectiveStrategy === 'fill-first' &&
-        hasOverrideFillControl &&
+        (hasOverrideFillControl || values.routingStrategy !== 'fill-first') &&
         !fillFirstRangeError &&
         !fillFirstPerAuthRpmError &&
         (effectiveFillFirstRange ?? 1) > 1 &&
@@ -329,22 +346,19 @@ export function getVisualConfigValidationErrors(
         ) {
           result[`${pathPrefix}.planTypes`] = 'routing_subscription_plan_required';
         }
-        if (
-          subscriptionRule.perAuthConcurrency?.trim() &&
-          getNonNegativeIntegerError(subscriptionRule.perAuthConcurrency)
-        )
-          result[`${pathPrefix}.perAuthRequestLimit`] = getNonNegativeIntegerError(
-            subscriptionRule.perAuthConcurrency
-          );
-        const subscriptionLimitError = subscriptionRule.perAuthRequestLimit.trim()
-          ? getNonNegativeIntegerError(subscriptionRule.perAuthRequestLimit)
-          : undefined;
+        const subscriptionConcurrencyError = optionalRoutingLimit(
+          subscriptionRule.perAuthConcurrency
+        );
+        if (subscriptionConcurrencyError)
+          result[`${pathPrefix}.perAuthConcurrency`] = subscriptionConcurrencyError;
+        const subscriptionLimitError = optionalRoutingLimit(subscriptionRule.perAuthRequestLimit);
         if (subscriptionLimitError) {
           result[`${pathPrefix}.perAuthRequestLimit`] = subscriptionLimitError;
         }
-        const subscriptionWindowError = subscriptionRule.perAuthRequestWindowMinutes.trim()
-          ? getPositiveIntegerError(subscriptionRule.perAuthRequestWindowMinutes)
-          : undefined;
+        const subscriptionWindowError = optionalRoutingLimit(
+          subscriptionRule.perAuthRequestWindowMinutes,
+          1
+        );
         if (subscriptionWindowError) {
           result[`${pathPrefix}.perAuthRequestWindowMinutes`] = subscriptionWindowError;
         }
@@ -707,7 +721,7 @@ export function getVisualConfigValidationErrors(
     ),
     routingFillFirstRange: routingFillFirstRangeError,
     routingFillFirstPerAuthRpm: routingFillFirstPerAuthRpmError,
-    routingAdmission: routingAdmissionError,
+    ...admissionErrors,
     routingPerAuthRequestLimit: routingPerAuthRequestLimitError,
     routingPerAuthRequestWindowMinutes: routingPerAuthRequestWindowMinutesError,
     ...routingPriorityOverrideErrors,

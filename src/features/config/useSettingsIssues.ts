@@ -52,6 +52,10 @@ export function useSettingsIssues({
     [validationErrors]
   );
 
+  const routingAdmissionErrorCount = Object.entries(validationErrors ?? {}).filter(
+    ([key, error]) => key.startsWith('routingAdmission') && error
+  ).length;
+
   const routingPriorityOverridesErrorCount = useMemo(
     () =>
       Object.keys(validationErrors ?? {}).filter((key) =>
@@ -88,10 +92,11 @@ export function useSettingsIssues({
           'maxRetryInterval',
           'routingFillFirstRange',
           'routingFillFirstPerAuthRpm',
-          'routingAdmission',
           'routingPerAuthRequestLimit',
           'routingPerAuthRequestWindowMinutes',
-        ]) + routingPriorityOverridesErrorCount,
+        ]) +
+        routingAdmissionErrorCount +
+        routingPriorityOverridesErrorCount,
       'global-request':
         countErrors(['responseModelRewrite']) +
         nonRetryableErrorsErrorCount +
@@ -182,6 +187,7 @@ export function useSettingsIssues({
       nonRetryableErrorsErrorCount,
       oauthRequestScopedErrorsErrorCount,
       routingPriorityOverridesErrorCount,
+      routingAdmissionErrorCount,
       requestBodyErrorCount,
       chatGptWebSentinelErrorCount,
     ]
@@ -194,6 +200,7 @@ export function useSettingsIssues({
     oauthRequestScopedErrorsErrorCount,
     authModelExclusionsErrorCount,
     routingPriorityOverridesErrorCount,
+    routingAdmissionErrorCount,
     countErrors,
     authSectionErrorCount,
     pageErrorCounts,
