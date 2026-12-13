@@ -64,6 +64,29 @@ export function navigationItems(
       icon: 'authFiles',
       group: 'sources',
     },
+    ...(config?.raw?.['routing-board-supported'] === true
+      ? [
+          {
+            path: '/routing',
+            label: t('route_board.title'),
+            icon: 'routing',
+            group: 'sources' as const,
+            aliases: [
+              'routing',
+              'route planner',
+              '路由编排',
+              '路由预览',
+              '路由編排',
+              '調度',
+              '调档',
+              'priority',
+              'weight',
+              'credential routing',
+              'маршрутизация',
+            ],
+          },
+        ]
+      : []),
     { path: '/ai-providers', label: t('nav.ai_providers'), icon: 'aiProviders', group: 'sources' },
     { path: '/oauth', label: t('nav.oauth'), icon: 'oauth', group: 'sources' },
     { path: '/usage', label: t('nav.usage_stats'), icon: 'usage', group: 'observe' },

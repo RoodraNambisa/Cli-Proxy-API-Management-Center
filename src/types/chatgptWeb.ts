@@ -232,6 +232,8 @@ export interface ChatGptWebRoutingPriorityDiagnostics {
   unavailable: number;
   ready_before_request_limit: number;
   request_limited: number;
+  concurrency_limited?: number;
+  request_and_concurrency_limited?: number;
   eligible_now: number;
   earliest_request_limit_reset_at: string | null;
   request_capacity: ChatGptWebRoutingRequestCapacity;

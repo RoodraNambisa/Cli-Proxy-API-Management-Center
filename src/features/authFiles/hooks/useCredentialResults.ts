@@ -228,6 +228,7 @@ export function useCredentialResults(
         !normalizedSearch ||
         [
           item.name,
+          item.auth_index ?? item.authIndex,
           item.display_name,
           item.config_ref?.parent_name,
           item.email,
