@@ -36,7 +36,7 @@ export function BindingDialog({
   const current = page === result?.page ? result : undefined;
   return (
     <Modal open onClose={close} title={t('route_board.pick_binding')} width={570}>
-      <div className={styles.dialog}>
+      <div className={styles.dialog} aria-busy={!current}>
         {current ? (
           <>
             <div className={styles.bindingList}>
@@ -70,7 +70,7 @@ export function BindingDialog({
             <Pager page={page} size={12} total={current.total} onPage={setPage} />
           </>
         ) : (
-          <p>{t('route_board.loading')}</p>
+          <p role="status">{t('route_board.loading')}</p>
         )}
       </div>
     </Modal>

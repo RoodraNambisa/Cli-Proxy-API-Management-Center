@@ -1,23 +1,44 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { IconX } from '@/components/ui/icons';
 import type { BoardApi } from './api';
 import { routingError } from './api';
-import { type Preview, type Draft, type Query } from './types';
-import { effectiveTiers, strategyName } from './labels';
+import type { Comparison, Preview, Draft, Query, PendingEdit } from './types';
+import {
+  clientName,
+  credentialName,
+  credentialSuffix,
+  effectiveTiers,
+  previewNotice,
+  routeHold,
+  strategyName,
+} from './labels';
 import styles from './RoutingPage.module.scss';
 
-function Impact({ view, when }: { view: Preview; when: 'before' | 'after' }) {
+function Impact({
+  view,
+  when,
+  notice,
+}: {
+  view: Preview;
+  when: 'before' | 'after';
+  notice?: string;
+}) {
   const { t } = useTranslation();
-  const layer = view.priorities.find((l) => l.priority === view.first_priority);
+  const hold = routeHold(view);
+  const layer = hold ? undefined : view.priorities.find((l) => l.priority === view.first_priority);
   const tier = layer && effectiveTiers(t, layer, view.client_tier);
   return (
     <div>
       <small>{t('route_board.' + when)}</small>
       <strong>
-        {layer ? t('route_board.layer', { priority: layer.priority }) : t('route_board.none')}
+        {hold
+          ? t('route_board.' + hold)
+          : layer
+            ? t('route_board.layer', { priority: layer.priority })
+            : t('route_board.none')}
       </strong>
       {layer && (
         <span>
@@ -26,11 +47,14 @@ function Impact({ view, when }: { view: Preview; when: 'before' | 'after' }) {
             .join(' · ')}
         </span>
       )}
-      <small>
-        {layer
-          ? t('route_board.candidate_count', { count: view.candidates })
-          : t('route_board.summary', { count: view.available, total: view.total })}
-      </small>
+      {notice && <small>{notice}</small>}
+      {!hold && (
+        <small>
+          {layer
+            ? t('route_board.candidate_count', { count: view.candidates })
+            : t('route_board.summary', { count: view.available, total: view.total })}
+        </small>
+      )}
     </div>
   );
 }
@@ -47,6 +71,7 @@ export function ReviewDialog({
   canCommit,
   waiting,
   failures,
+  expandedIndexes,
   error,
 }: Close & {
   api: BoardApi;
@@ -54,56 +79,53 @@ export function ReviewDialog({
   view: Preview;
   query: Query;
   drop: (key: string) => void;
-  save: (etag?: string) => void;
+  save: (etag: string) => void;
   saving: boolean;
   canCommit: boolean;
   waiting: boolean;
-  failures: Record<string, string>;
+  failures: ReadonlyMap<PendingEdit, string>;
+  expandedIndexes?: ReadonlySet<string>;
   error?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [retry, setRetry] = useState(0);
-  const [check, setCheck] = useState<{
-    draft: Draft;
-    query: Query;
-    view: Preview;
-    retry: number;
-    before?: Preview;
-    after?: Preview;
-    error?: string;
-  }>();
+  const changes = useRef<HTMLDivElement>(null);
+  const removed = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (removed.current === undefined) return;
+    const buttons = changes.current?.querySelectorAll('button');
+    if (buttons?.length) buttons[Math.min(removed.current, buttons.length - 1)].focus();
+    removed.current = undefined;
+  }, [draft]);
+  // A fresh token also invalidates an earlier pair if an interrupted review
+  // resumes with the exact same view, query and draft references.
+  const request = useMemo(
+    () => (waiting || error ? null : { draft, query, view, retry }),
+    [draft, query, view, retry, waiting, error]
+  );
+  const [check, setCheck] = useState<{ request: object; pair?: Comparison; error?: string }>();
   useEffect(() => {
-    if (waiting || error) return;
+    if (!request) return;
     const ctrl = new AbortController();
     const { signal } = ctrl;
-    const read = async () => {
-      const before = await api.overview(query, new Map(), null, signal);
-      if (signal.aborted) return;
-      // Rebuild proposals from an earlier snapshot before comparing live load.
-      const outdated =
-        Math.abs(Date.parse(before.as_of) - Date.parse(view.as_of)) > 1500 ||
-        before.config_etag !== view.config_etag;
-      const after = outdated ? await api.overview(query, draft, null, signal) : view;
-      if (signal.aborted) return;
-      if (before.config_etag !== after.config_etag) throw { status: 409 };
-      setCheck({ draft, view, query, retry, before, after });
-    };
-    void read().catch((cause) => {
-      if (!signal.aborted) setCheck({ draft, view, query, retry, error: routingError(cause) });
-    });
+    void api.compare(request.query, request.draft, signal).then(
+      (pair) => {
+        if (!signal.aborted) setCheck({ request, pair });
+      },
+      (cause) => {
+        if (!signal.aborted) setCheck({ request, error: routingError(cause) });
+      }
+    );
     return () => ctrl.abort();
-  }, [api, draft, error, query, retry, view, waiting]);
-  const active =
-    !waiting &&
-    !error &&
-    check?.view === view &&
-    check.draft === draft &&
-    check.query === query &&
-    check.retry === retry
-      ? check
-      : undefined;
-  const before = active?.before,
-    after = active?.after;
+  }, [api, request]);
+  const active = check?.request === request ? check : undefined;
+  const before = active?.pair?.before,
+    after = active?.pair?.after;
+  const pending = !error && !active;
+  const beforeNotice = before && previewNotice(t, before);
+  const afterNotice = after && previewNotice(t, after);
+  const sharedNotice = beforeNotice === afterNotice ? beforeNotice : undefined;
+  const keyIndex = query.key_id && after ? after.keys.findIndex((k) => k.id === query.key_id) : -1;
   const readError = active?.error;
   const outside = query.provider
     ? Array.from(draft.values()).filter((entry) => entry.before.provider !== query.provider).length
@@ -122,8 +144,10 @@ export function ReviewDialog({
           </Button>
           <Button
             loading={saving}
-            disabled={!canCommit || !!error || !before || !after}
-            onClick={() => save(after?.config_etag)}
+            disabled={!canCommit || saving || !!error || !before || !after}
+            onClick={() => {
+              if (after && before && !saving && canCommit && !error) save(after.config_etag);
+            }}
           >
             {t('route_board.commit', { count: draft.size })}
           </Button>
@@ -131,79 +155,108 @@ export function ReviewDialog({
       }
     >
       <div className={styles.dialog}>
-        {readError ? (
-          <div role="alert" className={styles.alert}>
-            {t('route_board.errors.' + readError)}{' '}
-            <button type="button" className={styles.link} onClick={() => setRetry((n) => n + 1)}>
-              {t('route_board.retry')}
-            </button>
-          </div>
-        ) : (
-          before &&
-          after && (
-            <div className={styles.comparison}>
-              <Impact view={before} when="before" />
-              <span aria-hidden>→</span>
-              <Impact view={after} when="after" />
-            </div>
-          )
-        )}
-        {before && after && (
-          <p className={styles.muted}>
-            {[
-              query.provider,
-              query.model,
-              query.websocket ? 'WS' : 'HTTP',
-              t('route_board.as_of', { time: new Date(after.as_of).toLocaleTimeString() }),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+        {pending && (
+          <p role="status" className={styles.muted}>
+            {t('route_board.review_loading')}
           </p>
         )}
+        <div className={styles.reviewSnapshot} aria-busy={pending}>
+          {readError ? (
+            <div role="alert" className={styles.alert}>
+              {t('route_board.errors.' + readError)}{' '}
+              <button type="button" className={styles.link} onClick={() => setRetry((n) => n + 1)}>
+                {t('route_board.retry')}
+              </button>
+            </div>
+          ) : (
+            before &&
+            after && (
+              <div className={styles.comparison}>
+                <Impact
+                  view={before}
+                  when="before"
+                  notice={sharedNotice ? undefined : beforeNotice}
+                />
+                <span aria-hidden>→</span>
+                <Impact view={after} when="after" notice={sharedNotice ? undefined : afterNotice} />
+              </div>
+            )
+          )}
+          {sharedNotice && <p className={styles.muted}>{sharedNotice}</p>}
+          {before && after && (
+            <p className={styles.muted}>
+              {[
+                query.provider,
+                query.model || after.model,
+                query.websocket ? 'WebSocket' : 'HTTP',
+                keyIndex >= 0
+                  ? t('route_board.client') + ' · ' + clientName(after.keys[keyIndex], keyIndex)
+                  : '',
+                query.binding && t('route_board.binding', { id: query.binding.slice(-8) }),
+                t('route_board.as_of', {
+                  time: new Date(after.as_of).toLocaleTimeString(i18n.language),
+                }),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+        </div>
         {outside > 0 && (
           <p className={styles.muted}>{t('route_board.outside', { count: outside })}</p>
         )}
-        <div className={styles.changeList}>
-          {Array.from(draft.values(), ({ before: row, change }) => (
-            <div key={change.auth_index}>
-              <span>
-                <strong>{row.name}</strong>
-                {failures[change.auth_index] && (
-                  <small className={styles.stale}>
-                    {t('route_board.errors.' + failures[change.auth_index])}
+        <div ref={changes} className={styles.changeList}>
+          {Array.from(draft.values(), (entry, index) => {
+            const { before: row, change } = entry;
+            const failure = failures.get(entry);
+            return (
+              <div key={change.auth_index}>
+                <span>
+                  <strong>{row.name}</strong>
+                  {failure && (
+                    <small className={styles.stale}>{t('route_board.errors.' + failure)}</small>
+                  )}
+                  <small>
+                    {row.provider} · {credentialSuffix(row, expandedIndexes) || row.auth_index}
                   </small>
-                )}
-                <small>
-                  {row.provider} · {row.auth_index}
-                </small>
-              </span>
-              <span>
-                {change.priority !== undefined && (
-                  <span>
-                    {t('route_board.priority')} {row.priority} → <b>{change.priority}</b>
-                  </span>
-                )}
-                {change.weight !== undefined && (
-                  <span>
-                    {t('route_board.weight')} {row.weight} → <b>{change.weight}</b>
-                  </span>
-                )}
-              </span>
-              <button
-                type="button"
-                className={styles.iconButton}
-                aria-label={t('route_board.revert_one', { name: row.name })}
-                onClick={() => drop(change.auth_index)}
-                disabled={saving}
-              >
-                <IconX size={15} />
-              </button>
-            </div>
-          ))}
+                </span>
+                <span>
+                  {change.priority !== undefined && (
+                    <span>
+                      {t('route_board.priority')} {row.priority} → <b>{change.priority}</b>
+                    </span>
+                  )}
+                  {change.weight !== undefined && (
+                    <span>
+                      {t('route_board.weight')} {row.weight} → <b>{change.weight}</b>
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-label={t('route_board.revert_one', {
+                    name: credentialName(row, expandedIndexes),
+                  })}
+                  onClick={() => {
+                    removed.current = index;
+                    drop(change.auth_index);
+                  }}
+                  disabled={saving}
+                >
+                  <IconX size={15} />
+                </button>
+              </div>
+            );
+          })}
         </div>
         {error && (
           <div className={styles.alert} role="alert">
-            {t('route_board.errors.' + error)}
+            {t(
+              error === 'uncertain_save'
+                ? 'route_board.uncertain_save'
+                : 'route_board.errors.' + error
+            )}
           </div>
         )}
       </div>

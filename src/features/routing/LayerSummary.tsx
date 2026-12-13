@@ -19,11 +19,13 @@ export function LayerSummary({
   view,
   layer,
   expanded,
+  stale,
   onToggle,
 }: {
   view: Preview;
   layer: RoutingLayer;
   expanded: boolean;
+  stale: boolean;
   onToggle: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -44,7 +46,7 @@ export function LayerSummary({
           (layer.unlimited_concurrency ? t('route_board.unlimited') : fmt(layer.concurrency_slots))
         : ''),
     t('route_board.rpm') + ' ' + fmt(layer.rpm_60s),
-    t('route_board.' + mode),
+    !stale && t('route_board.' + mode),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -119,10 +121,16 @@ export function LayerSummary({
       <span
         className={styles.outcome}
         data-state={
-          layer.candidates ? 'first' : layer.total && !layer.available ? 'blocked' : 'idle'
+          stale
+            ? 'idle'
+            : layer.candidates
+              ? 'first'
+              : layer.total && !layer.available
+                ? 'blocked'
+                : 'idle'
         }
       >
-        {t('route_board.' + mode)}
+        {stale ? '—' : t('route_board.' + mode)}
       </span>
     </button>
   );

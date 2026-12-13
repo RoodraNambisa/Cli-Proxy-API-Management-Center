@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useRef, useReducer, useState, type DragEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useReducer,
+  useState,
+  type DragEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
+import { useInlineServerMismatch } from '@/stores/useAuthStore';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { apiClient } from '@/services/api/client';
 import { IconChevronRight, IconRefreshCw, IconSettings } from '@/components/ui/icons';
@@ -15,7 +24,14 @@ import { MoveDialog } from './MoveDialog';
 import { ReviewDialog } from './ReviewDialog';
 import { StrategyDialog } from './StrategyDialog';
 import { RoutingFilters } from './RoutingFilters';
-import { defaultQuery, filterFor, maxBatch, type Credential, type Edit } from './types';
+import {
+  defaultQuery,
+  filterFor,
+  maxBatch,
+  type Credential,
+  type Edit,
+  type PendingEdit,
+} from './types';
 import { useBoardQuery } from './useBoardQuery';
 import { startupMutationsBlocked, useStartupStatusStore } from '@/stores/useStartupStatusStore';
 import { useRoutingSnapshot } from './useRoutingSnapshot';
@@ -52,17 +68,47 @@ function Board({ generation }: { generation: number }) {
       alive.current = false;
     };
   }, []);
+  const mismatch = useInlineServerMismatch();
+  const connected = useAuthStore((s) => s.connectionStatus === 'connected') && !mismatch;
+  const sameBoard = () =>
+    alive.current && generation === useAuthStore.getState().connectionGeneration;
   const current = () =>
-    alive.current &&
-    generation === useAuthStore.getState().connectionGeneration &&
-    !useAuthStore.getState().serverIdMismatch;
+    sameBoard() &&
+    !useAuthStore.getState().serverIdMismatch &&
+    useAuthStore.getState().connectionStatus === 'connected';
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [selected, setSelected] = useState<ReadonlyMap<string, Credential>>(new Map());
   const [history, dispatch] = useReducer(draftHistory, emptyHistory);
   const [dragging, drag] = useState<Credential[]>([]);
+  const [actionSnapshot, setActionSnapshot] = useState<object>();
   const [over, setOver] = useState<number>();
-  const [saving, setSaving] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const saving = writing && connected;
   const [failed, setFailed] = useState<string>();
+  const [rowErrors, setRowErrors] = useState<ReadonlyMap<PendingEdit, string>>(new Map());
+  const [cleared, setCleared] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const open = (next: Dialog) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setDialog(next);
+  };
+  useLayoutEffect(() => {
+    if (dialog || !opener.current) return;
+    const previous = opener.current;
+    opener.current = null;
+    if (previous.isConnected && previous !== document.body && !previous.matches(':disabled')) {
+      previous.focus({ preventScroll: true });
+      return;
+    }
+    const fallback =
+      (previous.hasAttribute('data-history') &&
+        root.current?.querySelector<HTMLElement>('[data-history]:not(:disabled)')) ||
+      root.current?.querySelector<HTMLElement>(
+        'button[id^="route-priority-"][aria-expanded="true"]'
+      );
+    (fallback ?? root.current?.querySelector('h1'))?.focus({ preventScroll: true });
+  });
   const pendingEdits = history.current;
   const edited = pendingEdits.size;
   const [priorSearch, markSearch] = useState(search);
@@ -72,33 +118,58 @@ function Board({ generation }: { generation: number }) {
     setFailed(undefined);
     setDialog(null);
   }
-  const { view, pending, refresh, error, stale, page } = useRoutingSnapshot(
-    api,
-    query,
-    pendingEdits,
-    request,
-    typing || invalid || !available || blocked
-  );
-  const [selectedSnapshot, setSelectedSnapshot] = useState('');
-  const selectionStamp = view?.snapshot || view?.as_of || '';
-  if (selected.size && selectedSnapshot !== selectionStamp) setSelected(new Map());
+  if (!connected && dialog && dialog.type !== 'review') setDialog(null);
+  // While reviewing, only compare the remaining edits. Load the paged board
+  // once the review closes, or when a write requires an explicit recovery.
+  const reviewing = dialog?.type === 'review' && !failed;
+  const { view, pending, refresh, error, stale, page, identity, expandedIndexes } =
+    useRoutingSnapshot(
+      api,
+      query,
+      pendingEdits,
+      request,
+      typing || invalid || !available || blocked || !connected || reviewing
+    );
+  // A move dialog and a live drag must retire stale revisions just like a
+  // cross-page selection, even when a refresh resolves mid-interaction.
+  if (actionSnapshot !== identity && (dialog?.type === 'move' || dragging.length)) {
+    setDialog(null);
+    drag([]);
+    setOver(undefined);
+    if (!selected.size) setFailed('expired');
+  }
+  const move = (rows: Credential[]) => {
+    setActionSnapshot(identity);
+    open({ type: 'move', rows });
+  };
+  const [selectedSnapshot, setSelectedSnapshot] = useState<object>();
+  if (selected.size && selectedSnapshot !== identity) {
+    setCleared(selected.size);
+    setSelected(new Map());
+  }
   const waiting = pending || (typing && !invalid);
   const notify = useNotificationStore((s) => s.showNotification);
-  const connected = useAuthStore((s) => s.connectionStatus === 'connected' && !s.serverIdMismatch);
-  const problem = invalid
-    ? 'query'
-    : blocked
-      ? 'starting'
-      : !config && configFailure
-        ? 'network'
-        : config && !available
-          ? 'upgrade'
-          : !connected && view
-            ? 'instance'
-            : (error ?? failed);
+  const outdated = stale || raw !== query || invalid || !connected || blocked;
+  const problem =
+    !connected && (view || mismatch)
+      ? writing || failed === 'uncertain_save'
+        ? 'uncertain_save'
+        : 'instance'
+      : invalid
+        ? 'query'
+        : blocked
+          ? 'starting'
+          : !config && configFailure
+            ? 'network'
+            : config && !available
+              ? 'upgrade'
+              : (error ?? failed);
   const disabled = saving || !available || !connected || !!error || invalid || blocked || waiting;
   const hasHistory = !!(history.undo.length || history.redo.length);
-  const clearSelection = useCallback(() => setSelected(new Map()), []);
+  const clearSelection = useCallback(() => {
+    setSelected(new Map());
+    setCleared(0);
+  }, []);
   const changeConditions = (update: Partial<typeof raw>, defer = false) => {
     change(update, defer);
     clearSelection();
@@ -106,17 +177,29 @@ function Board({ generation }: { generation: number }) {
   const close = () => setDialog(null);
   const discard = () => {
     dispatch({ type: 'reset' });
+    setRowErrors(new Map());
     setFailed(undefined);
     clearSelection();
     close();
   };
   const undo = useCallback(
     (type: 'undo' | 'redo') => {
+      if (
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement.hasAttribute('data-history')
+      )
+        opener.current = document.activeElement;
+      const target = type === 'undo' ? history.undo[history.undo.length - 1] : history.redo[0];
       dispatch({ type });
+      if (target)
+        setRowErrors(
+          (prior) =>
+            new Map([...prior].filter(([entry]) => target.get(entry.change.auth_index) === entry))
+        );
       clearSelection();
       setFailed(undefined);
     },
-    [clearSelection]
+    [clearSelection, history.undo, history.redo]
   );
   useEffect(() => {
     if ((!hasHistory && !selected.size) || dialog || saving) return;
@@ -166,7 +249,8 @@ function Board({ generation }: { generation: number }) {
       notify(t('route_board.maximum', { count: maxBatch }), 'warning');
       return;
     }
-    setSelectedSnapshot(selectionStamp);
+    setCleared(0);
+    setSelectedSnapshot(identity);
     setSelected(next);
   };
   const stage = (rows: Credential[], values: Edit) => {
@@ -176,12 +260,17 @@ function Board({ generation }: { generation: number }) {
       return;
     }
     dispatch({ type: 'edit', rows, values });
+    setRowErrors(
+      (prior) =>
+        new Map([...prior].filter(([entry]) => next.get(entry.change.auth_index) === entry))
+    );
     setFailed(undefined);
     clearSelection();
     close();
     if (values.priority !== undefined) setFilters(filterFor(values.priority));
   };
   const startDrag = (event: DragEvent, rows: Credential[]) => {
+    setActionSnapshot(identity);
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData(dragType, 'move');
     drag(rows);
@@ -210,10 +299,9 @@ function Board({ generation }: { generation: number }) {
       if (current()) notify(t('route_board.reload_config'), 'warning');
     });
   };
-  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
-  const save = async (tag?: string) => {
-    if (disabled || !edited) return;
-    setSaving(true);
+  const save = async (tag: string) => {
+    if (disabled || !edited || !current() || !tag) return;
+    setWriting(true);
     setFailed(undefined);
     const {
       saved,
@@ -221,9 +309,20 @@ function Board({ generation }: { generation: number }) {
       failures,
       restartRequired,
     } = await api.save(pendingEdits, tag, current);
-    if (!current()) return;
-    setRowErrors(failures);
-    setSaving(false);
+    if (!sameBoard()) return;
+    setWriting(false);
+    // A paused instance is still mounted. Release the dialog but never merge
+    // late results (including partial successes) into this or a new login.
+    if (!current() || writeError === 'instance') {
+      setFailed('uncertain_save');
+      return;
+    }
+    const errors = new Map<PendingEdit, string>();
+    for (const [id, reason] of Object.entries(failures)) {
+      const entry = pendingEdits.get(id);
+      if (entry) errors.set(entry, reason);
+    }
+    setRowErrors(errors);
     if (saved.length) {
       dispatch({ type: 'saved', keys: saved });
       clearSelection();
@@ -238,15 +337,15 @@ function Board({ generation }: { generation: number }) {
     refresh();
   };
 
-  useHeaderRefresh(refresh, !saving);
+  useHeaderRefresh(refresh, connected && !saving && !reviewing);
   const explain = !!raw.key_id || !!raw.model.trim() || raw.websocket || !!raw.binding;
   if (config && !available && !edited)
     return <Navigate to="/config?section=config-routing" replace />;
   return (
-    <div className={styles.root}>
+    <div className={styles.root} ref={root}>
       {!!edited && <ConfigDraftGuard path="/routing" />}
       <header className={styles.heading}>
-        <h1>{t('route_board.title')}</h1>
+        <h1 tabIndex={-1}>{t('route_board.title')}</h1>
         <div className={styles.headingActions}>
           {view && (
             <time dateTime={view.as_of} title={new Date(view.as_of).toLocaleString(i18n.language)}>
@@ -260,10 +359,9 @@ function Board({ generation }: { generation: number }) {
             type="button"
             aria-label={t('route_board.refresh')}
             title={t('route_board.refresh')}
-            disabled={waiting || saving}
+            disabled={waiting || saving || !connected || invalid || blocked}
             onClick={() => {
               setFailed(undefined);
-              clearSelection();
               refresh();
             }}
           >
@@ -279,13 +377,19 @@ function Board({ generation }: { generation: number }) {
         query={raw}
         view={view}
         onChange={changeConditions}
-        onBind={() => setDialog({ type: 'bindings', index: '' })}
+        onBind={connected ? () => open({ type: 'bindings', index: '' }) : undefined}
         onReset={() => changeConditions(defaultQuery)}
       />
-      {problem && (
+      {problem && dialog?.type !== 'review' && (
         <div role="alert" className={styles.alert}>
-          <span>{t('route_board.errors.' + problem)}</span>
-          {problem === 'binding' || problem === 'key' ? (
+          <span>
+            {t(
+              problem === 'uncertain_save'
+                ? 'route_board.uncertain_save'
+                : 'route_board.errors.' + problem
+            )}
+          </span>
+          {!connected ? null : problem === 'binding' || problem === 'key' ? (
             <button
               type="button"
               className={styles.link}
@@ -295,7 +399,7 @@ function Board({ generation }: { generation: number }) {
             >
               {t('route_board.clear_scope')}
             </button>
-          ) : (
+          ) : invalid || blocked || waiting ? null : (
             <button
               type="button"
               className={styles.link}
@@ -311,9 +415,15 @@ function Board({ generation }: { generation: number }) {
       )}
       {!view && !problem && (
         <div className={styles.skeleton} role="status" aria-label={t('route_board.loading')}>
+          {t('route_board.loading')}
           <span />
           <span />
           <span />
+        </div>
+      )}
+      {cleared > 0 && (
+        <div role="status" className={styles.notice}>
+          {t('route_board.selection_reset', { count: cleared })}
         </div>
       )}
       {view && (
@@ -323,16 +433,16 @@ function Board({ generation }: { generation: number }) {
             explain={explain}
             edited={edited}
             waiting={waiting}
-            stale={stale}
+            stale={outdated}
             fields={fields}
             disabled={disabled}
-            strategy={() => setDialog({ type: 'strategy' })}
+            strategy={() => open({ type: 'strategy' })}
             candidates={(priority) => {
               setFilters(filterFor(priority, 'candidate'));
               focusLayer(priority);
             }}
           />
-          <div className={styles.board} data-stale={stale}>
+          <div className={styles.board} data-stale={outdated} aria-busy={waiting}>
             <LayersHead />
             {!view.priorities.length && (
               <div className={styles.placeholder}>
@@ -356,6 +466,7 @@ function Board({ generation }: { generation: number }) {
                     layer={layer}
                     view={view}
                     expanded={opened}
+                    stale={outdated}
                     onToggle={() => {
                       setFilters(opened ? null : filterFor(layer.priority));
                     }}
@@ -369,7 +480,8 @@ function Board({ generation }: { generation: number }) {
                     >
                       <LayerCredentials
                         view={view}
-                        page={page}
+                        page={typing || invalid ? undefined : page}
+                        expandedIndexes={expandedIndexes}
                         filter={filters}
                         layer={layer}
                         disabled={disabled}
@@ -378,8 +490,12 @@ function Board({ generation }: { generation: number }) {
                         selected={selected}
                         onSelect={select}
                         onPage={setFilters}
-                        onEdit={(rows) => setDialog({ type: 'move', rows })}
-                        onBind={(row) => setDialog({ type: 'bindings', index: row.auth_index })}
+                        onEdit={move}
+                        onBind={
+                          connected
+                            ? (row) => open({ type: 'bindings', index: row.auth_index })
+                            : undefined
+                        }
                         onDrag={startDrag}
                         onDragEnd={endDrag}
                       />
@@ -415,8 +531,8 @@ function Board({ generation }: { generation: number }) {
               allowDrop={allowDrop}
               drop={drop}
               clearSelection={clearSelection}
-              adjust={() => setDialog({ type: 'move', rows: Array.from(selected.values()) })}
-              review={() => setDialog({ type: 'review' })}
+              adjust={() => move(Array.from(selected.values()))}
+              review={() => open({ type: 'review' })}
               disabled={disabled}
               saving={saving}
               waiting={waiting}
@@ -428,6 +544,7 @@ function Board({ generation }: { generation: number }) {
             <MoveDialog
               view={view}
               rows={dialog.rows}
+              expandedIndexes={expandedIndexes}
               close={close}
               disabled={disabled}
               apply={(values) => {
@@ -444,6 +561,10 @@ function Board({ generation }: { generation: number }) {
               query={query}
               drop={(key) => {
                 dispatch({ type: 'drop', keys: [key] });
+                setRowErrors(
+                  (prior) =>
+                    new Map([...prior].filter(([entry]) => entry.change.auth_index !== key))
+                );
                 clearSelection();
                 setFailed(undefined);
                 if (edited === 1) close();
@@ -453,7 +574,8 @@ function Board({ generation }: { generation: number }) {
               waiting={waiting}
               canCommit={!disabled}
               failures={rowErrors}
-              error={!connected ? 'instance' : problem}
+              expandedIndexes={expandedIndexes}
+              error={problem}
             />
           )}
           {dialog?.type === 'bindings' && (

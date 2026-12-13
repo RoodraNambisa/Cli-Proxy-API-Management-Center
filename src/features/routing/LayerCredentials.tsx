@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { Select } from '@/components/ui/Select';
 import { IconEdit, IconSearch } from '@/components/ui/icons';
-import { relativeTime, rowState, tierText } from './labels';
+import { credentialName, credentialSuffix, relativeTime, rowState, tierText } from './labels';
 import type {
   Credential,
   CredentialPage,
@@ -15,6 +15,7 @@ import type {
 } from './types';
 import styles from './RoutingPage.module.scss';
 import { Pager } from './Pager';
+import { fitsQuery } from './contract';
 import { CredentialDetails, CapacityNote } from './LayerDetails';
 
 export function Limits({ used, limit }: { used: number; limit: number }) {
@@ -32,13 +33,14 @@ type Props = {
   page?: CredentialPage;
   filter: PageFilter;
   draft: Draft;
+  expandedIndexes?: ReadonlySet<string>;
   selected: ReadonlyMap<string, Credential>;
   disabled: boolean;
   waiting: boolean;
   onPage: (next: PageFilter) => void;
   onSelect: (rows: Credential[], checked: boolean) => void;
   onEdit: (rows: Credential[]) => void;
-  onBind: (row: Credential) => void;
+  onBind?: (row: Credential) => void;
   onDrag: (event: DragEvent, rows: Credential[]) => void;
   onDragEnd: () => void;
 };
@@ -48,6 +50,7 @@ export function LayerCredentials({
   page,
   filter,
   draft,
+  expandedIndexes,
   selected,
   disabled,
   waiting,
@@ -59,12 +62,12 @@ export function LayerCredentials({
   onDragEnd,
 }: Props) {
   const { t, i18n } = useTranslation();
-  const [details, setDetails] = useState('');
+  const [details, setDetails] = useState<Credential>();
   const id = useId();
   const controls = useRef<HTMLDivElement>(null);
   const goToPage = (next: number) => {
     if (filter.page === next) return;
-    setDetails('');
+    setDetails(undefined);
     const bar = controls.current;
     bar?.focus({ preventScroll: true });
     bar?.scrollIntoView?.({ block: 'nearest' });
@@ -113,6 +116,7 @@ export function LayerCredentials({
                 type="search"
                 maxLength={128}
                 value={filter.search}
+                aria-invalid={!fitsQuery(filter.search.trim(), 256) || undefined}
                 placeholder={t('route_board.search')}
                 aria-label={t('route_board.search')}
                 onChange={(e) => onPage({ ...filter, page: 1, search: e.target.value })}
@@ -145,6 +149,11 @@ export function LayerCredentials({
               <Pager page={page.page} size={page.page_size} total={page.total} onPage={goToPage} />
             )}
           </div>
+          {!view.snapshot && (
+            <div className={styles.muted} role="note">
+              {t('route_board.page_only')}
+            </div>
+          )}
           <div aria-busy={waiting} className={styles.ledger}>
             <div className={styles.rowHead}>
               <label className={styles.check}>
@@ -182,25 +191,16 @@ export function LayerCredentials({
             )}
             {rows.map((row, offset) => {
               const key = row.auth_index;
-              const displayId =
-                id +
-                '-' +
-                view.snapshot +
-                '-' +
-                layer.priority +
-                '-' +
-                page?.page +
-                '-' +
-                offset +
-                '-' +
-                key;
+              const displayId = id + '-' + offset;
+              const name = credentialName(row, expandedIndexes);
+              const suffix = credentialSuffix(row, expandedIndexes);
               const tier = tierText(t, row.service_tier, row.tier_source, view.client_tier);
-              const active = details === displayId;
+              const active = details === row;
               const checked = selected.has(key);
               const edited = draft.has(key);
               const canEdit = !!row.revision && !disabled;
               const shortTime = relativeTime(t, row.retry_at_ms, Date.parse(view.as_of));
-              const title = t('route_board.adjust_name', { name: row.name });
+              const title = t('route_board.adjust_name', { name });
               return (
                 <Fragment key={displayId}>
                   <div
@@ -211,7 +211,7 @@ export function LayerCredentials({
                     <SelectionCheckbox
                       checked={checked}
                       onChange={(v) => onSelect([row], v)}
-                      ariaLabel={t('route_board.select', { name: row.name })}
+                      ariaLabel={t('route_board.select', { name })}
                       disabled={!canEdit}
                     />
                     <div className={styles.identity}>
@@ -241,11 +241,12 @@ export function LayerCredentials({
                         type="button"
                         aria-controls={active ? displayId : undefined}
                         aria-expanded={active}
-                        onClick={() => setDetails(active ? '' : displayId)}
+                        onClick={() => setDetails(active ? undefined : row)}
                       >
                         <span title={row.name}>{row.name}</span>
                         <small>
                           {[
+                            suffix,
                             row.provider,
                             row.kind === 'api' ? 'API' : '',
                             row.websocket ? 'WS' : '',

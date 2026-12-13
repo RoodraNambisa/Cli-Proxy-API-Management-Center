@@ -82,6 +82,7 @@ export function RoutingActions({
                 <button
                   className={styles.link}
                   type="button"
+                  data-history=""
                   onClick={() => undo('undo')}
                   disabled={saving}
                 >
@@ -92,6 +93,7 @@ export function RoutingActions({
                 <button
                   className={styles.link}
                   type="button"
+                  data-history=""
                   onClick={() => undo('redo')}
                   disabled={saving}
                 >

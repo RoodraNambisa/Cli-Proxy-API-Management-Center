@@ -53,6 +53,7 @@ export type RoutingLayer = {
   tier_exceptions?: number;
   override: boolean;
   max_retry_credentials: number;
+  limit_overrides?: number;
   request_limit: number;
   window_minutes: number;
   concurrency_limit: number;
@@ -111,6 +112,8 @@ export type CredentialPage = {
   items: Credential[];
 };
 export type KeyInfo = {
+  id?: string;
+  as_of?: string;
   active: number;
   queued: number;
   concurrency_limit: number;
@@ -158,6 +161,7 @@ export type Preview = {
   priorities: RoutingLayer[];
   page?: CredentialPage;
 };
+export type Comparison = { before: Preview; after: Preview & { config_etag: string } };
 export type Query = {
   provider: string;
   model: string;

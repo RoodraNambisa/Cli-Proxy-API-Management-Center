@@ -11,7 +11,7 @@ export function CredentialDetails({
 }: {
   row: Credential;
   view: Preview;
-  onBind: (row: Credential) => void;
+  onBind?: (row: Credential) => void;
 }) {
   const { t, i18n } = useTranslation();
   const details: [string, string][] = [
@@ -84,7 +84,7 @@ export function CredentialDetails({
         >
           {t('route_board.open_credential')}
         </Link>
-        {row.sessions > 0 && (
+        {row.sessions > 0 && onBind && (
           <button type="button" className={styles.link} onClick={() => onBind(row)}>
             {t('route_board.pick_binding')}
           </button>
@@ -116,8 +116,12 @@ export function CapacityNote({ view, layer }: { view: Preview; layer: RoutingLay
       t('route_board.request_limit', { limit: layer.request_limit, minutes: layer.window_minutes })
     );
   else if (layer.fill_rpm) detail.push(t('route_board.fill_rpm', { count: layer.fill_rpm }));
+  else if (layer.limit_overrides) detail.push(t('route_board.default_requests_unlimited'));
   if (layer.concurrency_limit > 0)
     detail.push(t('route_board.slot_limit', { count: layer.concurrency_limit }));
+  else if (layer.limit_overrides) detail.push(t('route_board.default_slots_unlimited'));
+  if (layer.limit_overrides)
+    detail.push(t('route_board.limit_overrides', { count: layer.limit_overrides }));
   if (!layer.unlimited_requests && layer.total)
     detail.push(t('route_board.left', { count: layer.requests_remaining }));
   if (layer.queue.enabled) {

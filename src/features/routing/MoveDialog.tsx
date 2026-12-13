@@ -1,22 +1,38 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { readInteger } from './draft';
-import { strategyName } from './labels';
+import { credentialName, strategyName } from './labels';
 import { type Preview, type Credential, type Edit } from './types';
 import styles from './RoutingPage.module.scss';
 
 type Close = { close: () => void };
 export function MoveDialog({
   rows,
+  expandedIndexes,
   view,
   close,
   apply,
   disabled,
-}: Close & { disabled: boolean; rows: Credential[]; view: Preview; apply: (edit: Edit) => void }) {
+}: Close & {
+  disabled: boolean;
+  rows: Credential[];
+  expandedIndexes?: ReadonlySet<string>;
+  view: Preview;
+  apply: (edit: Edit) => void;
+}) {
   const { t } = useTranslation();
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    // The shared modal's first focusable control is its close button.
+    const timer = window.setTimeout(() => {
+      const input = form.current?.querySelector('input');
+      if (input && !form.current?.contains(document.activeElement)) input.focus();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   const samePriority = rows.every((r) => r.priority === rows[0].priority);
   const allowWeight = rows.every((row) => row.weight_editable !== false);
   const sameWeight = rows.every((r) => r.weight === rows[0].weight);
@@ -66,6 +82,7 @@ export function MoveDialog({
       }
     >
       <form
+        ref={form}
         className={styles.dialog}
         onSubmit={(e) => {
           e.preventDefault();
@@ -73,13 +90,14 @@ export function MoveDialog({
         }}
       >
         <strong>
-          {rows.length === 1 ? rows[0].name : t('route_board.selected', { count: rows.length })}
+          {rows.length === 1
+            ? credentialName(rows[0], expandedIndexes)
+            : t('route_board.selected', { count: rows.length })}
         </strong>
         <div className={styles.formPair}>
           <Input
             label={t('route_board.to_priority')}
             value={target}
-            autoFocus
             placeholder={t('route_board.unchanged')}
             onChange={(e) => setTarget(e.target.value)}
             onFocus={(e) => e.target.select()}

@@ -1,12 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { IconChevronRight, IconEdit } from '@/components/ui/icons';
-import { strategyName } from './labels';
+import { previewNotice, routeHold, strategyName } from './labels';
 import { type Preview } from './types';
 import styles from './RoutingPage.module.scss';
-
-const previewNotice = (view: Preview) =>
-  view.key_block || view.binding_state || (view.websocket_preferred ? 'prefer_ws' : undefined);
 
 export function RoutingOverview({
   view,
@@ -30,31 +27,38 @@ export function RoutingOverview({
   candidates: (priority: number) => void;
 }) {
   const { t } = useTranslation();
-  const result = previewNotice(view);
+  const result = previewNotice(t, view);
+  const hold = routeHold(view);
+  if (stale) {
+    return (
+      <div className={styles.readout} role="status">
+        <div className={styles.headline}>
+          {!!edited && <span className={styles.draft}>{t('route_board.draft')}</span>}
+          {waiting && <span>{t('route_board.loading')}</span>}
+          <span className={styles.stale}>{t('route_board.stale')}</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <>
-      {' '}
       <div className={styles.readout} aria-live="polite" aria-busy={waiting}>
         <div className={styles.headline}>
           <h2>
             {!!edited && <span className={styles.draft}>{t('route_board.draft')}</span>}
-            {explain && view.first_priority !== null
-              ? t('route_board.first_priority', { priority: view.first_priority })
-              : explain
-                ? t(
-                    view.key_block
-                      ? 'route_board.key_hold'
-                      : view.binding_state === 'strict_blocked'
-                        ? 'route_board.strict_hold'
-                        : 'route_board.none'
-                  )
-                : t('route_board.levels')}
+            {hold
+              ? t('route_board.' + hold)
+              : explain && view.first_priority !== null
+                ? t('route_board.first_priority', { priority: view.first_priority })
+                : explain
+                  ? t('route_board.none')
+                  : t('route_board.levels')}
           </h2>
           <span>{t('route_board.summary', { count: view.available, total: view.total })}</span>
-          {explain && view.first_priority !== null && view.candidates > 0 && (
+          {!hold && explain && view.first_priority !== null && view.candidates > 0 && (
             <button
               className={styles.link}
-              disabled={waiting || stale}
+              disabled={disabled}
               type="button"
               onClick={() => candidates(view.first_priority!)}
             >
@@ -62,7 +66,6 @@ export function RoutingOverview({
               <IconChevronRight size={13} />
             </button>
           )}
-          {stale && !waiting && <span className={styles.stale}>{t('route_board.stale')}</span>}
         </div>
         <div className={styles.globals}>
           {fields ? (
@@ -93,8 +96,7 @@ export function RoutingOverview({
       </div>
       {result && (
         <div className={styles.notice} role="status">
-          {t('route_board.notice.' + result)}
-          {view.key_block && view.key_queue ? ' ' + t('route_board.key_wait') : ''}
+          {result}
         </div>
       )}
     </>

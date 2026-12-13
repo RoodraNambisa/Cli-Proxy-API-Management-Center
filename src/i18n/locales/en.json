@@ -7081,9 +7081,9 @@
     "exclusion": "Model exclusion rules",
     "fill_width": "Group size {{count}}",
     "retry_limit": "Up to {{count}} per round",
-    "request_limit": "{{limit}} per credential in {{minutes}} min",
-    "fill_rpm": "Fill limit {{count}} RPM",
-    "slot_limit": "{{count}} slots per credential",
+    "request_limit": "Default per credential · {{limit}} requests / {{minutes}} min",
+    "fill_rpm": "Default fill limit · {{count}} RPM",
+    "slot_limit": "Default concurrency per credential · {{count}}",
     "left": "{{count}} left across windows",
     "queue": "Queue {{used}} / {{limit}}",
     "timeout": "Wait {{seconds}} s",
@@ -7139,7 +7139,7 @@
       "random": "Choose an available credential at random",
       "weighted-round-robin": "Share requests by weight and skip zero-weight credentials"
     },
-    "applies": "Applies to {{count}} priorities using the global strategy.",
+    "applies": "Applies to all priorities that follow the global strategy.",
     "retry": "Retry",
     "stale": "Last snapshot",
     "reload_config": "Saved. Refresh to reload the configuration.",
@@ -7177,6 +7177,13 @@
     "criteria_count": "Conditions · {{count}}",
     "scope_name": "Priority {{priority}} credentials",
     "candidate_count": "Eligible candidates · {{count}}",
-    "tier_scope": "{{count}} credentials support tiers"
+    "tier_scope": "{{count}} credentials support tiers",
+    "limit_overrides": "Credentials with different limits in this priority · {{count}}",
+    "page_only": "Selections are limited to the current page.",
+    "selection_reset": "Routing snapshot updated. Selections cleared · {{count}}",
+    "review_loading": "Comparing routing before and after the changes…",
+    "uncertain_save": "The save could not be fully confirmed. Check the original server before continuing.",
+    "default_requests_unlimited": "No default request limit",
+    "default_slots_unlimited": "No default concurrency limit"
   }
 }

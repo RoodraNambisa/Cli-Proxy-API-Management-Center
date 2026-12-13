@@ -742,6 +742,7 @@ time,
   border-radius: 8px;
 }
 .dialog {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -850,9 +851,21 @@ time,
     gap: 2px;
   }
 }
+.reviewSnapshot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  &:empty {
+    display: none;
+  }
+}
 .comparison {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  small {
+    display: block;
+  }
   align-items: center;
   gap: 12px;
   padding: 14px;

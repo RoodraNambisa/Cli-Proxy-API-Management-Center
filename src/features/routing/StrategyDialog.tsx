@@ -34,7 +34,7 @@ export function StrategyDialog({
   useEffect(() => {
     const controller = new AbortController();
     void configFieldsApi
-      .get<string>(['routing', 'strategy'], {
+      .get<string | null>(['routing', 'strategy'], {
         connection: api.connection,
         signal: controller.signal,
       })
@@ -43,6 +43,7 @@ export function StrategyDialog({
           if (controller.signal.aborted) return;
           if (
             !result.etag ||
+            (view.config_etag && view.config_etag !== result.etag) ||
             strategyValue(result.exists ? result.value : undefined) !== view.strategy
           ) {
             setError('conflict');
@@ -56,9 +57,10 @@ export function StrategyDialog({
         }
       );
     return () => controller.abort();
-  }, [api, retry, view.strategy]);
+  }, [api, retry, view.strategy, view.config_etag]);
+  const reading = !error && (!etag || (!!view.config_etag && etag !== view.config_etag));
   const save = async () => {
-    if (disabled || !etag || pending || selection === view.strategy || error) return;
+    if (disabled || reading || pending || selection === view.strategy || error) return;
     setPending(true);
     try {
       const result = await configFieldsApi.put(['routing', 'strategy'], selection, etag, {
@@ -84,7 +86,7 @@ export function StrategyDialog({
           </Button>
           <Button
             loading={pending}
-            disabled={disabled || !etag || selection === view.strategy || !!error}
+            disabled={disabled || reading || selection === view.strategy || !!error}
             onClick={save}
           >
             {t('route_board.apply_strategy')}
@@ -93,7 +95,12 @@ export function StrategyDialog({
       }
     >
       <div className={styles.dialog}>
-        <div className={styles.policies}>
+        {reading && (
+          <p role="status" className={styles.muted}>
+            {t('route_board.loading')}
+          </p>
+        )}
+        <div className={styles.policies} aria-busy={reading}>
           {strategies.map((value) => (
             <button
               type="button"
@@ -129,10 +136,7 @@ export function StrategyDialog({
           </div>
         )}
         <p className={styles.muted}>
-          {t('route_board.applies', {
-            count: view.priorities.filter((p) => p.strategy_source === 'global').length,
-          })}{' '}
-          <Link to={policyPath()}>{t('route_board.overrides')}</Link>
+          {t('route_board.applies')} <Link to={policyPath()}>{t('route_board.overrides')}</Link>
         </p>
       </div>
     </Modal>

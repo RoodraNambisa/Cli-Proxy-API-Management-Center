@@ -1,6 +1,7 @@
 import {
   RoutingFilterError,
   RoutingProtocolError,
+  validateComparison,
   validatePage,
   validatePreview,
 } from './contract';
@@ -46,6 +47,16 @@ export function createBoardApi(connection: ApiClientConnectionSnapshot) {
         { signal }
       );
       return validatePreview(data, filter);
+    },
+    async compare(query: Query, draft: Draft, signal: AbortSignal) {
+      if (!draft.size) throw new RoutingFilterError();
+      const data = await apiClient.postAtConnection<Preview & { before: Preview }>(
+        connection,
+        viewPath,
+        { ...query, compare: true, draft: Array.from(draft.values(), (entry) => entry.change) },
+        { signal }
+      );
+      return validateComparison(data, query);
     },
     async page(snapshot: string, filter: PageFilter, signal: AbortSignal) {
       const data = await apiClient.postAtConnection<{ page: CredentialPage; snapshot?: string }>(

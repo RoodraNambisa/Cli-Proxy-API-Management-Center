@@ -2,6 +2,8 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/ui/Select';
 import { IconChevronDown, IconSearch, IconX, IconSlidersHorizontal } from '@/components/ui/icons';
+import { clientName } from './labels';
+import { fitsQuery } from './contract';
 import type { Preview, Query } from './types';
 import styles from './RoutingPage.module.scss';
 
@@ -9,7 +11,7 @@ type Props = {
   view?: Preview;
   query: Query;
   onChange: (query: Partial<Query>, defer?: boolean) => void;
-  onBind: () => void;
+  onBind?: () => void;
   onReset: () => void;
 };
 export function RoutingFilters({ view, query, onChange, onBind, onReset }: Props) {
@@ -49,9 +51,14 @@ export function RoutingFilters({ view, query, onChange, onBind, onReset }: Props
         break;
       case 'ArrowDown':
       case 'ArrowUp': {
+        if (!open) {
+          event.preventDefault();
+          setOpen(true);
+          setIndex(0);
+          return;
+        }
         if (!matches.length) return;
         event.preventDefault();
-        setOpen(true);
         const delta = event.key === 'ArrowDown' ? 1 : -1;
         const next =
           active < 0
@@ -61,7 +68,7 @@ export function RoutingFilters({ view, query, onChange, onBind, onReset }: Props
             : (active + delta + matches.length) % matches.length;
         setIndex(next);
         requestAnimationFrame(() =>
-          document.getElementById(list + '-' + next)?.scrollIntoView({ block: 'nearest' })
+          document.getElementById(list + '-' + next)?.scrollIntoView?.({ block: 'nearest' })
         );
         break;
       }
@@ -83,7 +90,7 @@ export function RoutingFilters({ view, query, onChange, onBind, onReset }: Props
             { value: '', label: t('route_board.all_keys') },
             ...(view?.keys ?? []).map((key, i) => ({
               value: key.id,
-              label: (key.name || 'Key ' + (i + 1)) + ' · ' + key.id.slice(0, 8),
+              label: clientName(key, i),
             })),
           ]
         : [],
@@ -103,6 +110,7 @@ export function RoutingFilters({ view, query, onChange, onBind, onReset }: Props
             value={query.model}
             autoComplete="off"
             maxLength={512}
+            aria-invalid={!fitsQuery(query.model.trim(), 512) || undefined}
             aria-controls={expanded ? list : undefined}
             aria-expanded={expanded}
             aria-autocomplete="list"
@@ -220,7 +228,7 @@ export function RoutingFilters({ view, query, onChange, onBind, onReset }: Props
             />
           </div>
           {view?.affinity ? (
-            <button type="button" className={styles.link} onClick={onBind}>
+            <button type="button" className={styles.link} disabled={!onBind} onClick={onBind}>
               {query.binding
                 ? t('route_board.binding', { id: query.binding.slice(-8) })
                 : t('route_board.pick_binding')}

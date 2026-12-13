@@ -10,6 +10,35 @@ export function policyPath(priority?: number, field?: 'tier' | 'priority') {
     queryForSetting({ pageId: 'global-network', targetId, priority: priority?.toString(), field })
   );
 }
+export function credentialSuffix(row: Credential, expanded?: ReadonlySet<string>) {
+  if (row.kind !== 'api' || !/^[a-f0-9]{8,64}$/i.test(row.auth_index)) return '';
+  const suffix = row.auth_index.slice(-8);
+  return expanded?.has(suffix) ? row.auth_index : suffix;
+}
+
+export function credentialName(row: Credential, expanded?: ReadonlySet<string>) {
+  const suffix = credentialSuffix(row, expanded);
+  return suffix ? row.name + ' · ' + suffix : row.name;
+}
+
+export function clientName(key: Preview['keys'][number], index: number) {
+  return (key.name || 'Key ' + (index + 1)) + ' · ' + key.id.slice(0, 8);
+}
+
+export function routeHold(view: Preview) {
+  if (view.key_block) return 'key_hold';
+  if (view.binding_state === 'strict_blocked') return 'strict_hold';
+}
+
+export function previewNotice(t: TFunction, view: Preview) {
+  const code =
+    view.key_block || view.binding_state || (view.websocket_preferred ? 'prefer_ws' : undefined);
+  return code
+    ? t('route_board.notice.' + code) +
+        (view.key_block && view.key_queue ? ' ' + t('route_board.key_wait') : '')
+    : '';
+}
+
 export function strategyName(t: TFunction, value: Strategy) {
   return t('route_board.strategy.' + value);
 }

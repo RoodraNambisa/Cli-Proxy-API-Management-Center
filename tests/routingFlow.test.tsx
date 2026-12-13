@@ -36,8 +36,11 @@ const t = (key: string, args?: Record<string, string | number>) =>
 const button = (name: string | RegExp, root: HTMLElement = document.body) =>
   within(root).getByRole<HTMLButtonElement>('button', { name });
 const click = (name: string | RegExp, root?: HTMLElement) => fireEvent.click(button(name, root));
+const apiName = (row: Credential) => row.name + ' · ' + row.auth_index.slice(-8);
 const select = (row: Credential) =>
-  screen.getByRole<HTMLInputElement>('checkbox', { name: t('select', { name: row.name }) });
+  screen.getByRole<HTMLInputElement>('checkbox', {
+    name: t('select', { name: row.kind === 'api' ? apiName(row) : row.name }),
+  });
 const review = (count = 1) => t('review', { count });
 const commit = (count = 1) => t('commit', { count });
 const change = (input: HTMLElement, value: string) =>
@@ -167,6 +170,14 @@ function overview(overrides: Partial<Preview> = {}): Preview {
     ...overrides,
   };
 }
+const comparisonTag = '"routing-compare"';
+function comparison(before: Partial<Preview> = {}, after: Partial<Preview> = {}) {
+  const snapshot = { snapshot: '', config_etag: comparisonTag };
+  return {
+    ...overview({ ...snapshot, ...after }),
+    before: overview({ ...snapshot, models: [], providers: [], keys: [], ...before }),
+  };
+}
 const expectDiagnostic = (expected: object) =>
   expect(post).toHaveBeenLastCalledWith(connection, '/routing/diagnostics', expected, {
     signal: expect.any(AbortSignal),
@@ -202,7 +213,7 @@ async function stageWeight(value = 5, count = 1) {
   await ready(count);
 }
 async function openReview(count = 1) {
-  post.mockResolvedValueOnce(overview());
+  post.mockResolvedValueOnce(comparison());
   click(review(count));
   await waitFor(() => expect(button(commit(count), dialog()).disabled).toBe(false));
 }
@@ -688,17 +699,17 @@ describe('routing drafts', () => {
     await ready(2);
     expectDiagnostic(expected);
     await openReview(2);
+    const previousReads = post.mock.calls.length;
+    post.mockResolvedValueOnce(comparison());
     click(t('revert_one', { name: atlas.name }), dialog());
     await waitFor(() => expect(button(commit(), dialog()).disabled).toBe(false));
-    // Removing one edit recomputes the proposal and revalidates the baseline.
-    expect(post.mock.calls.slice(-2).map(([, , data]) => data)).toEqual([
-      { ...query, ...first, draft: [{ ...revision(ocean), weight: 8 }] },
-      query,
-    ]);
+    expect(post).toHaveBeenCalledTimes(previousReads + 1);
+    expectDiagnostic({ ...query, compare: true, draft: [{ ...revision(ocean), weight: 8 }] });
     expect(within(dialog()).queryByText(atlas.name)).toBeNull();
     expect(within(dialog()).getByText(ocean.name)).toBeTruthy();
     click(i18n.t('common.cancel'), dialog());
     await ready();
+    expectDiagnostic({ ...query, ...first, draft: [{ ...revision(ocean), weight: 8 }] });
     click(t('undo'));
     await ready(2);
     expectDiagnostic(expected);
@@ -718,7 +729,7 @@ describe('review and guarded writes', () => {
     const slow = deferred<Preview>();
     post.mockReturnValueOnce(slow.promise);
     click(review());
-    expectDiagnostic(query);
+    expectDiagnostic({ ...query, compare: true, draft: [{ ...revision(atlas), weight: 5 }] });
     expect(button(commit(), dialog()).disabled).toBe(true);
     const readSignal = post.mock.lastCall![3].signal as AbortSignal;
     click(i18n.t('common.cancel'), dialog());
@@ -800,7 +811,7 @@ describe('review and guarded writes', () => {
     for (const row of [atlas, ocean, delta]) fireEvent.click(select(row));
     await stageWeight(4, 3);
     await openReview(3);
-    const apiWrite = deferred<{ status: string }>();
+    const apiWrite = deferred<{ status: string; config_etag: string }>();
     patch.mockReturnValueOnce(apiWrite.promise).mockResolvedValueOnce({
       items: [
         { auth_index: delta.auth_index, status: 500, code: 'routing_write_failed' },
@@ -813,10 +824,12 @@ describe('review and guarded writes', () => {
       kind: 'api',
       changes: [{ ...revision(ocean), weight: 4 }],
     });
-    await act(async () => apiWrite.resolve({ status: 'ok' }));
+    await act(async () => apiWrite.resolve({ status: 'ok', config_etag: '"after-api"' }));
     const error = await screen.findByRole('alert');
     expect(error.textContent).toContain(t('errors.partial'));
     expect(patch).toHaveBeenCalledTimes(2);
+    expect(patch.mock.calls[0][3].headers['If-Match']).toBe(comparisonTag);
+    expect(patch.mock.calls[1][3].headers['If-Match']).toBe('"after-api"');
     expect(patch.mock.calls[1][2]).toEqual({
       kind: 'file',
       changes: [atlas, delta].map((row) => ({ ...revision(row), weight: 4 })),
@@ -1180,10 +1193,12 @@ describe('routing consistency across interactions', () => {
     await stageWeight(3, 2);
     await openReview(2);
     const pending = deferred<void>();
-    patch.mockResolvedValueOnce({ status: 'ok' }).mockImplementationOnce(async () => {
-      await pending.promise;
-      throw Object.assign(new Error('retired'), { code: 'stale_connection' });
-    });
+    patch
+      .mockResolvedValueOnce({ status: 'ok', config_etag: '"updated"' })
+      .mockImplementationOnce(async () => {
+        await pending.promise;
+        throw Object.assign(new Error('retired'), { code: 'stale_connection' });
+      });
     click(commit(2), dialog());
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
     const next = { generation: 8, apiBase: 'https://second.invalid' };
@@ -1249,11 +1264,639 @@ describe('routing consistency across interactions', () => {
     fireEvent.click(select(ocean));
     await stageWeight(5, 2);
     await openReview(2);
+    const delayed = deferred<ReturnType<typeof comparison>>();
+    post.mockReturnValueOnce(delayed.promise);
+    click(t('revert_one', { name: apiName(ocean) }), dialog());
+    expect(post.mock.lastCall?.[2].compare).toBe(true);
+    const signal = post.mock.lastCall?.[3].signal;
+    expect(button(i18n.t('common.cancel'), dialog()).disabled).toBe(false);
+    click(i18n.t('common.cancel'), dialog());
+    expect(signal.aborted).toBe(true);
+    await act(async () => delayed.resolve(comparison()));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await ready();
+  });
+});
+
+describe('atomic live routing review', () => {
+  const blockedLayer = { ...main, candidates: 0 };
+  const noSelection = {
+    first_priority: null,
+    candidates: 0,
+    priorities: [blockedLayer, fallback],
+  };
+  const fullKey = {
+    ...noSelection,
+    key: { active: 1, queued: 1, concurrency_limit: 1, rpm_limit: 0, window_used: 0 },
+    key_block: 'key_concurrency',
+    key_queue: true,
+  } as const;
+
+  it('gets both live results from one request even within a second and with the same config tag', async () => {
+    const original = overview({ config_etag: comparisonTag, page: page(rows) });
+    post.mockResolvedValue(original);
+    mount('?priority=10');
+    await screen.findByTitle(atlas.name);
+    await stageWeight();
+    const load = deferred<ReturnType<typeof comparison>>();
+    post.mockReturnValueOnce(load.promise);
+    const reads = post.mock.calls.length;
+    click(review());
+    expectDiagnostic({ ...query, compare: true, draft: [{ ...revision(atlas), weight: 5 }] });
+    const modal = within(dialog());
+    expect(modal.getByRole('status').textContent).toBe(t('review_loading'));
+    expect(dialog().querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(button(commit(), dialog()).disabled).toBe(true);
+    expect(button(i18n.t('common.cancel'), dialog()).disabled).toBe(false);
+    const busy = {
+      as_of: '2026-12-01T12:00:00.181Z',
+      first_priority: -1,
+      available: 1,
+      candidates: 1,
+      priorities: [
+        { ...blockedLayer, available: 0, reasons: { concurrency: 3 } },
+        { ...fallback, candidates: 1 },
+      ],
+    };
+    await act(async () => load.resolve(comparison(busy, busy)));
+    expect(post).toHaveBeenCalledTimes(reads + 1);
+    expect(modal.getAllByText(t('layer', { priority: -1 }))).toHaveLength(2);
+    expect(modal.queryByText(t('layer', { priority: 10 }))).toBeNull();
+    expect(button(commit(), dialog()).disabled).toBe(false);
+    expect(modal.queryByRole('status')).toBeNull();
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('rejects incomplete, inconsistent or unsynchronized pairs on every retry without reusing a prior proposal', async () => {
+    await openRows();
+    await stageWeight();
+    await openReview();
+    click(i18n.t('common.cancel'), dialog());
+    const invalid = [
+      overview({ config_etag: comparisonTag }),
+      { ...comparison(), before: null },
+      comparison({ config_etag: undefined }),
+      comparison({}, { config_etag: undefined }),
+      comparison({ config_etag: '"other"' }),
+      comparison({ as_of: '2026-12-01T12:00:00.000000001Z' }),
+      comparison({ snapshot: 'old-snapshot' }),
+      comparison({ keys: [client] }),
+      comparison({ page: page(rows) }),
+      comparison({ model: 'other' }),
+      comparison({ available: 7 }),
+      comparison({ priorities: [{ ...main, candidates: 1 }, fallback] }),
+      comparison({}, { first_priority: null }),
+      comparison({}, { priorities: [] }),
+      comparison({}, { bound_index: atlas.auth_index }),
+      comparison({}, { key: fullKey.key }),
+      comparison({}, { key_block: 'key_concurrency' }),
+      comparison({}, { affinity: false }),
+    ];
+    for (const [index, pair] of invalid.entries()) {
+      const n = post.mock.calls.length;
+      post.mockResolvedValueOnce(pair);
+      if (index === 0) click(review());
+      else click(t('retry'), dialog());
+      expect((await within(dialog()).findByRole('alert')).textContent).toContain(
+        t('errors.protocol')
+      );
+      expect(post).toHaveBeenCalledTimes(n + 1);
+      expect(post.mock.lastCall?.[2].compare).toBe(true);
+      expect(button(commit(), dialog()).disabled).toBe(true);
+      expect(within(dialog()).queryByText(t('after'))).toBeNull();
+    }
+    post.mockResolvedValueOnce(comparison());
+    click(t('retry'), dialog());
+    await waitFor(() => expect(button(commit(), dialog()).disabled).toBe(false));
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('explains key admission on both sides and shows only the selected client label and abbreviated session', async () => {
+    await openRows();
+    click('WebSocket');
+    await screen.findByTitle(atlas.name);
+    click(t('more'));
+    click(t('client'));
+    fireEvent.click(await screen.findByRole('option', { name: /Studio/ }));
+    const session = 'fixture-hidden-prefix-602afc833d2a';
+    transport.getAtConnection.mockResolvedValueOnce({
+      page: 1,
+      page_size: 12,
+      total: 1,
+      items: [
+        {
+          auth_index: atlas.auth_index,
+          session_id: session,
+          kind: 'session',
+          provider: 'codex',
+          model: 'demo-beta',
+          expires_at: '2026-12-13T20:15:00Z',
+        },
+      ],
+    });
+    click(t('pick_binding'));
+    fireEvent.click(await within(dialog()).findByRole('button', { name: /2afc833d2a/ }));
+    await screen.findByTitle(atlas.name);
+    await stageWeight();
+    const conditions = { ...fullKey, model: 'demo-beta', bound_index: atlas.auth_index };
+    post.mockResolvedValueOnce(comparison(conditions, conditions));
+    click(review());
+    const modal = within(dialog());
+    await modal.findByText(t('after'));
+    expect(post.mock.lastCall?.[2]).toMatchObject({
+      compare: true,
+      websocket: true,
+      key_id: client.id,
+      binding: session,
+      provider: 'codex',
+      model: 'demo-beta',
+    });
+    expect(modal.getAllByText(t('key_hold'))).toHaveLength(2);
+    expect(modal.getAllByText(t('notice.key_concurrency'), { exact: false })).toHaveLength(1);
+    expect(modal.queryByText(t('none'))).toBeNull();
+    for (const part of ['Studio', 'WebSocket', session.slice(-8), 'demo-beta'])
+      expect(dialog().textContent).toContain(part);
+    expect(dialog().innerHTML).not.toContain(client.id);
+    expect(dialog().innerHTML).not.toContain(session);
+    expect(button(commit(), dialog()).disabled).toBe(false);
+  });
+
+  it('reports the strict binding gate even when credentials are otherwise available', async () => {
+    await openRows();
+    const session = 'demo-opaque-2051021712';
+    transport.getAtConnection.mockResolvedValueOnce({
+      page: 1,
+      page_size: 12,
+      total: 1,
+      items: [
+        {
+          auth_index: atlas.auth_index,
+          session_id: session,
+          kind: 'session',
+          provider: 'codex',
+          model: 'demo-alpha',
+          expires_at: '2026-12-13T20:15:00Z',
+        },
+      ],
+    });
+    click(t('more'));
+    click(t('pick_binding'));
+    fireEvent.click(await within(dialog()).findByRole('button', { name: /2051021712/ }));
+    await screen.findByTitle(atlas.name);
+    await stageWeight();
+    const blocked = {
+      ...noSelection,
+      model: 'demo-alpha',
+      strict: true,
+      binding_state: 'strict_blocked',
+      bound_index: atlas.auth_index,
+    } as const;
+    post.mockResolvedValueOnce(comparison(blocked, blocked));
+    click(review());
+    await within(dialog()).findByText(t('after'));
+    expect(within(dialog()).getAllByText(t('strict_hold'))).toHaveLength(2);
+    expect(within(dialog()).getAllByText(t('notice.strict_blocked'))).toHaveLength(1);
+  });
+});
+
+describe('routing recovery and keyboard controls', () => {
+  it.each(['first request', 'second request'])(
+    'releases an in-flight %s when the same generation reports another instance',
+    async (when) => {
+      await openRows();
+      fireEvent.click(select(atlas));
+      fireEvent.click(select(ocean));
+      await stageWeight(4, 2);
+      await openReview(2);
+      const result = deferred<unknown>();
+      const mixed = when === 'second request';
+      if (mixed) patch.mockResolvedValueOnce({ status: 'ok', config_etag: '"after-api"' });
+      patch.mockReturnValueOnce(result.promise);
+      click(commit(2), dialog());
+      await waitFor(() => expect(patch).toHaveBeenCalledTimes(mixed ? 2 : 1));
+      expect(button(i18n.t('common.cancel'), dialog()).disabled).toBe(true);
+      const reads = post.mock.calls.length;
+      act(() => {
+        window.dispatchEvent(new Event('server-identity-mismatch'));
+      });
+      expect(useAuthStore.getState().connectionGeneration).toBe(connection.generation);
+      expect(button(commit(2), dialog()).disabled).toBe(true);
+      expect(button(i18n.t('common.cancel'), dialog()).disabled).toBe(false);
+      expect(within(dialog()).getByRole('alert').textContent).toContain(t('uncertain_save'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await act(async () =>
+        result.resolve(
+          mixed
+            ? { items: [{ auth_index: atlas.auth_index, status: 200 }] }
+            : { status: 'ok', config_etag: '"new"' }
+        )
+      );
+      expect(button(review(2))).toBeTruthy();
+      expect(guardActive()).toBe(true);
+      expect(select(atlas).disabled).toBe(true);
+      expect(screen.getByRole('alert').textContent).toContain(t('uncertain_save'));
+      expect(screen.queryByRole('button', { name: t('retry') })).toBeNull();
+      expect(post).toHaveBeenCalledTimes(reads);
+      expect(patch).toHaveBeenCalledTimes(mixed ? 2 : 1);
+      expect(transport.getAtConnection).not.toHaveBeenCalled();
+      expect(useNotificationStore.getState().notifications).toHaveLength(0);
+    }
+  );
+
+  it('retires an awaiting comparison on instance mismatch without discarding the unsaved list', async () => {
+    await openRows();
+    await stageWeight();
+    const slow = deferred<ReturnType<typeof comparison>>();
+    post.mockReturnValueOnce(slow.promise);
+    click(review());
+    const signal = post.mock.lastCall?.[3].signal;
+    act(() => useAuthStore.setState({ serverIdMismatch: true }));
+    expect(signal.aborted).toBe(true);
+    await act(async () => slow.resolve(comparison()));
+    expect(within(dialog()).queryByText(t('after'))).toBeNull();
+    expect(button(commit(), dialog()).disabled).toBe(true);
+    click(i18n.t('common.cancel'), dialog());
+    expect(guardActive()).toBe(true);
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('never carries an old per-item error into a removed then recreated adjustment', async () => {
+    await openRows();
+    await stageWeight(5);
+    await openReview();
+    patch.mockResolvedValueOnce({
+      items: [{ auth_index: atlas.auth_index, status: 500, code: 'fixture_hidden' }],
+    });
+    click(commit(), dialog());
+    await within(dialog()).findByRole('alert');
+    expect(within(dialog()).getAllByText(t('errors.partial'))).toHaveLength(2);
+    expect(dialog().innerHTML).not.toContain('fixture_hidden');
+    click(t('revert_one', { name: atlas.name }), dialog());
+    await screen.findByTitle(atlas.name);
+    expect(guardActive()).toBe(false);
+    await stageWeight(6);
+    await openReview();
+    expect(within(dialog()).queryByText(t('errors.partial'))).toBeNull();
+    expect(button(commit(), dialog()).disabled).toBe(false);
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns focus on cancel, hands off between Undo and Redo, and focuses the next remaining edit', async () => {
+    await openRows();
+    const edit = button(t('adjust_name', { name: atlas.name }));
+    edit.focus();
+    fireEvent.click(edit);
+    const target = within(dialog()).getByRole('textbox', { name: t('to_priority') });
+    await waitFor(() => expect(document.activeElement).toBe(target));
+    click(i18n.t('common.cancel'), dialog());
+    expect(document.activeElement).toBe(edit);
+    fireEvent.click(select(atlas));
+    fireEvent.click(select(ocean));
+    await stageWeight(8, 2);
+    button(t('undo')).focus();
+    click(t('undo'));
+    expect(document.activeElement).toBe(button(t('redo')));
+    await screen.findByTitle(atlas.name);
+    click(t('redo'));
+    expect(document.activeElement).toBe(button(t('undo')));
+    await ready(2);
+    button(review(2)).focus();
+    await openReview(2);
+    const drop = button(t('revert_one', { name: atlas.name }), dialog());
+    drop.focus();
+    post.mockResolvedValueOnce(comparison());
+    fireEvent.click(drop);
+    await waitFor(() => expect(button(commit(), dialog()).disabled).toBe(false));
+    expect(document.activeElement).toBe(
+      button(t('revert_one', { name: apiName(ocean) }), dialog())
+    );
+    click(i18n.t('common.cancel'), dialog());
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('hides the last decision during typing, invalid input and a slow model change but keeps a paged summary', async () => {
+    post.mockResolvedValue(overview({ model: 'demo-alpha' }));
+    mount('?model=demo-alpha');
+    const firstText = t('first_priority', { priority: 10 });
+    await screen.findByRole('heading', { name: firstText });
+    const model = screen.getByRole('combobox', { name: t('model') });
     const delayed = deferred<Preview>();
     post.mockReturnValueOnce(delayed.promise);
-    click(t('revert_one', { name: ocean.name }), dialog());
-    const disabled = button(i18n.t('common.cancel'), dialog()).disabled;
-    await act(async () => delayed.resolve(overview({ page: page(rows) })));
-    expect(disabled).toBe(false);
+    change(model, 'demo-beta');
+    expect(screen.queryByText(firstText)).toBeNull();
+    expect(screen.getByText(t('loading'))).toBeTruthy();
+    await waitFor(() => expect(post.mock.lastCall?.[2].model).toBe('demo-beta'));
+    expect(screen.queryByRole('button', { name: t('candidates', { count: 2 }) })).toBeNull();
+    const retired = post.mock.lastCall![3].signal;
+    change(model, '模'.repeat(180));
+    expect(retired.aborted).toBe(true);
+    await act(async () => delayed.resolve(overview({ model: 'demo-beta' })));
+    expect(screen.getByRole('alert').textContent).toContain(t('errors.query'));
+    expect(screen.queryByText(firstText)).toBeNull();
+    expect(screen.queryByRole('button', { name: t('candidates', { count: 2 }) })).toBeNull();
+    expect(post).toHaveBeenCalledTimes(2);
+    change(model, 'demo-alpha');
+    fireEvent.keyDown(model, { key: 'Enter' });
+    await screen.findByRole('heading', { name: firstText });
+    const slowPage = deferred<{ page: CredentialPage }>();
+    post.mockReturnValueOnce(slowPage.promise);
+    fireEvent.click(level(10));
+    expect(screen.getByRole('heading', { name: firstText })).toBeTruthy();
+    expect(button(t('candidates', { count: 2 })).disabled).toBe(true);
+    await act(async () => slowPage.resolve({ page: page(rows) }));
+    expect(button(t('candidates', { count: 2 })).disabled).toBe(false);
+  });
+});
+
+describe('routing scope, capacity and channel identity', () => {
+  it('edits an explicitly null global strategy without counting only the filtered layers', async () => {
+    const etag = '"field-default"';
+    post.mockResolvedValue(
+      overview({
+        config_etag: etag,
+        providers: ['codex'],
+        priorities: [{ ...fallback, candidates: 1 }],
+        first_priority: -1,
+        total: 1,
+        available: 1,
+        candidates: 1,
+      })
+    );
+    field
+      .mockResolvedValueOnce({ status: 200, data: capabilities })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: { path: 'routing/strategy', value: null },
+        headers: { etag },
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: { status: 'ok', applied: true },
+        headers: { etag: '"saved"' },
+      });
+    mount('?provider=codex');
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('global') + ' ' + t('strategy.round-robin') })
+    );
+    expectDiagnostic({ ...query, provider: 'codex' });
+    const modal = within(dialog());
+    fireEvent.click(modal.getByText(t('strategy.random')));
+    expect(modal.getByText(t('applies'), { exact: false })).toBeTruthy();
+    const submit = button(t('apply_strategy'), dialog());
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(field).toHaveBeenLastCalledWith(
+      connection,
+      expect.objectContaining({
+        url: '/config/routing/strategy',
+        method: 'PUT',
+        data: JSON.stringify('random'),
+        headers: expect.objectContaining({ 'If-Match': etag }),
+      })
+    );
+  });
+
+  it.each([
+    ['round-robin', '"another"'],
+    ['unsupported', '"original"'],
+  ])('blocks an unreviewed strategy value %s at %s', async (value, etag) => {
+    post.mockResolvedValue(overview({ config_etag: '"original"' }));
+    field.mockResolvedValueOnce({ status: 200, data: capabilities }).mockResolvedValueOnce({
+      status: 200,
+      data: { path: 'routing/strategy', value },
+      headers: { etag },
+    });
+    mount();
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('global') + ' ' + t('strategy.round-robin') })
+    );
+    fireEvent.click(within(dialog()).getByText(t('strategy.random')));
+    expect((await within(dialog()).findByRole('alert')).textContent).toContain(
+      t('errors.conflict')
+    );
+    expect(button(t('apply_strategy'), dialog()).disabled).toBe(true);
+    expect(field).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the layer-wide override count even when the page contains a single credential', async () => {
+    const layer = {
+      ...main,
+      request_limit: 60,
+      window_minutes: 5,
+      concurrency_limit: 8,
+      limit_overrides: 51,
+      total: 76,
+    };
+    const special = {
+      ...atlas,
+      request_limit: 2,
+      window_minutes: 5,
+      concurrency_limit: 1,
+      request_source: 'subscription',
+      concurrency_source: 'subscription',
+    } as const;
+    post.mockResolvedValue(
+      overview({ priorities: [layer, fallback], page: page([special], { total: 76 }) })
+    );
+    mount('?priority=10');
+    await screen.findByTitle(atlas.name);
+    expect(screen.getByText(t('limit_overrides', { count: 51 }))).toBeTruthy();
+    expect(screen.getByText(t('request_limit', { limit: 60, minutes: 5 }))).toBeTruthy();
+    expect(screen.getByText(t('slot_limit', { count: 8 }))).toBeTruthy();
+    fireEvent.click(screen.getByTitle(atlas.name));
+    expect(
+      screen.getByText(t('request_use', { used: 0, limit: 2, remaining: 2, minutes: 5 }), {
+        exact: false,
+      })
+    ).toBeTruthy();
+    expect(screen.getByText('0 / 1 · ' + t('source.subscription'))).toBeTruthy();
+  });
+
+  it('keeps same-name channels distinct across pages, extending colliding suffixes in edit and review', async () => {
+    const a = credential(1, 'codex-apikey', { kind: 'api', auth_index: 'a000000011223344' });
+    const b = credential(2, a.name, { kind: 'api', auth_index: 'b000000011223344' });
+    const snapshot = overview({
+      page: page([a], { total: 26 }),
+      priorities: [{ ...main, total: 26 }],
+    });
+    post.mockResolvedValue(snapshot);
+    mount('?priority=10');
+    await screen.findByTitle(a.name);
+    fireEvent.click(select(a));
+    post.mockResolvedValueOnce({
+      snapshot: snapshot.snapshot,
+      page: page([b], { page: 2, total: 26 }),
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: t('next') })[0]);
+    const full = (row: Credential) => row.name + ' · ' + row.auth_index;
+    const check = await screen.findByRole('checkbox', { name: t('select', { name: full(b) }) });
+    expect(screen.getByText(b.auth_index, { exact: false })).toBeTruthy();
+    click(t('adjust_name', { name: full(b) }));
+    expect(within(dialog()).getByText(full(b))).toBeTruthy();
+    click(i18n.t('common.cancel'), dialog());
+    fireEvent.click(check);
+    post.mockResolvedValueOnce({ ...snapshot, page: page([b], { page: 2, total: 26 }) });
+    await stageWeight(8, 2);
+    await openReview(2);
+    expect(button(t('revert_one', { name: full(a) }), dialog())).toBeTruthy();
+    expect(button(t('revert_one', { name: full(b) }), dialog())).toBeTruthy();
+    expect(post.mock.lastCall?.[2].draft).toEqual(
+      [a, b].map((row) => ({ ...revision(row), weight: 8 }))
+    );
+    expect(dialog().innerHTML).not.toContain(a.revision);
+    expect(dialog().innerHTML).not.toContain(b.revision);
+  });
+
+  it.each(['uncached', 'expired'])(
+    'clears and announces a selection on %s page replacement without clearing its draft',
+    async (kind) => {
+      const snapshot = kind === 'uncached' ? '' : 'cached';
+      const overview1 = overview({ snapshot, page: page([atlas, ocean], { total: 160001 }) });
+      post.mockResolvedValue(overview1);
+      mount('?priority=10');
+      await screen.findByTitle(atlas.name);
+      await stageWeight();
+      fireEvent.click(select(ocean));
+      expect(button(t('selected', { count: 1 }))).toBeTruthy();
+      if (!snapshot) expect(screen.getByRole('note').textContent).toBe(t('page_only'));
+      else post.mockRejectedValueOnce({ status: 409, data: { code: 'routing_snapshot_expired' } });
+      post.mockResolvedValueOnce({ ...overview1, page: page([delta], { page: 2, total: 160001 }) });
+      fireEvent.click(screen.getAllByRole('button', { name: t('next') })[0]);
+      await screen.findByTitle(delta.name);
+      expect(screen.getByText(t('selection_reset', { count: 1 }))).toBeTruthy();
+      expect(screen.queryByRole('button', { name: t('selected', { count: 1 }) })).toBeNull();
+      expect(guardActive()).toBe(true);
+      expect(button(review())).toBeTruthy();
+      fireEvent.click(select(delta));
+      expect(screen.queryByText(t('selection_reset', { count: 1 }))).toBeNull();
+      click(t('adjust'));
+      expect(within(dialog()).getByText(delta.name)).toBeTruthy();
+      expect(within(dialog()).queryByText(ocean.name)).toBeNull();
+    }
+  );
+});
+
+describe('routing refresh races', () => {
+  it.each(['dialog', 'drag'])(
+    'retires a stale %s on a fresh snapshot, even when the clock is unchanged',
+    async (kind) => {
+      await openRows();
+      fireEvent.click(select(atlas));
+      const gesture = kind === 'drag' ? dragFrom(atlas) : null;
+      if (!gesture) click(t('adjust'));
+      const before = post.mock.calls.length;
+      post.mockResolvedValueOnce(
+        overview({ snapshot: 'changed', page: page([{ ...atlas, revision: 'revision-2' }]) })
+      );
+      await act(triggerHeaderRefresh);
+      await screen.findByText(t('selection_reset', { count: 1 }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(select(atlas).checked).toBe(false);
+      if (gesture) {
+        const destination = level(-1).parentElement!;
+        expect(fireEvent.dragOver(destination, { dataTransfer: gesture.dataTransfer })).toBe(true);
+        fireEvent.drop(destination, { dataTransfer: gesture.dataTransfer });
+        gesture.end();
+      }
+      expect(post).toHaveBeenCalledTimes(before + 1);
+      expect(screen.queryByRole('button', { name: review() })).toBeNull();
+      expect(guardActive()).toBe(false);
+      expect(patch).not.toHaveBeenCalled();
+    }
+  );
+
+  it('clears errors for changed edits only and does not revive the removed error on undo', async () => {
+    await openRows([atlas, delta]);
+    fireEvent.click(select(atlas));
+    fireEvent.click(select(delta));
+    await stageWeight(6, 2);
+    await openReview(2);
+    patch.mockResolvedValueOnce({
+      items: [atlas, delta].map((row) => ({ auth_index: row.auth_index, status: 500 })),
+    });
+    click(commit(2), dialog());
+    await within(dialog()).findByRole('alert');
+    click(i18n.t('common.cancel'), dialog());
+    click(t('retry'), screen.getByRole('alert'));
+    await ready(2);
+    click(t('adjust_name', { name: atlas.name }));
+    change(within(dialog()).getByRole('textbox', { name: t('weight') }), '7');
+    click(t('preview_change'), dialog());
+    await ready(2);
+    click(t('undo'));
+    await ready(2);
+    await openReview(2);
+    expect(within(dialog()).getAllByText(t('errors.partial'))).toHaveLength(1);
+    const line = within(dialog()).getByText(t('errors.partial')).parentElement!;
+    expect(line.textContent).toContain(delta.name);
+    expect(line.textContent).not.toContain(atlas.name);
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it('cannot commit an earlier pair during a same-generation reconnect', async () => {
+    await openRows();
+    await stageWeight();
+    await openReview();
+    const resumed = deferred<ReturnType<typeof comparison>>();
+    act(() => useAuthStore.setState({ connectionStatus: 'disconnected' }));
+    post.mockReturnValueOnce(resumed.promise);
+    act(() => useAuthStore.setState({ connectionStatus: 'connected' }));
+    expect(button(commit(), dialog()).disabled).toBe(true);
+    expect(within(dialog()).getByRole('status').textContent).toBe(t('review_loading'));
+    expect(post.mock.lastCall?.[2]).toMatchObject({ compare: true });
+    await act(async () => resumed.resolve(comparison()));
+    await waitFor(() => expect(button(commit(), dialog()).disabled).toBe(false));
+    expect(patch).not.toHaveBeenCalled();
+  });
+});
+
+describe('routing limits and diagnostic controls', () => {
+  it('distinguishes unlimited defaults from the effective limits of the current page', async () => {
+    const overridden = {
+      ...main,
+      request_limit: 0,
+      concurrency_limit: 0,
+      limit_overrides: 2,
+    };
+    post.mockResolvedValue(overview({ priorities: [overridden, fallback], page: page([atlas]) }));
+    mount('?priority=10');
+    await screen.findByTitle(atlas.name);
+    expect(screen.getByText(t('default_requests_unlimited'))).toBeTruthy();
+    expect(screen.getByText(t('default_slots_unlimited'))).toBeTruthy();
+    expect(screen.getByText(t('limit_overrides', { count: 2 }))).toBeTruthy();
+    expect(screen.getByText(t('left', { count: main.requests_remaining }))).toBeTruthy();
+    const input = screen.getByRole('searchbox', { name: t('search') });
+    change(input, '模'.repeat(100));
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toContain(t('errors.query'));
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not allow a global strategy read to keep the page locked after a server switch', async () => {
+    const pending = deferred<unknown>();
+    field
+      .mockResolvedValueOnce({ status: 200, data: capabilities })
+      .mockReturnValueOnce(pending.promise);
+    mount();
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('global') + ' ' + t('strategy.round-robin') })
+    );
+    expect(within(dialog()).getByRole('status').textContent).toBe(t('loading'));
+    await waitFor(() => expect(field).toHaveBeenCalledTimes(2));
+    act(() => useAuthStore.setState({ serverIdMismatch: true }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () =>
+      pending.resolve({
+        status: 200,
+        data: { path: 'routing/strategy', value: null },
+        headers: { etag: '"default"' },
+      })
+    );
+    expect(field.mock.calls.every(([, req]) => req.method === 'GET')).toBe(true);
+    expect(screen.getByRole('alert').textContent).toContain(t('errors.instance'));
+    click(t('more'));
+    expect(button(t('pick_binding')).disabled).toBe(true);
   });
 });

@@ -7072,9 +7072,9 @@
     "exclusion": "查看模型排除規則",
     "fill_width": "每組 {{count}} 個",
     "retry_limit": "每輪最多 {{count}} 個憑證",
-    "request_limit": "每憑證 {{limit}} 次 / {{minutes}} 分鐘",
-    "fill_rpm": "填滿上限 {{count}} RPM",
-    "slot_limit": "每憑證並行 {{count}}",
+    "request_limit": "預設每個憑證 {{limit}} 次 / {{minutes}} 分鐘",
+    "fill_rpm": "預設填充上限 {{count}} RPM",
+    "slot_limit": "預設每個憑證並行 {{count}}",
     "left": "各視窗共剩 {{count}} 次",
     "queue": "排隊 {{used}} / {{limit}}",
     "timeout": "等候 {{seconds}} 秒",
@@ -7130,7 +7130,7 @@
       "random": "隨機選取一個可用憑證",
       "weighted-round-robin": "依權重分配請求，略過權重為 0 的憑證"
     },
-    "applies": "影響 {{count}} 個沿用全域策略的優先順序。",
+    "applies": "對所有沿用全域策略的優先級生效。",
     "retry": "重試",
     "stale": "上次快照",
     "reload_config": "變更已儲存，請重新整理查看最新設定。",
@@ -7168,6 +7168,13 @@
     "criteria_count": "請求條件 · {{count}}",
     "scope_name": "優先順序 {{priority}} 的憑證",
     "candidate_count": "候選憑證 {{count}} 個",
-    "tier_scope": "{{count}} 個憑證支援檔位"
+    "tier_scope": "{{count}} 個憑證支援檔位",
+    "limit_overrides": "此層有 {{count}} 個憑證使用不同上限",
+    "page_only": "目前僅支援單頁勾選。",
+    "selection_reset": "路由快照已更新，已清除 {{count}} 項勾選。",
+    "review_loading": "正在比較調整前後的路由…",
+    "uncertain_save": "尚未完全確認儲存結果，請先回到原服務實例核對。",
+    "default_requests_unlimited": "預設不限請求次數",
+    "default_slots_unlimited": "預設不限並行數"
   }
 }

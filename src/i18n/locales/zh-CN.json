@@ -7081,9 +7081,9 @@
     "exclusion": "查看模型排除规则",
     "fill_width": "每组 {{count}} 个",
     "retry_limit": "每轮最多 {{count}} 个凭证",
-    "request_limit": "每凭证 {{limit}} 次 / {{minutes}} 分钟",
-    "fill_rpm": "填充上限 {{count}} RPM",
-    "slot_limit": "每凭证并发 {{count}}",
+    "request_limit": "默认每凭证 {{limit}} 次 / {{minutes}} 分钟",
+    "fill_rpm": "默认填充上限 {{count}} RPM",
+    "slot_limit": "默认每凭证并发 {{count}}",
     "left": "各窗口共余 {{count}} 次",
     "queue": "排队 {{used}} / {{limit}}",
     "timeout": "等待 {{seconds}} 秒",
@@ -7139,7 +7139,7 @@
       "random": "随机选择一个可用凭证",
       "weighted-round-robin": "按权重分配请求，跳过权重为 0 的凭证"
     },
-    "applies": "影响 {{count}} 个沿用全局策略的优先级。",
+    "applies": "对所有跟随全局策略的优先级生效。",
     "retry": "重试",
     "stale": "上次快照",
     "reload_config": "更改已保存，请刷新查看最新配置。",
@@ -7177,6 +7177,13 @@
     "criteria_count": "请求条件 · {{count}}",
     "scope_name": "优先级 {{priority}} 的凭证",
     "candidate_count": "候选凭证 {{count}} 个",
-    "tier_scope": "{{count}} 个凭证支持档位"
+    "tier_scope": "{{count}} 个凭证支持档位",
+    "limit_overrides": "本级有 {{count}} 个凭证使用不同上限",
+    "page_only": "当前仅支持单页勾选。",
+    "selection_reset": "路由快照已更新，已清除 {{count}} 项勾选。",
+    "review_loading": "正在对比调整前后的路由…",
+    "uncertain_save": "保存结果未完全确认，请在原服务实例核对后再操作。",
+    "default_requests_unlimited": "默认不限请求次数",
+    "default_slots_unlimited": "默认不限并发"
   }
 }
