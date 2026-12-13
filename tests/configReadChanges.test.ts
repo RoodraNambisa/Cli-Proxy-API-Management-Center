@@ -8,7 +8,7 @@ it('keeps ordinary numbers, field order and literal merge-like keys outside merg
   const values = readVisualDocument(`port: 8317
 no-cooldown-status-codes: [429, 503]
 usage-statistics-persistence-enabled: 1
-opaque: {<<: ignored}
+opaque: {"<<": ignored}
 routing: {priority-overrides: [{priority: 3}, {priority: 0}, {priority: -2}]}
 payload:
   override:
@@ -121,10 +121,22 @@ oauthRequestScopedErrors:
 
 it('rejects duplicate keys, unresolved aliases and recursive root merges', () => {
   expect(() => readVisualDocument('port: 1\nport: 2')).toThrow();
-  expect(() => readVisualDocument('data: {1: a, 1.0: b}')).toThrow();
+  expect(() => readVisualDocument('data: {1: a, "1": b}')).toThrow(/DUPLICATE_KEY/);
   expect(() => readVisualDocument('models: *missing')).toThrow();
   const doc = parseDocument('loop: &loop {<<: *loop}\n<<: *loop\n');
   expect(() => readMergedYamlField(doc, ['missing'])).toThrow('Recursive configuration YAML merge');
+});
+
+it('matches the server for literal merge keys and different physical numeric keys', () => {
+  for (const prefix of ['port: 8317\n', 'port: 8317\n---\n']) {
+    expect(
+      readVisualDocument(prefix + 'data: {1: a, 1.0: b}\nopaque: {"<<": ignored}')
+    ).toMatchObject({
+      port: '8317',
+    });
+    expect(() => readVisualDocument(prefix + 'opaque: {<<: ignored}')).toThrow(/INVALID_MERGE/);
+    expect(() => readVisualDocument(prefix + 'data: {1: a, "1": b}')).toThrow(/DUPLICATE_KEY/);
+  }
 });
 
 it('avoids full document clones for present and missing fields', () => {

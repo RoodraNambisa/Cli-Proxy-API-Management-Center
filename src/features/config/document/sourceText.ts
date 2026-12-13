@@ -1,17 +1,23 @@
 import type { ChangeSet } from '@codemirror/state';
 
-// CodeMirror stores a single LF for each line break, even on CRLF input.
-// Keep that view out of snapshots, comparisons and PUT request bodies.
+const BOM = '\uFEFF';
+
+// The file signature is not an editable character. Inserting at offset zero
+// must never move it into the first key. CodeMirror also normalizes CRLF to LF.
 export function sourceEditorText(raw: string) {
-  return raw.includes('\r') ? raw.replace(/\r\n?/g, '\n') : raw;
+  const text = raw.startsWith(BOM) ? raw.slice(1) : raw;
+  return text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text;
 }
 
 export function applySourceEdit(raw: string, text: string, changes?: ChangeSet) {
-  if (!raw.includes('\r')) return text;
+  const offset = raw.startsWith(BOM) ? 1 : 0;
+  // A pasted file may already supply its own signature.
+  const prefix = offset && !text.startsWith(BOM) ? BOM : '';
+  if (!raw.includes('\r')) return prefix + text;
   const newline = raw.match(/\r\n?|\n/)?.[0] ?? '\n';
   const parts: string[] = [];
-  let cursor = 0;
-  let extra = 0;
+  let cursor = offset;
+  let extra = offset;
   let nextCRLF = raw.indexOf('\r\n');
   // ChangeSet ranges are ordered and refer to the old LF-only buffer.
   function rawOffset(offset: number) {
@@ -54,5 +60,5 @@ export function applySourceEdit(raw: string, text: string, changes?: ChangeSet) 
     replace(start, before.length - suffix, text.slice(start, text.length - suffix));
   }
   parts.push(raw.slice(cursor));
-  return parts.join('');
+  return prefix + parts.join('');
 }

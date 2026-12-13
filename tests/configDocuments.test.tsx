@@ -196,6 +196,30 @@ it('limits all form consumers to the head and preserves an untouched mixed-CRLF 
   expect(proxyIPApi.timeContext).not.toHaveBeenCalled();
 });
 
+it('keeps a BOM before a new first line through source, form, preview and save', async () => {
+  remote = '\uFEFF' + head + tail;
+  await mount('source');
+  expect(source().value.startsWith('port: 8123')).toBe(true);
+  edit(source(), 'host: "127.0.0.1"\n' + source().value);
+  tab('visual');
+  const port = screen.getByLabelText<HTMLInputElement>('port');
+  expect(port.value).toBe('8123');
+  edit(port, '8124');
+  tab('source');
+  await screen.findByLabelText('source');
+  expect(source().value).not.toContain('\uFEFF');
+  expect(source().value.match(/^port: .*$/gm)).toEqual(['port: 8124', 'port: 9123']);
+  save();
+  await dialog();
+  confirm();
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0].match(/\uFEFF/g)).toHaveLength(1);
+  expect(writes[0]).toMatch(/^\uFEFFhost:/);
+  expect(writes[0].endsWith(tail)).toBe(true);
+  await waitFor(() => expect(button('config_management.save').disabled).toBe(true));
+  expect(source().value.startsWith('host:')).toBe(true);
+});
+
 it('persists raw tail-only edits without changing commercial mode or probing tail settings', async () => {
   await mount('source');
   const change = (text: string) =>

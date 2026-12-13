@@ -231,6 +231,42 @@ describe('configuration document streams', () => {
 });
 
 describe('source editor line endings', () => {
+  it.each(['\n', '\r\n', '\r'])('keeps a file BOM outside CodeMirror offsets with %j', (eol) => {
+    const suffix = '...\r\n%YAML 1.1\r\n---\ntext: "a\uFEFFb"\n';
+    const raw = '\uFEFFport: 8654' + eol + 'debug: false' + eol + suffix;
+    const input = sourceEditorText(raw);
+    expect(input.startsWith('port: 8654')).toBe(true);
+    expect(input).toContain('a\uFEFFb');
+    const state = EditorState.create({ doc: input });
+    const edit = state.update({
+      changes: [
+        { from: 0, insert: 'host: "127.0.0.1"\n' },
+        { from: input.indexOf('false'), to: input.indexOf('false') + 5, insert: 'true' },
+      ],
+    });
+    const next = applySourceEdit(raw, edit.newDoc.toString(), edit.changes);
+    expect(next).toBe(
+      '\uFEFFhost: "127.0.0.1"' + eol + 'port: 8654' + eol + 'debug: true' + eol + suffix
+    );
+    expect(sourceEditorText(next)).toBe(edit.newDoc.toString());
+    const undo = edit.changes.invert(state.doc);
+    expect(applySourceEdit(next, input, undo)).toBe(raw);
+    expect(parseConfigStream(next).doc.get('port')).toBe(8654);
+  });
+
+  it.each(['\n', '\r\n'])(
+    'retains one file signature on replacement and clearing with %j',
+    (eol) => {
+      const raw = '\uFEFFport: 8654' + eol;
+      expect(applySourceEdit(raw, '')).toBe('\uFEFF');
+      expect(applySourceEdit(raw, '\uFEFFport: 8655\n')).toBe('\uFEFFport: 8655' + eol);
+      expect(applySourceEdit(raw, '# title\nport: 8654\n')).toBe(
+        '\uFEFF# title' + eol + raw.slice(1)
+      );
+      expect(applySourceEdit(raw, sourceEditorText(raw))).toBe(raw);
+    }
+  );
+
   it('preserves mixed line endings across disjoint CodeMirror edits', () => {
     const text = 'port: 8000\r\n# 🌏\n---\r\nother: 1\r... # end\r\n---\n- 3';
     const input = sourceEditorText(text);
