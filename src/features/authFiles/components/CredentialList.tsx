@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { IconChevronRight, IconEdit } from '@/components/ui/icons';
+import { IconChevronRight, IconEdit, IconKey } from '@/components/ui/icons';
 import type { AuthFileItem } from '@/types';
 import type { TrafficSnapshot } from '@/features/traffic/types';
 import { normalizeAuthIndex } from '@/utils/usage';
@@ -16,6 +16,9 @@ import {
   parsePriorityValue,
   type ResolvedTheme,
 } from '../constants';
+import { codexRenewalIssue, codexSignInRequired, codexTarget } from '../codexRenewal';
+import type { CodexRenewalActions } from './CodexRenewal';
+import renewalStyles from './CodexRenewal.module.scss';
 import styles from '@/pages/AuthFilesPage.module.scss';
 
 type Props = {
@@ -33,6 +36,7 @@ type Props = {
   onToggle: (name: string) => void;
   onSelectPage: (checked: boolean) => void;
   getEditAction: (file: AuthFileItem) => { disabled: boolean; open: () => void } | undefined;
+  getCodexRenewalActions?: (file: AuthFileItem) => CodexRenewalActions;
   renderCard: (file: AuthFileItem) => ReactNode;
 };
 
@@ -54,6 +58,8 @@ function rowStatus(file: AuthFileItem, t: TFunction, asOf: number) {
       return t('auth_files.health_status_unsupported');
     if (file.retained_for_dependents || file.deletion_state === 'retained_for_dependents')
       return t('auth_files.retained_codex_state');
+    const renewal = codexRenewalIssue(file);
+    if (renewal) return t('codex_renewal.' + renewal);
     if (code > 0) return 'HTTP ' + code;
     if (cooldown) return t('credential_desk.cooldown');
     if (recovery && recovery !== 'idle')
@@ -92,6 +98,7 @@ export function CredentialList({
   onToggle,
   onSelectPage,
   getEditAction,
+  getCodexRenewalActions,
   renderCard,
 }: Props) {
   const { t } = useTranslation();
@@ -110,6 +117,10 @@ export function CredentialList({
     rowButton.current?.scrollIntoView({ block: 'nearest' });
   }, [expanded]);
 
+  // A common action column keeps status, priority and live metrics aligned.
+  const showSignIn =
+    !!getCodexRenewalActions &&
+    files.some((file) => codexSignInRequired(file) && !!codexTarget(file));
   const trafficNotice = traffic.unsupported
     ? 'traffic.unsupported'
     : traffic.stale
@@ -124,7 +135,11 @@ export function CredentialList({
           {t(trafficNotice)}
         </p>
       )}
-      <div className={styles.listHeader}>
+      <div
+        className={
+          showSignIn ? `${styles.listHeader} ${renewalStyles.signInHeader}` : styles.listHeader
+        }
+      >
         <label className={styles.listCheck}>
           <input
             type="checkbox"
@@ -150,7 +165,9 @@ export function CredentialList({
       </div>
       <ul aria-label={t('console_find.credentials')}>
         {files.map((file, index) => {
-          const open = expanded === file.name;
+          const authIndex = normalizeAuthIndex(file.auth_index ?? file.authIndex);
+          const rowKey = file.name ? 'name:' + file.name : 'index:' + (authIndex ?? index);
+          const open = expanded === rowKey;
           const ref = file.config_ref;
           const provider = normalizeProviderKey(
             String(
@@ -163,8 +180,9 @@ export function CredentialList({
           const providerLabel = ref
             ? t('api_credentials.kinds.' + ref.kind)
             : getTypeLabel(t, provider);
-          const name = ref ? file.display_name || ref.parent_name || providerLabel : file.name;
-          const authIndex = normalizeAuthIndex(file.auth_index ?? file.authIndex);
+          const name = ref
+            ? file.display_name || ref.parent_name || providerLabel
+            : file.name || authIndex || providerLabel;
           const point = traffic.visible && authIndex ? traffic.items[authIndex] : undefined;
           const status = rowStatus(file, t, asOf);
           const source =
@@ -177,14 +195,36 @@ export function CredentialList({
             ref ? 'credential_actions.edit_channel' : 'credential_actions.edit_file'
           );
           const nameId = id + '-name-' + index;
+          const signIn =
+            showSignIn && codexSignInRequired(file) && codexTarget(file)
+              ? getCodexRenewalActions?.(file)
+              : undefined;
+          const editButton = edit && (
+            <button
+              type="button"
+              className={styles.rowEdit}
+              aria-label={editLabel}
+              aria-describedby={nameId}
+              aria-haspopup="dialog"
+              title={editLabel}
+              disabled={edit.disabled}
+              onClick={edit.open}
+            >
+              <IconEdit size={16} aria-hidden="true" />
+            </button>
+          );
           return (
             <li
-              key={file.name}
+              key={rowKey}
               className={styles.listEntry}
               data-selected={checked}
               data-expanded={open}
             >
-              <div className={styles.listRow}>
+              <div
+                className={
+                  showSignIn ? `${styles.listRow} ${renewalStyles.signInRow}` : styles.listRow
+                }
+              >
                 {selectableNames.has(file.name) ? (
                   <label className={styles.listCheck}>
                     <input
@@ -203,7 +243,7 @@ export function CredentialList({
                   ref={open ? rowButton : undefined}
                   aria-expanded={open}
                   aria-controls={open ? id : undefined}
-                  onClick={() => setExpanded(open ? null : file.name)}
+                  onClick={() => setExpanded(open ? null : rowKey)}
                 >
                   <span className={styles.rowName} id={nameId}>
                     {icon ? (
@@ -232,7 +272,9 @@ export function CredentialList({
                     data-warning={!!status.warning}
                     data-disabled={!!file.disabled}
                   >
-                    <span>{status.label}</span>
+                    <span className={signIn ? renewalStyles.signInLabel : undefined}>
+                      {status.label}
+                    </span>
                     {file.disabled && status.warning && <span>{status.warning}</span>}
                   </span>
                   <span className={styles.rowPriority}>
@@ -263,19 +305,25 @@ export function CredentialList({
                   )}
                   <IconChevronRight className={styles.rowChevron} size={15} aria-hidden="true" />
                 </button>
-                {edit && (
-                  <button
-                    type="button"
-                    className={styles.rowEdit}
-                    aria-label={editLabel}
-                    aria-describedby={nameId}
-                    aria-haspopup="dialog"
-                    title={editLabel}
-                    disabled={edit.disabled}
-                    onClick={edit.open}
-                  >
-                    <IconEdit size={16} aria-hidden="true" />
-                  </button>
+                {showSignIn ? (
+                  <div className={renewalStyles.rowActions}>
+                    {signIn && (
+                      <button
+                        type="button"
+                        className={`${styles.rowEdit} ${renewalStyles.signIn}`}
+                        aria-label={t('codex_renewal.for_file', { name: name || authIndex })}
+                        title={t('codex_renewal.reauthorize')}
+                        aria-haspopup="dialog"
+                        disabled={signIn.disabled}
+                        onClick={() => signIn.open(file)}
+                      >
+                        <IconKey size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                    {editButton}
+                  </div>
+                ) : (
+                  editButton
                 )}
               </div>
               {open && (

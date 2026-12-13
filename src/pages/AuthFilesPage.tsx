@@ -34,6 +34,8 @@ import {
 } from '@/features/authFiles/constants';
 import { CredentialTargetModal } from '@/features/authFiles/components/CredentialTargetModal';
 import { AuthFileCard } from '@/features/authFiles/components/AuthFileCard';
+import { CodexReauthorizationDialog } from '@/features/authFiles/components/CodexReauthorizationDialog';
+import { codexTarget } from '@/features/authFiles/codexRenewal';
 import { AuthFilesBatchSettingsModal } from '@/features/authFiles/components/AuthFilesBatchSettingsModal';
 import { CodexAgentIdentityConversionModal } from '@/features/authFiles/components/CodexAgentIdentityConversionModal';
 import { AuthFilesDependencyDeleteModal } from '@/features/authFiles/components/AuthFilesDependencyDeleteModal';
@@ -249,6 +251,8 @@ export function AuthFilesPage() {
   const pageTransitionLayer = usePageTransitionLayer();
   const isCurrentLayer = pageTransitionLayer ? pageTransitionLayer.status === 'current' : true;
   const navigate = useNavigate();
+  const serverIdMismatch = useAuthStore((state) => state.serverIdMismatch);
+  const [reauthorization, setReauthorization] = useState<{ file: AuthFileItem; scope: string }>();
   const [targetCredential, setTargetCredential] = useState<AuthFileItem | null>(null);
   const [viewMode, setViewMode] = useState<'diagram' | 'list'>('list');
   const fillOrderCapability = useConfigStore((state) => state.config?.raw);
@@ -490,11 +494,16 @@ export function AuthFilesPage() {
 
   useEffect(() => {
     setSelectionDetails([]);
+    setReauthorization(undefined);
     setSelectingFiltered(false);
     setTargetCredential(null);
     setApiEditor(null);
     setReorderFile(null);
   }, [connectionGenerationKey]);
+
+  useEffect(() => {
+    if (!isCurrentLayer || serverIdMismatch) setReauthorization(undefined);
+  }, [isCurrentLayer, serverIdMismatch]);
 
   useLayoutEffect(() => {
     serverPaginationRef.current = serverPagination;
@@ -968,6 +977,37 @@ export function AuthFilesPage() {
     return { disabled: disableControls, open: () => void openPrefixProxyEditor(file) };
   };
 
+  const refreshRenewal = () => loadFiles({ background: true, reportErrorToCaller: true });
+  const getCodexRenewalActions = (file: AuthFileItem) => {
+    const disabled =
+      disableControls ||
+      serverIdMismatch ||
+      !isCurrentLayer ||
+      loading ||
+      queryPending ||
+      !!error ||
+      deleting === file.name ||
+      !!statusUpdating[file.name] ||
+      codexIdentityConversion.active ||
+      codexIdentityConversion.state.starting;
+    return {
+      disabled,
+      refresh: refreshRenewal,
+      open: (target: AuthFileItem) => {
+        if (!disabled && target === file && codexTarget(file) && !reauthorization)
+          setReauthorization({ file, scope: connectionGenerationKey });
+      },
+    };
+  };
+  const currentTarget =
+    reauthorization &&
+    files.find(
+      (file) =>
+        file.name === reauthorization.file.name &&
+        normalizeAuthIndex(file.auth_index ?? file.authIndex) ===
+          normalizeAuthIndex(reauthorization.file.auth_index ?? reauthorization.file.authIndex)
+    );
+
   const renderCard = (file: AuthFileItem) =>
     file.config_ref ? (
       <ProviderCredentialCard
@@ -1013,6 +1053,7 @@ export function AuthFilesPage() {
         chatGptWebAccountInfoRefreshBusy={chatGptWebAccountInfoRefreshing}
         chatGptWebAccountInfoRefreshUnsupported={chatGptWebAccountInfoUnsupported}
         restoring={restoring}
+        codexRenewalActions={getCodexRenewalActions(file)}
         codexIdentityConversionVisible={codexAgentIdentityConversionVisible}
         codexIdentityConverting={
           codexIdentityConversion.active || codexIdentityConversion.state.starting
@@ -1291,6 +1332,7 @@ export function AuthFilesPage() {
                     : data.invertVisibleSelection(selectablePageItems)
                 }
                 getEditAction={getEditAction}
+                getCodexRenewalActions={getCodexRenewalActions}
                 renderCard={renderCard}
               />
             ) : (
@@ -1348,6 +1390,22 @@ export function AuthFilesPage() {
         oauthCards
       )}
 
+      {reauthorization?.scope === connectionGenerationKey &&
+        isCurrentLayer &&
+        !serverIdMismatch && (
+          <CodexReauthorizationDialog
+            key={connectionGenerationKey}
+            file={reauthorization.file}
+            available={
+              !!currentTarget &&
+              !!codexTarget(currentTarget) &&
+              !!currentTarget.disabled === !!reauthorization.file.disabled &&
+              !getCodexRenewalActions(currentTarget).disabled
+            }
+            onRefresh={refreshRenewal}
+            onClose={() => setReauthorization(undefined)}
+          />
+        )}
       {targetCredential && (
         <CredentialTargetModal
           key={`${targetCredential.name}:${connectionGenerationKey}`}

@@ -1,0 +1,240 @@
+// Reserve space only on pages with at least one actionable sign-in.
+.signInHeader:not([hidden]),
+.signInRow:not([hidden]) {
+  grid-template-columns: 38px minmax(0, 1fr) 78px;
+}
+
+.signInRow [data-warning] > .signInLabel {
+  white-space: normal;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-inline-end: 2px;
+}
+
+.rowActions .signIn {
+  color: var(--failure-badge-text);
+  background: var(--failure-badge-bg);
+}
+
+@container (max-width: 720px) {
+  .signInRow:not([hidden]) {
+    grid-template-columns: 32px minmax(0, 1fr) 44px;
+  }
+  .rowActions {
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 0;
+  }
+}
+
+.renewal,
+.dialog {
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  p {
+    margin: 0;
+    line-height: 1.5;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--primary-active);
+    outline-offset: 2px;
+  }
+}
+
+.renewal {
+  container-type: inline-size;
+  border-block: 1px solid var(--border-color);
+  font-size: 13px;
+  padding: 6px 0;
+  &[data-warning='true'] .disclosure strong {
+    color: var(--failure-badge-text);
+  }
+}
+
+.summary,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  :global(.btn) {
+    height: auto;
+    min-height: 30px;
+    white-space: normal;
+    max-width: 100%;
+    text-align: start;
+    svg {
+      vertical-align: middle;
+    }
+  }
+}
+
+.disclosure {
+  flex: 1 1 160px;
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr);
+  gap: 2px 5px;
+  align-items: center;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: start;
+  padding: 4px 0;
+  border: 0;
+  cursor: pointer;
+  strong {
+    color: var(--text-primary);
+    font-weight: 600;
+    grid-column: 2;
+  }
+  &[aria-expanded='true'] > svg {
+    transform: rotate(90deg);
+  }
+  &:hover {
+    color: var(--text-primary);
+  }
+}
+
+.details,
+.dialog,
+.verify,
+.manual form {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  :global(.form-group) {
+    margin: 0;
+  }
+}
+.details {
+  padding: 8px 0 4px;
+}
+
+@container (min-width: 620px) {
+  .details {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: start;
+    column-gap: 28px;
+    > :not(.times, .evidence) {
+      grid-column: 1 / -1;
+    }
+  }
+}
+.times {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  font-size: 12px;
+  gap: 6px 10px;
+  margin: 0;
+  dt {
+    color: var(--text-secondary);
+  }
+  dd {
+    margin: 0;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.evidence {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  li {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 15px 1fr minmax(0, auto);
+    gap: 6px;
+    font-size: 12px;
+    > span {
+      box-sizing: border-box;
+      display: grid;
+      place-items: center;
+      width: 15px;
+      height: 15px;
+      border: 1px solid var(--border-hover);
+      border-radius: 50%;
+    }
+    small {
+      color: var(--text-secondary);
+      font-size: inherit;
+      text-align: end;
+    }
+    &[data-confirmed='true'] {
+      span {
+        background: var(--success-badge-bg);
+        color: var(--success-badge-text);
+        border-color: transparent;
+      }
+      small {
+        color: var(--success-badge-text);
+      }
+    }
+  }
+}
+.failure {
+  font-size: 12px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--warning-border);
+  display: grid;
+  gap: 4px;
+  strong {
+    color: var(--failure-badge-text);
+  }
+}
+.error {
+  color: var(--failure-badge-text);
+}
+.success {
+  color: var(--success-badge-text);
+}
+.dialog {
+  font-size: 14px;
+  gap: 14px;
+}
+.target {
+  font-size: 15px;
+}
+.verify,
+.manual {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+.verify {
+  gap: 8px;
+}
+.manual {
+  summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+  }
+  form {
+    margin-top: 12px;
+    button {
+      justify-self: start;
+    }
+  }
+}
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--quota-medium-color);
+    flex: none;
+  }
+}

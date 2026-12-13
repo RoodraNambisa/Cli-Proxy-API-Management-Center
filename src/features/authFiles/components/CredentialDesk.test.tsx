@@ -5,6 +5,7 @@ import i18n from '@/i18n';
 import { AuthFilesPage } from '@/pages/AuthFilesPage';
 import { providerCredentialsApi } from '@/features/providerCredentials/api';
 import { authFilesApi } from '@/services/api/authFiles';
+import { oauthApi } from '@/services/api/oauth';
 import { apiClient } from '@/services/api/client';
 import {
   useAuthStore,
@@ -1072,5 +1073,157 @@ describe('credential desk', () => {
     }
     expect(authFilesApi.getOauthExcludedModels).toHaveBeenCalledOnce();
     expect(authFilesApi.getOauthModelAlias).toHaveBeenCalledOnce();
+  });
+});
+
+describe('targeted Codex renewal in the credential desk', () => {
+  const blocked: AuthFileItem = {
+    ...oauth,
+    name: 'recover.json',
+    auth_index: 'recover',
+    codex_reauthorize_supported: true,
+    requires_sign_in: true,
+    renewal_state: 'expired_sign_in_required',
+    recovery_stage: 'sign_in_required',
+  };
+  const healthy: AuthFileItem = {
+    ...oauth,
+    name: 'healthy.json',
+    auth_index: 'healthy',
+    codex_reauthorize_supported: true,
+    requires_sign_in: false,
+    renewal_state: 'renewal_verified',
+    renewal_verified: true,
+  };
+  const actionName = (file: AuthFileItem) => t('codex_renewal.for_file', { name: file.name });
+
+  it('only offers a quick action on the supported problem row and keeps edit, selection and details independent', async () => {
+    const retry: AuthFileItem = {
+      ...healthy,
+      name: 'retry.json',
+      auth_index: 'retry',
+      renewal_state: 'retry_scheduled',
+    };
+    const old: AuthFileItem = {
+      ...blocked,
+      name: 'old.json',
+      auth_index: 'old',
+      codex_reauthorize_supported: undefined,
+    };
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [blocked, healthy, retry, old, agent, api],
+    });
+    const start = vi
+      .spyOn(authFilesApi, 'reauthorizeCodex')
+      .mockResolvedValue({ url: 'https://login.invalid', state: 'test-state' });
+    const ordinary = vi.spyOn(oauthApi, 'startAuth');
+    const final = {
+      status: 'ok',
+      saved: true,
+      adopted: true,
+      verification_status: 'not_requested',
+      renewal_verified: false,
+    } as const;
+    vi.spyOn(oauthApi, 'getAuthStatus').mockResolvedValue(final);
+    vi.spyOn(oauthApi, 'cancelAuth').mockResolvedValue({ status: 'ok', cancelled: true });
+    mount();
+    const action = await screen.findByRole('button', { name: actionName(blocked) });
+    expect(screen.getAllByTitle(t('codex_renewal.reauthorize'))).toHaveLength(1);
+    const row = within(action.closest('li')!);
+    expect(row.getByRole('button', { name: t('credential_actions.edit_file') })).toBeTruthy();
+    expect(row.getByText(t('codex_renewal.expired_sign_in_required'))).toBeTruthy();
+    fireEvent.click(action);
+    expect(row.getByRole('checkbox').getAttribute('aria-checked')).not.toBe('true');
+    expect(screen.queryByRole('region', { name: blocked.name })).toBeNull();
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(blocked.name)).toBeTruthy();
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole('button', { name: t('codex_renewal.start') }));
+    await dialog.findByRole('link');
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: blocked.name, auth_index: 'recover' }),
+      { verify: false, verifyModel: '' },
+      expect.objectContaining({ apiBase: 'fixture' })
+    );
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [healthy] });
+    fireEvent.click(dialog.getByRole('button', { name: t('codex_renewal.check') }));
+    await dialog.findByText(t('codex_renewal.success'));
+    expect(oauthApi.getAuthStatus).toHaveBeenCalledExactlyOnceWith(
+      'test-state',
+      expect.objectContaining({ apiBase: 'fixture' })
+    );
+    await waitFor(() => expect(authFilesApi.listPaged).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTitle(t('codex_renewal.reauthorize'))).toBeNull();
+    expect(ordinary).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the same pinned flow from a healthy credential detail and cancels on a connection change', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [healthy] });
+    vi.spyOn(authFilesApi, 'reauthorizeCodex').mockResolvedValue({
+      url: 'https://login.invalid',
+      state: 'selected-only',
+    });
+    const cancel = vi
+      .spyOn(oauthApi, 'cancelAuth')
+      .mockResolvedValue({ status: 'ok', cancelled: true });
+    mount();
+    const row = await screen.findByRole('button', { name: /healthy\.json/ });
+    expect(screen.queryByTitle(t('codex_renewal.reauthorize'))).toBeNull();
+    fireEvent.click(row);
+    const details = within(screen.getByRole('region', { name: healthy.name }));
+    fireEvent.click(details.getByText(t('codex_renewal.title')));
+    fireEvent.click(details.getByRole('button', { name: t('codex_renewal.reauthorize') }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: t('codex_renewal.start') }));
+    await dialog.findByRole('link');
+    act(() =>
+      useAuthStore.setState((state) => ({ connectionGeneration: state.connectionGeneration + 1 }))
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(
+      'selected-only',
+      expect.objectContaining({ apiBase: 'fixture' })
+    );
+  });
+
+  it('returns focus to the quick action and cancels its session on Escape', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [blocked] });
+    vi.spyOn(authFilesApi, 'reauthorizeCodex').mockResolvedValue({
+      url: 'https://login.invalid',
+      state: 'escape-session',
+    });
+    const cancel = vi
+      .spyOn(oauthApi, 'cancelAuth')
+      .mockResolvedValue({ status: 'ok', cancelled: true });
+    mount();
+    const trigger = await screen.findByRole('button', { name: actionName(blocked) });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: t('codex_renewal.start') }));
+    await dialog.findByRole('link');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(
+      'escape-session',
+      expect.objectContaining({ apiBase: 'fixture' })
+    );
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('keeps recovery details usable when a local refresh fails and reloads the current page on retry', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [healthy] });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /healthy\.json/ }));
+    const details = within(screen.getByRole('region', { name: healthy.name }));
+    fireEvent.click(details.getByText(t('codex_renewal.title')));
+    vi.mocked(authFilesApi.listPaged).mockRejectedValueOnce(new Error('fixture-private'));
+    fireEvent.click(details.getByRole('button', { name: t('codex_renewal.refresh') }));
+    await details.findByText(t('codex_renewal.refresh_failed'));
+    expect(document.body.innerHTML).not.toContain('fixture-private');
+    fireEvent.click(details.getByRole('button', { name: t('codex_renewal.refresh') }));
+    await waitFor(() => expect(details.queryByText(t('codex_renewal.refresh_failed'))).toBeNull());
+    expect(authFilesApi.listPaged).toHaveBeenCalledTimes(3);
   });
 });
