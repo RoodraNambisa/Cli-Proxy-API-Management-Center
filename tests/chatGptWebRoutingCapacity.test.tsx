@@ -51,6 +51,28 @@ describe('ChatGPT Web routing capacity on the auth files page', () => {
     });
   });
 
+  test('separates concurrency-only blocks from the overlap with RPM', async () => {
+    const priority = {
+      ...routingSnapshot.routing.priorities[0],
+      concurrency_limited: 17,
+      request_and_concurrency_limited: 4,
+      eligible_now: 783,
+    };
+    vi.spyOn(chatGptWebApi, 'getRoutingDiagnostics').mockResolvedValue({
+      ...routingSnapshot,
+      routing: { ...routingSnapshot.routing, priorities: [priority] },
+    });
+    render(<ChatGptWebRoutingCapacityCard />);
+    for (const [name, count] of [
+      ['request_limited', '50'],
+      ['both_limited', '4'],
+      ['concurrency_limited', '17'],
+      ['eligible', '783'],
+    ]) {
+      const label = await screen.findByText('chatgpt_web.account_info.routing.' + name);
+      expect(label.nextElementSibling?.textContent).toBe(count);
+    }
+  });
   test('loads and renders the fixed-window capacity for the credential pool', async () => {
     const getRouting = vi
       .spyOn(chatGptWebApi, 'getRoutingDiagnostics')

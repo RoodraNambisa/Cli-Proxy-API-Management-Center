@@ -75,7 +75,7 @@ it('finishes capability validation before rechecking the original text on the sa
     expect.objectContaining({
       method: 'GET',
       url: '/config.yaml',
-      responseType: 'text',
+      responseType: 'arraybuffer',
       signal,
     })
   );

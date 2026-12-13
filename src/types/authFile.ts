@@ -216,7 +216,38 @@ export interface CodexObservedQuotaWindow {
   source?: 'http' | 'websocket';
 }
 
-export interface AuthFileItem {
+export type CodexRenewalState =
+  | 'sign_in_required'
+  | 'expired_sign_in_required'
+  | 'retry_scheduled'
+  | 'awaiting_first_renewal'
+  | 'renewal_verified'
+  | 'refresh_outcome_unknown';
+
+export type CodexRecoveryStage =
+  | 'sign_in_required'
+  | 'quota_blocked'
+  | 'loaded'
+  | 'inference_verified'
+  | 'renewal_verified'
+  | 'refresh_outcome_unknown';
+
+export interface CodexRenewalFields {
+  codex_reauthorize_supported?: boolean;
+  access_token_expires_at?: string | number;
+  renewal_verified_at?: string | number;
+  next_refresh_after?: string | number;
+  requires_sign_in?: boolean;
+  renewal_state?: CodexRenewalState;
+  recovery_stage?: CodexRecoveryStage;
+  adopted?: boolean;
+  inference_verified?: boolean;
+  renewal_verified?: boolean;
+  refresh_error?: { code?: string; message?: string; http_status?: number; stage?: string };
+  next_action?: string;
+}
+
+export interface AuthFileItem extends CodexRenewalFields {
   user_name?: string;
   quota_signals?: Record<string, string>;
   subs_tier_name?: string;

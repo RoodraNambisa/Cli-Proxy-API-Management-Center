@@ -4,6 +4,8 @@ import { CodexIdentityPreview } from '@/features/codexIdentity/CodexIdentityPrev
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
 import type { TrafficSnapshot } from '@/features/traffic/types';
 import { AuthFileStateStatus } from './AuthFileStateStatus';
+import { CodexRenewal, type CodexRenewalActions } from './CodexRenewal';
+import { codexRenewalIssue } from '../codexRenewal';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -84,6 +86,7 @@ export type AuthFileCardProps = {
   chatGptWebAccountInfoRefreshBusy?: boolean;
   chatGptWebAccountInfoRefreshUnsupported?: boolean;
   restoring?: Record<string, boolean>;
+  codexRenewalActions?: CodexRenewalActions;
   codexIdentityConversionVisible?: boolean;
   codexIdentityConverting?: boolean;
   quotaFilterType: QuotaProviderType | null;
@@ -194,6 +197,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
   const statusData =
     (authIndexKey && statusBarCache.get(authIndexKey)) || calculateStatusBarData([]);
   const usageSummary = authIndexKey ? usageSummaryCache.get(authIndexKey) : undefined;
+  const renewalIssue = codexRenewalIssue(file);
   const rawStatusMessage = getAuthFileStatusMessage(file);
   const lifecycleState = String(file.lifecycle_state ?? '')
     .trim()
@@ -274,6 +278,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
         : 0;
   const hasLastErrorStatusCode = Number.isFinite(lastErrorStatusCode) && lastErrorStatusCode > 0;
   const hasStatusWarning =
+    !!renewalIssue ||
     isRetiredGeminiCli ||
     isRetainedCodex ||
     (isChatGptWeb && (sourceMissing || tokenOnly)) ||
@@ -283,7 +288,9 @@ export function AuthFileCard(props: AuthFileCardProps) {
     (Boolean(rawStatusMessage) && !HEALTHY_STATUS_MESSAGES.has(rawStatusMessage.toLowerCase()));
   const displayStatusMessage = isRetiredGeminiCli
     ? t('auth_files.gemini_cli_unsupported')
-    : rawStatusMessage;
+    : renewalIssue && HEALTHY_STATUS_MESSAGES.has(rawStatusMessage.toLowerCase())
+      ? ''
+      : rawStatusMessage;
   const healthStatusTitle = [
     hasLastErrorStatusCode ? `HTTP ${lastErrorStatusCode}` : '',
     displayStatusMessage,
@@ -517,7 +524,9 @@ export function AuthFileCard(props: AuthFileCardProps) {
                 >
                   {typeLabel}
                 </span>
-                <span className={`${styles.stateBadge} ${stateBadgeClass}`}>{stateLabel}</span>
+                <span className={`${styles.stateBadge} ${stateBadgeClass}`}>
+                  {renewalIssue && !file.disabled ? t('codex_renewal.' + renewalIssue) : stateLabel}
+                </span>
               </div>
               <span className={styles.fileName} title={file.name}>
                 {file.name}
@@ -639,6 +648,10 @@ export function AuthFileCard(props: AuthFileCardProps) {
                 )}
               </div>
             </div>
+          )}
+
+          {providerKey === 'codex' && (
+            <CodexRenewal file={file} actions={props.codexRenewalActions} />
           )}
 
           {isRetainedCodex ? (

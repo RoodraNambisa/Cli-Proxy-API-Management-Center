@@ -105,9 +105,7 @@ export function TierSettings({
                   {rule.serviceTierPolicy && rule.serviceTierPolicy !== 'inherit' ? (
                     t('tier_policy.' + rule.serviceTierPolicy)
                   ) : (
-                    <>
-                      {t('tier_policy.source_global')} · {global}
-                    </>
+                    <>{t('tier_policy.follow_global', { value: global })}</>
                   )}
                   {arrow}
                 </span>

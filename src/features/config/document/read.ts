@@ -1,4 +1,5 @@
 import { requireSettingsRoot } from './yaml';
+import { parseEditableStream } from './stream';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import { readOAuthSettings } from '@/utils/oauthSettings';
 import { readImageRefillRetries, readImageReturnPartial } from '@/features/chatgptWeb/imageRefill';
@@ -29,7 +30,7 @@ import { readCodexStreamTimeout } from '@/utils/codexStreamTimeout';
 import { readCodexBooleanPolicy, readCodexRequestCompression } from '@/utils/codexPolicy';
 import { readMergedYamlField, readOAuthErrorRulesYaml } from '@/utils/requestScopedErrorsYaml';
 import { normalizeOAuthRequestScopedErrors } from '@/utils/requestScopedErrors';
-import { isAlias, isMap, isSeq, isScalar, parseDocument, type Scalar, visit } from 'yaml';
+import { isAlias, isMap, isSeq, type Scalar, visit } from 'yaml';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import {
@@ -44,7 +45,7 @@ import {
   parseStringList,
   parseIntegerStringList,
 } from '@/features/config/document/yaml';
-import { resolveApiKeysText } from '@/features/config/document/apiKeys';
+import { readApiKeyGroups, resolveApiKeysText } from '@/features/config/document/apiKeys';
 import {
   parseChatGPTWebRemoteImageDownloadMode,
   parseNativeImagesConfig,
@@ -75,20 +76,12 @@ function ordinaryValue({ value, source }: Scalar): unknown {
 }
 
 export function readVisualDocument(yamlContent: string): VisualConfigValues {
-  const document = parseDocument(yamlContent, {
-    intAsBigInt: true,
-    // Keep the default numeric key comparison, including 1 vs 1.0.
-    uniqueKeys: (a, b) =>
-      a === b || (isScalar(a) && isScalar(b) && ordinaryValue(a) === ordinaryValue(b)),
-  });
-  if (document.errors.length > 0) {
-    throw new Error(document.errors[0]?.message ?? 'Invalid YAML');
-  }
+  const { doc: document, first } = parseEditableStream(yamlContent);
 
   requireSettingsRoot(document);
   // Give ordinary form fields the same merge semantics as the specialized
   // readers. Opaque extension maps may use << as a plain string key.
-  if (yamlContent.includes('<<')) {
+  if (first.includes('<<')) {
     let hasMerge = false;
     visit(document, {
       Map(_, map) {
@@ -107,9 +100,7 @@ export function readVisualDocument(yamlContent: string): VisualConfigValues {
     },
   });
   const parsed = asRecord(document.toJS()) ?? {};
-  const apiKeyGroups = normalizeClientApiKeyGroups(
-    readMergedYamlField(document, ['api-key-groups'])
-  );
+  const apiKeyGroups = normalizeClientApiKeyGroups(readApiKeyGroups(document));
   // Resolve aliases/merges for this map without changing legacy field readers.
   const oauthRequestScopedErrors =
     normalizeOAuthRequestScopedErrors(readOAuthErrorRulesYaml(document)) ?? {};
@@ -341,7 +332,7 @@ export function readVisualDocument(yamlContent: string): VisualConfigValues {
           : '',
 
     authDir: typeof parsed['auth-dir'] === 'string' ? parsed['auth-dir'] : '',
-    apiKeysText: resolveApiKeysText(parsed),
+    apiKeysText: resolveApiKeysText(parsed, document),
     apiKeyNames: Object.fromEntries(
       apiKeyGroups.filter((group) => group.name).map((group) => [group.apiKey, group.name!])
     ),

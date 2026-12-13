@@ -113,6 +113,8 @@ export function ChatGptWebRoutingCapacityCard({
       ready: sum((priority) => priority.ready_before_request_limit),
       eligible: sum((priority) => priority.eligible_now),
       requestLimited: sum((priority) => priority.request_limited),
+      concurrencyOnly: sum((priority) => priority.concurrency_limited ?? 0),
+      bothLimited: sum((priority) => priority.request_and_concurrency_limited ?? 0),
       quotaExhausted: sum((priority) => priority.quota_exhausted),
       unavailable: sum((priority) => priority.unavailable),
       cooldown: sum((priority) => priority.cooldown),
@@ -180,6 +182,10 @@ export function ChatGptWebRoutingCapacityCard({
               ['configured_slots', formatCapacity(summary.configuredSlots)],
               ['configured_rpm', formatCapacity(summary.configuredRpm)],
               ['request_limited', summary.requestLimited],
+              ...(summary.bothLimited ? [['both_limited', summary.bothLimited]] : []),
+              ...(summary.concurrencyOnly
+                ? [['concurrency_limited', summary.concurrencyOnly]]
+                : []),
               ['quota_exhausted', summary.quotaExhausted],
               ['unavailable', summary.unavailable],
               ['cooldown', summary.cooldown],

@@ -16,53 +16,191 @@ import { STATE_STRATEGY_KEYS } from '@/utils/codexStateStrategy';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import { readTLSTrustAnchors, supportsTLSTrustAnchors, TLS_TRUST_ANCHORS_KEY } from '@/features/chatgptWeb/tlsTrustAnchors';
 import { requireRoutingCredentialSupport } from './routingCredentials';
-import { parseDocument } from 'yaml';
+import {
+  parseConfigHead,
+  parseConfigStream,
+  requirePersistedConfig,
+  splitConfigStream,
+} from '@/features/config/document/stream';
 import i18n from '@/i18n';
 import { AUTH_IMAGE_PRIORITY_CAPABILITY } from '@/utils/authModelExclusions';
 
-function readSaveYaml(content: string) {
-  const doc = parseDocument(content);
+export type ConfigYamlEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';
+
+function decodeYaml(data: unknown): { text: string; encoding: ConfigYamlEncoding } {
+  // Some transports return already-decoded strings. For the browser request
+  // retain BOMs and reject invalid bytes instead of silently replacing them.
+  if (typeof data === 'string') return { text: data, encoding: 'utf-8' };
+  if (!(data instanceof ArrayBuffer)) throw new Error(i18n.t('yaml_documents.encoding'));
+  const bytes = new Uint8Array(data);
+  const encoding =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? 'utf-16le'
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? 'utf-16be'
+        : 'utf-8';
+  try {
+    const text = new TextDecoder(encoding, { fatal: true, ignoreBOM: true }).decode(bytes);
+    return { text, encoding };
+  } catch {
+    throw new Error(i18n.t('yaml_documents.encoding'));
+  }
+}
+
+function encodeYaml(content: string, encoding: ConfigYamlEncoding) {
+  if (encoding === 'utf-8') return content;
+  const text = content.startsWith('\uFEFF') ? content : '\uFEFF' + content;
+  const buffer = new ArrayBuffer(text.length * 2);
+  const view = new DataView(buffer);
+  for (let i = 0; i < text.length; i++)
+    view.setUint16(i * 2, text.charCodeAt(i), encoding === 'utf-16le');
+  return buffer;
+}
+
+function readSaveYaml({ doc, first, multiple }: ReturnType<typeof parseConfigStream>) {
+  requirePersistedConfig(doc);
   const root = doc.toJS();
-  if (!content.includes('<<')) return { root, merged: root };
+  if (!first.includes('<<')) return { root, merged: root, multiple };
   // Only the capability checks that already support merge keys should see inherited fields.
   doc.setSchema('1.2', { merge: true });
-  return { root, merged: doc.toJS() };
+  return { root, merged: doc.toJS(), multiple };
+}
+
+function readPreviousYaml(content: string) {
+  try {
+    // The server copy may itself need repair. Only the submitted draft must
+    // pass full validation, and only the old head can affect feature checks.
+    return readSaveYaml(parseConfigHead(content));
+  } catch {
+    return { root: undefined, merged: undefined, multiple: splitConfigStream(content).multiple };
+  }
+}
+
+function requireCurrentConnection(connection: ApiClientConnectionSnapshot, message: string) {
+  const active = apiClient.captureConnection();
+  if (
+    active.apiBase !== connection.apiBase ||
+    active.managementKey !== connection.managementKey ||
+    (connection.generation !== undefined && connection.generation !== active.generation) ||
+    (connection.serverId && connection.serverId !== active.serverId)
+  )
+    throw new Error(i18n.t(message));
+}
+
+export async function requireYamlDocumentSupport(
+  connection: ApiClientConnectionSnapshot,
+  signal?: AbortSignal
+) {
+  signal?.throwIfAborted();
+  let config: Record<string, unknown> | undefined;
+  try {
+    config = await apiClient.getAtConnection<Record<string, unknown>>(connection, '/config', {
+      signal,
+    });
+  } catch (error) {
+    if (![404, 405, 501].includes((error as { status?: number })?.status ?? 0)) throw error;
+  }
+  signal?.throwIfAborted();
+  if (config?.['yaml-multi-document-supported'] !== true)
+    throw new Error(i18n.t('yaml_documents.upgrade'));
+  requireCurrentConnection(connection, 'chatgpt_web.tls_trust_anchors.connection_changed');
+  return config;
+}
+
+export type ConfigYamlSaveResult = { restartRequired: boolean; restartFields: string[] };
+
+const startupFields = new Set([
+  'host',
+  'port',
+  'tls',
+  'auth-dir',
+  'commercial-mode',
+  'remote-management.access-path',
+]);
+
+function yamlWriteResult(data: unknown): ConfigYamlSaveResult {
+  // Older endpoints can return no body. A successful HTTP status from an
+  // intermediary serving HTML is not an acknowledgement of the YAML write.
+  const result = data && typeof data === 'object' ? (data as Record<string, unknown>) : undefined;
+  if (
+    (typeof data === 'string' && data.trimStart().startsWith('<')) ||
+    result?.ok === false ||
+    result?.error ||
+    (result?.status !== undefined && result.status !== 'ok') ||
+    (result?.applied === false && result.restart_required !== true)
+  ) {
+    throw Object.assign(
+      new Error(
+        i18n.t('yaml_documents.invalid_reply', {
+          defaultValue: 'The server did not confirm the save. Your edits have been kept.',
+        })
+      ),
+      { code: 'config_save_unconfirmed' }
+    );
+  }
+  return {
+    restartRequired: result?.restart_required === true,
+    restartFields: Array.isArray(result?.restart_fields)
+      ? result.restart_fields.filter(
+          (field): field is string => typeof field === 'string' && startupFields.has(field)
+        )
+      : [],
+  };
 }
 
 export const configFileApi = {
   async fetchConfigYaml(
     connection?: ApiClientConnectionSnapshot,
     signal?: AbortSignal,
-    onVersion?: (etag: string | undefined) => void
+    onVersion?: (etag: string | undefined, encoding?: ConfigYamlEncoding) => void
   ): Promise<string> {
-    const request = { responseType: 'text' as const, headers: { Accept: 'application/yaml, text/yaml, text/plain' }, signal };
+    const request = {
+      responseType: 'arraybuffer' as const,
+      headers: { Accept: 'application/yaml, text/yaml, text/plain' },
+      signal,
+    };
     const response = connection
       ? await apiClient.requestRawAtConnection(connection, { ...request, method: 'GET', url: '/config.yaml' })
       : await apiClient.getRaw('/config.yaml', request);
-    onVersion?.(strongConfigETag(response.headers));
-    const data: unknown = response.data;
-    if (typeof data === 'string') return data;
-    if (data === undefined || data === null) return '';
-    return String(data);
+    const { text, encoding } = decodeYaml(response.data);
+    onVersion?.(strongConfigETag(response.headers), encoding);
+    return text;
   },
 
-  async saveConfigYaml(content: string, options: {
-    previousContent?: string;
-    // Exact server text for a final check on connections without a strong ETag.
-    expectedContent?: string;
-    version?: ConfigWriteVersion;
-    connection?: ApiClientConnectionSnapshot;
-    signal?: AbortSignal;
-  } = {}): Promise<void> {
+  async saveConfigYaml(
+    content: string,
+    options: {
+      previousContent?: string;
+      encoding?: ConfigYamlEncoding;
+      // Exact server text for a final check on connections without a strong ETag.
+      expectedContent?: string;
+      version?: ConfigWriteVersion;
+      connection?: ApiClientConnectionSnapshot;
+      signal?: AbortSignal;
+    } = {}
+  ): Promise<ConfigYamlSaveResult | void> {
     const {
       previousContent,
+      encoding = 'utf-8',
       expectedContent,
       connection: suppliedConnection,
       signal,
       version,
     } = options;
-    const snapshot = suppliedConnection ?? apiClient.captureConnection();
-    const current = readSaveYaml(content);
+    const snapshot = version?.connection ?? suppliedConnection ?? apiClient.captureConnection();
+    const current = readSaveYaml(parseConfigStream(content));
+    const previous =
+      previousContent === undefined
+        ? undefined
+        : previousContent === content
+          ? current
+          : readPreviousYaml(previousContent);
+    const needsDocuments =
+      current.multiple ||
+      previous?.multiple ||
+      (expectedContent !== undefined &&
+        expectedContent !== previousContent &&
+        splitConfigStream(expectedContent).multiple);
     const { root, merged } = current;
     const codexChannels = merged?.['codex-api-key'];
     let needsCredentialImages = false;
@@ -80,12 +218,12 @@ export const configFileApi = {
     const imageScopeRules = merged?.['auth-model-exclusions'];
     const idMode = merged?.['usage-correlation-id-mode'];
     const needsWindows = merged?.['oauth-settings'] !== undefined;
-    const needsSettings = idMode !== undefined || needsWindows;
+    const needsSettings = idMode !== undefined || needsWindows || needsDocuments;
     let config: Record<string, unknown> | undefined;
     if (needsSettings) {
-      config = await apiClient.getAtConnection<Record<string, unknown>>(snapshot, '/config', {
-        signal,
-      });
+      config = needsDocuments
+        ? await requireYamlDocumentSupport(snapshot, signal)
+        : await apiClient.getAtConnection<Record<string, unknown>>(snapshot, '/config', { signal });
       if (needsWindows && config['oauth-settings-supported'] !== true) {
         throw new Error(i18n.t('oauth_model_alias.windows_upgrade'));
       }
@@ -138,7 +276,9 @@ export const configFileApi = {
         throw new Error(i18n.t('fill_order.unsupported'));
     }
     // Keep the first applicable connection warning and check the snapshot once before writing.
-    let connectionError: string | undefined;
+    let connectionError = needsDocuments
+      ? 'chatgpt_web.tls_trust_anchors.connection_changed'
+      : undefined;
     async function requireWebCapability<T>(
       probe: (connection: ApiClientConnectionSnapshot, signal?: AbortSignal) => Promise<T>,
       unsupported: string,
@@ -156,12 +296,6 @@ export const configFileApi = {
       throw new Error(i18n.t(unsupported));
     }
 
-    const previous =
-      previousContent === undefined
-        ? undefined
-        : previousContent === content
-          ? current
-          : readSaveYaml(previousContent);
     const mappingChanged = (value: unknown, before: unknown) =>
       previous === undefined ? value !== undefined : JSON.stringify(value) !== JSON.stringify(before);
     const imageUsage = merged?.['chatgpt-web']?.['image-usage'];
@@ -401,23 +535,24 @@ export const configFileApi = {
     }
 
     const ensureWritable = () => {
-      if (connectionError) {
-        const active = apiClient.captureConnection();
-        if (active.apiBase !== snapshot.apiBase || active.managementKey !== snapshot.managementKey) {
-          throw new Error(i18n.t(connectionError));
-        }
-      }
+      if (connectionError) requireCurrentConnection(snapshot, connectionError);
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     };
     ensureWritable();
     // Older servers cannot enforce If-Match. Keep this check adjacent to the PUT.
     if (!version && suppliedConnection && expectedContent !== undefined) {
       let etag: string | undefined;
-      const latest = await configFileApi.fetchConfigYaml(suppliedConnection, signal, (tag) => {
-        etag = tag;
-      });
+      let latestEncoding: ConfigYamlEncoding = 'utf-8';
+      const latest = await configFileApi.fetchConfigYaml(
+        suppliedConnection,
+        signal,
+        (tag, codec) => {
+          etag = tag;
+          latestEncoding = codec ?? 'utf-8';
+        }
+      );
       ensureWritable();
-      if (etag !== undefined || latest !== expectedContent) {
+      if (etag !== undefined || latest !== expectedContent || latestEncoding !== encoding) {
         throw Object.assign(new Error('Config changed'), { status: 412 });
       }
     }
@@ -428,12 +563,12 @@ export const configFileApi = {
         Accept: 'application/json, text/plain, */*',
       },
     };
-    if (version) {
-      await version.write('PUT', '/config.yaml', content, request);
-    } else if (connection) {
-      await apiClient.putAtConnection(connection, '/config.yaml', content, request);
-    } else {
-      await apiClient.put('/config.yaml', content, request);
-    }
+    const body = encodeYaml(content, encoding);
+    const response = version
+      ? await version.write('PUT', '/config.yaml', body, request)
+      : connection
+        ? await apiClient.putAtConnection(connection, '/config.yaml', body, request)
+        : await apiClient.put('/config.yaml', body, request);
+    return yamlWriteResult(response);
   },
 };

@@ -179,6 +179,8 @@ type DeleteAllOptions = {
 
 type LoadFilesOptions = {
   background?: boolean;
+  // Keep a recovery result visible while its own retry control reports a failed refresh.
+  reportErrorToCaller?: boolean;
 };
 
 export type UseAuthFilesDataResult = {
@@ -472,6 +474,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
       } catch (err: unknown) {
         if (abortController.signal.aborted) return;
         if (!isCurrentRequest()) return;
+        if (options?.reportErrorToCaller) throw err;
         const errorMessage = err instanceof Error ? err.message : t('notification.refresh_failed');
         setError(errorMessage || t('notification.refresh_failed'));
       } finally {

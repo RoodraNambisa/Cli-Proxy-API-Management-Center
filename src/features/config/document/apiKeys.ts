@@ -1,4 +1,8 @@
-import { detachErrorRuleAliases, readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
+import {
+  detachErrorRuleAliases,
+  mergedYamlNode,
+  readMergedYamlField,
+} from '@/utils/requestScopedErrorsYaml';
 import { isAlias, isMap, isScalar, isSeq, type Alias, type Scalar, type YAMLSeq } from 'yaml';
 import { apiKeyNameChanges, writeApiKeyGroupYaml } from '@/utils/apiKeyNamesYaml';
 import type { WriteContext } from '@/features/config/document/writeContext';
@@ -40,9 +44,47 @@ function parseApiKeysText(raw: unknown): string {
   return keys.join('\n');
 }
 
-export function resolveApiKeysText(parsed: Record<string, unknown>): string {
+// Client keys are strings on the server, even when a plain value also
+// parses as a number or a boolean. Read the token without changing its
+// anchor or coercing other settings that refer to the same scalar.
+function resolveNode(doc: YamlDocument, item: unknown) {
+  return isAlias(item) ? item.resolve(doc) : item;
+}
+
+function scalarText(doc: YamlDocument, item: unknown) {
+  const node = resolveNode(doc, item);
+  if (!isScalar(node) || node.value == null) return;
+  if (typeof node.value === 'string') return node.value;
+  if (typeof node.value !== 'object') return node.source;
+}
+
+export function readApiKeyGroups(doc: YamlDocument) {
+  const groups = readMergedYamlField(doc, ['api-key-groups']);
+  if (!Array.isArray(groups) || groups.every((group) => typeof group?.['api-key'] === 'string'))
+    return groups;
+  const seq = resolveNode(doc, mergedYamlNode(doc, ['api-key-groups']));
+  if (!isSeq(seq)) return groups;
+  return groups.map((group, index) => {
+    if (typeof group?.['api-key'] === 'string') return group;
+    const key = scalarText(doc, mergedYamlNode(doc, ['api-key'], seq.items[index]));
+    return key ? { ...group, 'api-key': key } : group;
+  });
+}
+
+export function resolveApiKeysText(parsed: Record<string, unknown>, doc: YamlDocument): string {
   if (Object.prototype.hasOwnProperty.call(parsed, 'api-keys')) {
-    return parseApiKeysText(parsed['api-keys']);
+    const keys = parsed['api-keys'];
+    if (!Array.isArray(keys) || keys.every((key) => typeof key === 'string'))
+      return parseApiKeysText(keys);
+    const seq = resolveNode(doc, mergedYamlNode(doc, ['api-keys']));
+    if (isSeq(seq)) {
+      return parseApiKeysText(
+        keys.map((key, i) =>
+          typeof key === 'string' ? key : (scalarText(doc, seq.items[i]) ?? key)
+        )
+      );
+    }
+    return parseApiKeysText(keys);
   }
 
   const auth = asRecord(parsed.auth);
@@ -99,7 +141,10 @@ function writeKeyList(doc: YamlDocument, keys: string[], sources: ReadonlyMap<st
   const resolved = seq.items.some(isAlias) ? readMergedYamlField(doc, ['api-keys']) : undefined;
   for (const [index, item] of seq.items.entries()) {
     if (!isScalar(item) && !isAlias(item)) continue;
-    const value = isScalar(item) ? item.value : Array.isArray(resolved) && resolved[index];
+    const value =
+      Array.isArray(resolved) && typeof resolved[index] === 'string'
+        ? resolved[index]
+        : scalarText(doc, item);
     if (typeof value === 'string' && !byKey.has(value.trim())) byKey.set(value.trim(), item);
   }
   const items = keys.map((key) => {
@@ -107,8 +152,12 @@ function writeKeyList(doc: YamlDocument, keys: string[], sources: ReadonlyMap<st
     const item = byKey.get(source);
     if (!item) return doc.createNode(key);
     byKey.delete(source);
-    if (isScalar(item)) item.value = key;
-    else if (source !== key) return doc.createNode(key);
+    if (source !== key) {
+      if (isAlias(item)) return doc.createNode(key);
+      item.value = key;
+      if (item.tag?.startsWith('tag:yaml.org,2002:') && item.tag !== 'tag:yaml.org,2002:str')
+        delete item.tag;
+    }
     return item;
   });
   saveSequence(doc, 'api-keys', seq, items);
@@ -131,7 +180,7 @@ function syncApiKeyGroupsInDoc(
       const key = item.get('api-key');
       return typeof key === 'string' && !!key.trim();
     });
-  const raw = simple ? undefined : readMergedYamlField(doc, [field]);
+  const raw = simple ? undefined : readApiKeyGroups(doc);
   if (!isSeq(existing) && !Array.isArray(raw) && !names.size) return;
   const groups: unknown[] = Array.isArray(raw) ? raw : [];
   const seq: YAMLSeq = isSeq(existing) ? existing : doc.createNode(groups);

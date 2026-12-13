@@ -1,5 +1,8 @@
-import { Suspense, lazy, useRef, useState, useCallback, type KeyboardEvent } from 'react';
+import { Suspense, lazy, useRef, useState, useCallback, useMemo, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ViewUpdate } from '@codemirror/view';
+import type { ChangeSet } from '@codemirror/state';
+import { sourceEditorText } from './document/sourceText';
 import type { ReactCodeMirrorRef } from '@uiw/react-codemirror';
 import { useThemeStore } from '@/stores';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +14,7 @@ const LazyConfigSourceEditor = lazy(() => import('@/components/config/ConfigSour
 
 type Props = {
   content: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, changes?: ChangeSet) => void;
   query: string;
   setQuery: (value: string) => void;
   disabled: boolean;
@@ -30,10 +33,11 @@ export function ConfigSourceWorkspace({
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
   const editorRef = useRef<ReactCodeMirrorRef | null>(null);
   const [searchResults, setResults] = useState<{ current: number; total: number }>();
+  const editorText = useMemo(() => sourceEditorText(content), [content]);
   const handleChange = useCallback(
-    (value: string) => {
+    (value: string, update?: ViewUpdate) => {
       setResults(undefined);
-      onChange(value);
+      onChange(value, update?.changes);
     },
     [onChange]
   );
@@ -130,7 +134,7 @@ export function ConfigSourceWorkspace({
         <Suspense fallback={null}>
           <LazyConfigSourceEditor
             editorRef={editorRef}
-            value={content}
+            value={editorText}
             onChange={handleChange}
             theme={resolvedTheme}
             editable={!disabled && !readOnly}

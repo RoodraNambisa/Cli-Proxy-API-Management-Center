@@ -60,13 +60,13 @@ function useInheritLabel({ fields, parent, priority }: Props, model?: string) {
     typeof inheritedTier
   >[0];
   const choice = inheritedTier(routing, Number(priority ?? 0), fields, parent, model);
-  if (!choice) return t('tier_policy.inherit_legacy');
-  return [
-    t('tier_policy.inherit'),
-    t('tier_policy.source_' + choice.source) +
+  if (!choice) return t('tier_policy.follow_global', { value: t('tier_policy.inherit_legacy') });
+  return t('tier_policy.follow_source', {
+    source:
+      t('tier_policy.source_' + choice.source) +
       (choice.source === 'priority' ? ' ' + (priority ?? 0) : ''),
-    t('tier_policy.' + choice.value),
-  ].join(' · ');
+    value: t('tier_policy.' + choice.value),
+  });
 }
 
 export function TierModelSelect({

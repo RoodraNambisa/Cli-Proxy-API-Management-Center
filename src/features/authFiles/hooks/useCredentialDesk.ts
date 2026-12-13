@@ -49,9 +49,12 @@ function linkedFilters(params: URLSearchParams): CredentialFilters | null {
   const rawSource = params.get('source');
   const source =
     rawSource === 'api' || rawSource === 'file' || rawSource === 'all' ? rawSource : null;
-  if (!provider && priority === undefined && !source) return null;
+  const handle = params.get('auth_index') ?? '';
+  const search = /^[a-f0-9]{16,64}$/i.test(handle) ? handle : '';
+  if (!provider && priority === undefined && !source && !search) return null;
   return {
     ...defaults,
+    search,
     filter: provider || 'all',
     priorityFilter: priority === undefined ? 'all' : String(priority),
     source: source ?? 'all',

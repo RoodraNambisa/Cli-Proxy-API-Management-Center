@@ -214,7 +214,11 @@ export function MainLayout() {
           sidebarCollapsed={sidebarCollapsed}
           sidebarOpen={sidebarOpen}
           toggleSidebar={toggleSidebar}
-          onRefresh={inSettings ? undefined : handleRefreshAll}
+          onRefresh={
+            inSettings || location.pathname.replace(/\/+$/, '') === '/routing'
+              ? undefined
+              : handleRefreshAll
+          }
         >
           {!solverOnly && (
             <div

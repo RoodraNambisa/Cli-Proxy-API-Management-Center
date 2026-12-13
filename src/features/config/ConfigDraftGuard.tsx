@@ -5,28 +5,30 @@ import { useTranslation } from 'react-i18next';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 // Section links share the current draft. Other destinations unmount it.
-export function ConfigDraftGuard() {
+export function ConfigDraftGuard({
+  path: base = '/config',
+}: { path?: '/routing' | '/config' } = {}) {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   // A directly typed fragment has no router history index. Replace the
   // unmanaged entry and ask the router to handle it through the same blocker.
   useEffect(() => {
-    if (!window.location.hash.startsWith('#/config')) return;
+    if (!window.location.hash.startsWith('#' + base)) return;
     const hash = window.location.hash,
       state = window.history.state;
     const manual = (e: PopStateEvent) => {
       if (e.state?.idx != null || window.location.hash === hash) return;
       const path = window.location.hash.slice(1) || '/';
-      if (!/^\/(?!\/)/.test(path) || /^\/config\/?(?:[?#]|$)/.test(path)) return;
+      if (!/^\/(?!\/)/.test(path) || path.split(/[?#]/, 1)[0].replace(/\/$/, '') === base) return;
       window.history.replaceState(state, '', hash);
       e.stopImmediatePropagation();
       void navigate(path, { replace: true });
     };
     return onManualNavigation(manual);
-  }, [location, navigate]);
+  }, [location, navigate, base]);
   useUnsavedChangesGuard({
-    shouldBlock: ({ nextLocation }) => nextLocation.pathname.replace(/\/$/, '') !== '/config',
+    shouldBlock: ({ nextLocation }) => nextLocation.pathname.replace(/\/$/, '') !== base,
     dialog: {
       title: t('common.unsaved_changes_title'),
       message: t('common.unsaved_changes_message'),

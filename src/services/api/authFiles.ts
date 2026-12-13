@@ -5,6 +5,13 @@ import type { GrokModelRoute } from '@/utils/grokModelRouting';
 
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import { normalizeOauthExcluded, readOauthProviderMap } from './transformers';
+import type { OAuthStartResponse } from './oauth';
+import {
+  codexRenewalKeys,
+  codexTarget,
+  normalizeCodexRenewal,
+  validVerificationModel,
+} from '@/features/authFiles/codexRenewal';
 import type {
   AuthFileModelItem,
   AuthFilesResponse,
@@ -731,9 +738,33 @@ const mergeAuthFileEntries = (entries: AuthFileEntry[]): AuthFileEntry => {
     }
   }
 
+  const codex =
+    (readTextField(primary, 'provider') || readTextField(primary, 'type')).toLowerCase() ===
+    'codex';
   rest.forEach((entry) => {
+    if (codex && primary.codex_reauthorize_supported === true && !isRuntimeOnlyEntry(entry)) {
+      const index = primary.auth_index ?? primary.authIndex;
+      const other = entry.auth_index ?? entry.authIndex;
+      if (index != null && other != null && String(index) !== String(other)) {
+        // A duplicate display name must not authorize a different credential.
+        merged.codex_reauthorize_supported = false;
+      }
+    }
     Object.entries(entry).forEach(([key, value]) => {
       if ((AUTH_FILE_QUOTA_SNAPSHOT_KEYS as readonly string[]).includes(key)) return;
+      // Keep the source, timestamps and evidence on one Codex snapshot.
+      if (
+        codex &&
+        (codexRenewalKeys.has(key) ||
+          [
+            'runtime_only',
+            'runtimeOnly',
+            'last_refresh',
+            'last_refresh_at',
+            'lastRefresh',
+          ].includes(key))
+      )
+        return;
       if (!hasMeaningfulValue(merged[key]) && hasMeaningfulValue(value)) {
         merged[key] = value;
       }
@@ -765,6 +796,8 @@ export const normalizeAuthFileEntry = (entry: AuthFileEntry): AuthFileEntry => {
     normalized.websockets = websockets;
   }
   if (normalizedProvider === 'codex') {
+    for (const key of codexRenewalKeys) delete normalized[key];
+    Object.assign(normalized, normalizeCodexRenewal(entry));
     const observation = normalizeCodexQuotaObservation(entry.quota_observation);
     if (observation) normalized.quota_observation = observation;
     else delete normalized.quota_observation;
@@ -1081,6 +1114,24 @@ const uploadAuthFilesRequest = async (files: File[]): Promise<AuthFileBatchUploa
 };
 
 export const authFilesApi = {
+  async reauthorizeCodex(
+    file: AuthFileEntry,
+    options: { verify?: boolean; verifyModel?: string } = {},
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+  ): Promise<OAuthStartResponse> {
+    const target = codexTarget(file);
+    if (!target) throw new TypeError('Invalid Codex OAuth target');
+    const verify = options.verify === true && !file.disabled;
+    const model = verify ? (options.verifyModel ?? '') : '';
+    if (!validVerificationModel(model)) throw new TypeError('Invalid verification model');
+    return apiClient.postAtConnection<OAuthStartResponse>(
+      connection,
+      '/auth-files/codex/reauthorize',
+      { ...target, verify, ...(model.trim() ? { verify_model: model.trim() } : {}) },
+      { params: { is_webui: true } }
+    );
+  },
+
   list: async (
     connection?: ApiClientConnectionSnapshot,
     signal?: AbortSignal,

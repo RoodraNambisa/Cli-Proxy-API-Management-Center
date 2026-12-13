@@ -1,6 +1,8 @@
 import trafficStyles from '@/features/traffic/Traffic.module.scss';
 import { QueueFields } from '@/features/traffic/QueueFields';
 import { defaultRoutingAdmission, emptyQueue } from '@/features/traffic/types';
+import { Link } from 'react-router-dom';
+import { useConfigStore } from '@/stores/useConfigStore';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/ui/Select';
@@ -22,6 +24,7 @@ export function RoutingSettings({
 }: SettingsSectionProps) {
   const { t } = useTranslation();
 
+  const hasBoard = useConfigStore((s) => s.config?.raw?.['routing-board-supported'] === true);
   const routingStrategyLabelId = useId();
 
   const routingStrategyHintId = `${routingStrategyLabelId}-hint`;
@@ -81,6 +84,11 @@ export function RoutingSettings({
         dirty={routingSettingsDirty}
         errorCount={routingSettingsErrorCount}
       >
+        {hasBoard && (
+          <Link to="/routing" className="btn btn-secondary btn-sm" style={{ marginBottom: 12 }}>
+            {t('route_board.title')} →
+          </Link>
+        )}
         <SectionGrid>
           <div id="config-routing" className={styles.pageGroup}>
             <FieldShell

@@ -12,12 +12,14 @@ export function QueueFields({
   onChange,
   disabled = false,
   inherit = false,
+  inheritedLabel,
 }: {
   id?: string;
   value?: QueueSettings;
   onChange: (queue: QueueSettings | undefined) => void;
   disabled?: boolean;
   inherit?: boolean;
+  inheritedLabel?: string;
 }) {
   const { t } = useTranslation();
   const labelId = useId();
@@ -35,7 +37,7 @@ export function QueueFields({
             value={value === undefined ? 'inherit' : queue.enabled ? 'on' : 'off'}
             disabled={disabled}
             options={[
-              { value: 'inherit', label: t('traffic.inherit') },
+              { value: 'inherit', label: inheritedLabel ?? t('traffic.inherit') },
               { value: 'off', label: t('traffic.no_queue') },
               { value: 'on', label: t('traffic.queue_on') },
             ]}

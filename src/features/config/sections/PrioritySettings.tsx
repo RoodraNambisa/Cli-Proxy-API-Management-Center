@@ -54,10 +54,21 @@ export function PrioritySettings({
     () =>
       STRATEGIES.map(([value, key]) => ({
         value,
-        label: t(`config_management.visual.sections.network.${key}`),
+        label: value
+          ? t(`config_management.visual.sections.network.${key}`)
+          : t('tier_policy.follow_global', {
+              value: t(
+                'config_management.visual.sections.network.' +
+                  STRATEGIES.find(([name]) => name === values.routingStrategy)?.[1]
+              ),
+            }),
       })),
-    [t]
+    [t, values.routingStrategy]
   );
+  const defaultTier =
+    values.routingServiceTierPolicy === 'inherit'
+      ? t('tier_policy.inherit_legacy')
+      : t('tier_policy.' + values.routingServiceTierPolicy);
   const saved = useMemo(() => {
     const priorities = new Set<string>();
     const subscriptions = new Set<string>();
@@ -67,9 +78,9 @@ export function PrioritySettings({
     }
     return { priorities, subscriptions };
   }, [baselineValues.routingPriorityOverrides]);
-  const inheritGlobal = t(
-    'config_management.visual.sections.network.priority_overrides_inherit_global'
-  );
+  const fromGlobal = (value: string | number) => t('tier_policy.follow_global', { value });
+  const followLimit = (value: string | number) =>
+    fromGlobal(Number(value) > 0 ? value : t('traffic.unlimited'));
   const labels = [
     t('config_management.visual.common.rule_column'),
     t('config_management.visual.common.match_column'),
@@ -224,10 +235,8 @@ export function PrioritySettings({
                           t(
                             'config_management.visual.sections.network.priority_overrides_strategy'
                           ),
-                          rule.strategy
-                            ? (strategyOptions.find((option) => option.value === rule.strategy)
-                                ?.label ?? rule.strategy)
-                            : '',
+                          strategyOptions.find((option) => option.value === rule.strategy)?.label ??
+                            rule.strategy,
                         ],
                         [
                           t('traffic.queue_policy'),
@@ -237,8 +246,10 @@ export function PrioritySettings({
                         ],
                         [
                           t('tier_policy.title'),
-                          tierSupported && rule.serviceTierPolicy
-                            ? t('tier_policy.' + rule.serviceTierPolicy)
+                          tierSupported
+                            ? rule.serviceTierPolicy && rule.serviceTierPolicy !== 'inherit'
+                              ? t('tier_policy.' + rule.serviceTierPolicy)
+                              : t('tier_policy.follow_global', { value: defaultTier })
                             : '',
                         ],
                         [
@@ -352,7 +363,7 @@ export function PrioritySettings({
                         'config_management.visual.sections.network.priority_overrides_max_retry_credentials'
                       )}
                       type="number"
-                      placeholder={inheritGlobal}
+                      placeholder={followLimit(values.maxRetryCredentials)}
                       value={rule.maxRetryCredentials}
                       onChange={(event) => update({ maxRetryCredentials: event.target.value })}
                       disabled={disabled}
@@ -364,13 +375,7 @@ export function PrioritySettings({
                           disabled={disabled}
                           id={fieldId('tier')}
                           value={rule.serviceTierPolicy}
-                          inheritLabel={
-                            values.routingServiceTierPolicy === 'inherit'
-                              ? t('tier_policy.inherit_legacy')
-                              : t('tier_policy.inherit') +
-                                ' · ' +
-                                t('tier_policy.' + values.routingServiceTierPolicy)
-                          }
+                          inheritLabel={t('tier_policy.follow_global', { value: defaultTier })}
                           onChange={(value) =>
                             update({ serviceTierPolicy: value === 'inherit' ? undefined : value })
                           }
@@ -390,7 +395,16 @@ export function PrioritySettings({
                               : String(rule.sessionAffinityCapacitySpillover)
                           }
                           options={[
-                            { value: '', label: t('traffic.inherit') },
+                            {
+                              value: '',
+                              label: fromGlobal(
+                                t(
+                                  values.routingSessionAffinityCapacitySpillover
+                                    ? 'codex_identity.on'
+                                    : 'codex_identity.off'
+                                )
+                              ),
+                            },
                             { value: 'true', label: t('codex_identity.on') },
                             { value: 'false', label: t('codex_identity.off') },
                           ]}
@@ -412,13 +426,20 @@ export function PrioritySettings({
                           min={0}
                           id={fieldId('concurrency')}
                           value={rule.perAuthConcurrency ?? ''}
-                          placeholder={t('traffic.inherit')}
+                          placeholder={followLimit(values.routingAdmission?.concurrency ?? 0)}
                           disabled={disabled}
                           onChange={(e) => update({ perAuthConcurrency: e.target.value })}
                         />
                         <QueueFields
                           id={fieldId('queue')}
                           inherit
+                          inheritedLabel={fromGlobal(
+                            t(
+                              values.routingAdmission?.queue.enabled
+                                ? 'traffic.queue_on'
+                                : 'traffic.no_queue'
+                            )
+                          )}
                           value={rule.queue}
                           disabled={disabled}
                           onChange={(queue) => update({ queue })}
@@ -431,7 +452,7 @@ export function PrioritySettings({
                       )}
                       type="number"
                       min={0}
-                      placeholder={inheritGlobal}
+                      placeholder={followLimit(values.routingPerAuthRequestLimit)}
                       id={fieldId('limit')}
                       value={rule.perAuthRequestLimit}
                       onChange={(event) => update({ perAuthRequestLimit: event.target.value })}
@@ -447,7 +468,9 @@ export function PrioritySettings({
                       )}
                       type="number"
                       min={1}
-                      placeholder={inheritGlobal}
+                      placeholder={fromGlobal(
+                        Number(values.routingPerAuthRequestWindowMinutes) || 1
+                      )}
                       value={rule.perAuthRequestWindowMinutes}
                       onChange={(event) =>
                         update({ perAuthRequestWindowMinutes: event.target.value })
@@ -466,7 +489,7 @@ export function PrioritySettings({
                           )}
                           type="number"
                           min={1}
-                          placeholder={inheritGlobal}
+                          placeholder={fromGlobal(Number(values.routingFillFirstRange) || 1)}
                           value={rule.fillFirstRange}
                           onChange={(event) => update({ fillFirstRange: event.target.value })}
                           disabled={disabled}
@@ -481,7 +504,7 @@ export function PrioritySettings({
                           )}
                           type="number"
                           min={0}
-                          placeholder={inheritGlobal}
+                          placeholder={followLimit(values.routingFillFirstPerAuthRpm)}
                           value={rule.fillFirstPerAuthRpm}
                           onChange={(event) => update({ fillFirstPerAuthRpm: event.target.value })}
                           disabled={disabled}

@@ -213,15 +213,25 @@ function TierResult({
         )}
       </summary>
       <dl className={styles.layers}>
-        {data.layers.map((l) => (
-          <div key={l.source} data-selected={l.selected}>
-            <dt>{scope(l.source)}</dt>
-            <dd>
-              {l.selected && <span>{t('tier_preview.used')}</span>}
-              {t('tier_policy.' + l.policy)}
-            </dd>
-          </div>
-        ))}
+        {data.layers.map((l, index) => {
+          const parent = data.layers.slice(index + 1).find((layer) => layer.policy !== 'inherit');
+          return (
+            <div key={l.source} data-selected={l.selected}>
+              <dt>{scope(l.source)}</dt>
+              <dd>
+                {l.selected && <span>{t('tier_preview.used')}</span>}
+                {l.policy !== 'inherit'
+                  ? t('tier_policy.' + l.policy)
+                  : parent
+                    ? t('tier_policy.follow_source', {
+                        source: scope(parent.source),
+                        value: t('tier_policy.' + parent.policy),
+                      })
+                    : t('tier_policy.inherit_legacy')}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
     </details>
   );

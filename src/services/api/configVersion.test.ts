@@ -19,7 +19,7 @@ it('binds the YAML body and ETag to the same server, then chains only successful
   const read = vi.fn();
   client.requestRawAtConnection.mockResolvedValueOnce({ data: yaml, headers: { etag: '"first"' } });
   expect(await configFileApi.fetchConfigYaml(connection, signal, read)).toBe(yaml);
-  expect(read).toHaveBeenCalledWith('"first"');
+  expect(read).toHaveBeenCalledWith('"first"', 'utf-8');
   const version = new ConfigWriteVersion(connection, '"first"', signal);
   client.requestRawAtConnection.mockResolvedValueOnce({ data: {}, headers: { etag: '"second"' } });
   await configFileApi.saveConfigYaml(yaml, { connection, version, signal });

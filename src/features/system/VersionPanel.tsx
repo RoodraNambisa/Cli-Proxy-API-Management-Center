@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
+import { IconCopy } from '@/components/ui/icons';
+import { copyToClipboard } from '@/utils/clipboard';
+import { apiClient } from '@/services/api/client';
+import { useInlineServerMismatch } from '@/stores/useAuthStore';
+import identityStyles from './ServerIdentity.module.scss';
 import { Modal } from '@/components/ui/Modal';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
@@ -189,6 +194,93 @@ function ApiVersion({ version, connected }: { version: string | null; connected:
   );
 }
 
+function ServerIdentityRow() {
+  const { t } = useTranslation();
+  const serverId = useAuthStore((state) => state.serverId);
+  const persistent = useAuthStore((state) => state.serverIdPersistent);
+  const mismatch = useInlineServerMismatch();
+  const generation = useAuthStore((state) => state.connectionGeneration);
+  const connected = useAuthStore(
+    (state) => state.isAuthenticated && state.connectionStatus === 'connected'
+  );
+  const current = useSystemSession();
+
+  useEffect(() => {
+    if (!connected || mismatch || persistent !== null) return;
+    const controller = new AbortController();
+    // The optional endpoint provides persistence details. Keep the ID learned
+    // via headers when older builds do not implement this endpoint.
+    void apiClient
+      .get('/server/server-id', {
+        signal: controller.signal,
+        // Some legacy deployments handle unknown paths with an auth challenge.
+        // An optional metadata probe must not sign the active session out.
+        validateStatus: () => true,
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [connected, generation, mismatch, persistent]);
+
+  const copy = async () => {
+    if (!serverId || !current()) return;
+    const copied = await copyToClipboard(serverId);
+    if (!current() || serverId !== useAuthStore.getState().serverId) return;
+    useNotificationStore.getState().showNotification(
+      copied
+        ? t('server_identity.copied', { defaultValue: 'Server ID copied.' })
+        : t('server_identity.copy_failed', {
+            defaultValue: 'Select the server ID and copy it manually.',
+          }),
+      copied ? 'success' : 'error'
+    );
+  };
+
+  if (!serverId && !mismatch) return null;
+  const copyLabel = t('server_identity.copy', { defaultValue: 'Copy server ID' });
+  return (
+    <div className={identityStyles.identity}>
+      {serverId && (
+        <>
+          <span>
+            {mismatch
+              ? t('server_identity.previous', { defaultValue: 'Previous server ID' })
+              : t('server_identity.label', { defaultValue: 'Server ID' })}
+          </span>
+          <div className={identityStyles.value}>
+            <code dir="ltr">{serverId}</code>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={copy}
+              title={copyLabel}
+              aria-label={copyLabel}
+            >
+              <IconCopy size={16} aria-hidden="true" />
+            </Button>
+          </div>
+        </>
+      )}
+      {mismatch ? (
+        <span role="alert">
+          {t('server_identity.changed', {
+            defaultValue:
+              'The server at this address changed. Management requests are paused. Copy any unsaved edits, then sign out and reconnect.',
+          })}
+        </span>
+      ) : (
+        persistent === false && (
+          <span>
+            {t('server_identity.temporary', {
+              defaultValue: 'Temporary ID. It changes when the server restarts.',
+            })}
+          </span>
+        )
+      )}
+    </div>
+  );
+}
+
 function hasBuildInfo(value: string | null | undefined): value is string {
   return !!value?.trim() && !/^(none|unknown)$/i.test(value.trim());
 }
@@ -196,7 +288,7 @@ function hasBuildInfo(value: string | null | undefined): value is string {
 export function VersionPanel({ canWrite }: { canWrite: boolean }) {
   const { t, i18n } = useTranslation();
   const apiBase = useAuthStore((s) => s.apiBase);
-  const status = useAuthStore((s) => s.connectionStatus);
+  const status = useAuthStore((s) => (s.serverIdMismatch ? 'error' : s.connectionStatus));
   const serverVersion = useAuthStore((s) => s.serverVersion);
   const commit = useAuthStore((s) => s.serverCommit);
   const buildDate = useAuthStore((s) => s.serverBuildDate);
@@ -218,7 +310,7 @@ export function VersionPanel({ canWrite }: { canWrite: boolean }) {
           version={serverVersion}
           connected={status === 'connected'}
         />
-        <CenterVersion canWrite={canWrite} />
+        <CenterVersion canWrite={canWrite && status === 'connected'} />
         {hasBuildInfo(commit) && (
           <div>
             <span>{t('footer.api_commit')}</span>
@@ -232,6 +324,7 @@ export function VersionPanel({ canWrite }: { canWrite: boolean }) {
           </div>
         )}
       </div>
+      <ServerIdentityRow />
     </section>
   );
 }

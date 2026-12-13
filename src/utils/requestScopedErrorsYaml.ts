@@ -1,10 +1,15 @@
-import { Document, isAlias, isMap, isNode, isSeq, visit, type Node } from 'yaml';
+import { Document, isAlias, isMap, isNode, isScalar, isSeq, visit, type Node } from 'yaml';
 
 export function readOAuthErrorRulesYaml(document: Document): unknown {
   return readMergedYamlField(document, ['oauth-request-scoped-errors', 'oauthRequestScopedErrors']);
 }
 
-export function readMergedYamlField(doc: Document, fields: string[]): unknown {
+// Keep the node available to readers that need a string field's original spelling.
+export function mergedYamlNode(
+  doc: Document,
+  fields: string[],
+  root: unknown = doc.contents
+): unknown {
   const find = (
     value: unknown,
     field: string,
@@ -17,7 +22,14 @@ export function readMergedYamlField(doc: Document, fields: string[]): unknown {
     if (isAlias(value)) return find(value.resolve(doc), field, path);
     if (!isMap(value)) return undefined;
     if (value.has(field)) return { value: value.get(field, true) };
-    let merged: unknown = value.get('<<', true);
+    // A quoted or explicitly string-tagged "<<" is an ordinary mapping key.
+    const merge = value.items.find(
+      ({ key }) =>
+        isScalar(key) &&
+        (key.source ?? key.value) === '<<' &&
+        (key.tag ? key.tag === 'tag:yaml.org,2002:merge' : !key.type || key.type === 'PLAIN')
+    );
+    let merged: unknown = merge?.value;
     if (isAlias(merged)) merged = merged.resolve(doc);
     for (const source of isSeq(merged) ? merged.items : [merged]) {
       const result = find(source, field, path);
@@ -25,16 +37,19 @@ export function readMergedYamlField(doc: Document, fields: string[]): unknown {
     }
     return undefined;
   };
-  let result: ReturnType<typeof find>;
   for (const field of fields) {
-    result = find(doc.contents, field);
-    if (result) break;
+    const result = find(root, field);
+    if (result) return result.value;
   }
-  if (!result || !isNode(result.value)) return result?.value;
+}
+
+export function readMergedYamlField(doc: Document, fields: string[]): unknown {
+  const value = mergedYamlNode(doc, fields);
+  if (!isNode(value)) return value;
   // Resolve aliases against the original nodes without changing the writer's schema.
   const view = new Document(undefined, { merge: true, logLevel: doc.options.logLevel });
   view.contents = doc.contents;
-  return result.value.toJS(view);
+  return value.toJS(view);
 }
 
 // Materialize references before replacing their anchored rule source. Other
@@ -42,7 +57,11 @@ export function readMergedYamlField(doc: Document, fields: string[]): unknown {
 export function detachErrorRuleAliases(doc: Document, source: unknown): void {
   if (!isNode(source) || isAlias(source)) return;
   const removed = new Set<Node>();
-  visit(source, { Node: (_, node) => { removed.add(node); } });
+  visit(source, {
+    Node: (_, node) => {
+      removed.add(node);
+    },
+  });
   let expanded = 0;
   const clone = (value: unknown, ancestors = new Set<Node>()): unknown => {
     if (!isNode(value)) return value;
