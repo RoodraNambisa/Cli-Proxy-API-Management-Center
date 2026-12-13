@@ -24,13 +24,11 @@ import { CODEX_CONFIG } from '@/components/quota';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { copyToClipboard } from '@/utils/clipboard';
 import {
-  QUOTA_PROVIDER_TYPES,
   getTypeLabel,
   isChatGptWebAccountInfoRefreshable,
   isRuntimeOnlyAuthFile,
   normalizeProviderKey,
   resolveCodexAuthModeSummary,
-  type QuotaProviderType,
   type ResolvedTheme,
 } from '@/features/authFiles/constants';
 import { CredentialTargetModal } from '@/features/authFiles/components/CredentialTargetModal';
@@ -49,6 +47,7 @@ import { OAuthModelAliasCard } from '@/features/authFiles/components/OAuthModelA
 import { useAuthFilesBatchSettings } from '@/features/authFiles/hooks/useAuthFilesBatchSettings';
 import { useCodexAgentIdentityConversion } from '@/features/authFiles/hooks/useCodexAgentIdentityConversion';
 import {
+  canToggleCredential,
   isBatchSelectableAuthFile,
   isCodexPlanRefreshClearBlocked,
   shouldShowCodexPlanRefreshPanel,
@@ -66,12 +65,12 @@ import {
   useAuthStore,
   useFrontendFeatureStore,
   useNotificationStore,
-  useQuotaStore,
   useThemeStore,
 } from '@/stores';
 import { authFilesApi, type AuthFilesListParams } from '@/services/api';
 import type { AuthFileItem, CodexPlanTypeRefreshTask } from '@/types';
-import { getStatusFromError } from '@/utils/quota';
+import { useCredentialQuotaRefresh } from '@/features/authFiles/hooks/useCredentialQuotaRefresh';
+import { credentialIdentity } from '@/utils/credentialIdentity';
 import { normalizeAuthIndex } from '@/utils/usage';
 import styles from './AuthFilesPage.module.scss';
 
@@ -238,7 +237,6 @@ export function AuthFilesPage() {
   const connectionGenerationKey = useAuthStore((state) =>
     JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration ?? 0])
   );
-  const setCodexQuota = useQuotaStore((state) => state.setCodexQuota);
   const resolvedTheme: ResolvedTheme = useThemeStore((state) => state.resolvedTheme);
   const codexAgentIdentityConversionVisible = useFrontendFeatureStore(
     (state) => state.visibility.codexAgentIdentityConversion
@@ -269,7 +267,6 @@ export function AuthFilesPage() {
   );
   const { pageSize, setPage, listParams, update } = desk;
   const { filter, recoveryFilter, problemOnly, enabledOnly, disabledOnly } = desk.filters;
-  const compactMode = desk.view === 'compact';
   const [reorderFile, setReorderFile] = useState<AuthFileItem | null>(null);
   const [codexUsageRefreshing, setCodexUsageRefreshing] = useState(false);
   const [codexResetCreditsRefreshing, setCodexResetCreditsRefreshing] = useState(false);
@@ -473,11 +470,6 @@ export function AuthFilesPage() {
   ]);
 
   const normalizedFilter = normalizeProviderKey(String(filter));
-  const quotaFilterType: QuotaProviderType | null = QUOTA_PROVIDER_TYPES.has(
-    normalizedFilter as QuotaProviderType
-  )
-    ? (normalizedFilter as QuotaProviderType)
-    : null;
   const serverPagination = filesPagination?.enabled === true;
 
   const results = useCredentialResults(desk, data, serverPagination);
@@ -753,98 +745,12 @@ export function AuthFilesPage() {
     : styles.codexPlanRefreshStateIdle;
   const usageRefreshLoading = usageLoading || codexUsageRefreshing;
 
-  const refreshCurrentPageCodexUsage = useCallback(async () => {
-    const targets = currentPageCodexUsageTargets;
-    if (targets.length === 0) {
-      return { success: 0, failed: 0 };
-    }
-
-    setCodexQuota((prev) => {
-      const next = { ...prev };
-      targets.forEach((file) => {
-        next[file.name] = CODEX_CONFIG.buildLoadingState();
-      });
-      return next;
+  const { refreshCurrentPageCodexUsage, refreshCurrentPageCodexResetCredits } =
+    useCredentialQuotaRefresh(currentPageCodexUsageTargets, {
+      files,
+      serverPagination: serverPagination || desk.source === 'api',
+      active: isCurrentLayer && !disableControls && filesLoadedAtMs > 0,
     });
-
-    const results = await Promise.all(
-      targets.map(async (file) => {
-        try {
-          const data = await CODEX_CONFIG.fetchQuota(file, t);
-          return { file, status: 'success' as const, data };
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : t('common.unknown_error');
-          return {
-            file,
-            status: 'error' as const,
-            error: message,
-            errorStatus: getStatusFromError(err),
-          };
-        }
-      })
-    );
-
-    setCodexQuota((prev) => {
-      const next = { ...prev };
-      results.forEach((result) => {
-        next[result.file.name] =
-          result.status === 'success'
-            ? CODEX_CONFIG.buildSuccessState(result.data, prev[result.file.name])
-            : CODEX_CONFIG.buildErrorState(result.error, result.errorStatus);
-      });
-      return next;
-    });
-
-    return {
-      success: results.filter((result) => result.status === 'success').length,
-      failed: results.filter((result) => result.status === 'error').length,
-    };
-  }, [currentPageCodexUsageTargets, setCodexQuota, t]);
-
-  const refreshCurrentPageCodexResetCredits = useCallback(async () => {
-    const fetchResetCredits = CODEX_CONFIG.fetchResetCredits;
-    const buildResetCreditsSuccessState = CODEX_CONFIG.buildResetCreditsSuccessState;
-    if (!fetchResetCredits || !buildResetCreditsSuccessState) {
-      return { success: 0, failed: 0 };
-    }
-
-    const targets = currentPageCodexUsageTargets;
-    if (targets.length === 0) {
-      return { success: 0, failed: 0 };
-    }
-
-    const results = await Promise.all(
-      targets.map(async (file) => {
-        try {
-          const data = await fetchResetCredits(file, t);
-          const refreshError = CODEX_CONFIG.getResetCreditsRefreshError?.(data) ?? '';
-          return {
-            file,
-            status: refreshError ? ('error' as const) : ('success' as const),
-            data,
-            error: refreshError,
-          };
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : t('common.unknown_error');
-          return { file, status: 'error' as const, error: message };
-        }
-      })
-    );
-
-    setCodexQuota((prev) => {
-      const next = { ...prev };
-      results.forEach((result) => {
-        if (!result.data) return;
-        next[result.file.name] = buildResetCreditsSuccessState(result.data, prev[result.file.name]);
-      });
-      return next;
-    });
-
-    return {
-      success: results.filter((result) => result.status === 'success').length,
-      failed: results.filter((result) => result.status === 'error').length,
-    };
-  }, [currentPageCodexUsageTargets, setCodexQuota, t]);
 
   const handleRefreshPageUsageStats = useCallback(async () => {
     if (usageRefreshLoading) return;
@@ -854,6 +760,7 @@ export function AuthFilesPage() {
         refreshVisibleKeyStats(),
         refreshCurrentPageCodexUsage(),
       ]);
+      if (codexResult.cancelled) return;
       if (codexResult.failed > 0) {
         showNotification(
           t('auth_files.usage_stats_refresh_partial', {
@@ -887,6 +794,7 @@ export function AuthFilesPage() {
     setCodexResetCreditsRefreshing(true);
     try {
       const result = await refreshCurrentPageCodexResetCredits();
+      if (result.cancelled) return;
       if (result.failed > 0) {
         showNotification(
           t('auth_files.reset_credits_refresh_partial', {
@@ -968,6 +876,27 @@ export function AuthFilesPage() {
   const apiActionsDisabled = (file: AuthFileItem) =>
     disableControls || Boolean(statusUpdating[file.name]);
 
+  const getStatusAction = (file: AuthFileItem) => {
+    if (!canToggleCredential(file) || (file.config_ref && !apiCredentialsSupported)) return;
+    return {
+      pending: statusUpdating[file.name] === true,
+      disabled:
+        !!file.config_ref?.parent_disabled ||
+        apiActionsDisabled(file) ||
+        !isCurrentLayer ||
+        loading ||
+        queryPending ||
+        !!error ||
+        data.batchStatusUpdating ||
+        deleting === file.name ||
+        !!restoring[file.name] ||
+        codexIdentityConversion.active ||
+        codexIdentityConversion.state.starting ||
+        !!reauthorization,
+      setEnabled: (enabled: boolean) => void handleStatusToggle(file, enabled),
+    };
+  };
+
   const getEditAction = (file: AuthFileItem) => {
     if (!isBatchSelectableAuthFile(file) || file.capabilities?.edit === false) return;
     if (file.config_ref) {
@@ -1037,17 +966,19 @@ export function AuthFilesPage() {
     files.find(
       (file) =>
         file.name === reauthorization.file.name &&
-        normalizeAuthIndex(file.auth_index ?? file.authIndex) ===
-          normalizeAuthIndex(reauthorization.file.auth_index ?? reauthorization.file.authIndex)
+        credentialIdentity(file) === credentialIdentity(reauthorization.file)
     );
 
   const renderCard = (file: AuthFileItem) =>
-    file.config_ref ? (
+    file.entry_kind === 'api' && !file.config_ref ? (
+      <div className={styles.fileCard}>{t('common.quota_update_required')}</div>
+    ) : file.config_ref ? (
       <ProviderCredentialCard
         key={file.name}
         file={file}
         selected={selectedFiles.has(file.name)}
-        compact={compactMode}
+        compact={false}
+        readOnly={!apiCredentialsSupported || !isBatchSelectableAuthFile(file)}
         disabled={apiActionsDisabled(file)}
         traffic={traffic.items[normalizeAuthIndex(file.auth_index ?? file.authIndex) ?? '']}
         trafficStale={traffic.stale}
@@ -1058,10 +989,8 @@ export function AuthFilesPage() {
           normalizeAuthIndex(file.auth_index ?? file.authIndex) ?? ''
         )}
         usageLoading={usageLoading}
-        onSelect={toggleSelect}
         onEdit={openApiEditor}
         onDelete={handleDelete}
-        onToggle={handleStatusToggle}
         onReorder={fillOrderSupported ? setReorderFile : undefined}
       />
     ) : (
@@ -1074,7 +1003,7 @@ export function AuthFilesPage() {
         key={file.name}
         file={file}
         cooldownAsOfMs={filesLoadedAtMs}
-        compact={compactMode}
+        compact={false}
         selected={selectedFiles.has(file.name)}
         resolvedTheme={resolvedTheme}
         disableControls={disableControls}
@@ -1091,7 +1020,7 @@ export function AuthFilesPage() {
         codexIdentityConverting={
           codexIdentityConversion.active || codexIdentityConversion.state.starting
         }
-        quotaFilterType={quotaFilterType}
+        quotaFilterType={null}
         keyStats={keyStats}
         statusBarCache={statusBarCache}
         usageSummaryCache={usageSummaryCache}
@@ -1101,7 +1030,6 @@ export function AuthFilesPage() {
         onDownload={handleDownload}
         onOpenPrefixProxyEditor={openPrefixProxyEditor}
         onDelete={handleDelete}
-        onToggleStatus={handleStatusToggle}
         onToggleXaiField={handleXaiFieldToggle}
         onChatGptWebRelogin={handleChatGptWebRelogin}
         onChatGptWebAccountInfoRefresh={(target) =>
@@ -1113,7 +1041,6 @@ export function AuthFilesPage() {
             ? (target, targetMode) => codexIdentityConversion.openNames([target.name], targetMode)
             : undefined
         }
-        onToggleSelect={toggleSelect}
       />
     );
   const filteredResult =
@@ -1378,9 +1305,13 @@ export function AuthFilesPage() {
                 title={t('auth_files.search_empty_title')}
                 description={t('auth_files.search_empty_desc')}
               />
-            ) : desk.view === 'list' ? (
+            ) : (
               <CredentialList
-                key={connectionGenerationKey}
+                key={connectionGenerationKey + ':' + desk.view}
+                view={desk.view}
+                summaries={usageSummaryCache}
+                onReorder={fillOrderSupported && !disableControls ? setReorderFile : undefined}
+                getStatusAction={getStatusAction}
                 files={pageItems}
                 selectable={selectablePageItems}
                 selected={selectedFiles}
@@ -1397,12 +1328,6 @@ export function AuthFilesPage() {
                 getCodexRenewalActions={getCodexRenewalActions}
                 renderCard={renderCard}
               />
-            ) : (
-              <div
-                className={`${styles.fileGrid} ${quotaFilterType ? styles.fileGridQuotaManaged : ''} ${compactMode ? styles.fileGridCompact : ''}`}
-              >
-                {pageItems.map(renderCard)}
-              </div>
             )}
 
             {!loading &&

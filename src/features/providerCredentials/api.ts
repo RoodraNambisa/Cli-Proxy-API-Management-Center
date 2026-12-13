@@ -33,6 +33,7 @@ export type ConfigRef = {
   revision: string;
   parent_id?: string;
   parent_name?: string;
+  parent_disabled?: boolean;
 };
 const path = (id: string) => `/provider-credentials/${encodeURIComponent(id)}`;
 

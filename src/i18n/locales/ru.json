@@ -142,6 +142,21 @@
     "polling_stopped": "Опрос файлов остановлен"
   },
   "credential_desk": {
+    "parent_disabled": "Канал отключён",
+    "check_parent": "Проверьте родительский канал в настройках.",
+    "status_skipped": "Пропущены учётные данные, статус которых нельзя изменить ({{count}}).",
+    "active": "В работе",
+    "sign_in": "Войти снова",
+    "enabled": "Вкл.",
+    "remaining": "Остаток квоты",
+    "enable": "Включить {{name}}",
+    "details": "Подробнее",
+    "collapse": "Свернуть",
+    "no_quota": "Нет данных о квоте",
+    "models": "Модели · {{count}}",
+    "stale": "Устарело",
+    "position": "Порядок",
+    "details_for": "Подробности для {{name}}",
     "with_message": "Есть сообщение",
     "with_message_hint": "Показать все непустые сообщения о состоянии, включая сообщения о нормальной работе.",
     "delete_selected": "Удалить выбранные учётные данные (всего {{count}}, из них настроек API — {{api}})? Это действие нельзя отменить.",
@@ -1581,6 +1596,7 @@
     "model_filter_empty": "Нет моделей для фильтра"
   },
   "auth_files": {
+    "quota_source_refresh": "Ручное обновление",
     "filter_copilot": "GitHub Copilot",
     "filter_devin": "Devin",
     "filter_meta": "Meta Muse",

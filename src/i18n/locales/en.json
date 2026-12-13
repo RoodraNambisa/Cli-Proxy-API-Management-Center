@@ -142,6 +142,21 @@
     "polling_stopped": "File polling stopped"
   },
   "credential_desk": {
+    "parent_disabled": "Parent disabled",
+    "check_parent": "Check the parent channel in channel settings.",
+    "status_skipped": "Skipped {{count}} credentials with a fixed status.",
+    "active": "Active",
+    "sign_in": "Sign in again",
+    "enabled": "Enabled",
+    "remaining": "Remaining quota",
+    "enable": "Enable {{name}}",
+    "details": "Details",
+    "collapse": "Collapse",
+    "no_quota": "No quota data",
+    "models": "Models · {{count}}",
+    "stale": "Stale",
+    "position": "Order",
+    "details_for": "Details for {{name}}",
     "with_message": "With status message",
     "with_message_hint": "Include any nonempty status message, including healthy states.",
     "delete_selected": "Delete {{count}} selected credentials, including {{api}} API configurations? This cannot be undone.",
@@ -1533,6 +1548,7 @@
     "model_filter_empty": "No models to filter"
   },
   "auth_files": {
+    "quota_source_refresh": "Manual refresh",
     "filter_copilot": "GitHub Copilot",
     "filter_devin": "Devin",
     "filter_meta": "Meta Muse",

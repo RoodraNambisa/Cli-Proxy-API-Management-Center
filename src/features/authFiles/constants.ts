@@ -160,6 +160,12 @@ export const getAuthFileStatusMessage = (file: AuthFileItem): string => {
   return String(raw).trim();
 };
 
+// A normal management action is recorded as a status message, not an error.
+export const getCredentialStatusNote = (file: AuthFileItem) => {
+  const message = getAuthFileStatusMessage(file);
+  return file.disabled && message.toLowerCase() === 'disabled via management api' ? '' : message;
+};
+
 export const hasAuthFileStatusMessage = (file: AuthFileItem): boolean =>
   getAuthFileStatusMessage(file).length > 0;
 

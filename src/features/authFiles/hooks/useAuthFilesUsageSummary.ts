@@ -12,6 +12,14 @@ export interface AuthFileUsageSummary {
   latestTimestampMs: number | null;
 }
 
+export function credentialSuccessRate(summary?: AuthFileUsageSummary) {
+  if (!summary?.requestCount) return '—';
+  const rate = Math.round((1000 * summary.successCount) / summary.requestCount) / 10;
+  if (rate === 100 && summary.successCount < summary.requestCount) return '>99.9%';
+  if (rate === 0 && summary.successCount > 0) return '<0.1%';
+  return rate + '%';
+}
+
 const createSummary = (): AuthFileUsageSummary => ({
   requestCount: 0,
   successCount: 0,

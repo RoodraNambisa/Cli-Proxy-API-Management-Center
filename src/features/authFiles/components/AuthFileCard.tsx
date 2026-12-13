@@ -1,4 +1,4 @@
-import {TierSummary} from '@/components/providers/ServiceTierPolicy';
+import { TierSummary } from '@/components/providers/ServiceTierPolicy';
 import { CodexImageGenerationSummary } from '@/components/providers/CodexImageGeneration';
 import { CodexIdentityPreview } from '@/features/codexIdentity/CodexIdentityPreview';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
@@ -28,14 +28,15 @@ import { ProviderStatusBar } from '@/components/providers/ProviderStatusBar';
 import type { XaiAuthFileField } from '@/services/api';
 import type { AuthFileItem, CodexAuthMode } from '@/types';
 import { resolveAuthProvider, resolveCodexPlanType } from '@/utils/quota';
-import { calculateStatusBarData, normalizeAuthIndex, type KeyStats } from '@/utils/usage';
+import { codexPlanLabel } from '../credentialPresentation';
+import { normalizeAuthIndex, type KeyStats } from '@/utils/usage';
 import { formatDateTime, formatFileSize } from '@/utils/format';
 import { parseTimestampMs } from '@/utils/timestamp';
 import {
   QUOTA_PROVIDER_TYPES,
   formatModified,
   getAuthFileIcon,
-  getAuthFileStatusMessage,
+  getCredentialStatusNote,
   getTypeColor,
   getTypeLabel,
   isRuntimeOnlyAuthFile,
@@ -70,8 +71,11 @@ const HEALTHY_STATUS_MESSAGES = new Set(['ok', 'healthy', 'ready', 'success', 'a
 const PREMIUM_CODEX_PLAN_TYPES = new Set(['plus', 'team', 'pro', 'prolite']);
 
 export type AuthFileCardProps = {
-  onReorder?: (file:AuthFileItem)=>void;
-  traffic?: TrafficSnapshot; trafficStale?: boolean; trafficUnsupported?: boolean; trafficVisible?: boolean;
+  onReorder?: (file: AuthFileItem) => void;
+  traffic?: TrafficSnapshot;
+  trafficStale?: boolean;
+  trafficUnsupported?: boolean;
+  trafficVisible?: boolean;
   file: AuthFileItem;
   cooldownAsOfMs: number;
   compact: boolean;
@@ -99,13 +103,13 @@ export type AuthFileCardProps = {
   onDownload: (name: string) => void;
   onOpenPrefixProxyEditor: (file: AuthFileItem) => void;
   onDelete: (name: string) => void;
-  onToggleStatus: (file: AuthFileItem, enabled: boolean) => void;
+  onToggleStatus?: (file: AuthFileItem, enabled: boolean) => void;
   onToggleXaiField: (file: AuthFileItem, field: XaiAuthFileField, value: boolean) => void;
   onChatGptWebRelogin?: (file: AuthFileItem) => void;
   onChatGptWebAccountInfoRefresh?: (file: AuthFileItem) => void;
   onRestore?: (file: AuthFileItem) => void;
   onConvertCodexAuthMode?: (file: AuthFileItem, targetMode: CodexAuthMode) => void;
-  onToggleSelect: (name: string) => void;
+  onToggleSelect?: (name: string) => void;
 };
 
 const resolveQuotaType = (file: AuthFileItem): QuotaProviderType | null => {
@@ -171,11 +175,9 @@ export function AuthFileCard(props: AuthFileCardProps) {
 
   const resolvedQuotaType = resolveQuotaType(file);
   const quotaType =
-    resolvedQuotaType === 'codex'
-      ? 'codex'
-      : quotaFilterType && resolvedQuotaType === quotaFilterType
-        ? quotaFilterType
-        : null;
+    resolvedQuotaType === 'codex' || !quotaFilterType || resolvedQuotaType === quotaFilterType
+      ? resolvedQuotaType
+      : null;
 
   const showQuotaLayout = Boolean(quotaType) && !isRuntimeOnly && !compact;
 
@@ -194,11 +196,11 @@ export function AuthFileCard(props: AuthFileCardProps) {
 
   const rawAuthIndex = file['auth_index'] ?? file.authIndex;
   const authIndexKey = normalizeAuthIndex(rawAuthIndex);
-  const statusData =
-    (authIndexKey && statusBarCache.get(authIndexKey)) || calculateStatusBarData([]);
+  const statusData = authIndexKey ? statusBarCache.get(authIndexKey) : undefined;
+  const modified = formatModified(file);
   const usageSummary = authIndexKey ? usageSummaryCache.get(authIndexKey) : undefined;
   const renewalIssue = codexRenewalIssue(file);
-  const rawStatusMessage = getAuthFileStatusMessage(file);
+  const rawStatusMessage = getCredentialStatusNote(file);
   const lifecycleState = String(file.lifecycle_state ?? '')
     .trim()
     .toLowerCase();
@@ -420,10 +422,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
       ? translatedImageQuotaState
       : imageQuotaState || t('auth_files.chatgpt_web_image_quota_unknown');
   const codexPlanType = providerKey === 'codex' ? resolveCodexPlanType(file) : null;
-  const codexPlanKey = codexPlanType ? `codex_quota.plan_${codexPlanType}` : '';
-  const codexPlanLabel = codexPlanKey ? t(codexPlanKey) : '';
-  const codexPlanDisplay =
-    codexPlanLabel && codexPlanLabel !== codexPlanKey ? codexPlanLabel : codexPlanType;
+  const codexPlanDisplay = codexPlanLabel(codexPlanType, t);
   const codexPlanValueClass = PREMIUM_CODEX_PLAN_TYPES.has(codexPlanType ?? '')
     ? `${styles.codexPlanValue} ${styles.premiumPlanValue}`
     : styles.codexPlanValue;
@@ -485,7 +484,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
       <div className={styles.fileCardLayout}>
         <div className={styles.fileCardMain}>
           <div className={styles.cardHeader}>
-            {!isRuntimeOnly && !isRetiredGeminiCli && (
+            {onToggleSelect && !isRuntimeOnly && !isRetiredGeminiCli && (
               <SelectionCheckbox
                 checked={selected}
                 onChange={() => onToggleSelect(file.name)}
@@ -532,7 +531,9 @@ export function AuthFileCard(props: AuthFileCardProps) {
                 {file.name}
               </span>
               {!compact &&
-                (providerKey === 'devin' || providerKey === 'meta' || providerKey === 'copilot') && (
+                (providerKey === 'devin' ||
+                  providerKey === 'meta' ||
+                  providerKey === 'copilot') && (
                   <ChannelAccountDetails provider={providerKey} file={file} />
                 )}
               {!compact && noteValue && (
@@ -544,7 +545,14 @@ export function AuthFileCard(props: AuthFileCardProps) {
             </div>
           </div>
 
-          {props.trafficVisible !== false && <TrafficSummary value={props.traffic} stale={props.trafficStale} unsupported={props.trafficUnsupported} credential />}
+          {props.trafficVisible !== false && (
+            <TrafficSummary
+              value={props.traffic}
+              stale={props.trafficStale}
+              unsupported={props.trafficUnsupported}
+              credential
+            />
+          )}
 
           {onTargetCredential && authIndexKey && !isRetiredGeminiCli && (
             <button
@@ -562,16 +570,18 @@ export function AuthFileCard(props: AuthFileCardProps) {
           )}
 
           <div className={`${styles.cardMeta} ${compact ? styles.cardMetaCompact : ''}`}>
-            <div className={styles.metaItem}>
-              <span className={styles.metaLabel}>{t('auth_files.file_size')}</span>
-              <span className={styles.metaValue}>
-                {file.size ? formatFileSize(file.size) : '-'}
-              </span>
-            </div>
-            <div className={styles.metaItem}>
-              <span className={styles.metaLabel}>{t('auth_files.file_modified')}</span>
-              <span className={styles.metaValue}>{formatModified(file)}</span>
-            </div>
+            {typeof file.size === 'number' && (
+              <div className={styles.metaItem}>
+                <span className={styles.metaLabel}>{t('auth_files.file_size')}</span>
+                <span className={styles.metaValue}>{formatFileSize(file.size)}</span>
+              </div>
+            )}
+            {modified !== '-' && (
+              <div className={styles.metaItem}>
+                <span className={styles.metaLabel}>{t('auth_files.file_modified')}</span>
+                <span className={styles.metaValue}>{modified}</span>
+              </div>
+            )}
             <div className={`${styles.metaItem} ${styles.priorityBadge}`}>
               <span className={styles.metaLabel}>{t('auth_files.priority_display')}</span>
               <span className={`${styles.metaValue} ${styles.priorityValue}`}>
@@ -580,10 +590,27 @@ export function AuthFileCard(props: AuthFileCardProps) {
             </div>
           </div>
 
-          {file.fill_order && props.onReorder && <div className={styles.metaItem}><span className={styles.metaLabel}>{t('fill_order.position')}</span><span className={styles.metaValue}>{file.fill_order.position}</span><Button variant="ghost" size="sm" disabled={disableControls} onClick={()=>props.onReorder?.(file)}>{t('fill_order.adjust')}</Button></div>}
+          {file.fill_order && props.onReorder && (
+            <div className={styles.metaItem}>
+              <span className={styles.metaLabel}>{t('fill_order.position')}</span>
+              <span className={styles.metaValue}>{file.fill_order.position}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={disableControls}
+                onClick={() => props.onReorder?.(file)}
+              >
+                {t('fill_order.adjust')}
+              </Button>
+            </div>
+          )}
           <TierSummary file={file} />
-          <AuthFileProxyStatus file={file} disabled={disableControls || isRetiredGeminiCli}
-            traffic={props.traffic} trafficStale={props.trafficStale} />
+          <AuthFileProxyStatus
+            file={file}
+            disabled={disableControls || isRetiredGeminiCli}
+            traffic={props.traffic}
+            trafficStale={props.trafficStale}
+          />
           <AuthFileStateStatus file={file} disabled={disableControls || isRetiredGeminiCli} />
           <AuthFileResponseModelStatus
             file={file}
@@ -593,7 +620,9 @@ export function AuthFileCard(props: AuthFileCardProps) {
           {codexPlanDisplay && (
             <div className={styles.codexPlan}>
               <span className={styles.codexPlanLabel}>{t('codex_quota.plan_label')}</span>
-              <span className={codexPlanValueClass}>{codexPlanDisplay}</span>
+              <span className={codexPlanValueClass} title={codexPlanType ?? undefined}>
+                {codexPlanDisplay}
+              </span>
             </div>
           )}
 
@@ -617,35 +646,38 @@ export function AuthFileCard(props: AuthFileCardProps) {
                 )}
               </div>
               <div className={styles.codexAuthModeActions}>
-                <CodexIdentityPreview authIndex={String(file.auth_index ?? file.authIndex ?? '')} disabled={disableControls}/>
+                <CodexIdentityPreview
+                  authIndex={String(file.auth_index ?? file.authIndex ?? '')}
+                  disabled={disableControls}
+                />
                 {codexIdentityConversionVisible &&
-                onConvertCodexAuthMode &&
-                (codexAuthMode.canConvertToAgentIdentity || codexAuthMode.canConvertToOauth) && (
-                  <>
-                    {codexAuthMode.canConvertToAgentIdentity && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => onConvertCodexAuthMode(file, 'agentIdentity')}
-                        disabled={disableControls || codexIdentityConverting}
-                        loading={codexIdentityConverting}
-                      >
-                        {t('auth_files.codex_identity_convert_to_agent')}
-                      </Button>
-                    )}
-                    {codexAuthMode.canConvertToOauth && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => onConvertCodexAuthMode(file, 'oauth')}
-                        disabled={disableControls || codexIdentityConverting}
-                        loading={codexIdentityConverting}
-                      >
-                        {t('auth_files.codex_identity_convert_to_oauth')}
-                      </Button>
-                    )}
-                  </>
-                )}
+                  onConvertCodexAuthMode &&
+                  (codexAuthMode.canConvertToAgentIdentity || codexAuthMode.canConvertToOauth) && (
+                    <>
+                      {codexAuthMode.canConvertToAgentIdentity && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => onConvertCodexAuthMode(file, 'agentIdentity')}
+                          disabled={disableControls || codexIdentityConverting}
+                          loading={codexIdentityConverting}
+                        >
+                          {t('auth_files.codex_identity_convert_to_agent')}
+                        </Button>
+                      )}
+                      {codexAuthMode.canConvertToOauth && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => onConvertCodexAuthMode(file, 'oauth')}
+                          disabled={disableControls || codexIdentityConverting}
+                          loading={codexIdentityConverting}
+                        >
+                          {t('auth_files.codex_identity_convert_to_oauth')}
+                        </Button>
+                      )}
+                    </>
+                  )}
               </div>
             </div>
           )}
@@ -1081,155 +1113,156 @@ export function AuthFileCard(props: AuthFileCardProps) {
           )}
 
           <AuthFileErrorHistory file={file} disabled={disableControls || isRetiredGeminiCli} />
+        </div>
 
-          <div className={`${styles.cardInsights} ${compact ? styles.cardInsightsCompact : ''}`}>
-            <div className={`${styles.cardStats} ${compact ? styles.cardStatsCompact : ''}`}>
-              <div className={`${styles.statPill} ${styles.statSuccess}`}>
-                <span className={styles.statLabel}>{t('stats.success')}</span>
-                <span className={styles.statValue}>{fileStats.success}</span>
-              </div>
-              <div className={`${styles.statPill} ${styles.statFailure}`}>
-                <span className={styles.statLabel}>{t('stats.failure')}</span>
-                <span className={styles.statValue}>{fileStats.failure}</span>
-              </div>
+        <div className={`${styles.cardInsights} ${compact ? styles.cardInsightsCompact : ''}`}>
+          <div className={`${styles.cardStats} ${compact ? styles.cardStatsCompact : ''}`}>
+            <div className={`${styles.statPill} ${styles.statSuccess}`}>
+              <span className={styles.statLabel}>{t('stats.success')}</span>
+              <span className={styles.statValue}>{fileStats.success}</span>
             </div>
+            <div className={`${styles.statPill} ${styles.statFailure}`}>
+              <span className={styles.statLabel}>{t('stats.failure')}</span>
+              <span className={styles.statValue}>{fileStats.failure}</span>
+            </div>
+          </div>
 
+          {statusData && statusData.totalSuccess + statusData.totalFailure > 0 && (
             <div className={`${styles.statusPanel} ${compact ? styles.statusPanelCompact : ''}`}>
               <div className={styles.statusPanelLabel}>
                 <span>{t('auth_files.health_status_label')}</span>
               </div>
               <ProviderStatusBar statusData={statusData} styles={styles} />
             </div>
+          )}
 
-            <AuthFileUsageStatsPanel
-              summary={usageSummary}
-              loading={usageLoading}
-              compact={compact}
+          <AuthFileUsageStatsPanel
+            summary={usageSummary}
+            loading={usageLoading}
+            compact={compact}
+          />
+
+          {providerKey === 'codex' && <CodexQuotaObservationPanel file={file} compact={compact} />}
+
+          {showQuotaLayout && quotaType && (
+            <AuthFileQuotaSection
+              file={file}
+              quotaType={quotaType}
+              disableControls={disableControls}
+              statusUpdating={statusUpdating[file.name] === true}
             />
+          )}
+        </div>
 
-            {providerKey === 'codex' && (
-              <CodexQuotaObservationPanel file={file} compact={compact} />
-            )}
-
-            {showQuotaLayout && quotaType && (
-              <AuthFileQuotaSection
-                file={file}
-                quotaType={quotaType}
-                disableControls={disableControls}
-              />
-            )}
-          </div>
-
-          <div className={styles.cardActions}>
-            <div className={styles.cardActionsMain}>
-              {showModelsButton && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => onShowModels(file)}
-                  className={`${styles.primaryActionButton} ${styles.modelsActionButton}`}
-                  title={t('auth_files.models_button', { defaultValue: '模型' })}
-                  disabled={disableControls}
-                >
-                  <>
-                    <span className={styles.modelsActionIconWrap}>
-                      <IconModelCluster className={styles.actionIcon} size={16} />
-                    </span>
-                    <span className={styles.actionButtonLabel}>
-                      {t('auth_files.models_button', { defaultValue: '模型' })}
-                    </span>
-                  </>
-                </Button>
-              )}
-              {(!isRuntimeOnly || isRetiredGeminiCli) && (
-                <div className={styles.cardUtilityActions}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onDownload(file.name)}
-                    className={styles.iconButton}
-                    title={t('auth_files.download_button')}
-                    disabled={disableControls}
-                  >
-                    <IconDownload className={styles.actionIcon} size={16} />
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onOpenPrefixProxyEditor(file)}
-                    className={styles.iconButton}
-                    title={
-                      isRetiredGeminiCli
-                        ? t('auth_files.view_button')
-                        : t('auth_files.prefix_proxy_button')
-                    }
-                    disabled={disableControls}
-                  >
-                    {isRetiredGeminiCli ? (
-                      <IconEye className={styles.actionIcon} size={16} />
-                    ) : (
-                      <IconSettings className={styles.actionIcon} size={16} />
-                    )}
-                  </Button>
-                  {isChatGptWeb && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => onChatGptWebRelogin(file)}
-                      className={styles.iconButton}
-                      title={t('auth_files.chatgpt_web_relogin')}
-                      aria-label={t('auth_files.chatgpt_web_relogin')}
-                      disabled={disableControls || chatGptWebReloginBusy}
-                      loading={chatGptWebReloginBusy}
-                    >
-                      {!chatGptWebReloginBusy && (
-                        <IconRefreshCw className={styles.actionIcon} size={16} />
-                      )}
-                    </Button>
-                  )}
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() => onDelete(file.name)}
-                    className={styles.iconButton}
-                    title={t('auth_files.delete_button')}
-                    disabled={disableControls || deleting === file.name}
-                  >
-                    {deleting === file.name ? (
-                      <LoadingSpinner size={14} />
-                    ) : (
-                      <IconTrash2 className={styles.actionIcon} size={16} />
-                    )}
-                  </Button>
-                </div>
-              )}
-            </div>
-            {!isRuntimeOnly && !isRetiredGeminiCli && isRetainedCodex ? (
+        <div className={styles.cardActions}>
+          <div className={styles.cardActionsMain}>
+            {showModelsButton && (
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => onRestore(file)}
-                loading={restoreBusy}
-                disabled={disableControls || restoreBusy}
-                className={styles.restoreCodexButton}
+                onClick={() => onShowModels(file)}
+                className={`${styles.primaryActionButton} ${styles.modelsActionButton}`}
+                title={t('auth_files.models_button', { defaultValue: '模型' })}
+                disabled={disableControls}
               >
-                <IconRefreshCw className={styles.actionIcon} size={16} />
-                {t('auth_files.retained_codex_restore')}
+                <>
+                  <span className={styles.modelsActionIconWrap}>
+                    <IconModelCluster className={styles.actionIcon} size={16} />
+                  </span>
+                  <span className={styles.actionButtonLabel}>
+                    {t('auth_files.models_button', { defaultValue: '模型' })}
+                  </span>
+                </>
               </Button>
-            ) : !isRuntimeOnly && !isRetiredGeminiCli ? (
-              <div className={styles.statusToggle}>
-                <span className={styles.statusToggleLabel}>
-                  {t('auth_files.status_toggle_label')}
-                </span>
-                <ToggleSwitch
-                  ariaLabel={t('auth_files.status_toggle_label')}
-                  checked={!file.disabled}
-                  disabled={disableControls || statusUpdating[file.name] === true}
-                  onChange={(value) => onToggleStatus(file, value)}
-                />
+            )}
+            {(!isRuntimeOnly || isRetiredGeminiCli) && (
+              <div className={styles.cardUtilityActions}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onDownload(file.name)}
+                  className={styles.iconButton}
+                  title={t('auth_files.download_button')}
+                  disabled={disableControls}
+                >
+                  <IconDownload className={styles.actionIcon} size={16} />
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onOpenPrefixProxyEditor(file)}
+                  className={styles.iconButton}
+                  title={
+                    isRetiredGeminiCli
+                      ? t('auth_files.view_button')
+                      : t('auth_files.prefix_proxy_button')
+                  }
+                  disabled={disableControls}
+                >
+                  {isRetiredGeminiCli ? (
+                    <IconEye className={styles.actionIcon} size={16} />
+                  ) : (
+                    <IconSettings className={styles.actionIcon} size={16} />
+                  )}
+                </Button>
+                {isChatGptWeb && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onChatGptWebRelogin(file)}
+                    className={styles.iconButton}
+                    title={t('auth_files.chatgpt_web_relogin')}
+                    aria-label={t('auth_files.chatgpt_web_relogin')}
+                    disabled={disableControls || chatGptWebReloginBusy}
+                    loading={chatGptWebReloginBusy}
+                  >
+                    {!chatGptWebReloginBusy && (
+                      <IconRefreshCw className={styles.actionIcon} size={16} />
+                    )}
+                  </Button>
+                )}
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => onDelete(file.name)}
+                  className={styles.iconButton}
+                  title={t('auth_files.delete_button')}
+                  disabled={disableControls || deleting === file.name}
+                >
+                  {deleting === file.name ? (
+                    <LoadingSpinner size={14} />
+                  ) : (
+                    <IconTrash2 className={styles.actionIcon} size={16} />
+                  )}
+                </Button>
               </div>
-            ) : null}
+            )}
           </div>
+          {!isRuntimeOnly && !isRetiredGeminiCli && isRetainedCodex ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onRestore(file)}
+              loading={restoreBusy}
+              disabled={disableControls || restoreBusy}
+              className={styles.restoreCodexButton}
+            >
+              <IconRefreshCw className={styles.actionIcon} size={16} />
+              {t('auth_files.retained_codex_restore')}
+            </Button>
+          ) : onToggleStatus && !isRuntimeOnly && !isRetiredGeminiCli ? (
+            <div className={styles.statusToggle}>
+              <span className={styles.statusToggleLabel}>
+                {t('auth_files.status_toggle_label')}
+              </span>
+              <ToggleSwitch
+                ariaLabel={t('auth_files.status_toggle_label')}
+                checked={!file.disabled}
+                disabled={disableControls || statusUpdating[file.name] === true}
+                onChange={(value) => onToggleStatus(file, value)}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

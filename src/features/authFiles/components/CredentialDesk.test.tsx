@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import i18n from '@/i18n';
+import { CODEX_CONFIG } from '@/components/quota/quotaConfigs';
 import { AuthFilesPage } from '@/pages/AuthFilesPage';
 import { providerCredentialsApi } from '@/features/providerCredentials/api';
 import { authFilesApi } from '@/services/api/authFiles';
@@ -12,6 +13,7 @@ import {
   useConfigStore,
   useFrontendFeatureStore,
   useNotificationStore,
+  useQuotaStore,
   useUsageStatsStore,
 } from '@/stores';
 import type { AuthFileItem } from '@/types';
@@ -99,6 +101,310 @@ afterEach(() => {
 });
 
 describe('credential desk', () => {
+  it('uses the same switch and quota snapshot across list, cards and compact mode', async () => {
+    const file = {
+      ...oauth,
+      quota_observation: {
+        source: 'http' as const,
+        observed_at: new Date().toISOString(),
+        signals: {
+          'x-codex-primary-used-percent': '14',
+          'x-codex-primary-window-minutes': '300',
+          'x-codex-secondary-used-percent': '100',
+          'x-codex-secondary-window-minutes': '10080',
+        },
+      },
+    };
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [file, api] });
+    const status = vi.spyOn(authFilesApi, 'setStatus');
+    const save = vi.spyOn(providerCredentialsApi, 'save');
+    mount();
+    const control = () =>
+      screen.getByRole('switch', { name: t('credential_desk.enable', { name: file.name }) });
+    await screen.findByRole('button', { name: /desk\.json/ });
+    for (const view of ['list', 'regular', 'compact']) {
+      fireEvent.click(button(t('credential_desk.' + view)));
+      const row = within(control().closest('li')!);
+      expect(control().getAttribute('aria-checked')).toBe('true');
+      expect(row.getByText('86%')).toBeTruthy();
+      expect(row.getByText('0%')).toBeTruthy();
+      expect(row.getByText('5h')).toBeTruthy();
+      expect(row.getByText('7d')).toBeTruthy();
+      expect(screen.getByTitle(t('credential_desk.no_quota'))).toBeTruthy();
+      expect(screen.queryByTitle(t('auth_files.download_button'))).toBeNull();
+      if (view === 'list') continue;
+      const more = row.getByRole('button', {
+        name: t('credential_desk.details_for', { name: file.name }),
+      });
+      fireEvent.click(more);
+      const details = screen.getByRole('region', { name: file.name });
+      expect(within(details).getByTitle(t('auth_files.download_button'))).toBeTruthy();
+      expect(
+        within(details).queryByText(t('auth_files.status_toggle_label'), {
+          selector: 'span[class*=statusToggleLabel]',
+        })
+      ).toBeNull();
+      expect(details).toBe(document.activeElement);
+      fireEvent.keyDown(details, { key: 'Escape' });
+      expect(document.activeElement).toBe(more);
+      expect(screen.queryByRole('region', { name: file.name })).toBeNull();
+    }
+    expect(status).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(useQuotaStore.getState().codexQuota[oauth.name]).toBeUndefined();
+  });
+
+  it('invalidates a reset confirmation and blocks redemption while status is being reconciled', async () => {
+    const file = { ...oauth, chatgpt_account_id: 'synthetic' };
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const list = vi
+      .mocked(authFilesApi.listPaged)
+      .mockResolvedValueOnce({ files: [file] })
+      .mockImplementationOnce(async () => {
+        await pending;
+        return { files: [{ ...file, disabled: true }] };
+      });
+    vi.spyOn(authFilesApi, 'setStatus').mockResolvedValue({ status: 'ok', disabled: true });
+    const reset = vi
+      .spyOn(CODEX_CONFIG, 'resetQuota')
+      .mockRejectedValue(new Error('unexpected reset'));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /desk\.json/, expanded: false }));
+    act(() => {
+      useQuotaStore.getState().setCodexQuota({
+        [file.name]: {
+          status: 'success',
+          windows: [],
+          resetCreditsAvailableCount: 1,
+          resetCredits: [
+            { id: 'credit', status: 'available', grantedAt: '', expiresAt: '2099-01-01T00:00:00Z' },
+          ],
+        },
+      });
+    });
+    const redeem = () =>
+      screen.getByRole<HTMLButtonElement>('button', {
+        name: t('codex_quota.use_reset_credit_button'),
+      });
+    fireEvent.click(redeem());
+    const confirm = useNotificationStore.getState().confirmation.options?.onConfirm;
+    expect(confirm).toBeTypeOf('function');
+    fireEvent.click(screen.getByRole('switch'));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(redeem().disabled).toBe(true);
+    expect(useNotificationStore.getState().confirmation.options?.onConfirm).not.toBe(confirm);
+    await act(async () => {
+      await confirm?.();
+      finish();
+    });
+    expect(reset).not.toHaveBeenCalled();
+    expect(redeem().disabled).toBe(true);
+    act(() => useQuotaStore.getState().clearQuotaCache());
+  });
+
+  it('keeps toggles independent from selection and expansion and rolls back failed changes', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const status = vi.spyOn(authFilesApi, 'setStatus').mockImplementation(async () => {
+      await pending;
+      throw new Error('failed to change status');
+    });
+    const save = vi.spyOn(providerCredentialsApi, 'save').mockImplementation(async () => {
+      vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+        files: [oauth, { ...api, disabled: false }],
+      });
+      return {};
+    });
+    mount();
+    const toggle = (await screen.findByRole('switch', {
+      name: t('credential_desk.enable', { name: oauth.name }),
+    })) as HTMLButtonElement;
+    fireEvent.click(toggle);
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.getAttribute('aria-busy')).toBe('true');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(status).toHaveBeenCalledExactlyOnceWith(oauth.name, true);
+    await act(async () => finish());
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(button(/desk\.json/).getAttribute('aria-expanded')).toBe('false');
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: t('credential_desk.select', { name: oauth.name }),
+        }) as HTMLInputElement
+      ).checked
+    ).toBe(false);
+    fireEvent.click(button(t('credential_desk.regular')));
+    const channel = () =>
+      screen.getByRole('switch', {
+        name: t('credential_desk.enable', { name: api.display_name }),
+      }) as HTMLButtonElement;
+    expect(channel().getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(channel());
+    await waitFor(() => expect(channel().disabled).toBe(false));
+    expect(channel().getAttribute('aria-checked')).toBe('true');
+    expect(save).toHaveBeenCalledExactlyOnceWith(
+      { ...api.config_ref, values: {} },
+      { disabled: false }
+    );
+    expect(screen.queryByRole('region', { name: api.display_name })).toBeNull();
+  });
+
+  it('does not offer mutation on read-only, retained, retired or unidentified rows', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [
+        { ...oauth, name: 'retained.json', retained_for_dependents: true },
+        { ...oauth, name: 'virtual.json', runtimeOnly: true },
+        { ...oauth, name: 'retired.json', retired: true },
+        { ...api, name: 'api:readonly', capabilities: { edit: false } },
+        { ...api, name: 'api:missing', config_ref: undefined, entry_kind: 'api' },
+        { ...api, name: 'api:old', config_ref: { ...api.config_ref!, revision: '' } },
+      ],
+    });
+    mount();
+    await screen.findByRole('button', { name: /retained\.json/ });
+    expect(screen.queryByRole('switch')).toBeNull();
+    fireEvent.click(button(t('credential_desk.regular')));
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('keeps filtered rows in place until a status change is acknowledged', async () => {
+    localStorage.setItem('authFilesPage.uiState', JSON.stringify({ enabledOnly: true }));
+    const first = { ...oauth, name: 'a.json' };
+    const second = { ...oauth, name: 'b.json', auth_index: 'idx-b' };
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [first, second] });
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const update = vi.spyOn(authFilesApi, 'setStatus').mockImplementation(async () => {
+      await pending;
+      vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+        files: [{ ...first, disabled: true }, second],
+      });
+      return { status: 'ok', disabled: true };
+    });
+    mount();
+    const toggle = await screen.findByRole('switch', {
+      name: t('credential_desk.enable', { name: 'a.json' }),
+    });
+    fireEvent.click(toggle);
+    expect(screen.getAllByRole('switch')[0]).toBe(toggle);
+    fireEvent.click(screen.getAllByRole('switch')[0]);
+    expect(update).toHaveBeenCalledExactlyOnceWith('a.json', true);
+    await act(async () => finish());
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(1));
+    expect(
+      screen.getByRole('switch', { name: t('credential_desk.enable', { name: 'b.json' }) })
+    ).toBeTruthy();
+  });
+
+  it('keeps same-name channels distinguishable, including a short ID collision', async () => {
+    const rows = ['aa0012345678', 'bb0012345678'].map((id) => ({
+      ...api,
+      name: 'api:' + id,
+      auth_index: id,
+      display_name: 'codex-apikey',
+      config_ref: { ...api.config_ref!, id },
+    }));
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: rows });
+    mount();
+    await screen.findAllByRole('switch');
+    for (const view of ['regular', 'compact', 'list']) {
+      fireEvent.click(button(t('credential_desk.' + view)));
+      for (const item of rows) {
+        const name = item.display_name + ' · ' + item.auth_index;
+        const toggle = screen.getByRole('switch', { name: t('credential_desk.enable', { name }) });
+        const li = within(toggle.closest('li')!);
+        expect(li.getByText(item.auth_index)).toBeTruthy();
+        expect(
+          li.getByRole('checkbox', { name: t('credential_desk.select', { name }) })
+        ).toBeTruthy();
+      }
+    }
+  });
+
+  it('shows management disablement without an error and respects a disabled parent', async () => {
+    const child = {
+      ...api,
+      config_ref: {
+        ...api.config_ref!,
+        kind: 'openai' as const,
+        parent_id: 'main',
+        parent_disabled: true,
+      },
+    };
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [
+        child,
+        {
+          ...oauth,
+          disabled: true,
+          status: 'disabled',
+          status_message: 'disabled via management API',
+        },
+      ],
+    });
+    const save = vi.spyOn(providerCredentialsApi, 'save');
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    fireEvent.click(button(t('credential_desk.regular')));
+    expect(screen.getByText(t('credential_desk.parent_disabled'))).toBeTruthy();
+    const disabledFile = within(
+      screen
+        .getByRole('switch', { name: t('credential_desk.enable', { name: oauth.name }) })
+        .closest('li')!
+    );
+    expect(disabledFile.getByText(t('auth_files.health_status_disabled'))).toBeTruthy();
+    expect(screen.queryByText(t('credential_desk.problem'))).toBeNull();
+    const toggle = screen.getByRole('switch', {
+      name: t('credential_desk.enable', { name: child.display_name }),
+    }) as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+    fireEvent.click(toggle);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('checks the parent on demand when an older channel summary lacks effective state', async () => {
+    const child = {
+      ...api,
+      config_ref: { ...api.config_ref!, kind: 'openai' as const, parent_id: 'main' },
+    };
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [child] });
+    const save = vi.spyOn(providerCredentialsApi, 'save');
+    const get = vi
+      .spyOn(providerCredentialsApi, 'get')
+      .mockResolvedValue({ ...child.config_ref, parent: { disabled: true }, values: {} });
+    mount();
+    const toggle = await screen.findByRole('switch');
+    expect(get).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.getAttribute('aria-busy')).toBe('false'));
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(save).not.toHaveBeenCalled();
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('keeps a legacy API row read-only when channel management is unavailable', async () => {
+    useConfigStore.setState({ config: { raw: {} } });
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [{ ...api, runtime_only: true }],
+    });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /Build API/ }));
+    const detail = within(screen.getByRole('region', { name: 'Build API' }));
+    expect(detail.queryByRole('button', { name: t('api_credentials.edit') })).toBeNull();
+    expect(detail.queryByRole('button', { name: t('common.delete') })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
   it('opens only one full card at a time, independently from selection', async () => {
     mount();
     const row = await screen.findByRole('button', { name: /desk\.json/ });
@@ -1186,6 +1492,43 @@ describe('targeted Codex renewal in the credential desk', () => {
       expect.objectContaining({ apiBase: 'fixture' })
     );
   });
+
+  it.each(['list', 'regular', 'compact'])(
+    'invalidates the old sign-in prompt for a replaced %s row',
+    async (mode) => {
+      const original = { ...blocked, credential_uid: 'first' };
+      const replacement = { ...original, credential_uid: 'new' };
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const list = vi
+        .mocked(authFilesApi.listPaged)
+        .mockResolvedValueOnce({ files: [original, healthy] })
+        .mockImplementationOnce(async () => {
+          await pending;
+          return { files: [replacement, { ...healthy, disabled: true }] };
+        });
+      vi.spyOn(authFilesApi, 'setStatus').mockResolvedValue({ status: 'ok', disabled: true });
+      const start = vi
+        .spyOn(authFilesApi, 'reauthorizeCodex')
+        .mockRejectedValue(new Error('unexpected sign-in'));
+      mount();
+      await screen.findByRole('button', { name: actionName(original) });
+      if (mode !== 'list') fireEvent.click(button(t('credential_desk.' + mode)));
+      fireEvent.click(
+        screen.getByRole('switch', { name: t('credential_desk.enable', { name: healthy.name }) })
+      );
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+      fireEvent.click(button(actionName(original)));
+      const dialog = within(await screen.findByRole('dialog'));
+      const oldStart = dialog.getByRole('button', { name: t('codex_renewal.start') });
+      await act(async () => finish());
+      fireEvent.click(oldStart);
+      expect(start).not.toHaveBeenCalled();
+      expect(dialog.queryByRole('button', { name: t('codex_renewal.start') })).toBeNull();
+    }
+  );
 
   it('keeps an open recovery link and its state when a build header changes', async () => {
     vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [blocked] });

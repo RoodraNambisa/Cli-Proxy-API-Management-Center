@@ -2,6 +2,8 @@ import type { AuthFileItem } from '@/types/authFile';
 import { authFilesApi, type AuthFileDependencyAction } from '@/services/api/authFiles';
 import type { AuthFileFieldsPatch } from '@/services/api/authFiles';
 import { providerCredentialsApi } from './api';
+import { apiClient } from '@/services/api/client';
+import i18n from '@/i18n';
 
 export async function setCredentialStatus(
   file: AuthFileItem | undefined,
@@ -9,15 +11,20 @@ export async function setCredentialStatus(
   disabled: boolean
 ) {
   if (!file?.config_ref) return authFilesApi.setStatus(name, disabled);
-  await providerCredentialsApi.save(
-    {
-      id: file.config_ref.id,
-      revision: file.config_ref.revision,
-      kind: file.config_ref.kind,
-      values: {},
-    },
-    { disabled }
-  );
+  const { id, revision, kind, parent_id, parent_disabled } = file.config_ref;
+  const ref = { id, revision, kind, values: {} };
+  if (kind === 'openai' && parent_id && !disabled && parent_disabled === undefined) {
+    // Older list responses only carry effective state. Check on demand and
+    // keep the eventual write on the same connection and configuration revision.
+    const connection = apiClient.captureConnection();
+    const detail = await providerCredentialsApi.get(id, connection);
+    if (!detail.parent || detail.parent_id !== parent_id || detail.revision !== revision)
+      throw new Error(i18n.t('credential_desk.check_parent'));
+    if (detail.parent.disabled === true) throw new Error(i18n.t('credential_desk.parent_disabled'));
+    await providerCredentialsApi.save(ref, { disabled }, connection);
+  } else {
+    await providerCredentialsApi.save(ref, { disabled });
+  }
   return { status: 'ok', disabled };
 }
 

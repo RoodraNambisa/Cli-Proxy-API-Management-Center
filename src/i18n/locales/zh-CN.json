@@ -142,6 +142,21 @@
     "polling_stopped": "已停止文件轮询"
   },
   "credential_desk": {
+    "parent_disabled": "父渠道已停用",
+    "check_parent": "请先在渠道设置中确认父渠道状态。",
+    "status_skipped": "跳过 {{count}} 项无法更改状态的凭证。",
+    "active": "并发",
+    "sign_in": "需重新授权",
+    "enabled": "启用",
+    "remaining": "剩余额度",
+    "enable": "启用 {{name}}",
+    "details": "详情",
+    "collapse": "收起",
+    "no_quota": "暂无额度数据",
+    "models": "{{count}} 个模型",
+    "stale": "已过期",
+    "position": "填充",
+    "details_for": "{{name}} 的详情",
     "with_message": "有状态消息",
     "with_message_hint": "按状态消息是否非空筛选，包含正常消息。",
     "delete_selected": "确定删除选中的 {{count}} 项凭证吗？其中包含 {{api}} 项 API 配置。此操作无法撤销。",
@@ -1533,6 +1548,7 @@
     "model_filter_empty": "暂无可筛选模型"
   },
   "auth_files": {
+    "quota_source_refresh": "主动刷新",
     "filter_copilot": "GitHub Copilot",
     "filter_devin": "Devin",
     "filter_meta": "Meta Muse",
