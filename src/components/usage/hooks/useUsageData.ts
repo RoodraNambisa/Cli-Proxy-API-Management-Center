@@ -250,6 +250,8 @@ export interface UseUsageDataReturn {
   costsResource: UsageResource<UsageCostsResponse>;
   pricesResource: UsageResource<UsagePricesResponse>;
   querySnapshot: UsageQuerySnapshot;
+  detailsRange: UsageRangeQuery;
+  refreshDetails: () => void;
   loading: boolean;
   authUsageLoading: boolean;
   setAuthPage: (page: number) => void;
@@ -325,6 +327,12 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
       aggregateBucket: timeRange === '7d' || timeRange === 'all' ? 'day' : 'hour',
     };
   });
+  // A details-only refresh advances its own window without reloading every aggregate.
+  const [detailsRange, setDetailsRange] = useState(querySnapshot.range);
+  const refreshDetails = useCallback(
+    () => setDetailsRange(buildUsageRangeForTimeRange(timeRange)),
+    [timeRange]
+  );
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -500,6 +508,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
       };
       const rangeKey = `${range.from || ''}::${range.to || ''}`;
       setQuerySnapshot(snapshot);
+      setDetailsRange(range);
       querySnapshotRef.current = snapshot;
       usageAvailableRef.current = false;
       setSummaryResource({ status: 'loading', data: null, error: '' });
@@ -882,6 +891,8 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
     costsResource,
     pricesResource,
     querySnapshot,
+    detailsRange,
+    refreshDetails,
     loading,
     authUsageLoading,
     setAuthPage,
