@@ -6852,5 +6852,14 @@
     "test_failed": "测试失败",
     "diagnostics": "诊断详情",
     "inherit_priority": "继承渠道（{{priority}}）"
+  },
+  "server_identity": {
+    "label": "服务实例 ID",
+    "previous": "原服务实例 ID",
+    "copy": "复制服务实例 ID",
+    "copied": "已复制服务实例 ID。",
+    "copy_failed": "请选中服务实例 ID 手动复制。",
+    "temporary": "临时 ID，服务重启后会改变。",
+    "changed": "此地址的服务实例已更换，管理请求已暂停。请先复制未保存的内容，再退出并重新登录。"
   }
 }

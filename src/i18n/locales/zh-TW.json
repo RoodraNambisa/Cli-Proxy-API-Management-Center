@@ -6843,5 +6843,14 @@
       "passthrough": "透傳",
       "strip": "移除"
     }
+  },
+  "server_identity": {
+    "label": "服務執行個體 ID",
+    "previous": "原服務執行個體 ID",
+    "copy": "複製服務執行個體 ID",
+    "copied": "已複製服務執行個體 ID。",
+    "copy_failed": "請選取服務執行個體 ID 手動複製。",
+    "temporary": "這是暫時 ID，服務重新啟動後會變更。",
+    "changed": "此位址的服務執行個體已變更，管理請求已暫停。請先複製尚未儲存的內容，再登出並重新登入。"
   }
 }

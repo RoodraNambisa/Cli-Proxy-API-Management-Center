@@ -9,6 +9,12 @@ import type { AuthState, LoginCredentials, ConnectionStatus } from '@/types';
 import { STORAGE_KEY_AUTH } from '@/utils/constants';
 import { obfuscatedStorage } from '@/services/storage/secureStorage';
 import { apiClient } from '@/services/api/client';
+import {
+  instanceMismatchError,
+  normalizeServerId,
+  staleConnectionError,
+} from '@/services/api/serverIdentity';
+import { useNotificationStore } from './useNotificationStore';
 import { useConfigStore } from './useConfigStore';
 import { useUsageStatsStore } from './useUsageStatsStore';
 import { useModelsStore } from './useModelsStore';
@@ -23,6 +29,9 @@ interface AuthStoreState extends AuthState {
   connectionStatus: ConnectionStatus;
   connectionError: string | null;
   connectionGeneration: number;
+  serverId: string | null;
+  serverIdPersistent: boolean | null;
+  serverIdMismatch: boolean;
 
   // 操作
   login: (credentials: LoginCredentials) => Promise<void>;
@@ -38,6 +47,96 @@ interface AuthStoreState extends AuthState {
 }
 
 let restoreSessionPromise: Promise<boolean> | null = null;
+let restoreController: AbortController | null = null;
+let loginRevision = 0;
+let mismatchNotice: string | undefined;
+
+function cancelRestore() {
+  restoreController?.abort();
+  restoreController = null;
+  restoreSessionPromise = null;
+}
+
+function clearConnectionCaches() {
+  // Invalidate any in-flight /config as well as cached values. Otherwise a
+  // concurrent login could join a request authorized by the previous key.
+  useConfigStore.getState().clearCache();
+  useUsageStatsStore.getState().clearUsageStats();
+  useModelsStore.getState().clearCache();
+}
+
+function dismissMismatch() {
+  if (mismatchNotice) useNotificationStore.getState().removeNotification(mismatchNotice);
+  mismatchNotice = undefined;
+}
+
+async function connect(
+  credentials: LoginCredentials,
+  expectedServerId: string | null
+): Promise<void> {
+  const revision = ++loginRevision;
+  const prior = useAuthStore.getState();
+  const currentAccessPath = Object.prototype.hasOwnProperty.call(
+    credentials,
+    'managementAccessPath'
+  )
+    ? (credentials.managementAccessPath ?? '')
+    : prior.managementAccessPath || detectManagementAccessPathFromLocation();
+  const { apiBase, managementAccessPath } = parseConnectionTarget(
+    credentials.apiBase,
+    currentAccessPath
+  );
+  const managementKey = credentials.managementKey.trim();
+  const rememberPassword = credentials.rememberPassword ?? prior.rememberPassword;
+  apiClient.setConfig({ apiBase, managementAccessPath, managementKey }, { expectedServerId });
+  const generation = apiClient.captureConnection().generation;
+  const current = () =>
+    revision === loginRevision && generation === apiClient.captureConnection().generation;
+  dismissMismatch();
+  clearConnectionCaches();
+  useAuthStore.setState({
+    connectionStatus: 'connecting',
+    connectionError: null,
+    serverVersion: null,
+    serverCommit: null,
+    serverBuildDate: null,
+    serverIdPersistent: null,
+  });
+  try {
+    await useConfigStore.getState().fetchConfig(undefined, true);
+    if (!current()) throw staleConnectionError();
+    const identity = apiClient.serverIdentity();
+    // A compatibility read nested inside fetchConfig may have caught a
+    // mismatch. It must still prevent this login from committing.
+    if (identity.mismatch) throw instanceMismatchError();
+    useAuthStore.setState((state) => ({
+      isAuthenticated: true,
+      apiBase,
+      managementAccessPath,
+      managementKey,
+      rememberPassword,
+      connectionStatus: 'connected',
+      connectionError: null,
+      connectionGeneration: state.connectionGeneration + 1,
+      serverId: identity.serverId,
+      serverIdPersistent: identity.persistent,
+      serverIdMismatch: false,
+    }));
+    if (rememberPassword) localStorage.setItem('isLoggedIn', 'true');
+    else localStorage.removeItem('isLoggedIn');
+  } catch (error) {
+    if (current()) {
+      const mismatch = apiClient.serverIdentity().mismatch;
+      if (!mismatch) apiClient.disconnect();
+      useAuthStore.setState({
+        isAuthenticated: false,
+        connectionStatus: 'error',
+        connectionError: error instanceof Error ? error.message : 'Connection failed',
+      });
+    }
+    throw error;
+  }
+}
 
 export const useAuthStore = create<AuthStoreState>()(
   persist(
@@ -54,11 +153,18 @@ export const useAuthStore = create<AuthStoreState>()(
       connectionStatus: 'disconnected',
       connectionError: null,
       connectionGeneration: 0,
+      serverId: null,
+      serverIdPersistent: null,
+      serverIdMismatch: false,
 
       // 恢复会话并自动登录
       restoreSession: () => {
+        if (get().serverIdMismatch) return Promise.resolve(false);
+        if (get().isAuthenticated) return Promise.resolve(true);
         if (restoreSessionPromise) return restoreSessionPromise;
 
+        const controller = new AbortController();
+        restoreController = controller;
         restoreSessionPromise = (async () => {
           obfuscatedStorage.migratePlaintextKeys([
             'apiBase',
@@ -74,14 +180,27 @@ export const useAuthStore = create<AuthStoreState>()(
           const legacyAccessPath = obfuscatedStorage.getItem<string>('managementAccessPath');
           const legacyKey = obfuscatedStorage.getItem<string>('managementKey');
 
-          const { apiBase, managementAccessPath, managementKey, rememberPassword } = get();
+          const { apiBase, managementAccessPath, managementKey, rememberPassword, serverId } =
+            get();
           const resolvedTarget = parseConnectionTarget(
             apiBase || legacyBase || detectApiBaseFromLocation(),
-            managementAccessPath || legacyAccessPath || detectManagementAccessPathFromLocation()
+            apiBase
+              ? managementAccessPath
+              : legacyAccessPath || detectManagementAccessPathFromLocation()
           );
-          const resolvedKey = managementKey || legacyKey || '';
-          const resolvedRememberPassword =
-            rememberPassword || Boolean(managementKey) || Boolean(legacyKey);
+          const legacyTarget =
+            legacyBase && parseConnectionTarget(legacyBase, legacyAccessPath || '');
+          const sameTarget =
+            legacyTarget &&
+            legacyTarget.apiBase === resolvedTarget.apiBase &&
+            legacyTarget.managementAccessPath === resolvedTarget.managementAccessPath;
+          // Never fill a missing half of a persisted credential pair with
+          // the detected location or a different storage generation.
+          const resolvedKey =
+            (apiBase && managementKey) ||
+            (legacyBase && (!apiBase || sameTarget) && legacyKey) ||
+            '';
+          const resolvedRememberPassword = rememberPassword || Boolean(resolvedKey);
 
           set({
             apiBase: resolvedTarget.apiBase,
@@ -89,25 +208,22 @@ export const useAuthStore = create<AuthStoreState>()(
             managementKey: resolvedKey,
             rememberPassword: resolvedRememberPassword,
           });
-          apiClient.setConfig({
-            apiBase: resolvedTarget.apiBase,
-            managementAccessPath: resolvedTarget.managementAccessPath,
-            managementKey: resolvedKey,
-          });
-
           if (wasLoggedIn && resolvedTarget.apiBase && resolvedKey) {
             try {
-              await retryStartupLogin(() =>
-                get().login({
-                  apiBase: resolvedTarget.apiBase,
-                  managementAccessPath: resolvedTarget.managementAccessPath,
-                  managementKey: resolvedKey,
-                  rememberPassword: resolvedRememberPassword,
-                })
+              await retryStartupLogin(
+                () =>
+                  connect(
+                    {
+                      ...resolvedTarget,
+                      managementKey: resolvedKey,
+                      rememberPassword: resolvedRememberPassword,
+                    },
+                    managementKey && apiBase ? normalizeServerId(serverId) : null
+                  ),
+                { signal: controller.signal }
               );
-              return true;
-            } catch (error) {
-              console.warn('Auto login failed:', error);
+              return !controller.signal.aborted;
+            } catch {
               return false;
             }
           }
@@ -118,120 +234,78 @@ export const useAuthStore = create<AuthStoreState>()(
         return restoreSessionPromise;
       },
 
-      // 登录
-      login: async (credentials) => {
-        const hasExplicitManagementAccessPath = Object.prototype.hasOwnProperty.call(
-          credentials,
-          'managementAccessPath'
-        );
-        const currentAccessPath = hasExplicitManagementAccessPath
-          ? (credentials.managementAccessPath ?? '')
-          : get().managementAccessPath || detectManagementAccessPathFromLocation();
-        const { apiBase, managementAccessPath } = parseConnectionTarget(
-          credentials.apiBase,
-          currentAccessPath
-        );
-        const managementKey = credentials.managementKey.trim();
-        const rememberPassword = credentials.rememberPassword ?? get().rememberPassword ?? false;
-
-        try {
-          set({ connectionStatus: 'connecting' });
-          useModelsStore.getState().clearCache();
-
-          // 配置 API 客户端
-          apiClient.setConfig({
-            apiBase,
-            managementAccessPath,
-            managementKey,
-          });
-
-          // 测试连接 - 获取配置
-          await useConfigStore.getState().fetchConfig(undefined, true);
-
-          // 登录成功
-          set((state) => ({
-            isAuthenticated: true,
-            apiBase,
-            managementAccessPath,
-            managementKey,
-            rememberPassword,
-            connectionStatus: 'connected',
-            connectionError: null,
-            connectionGeneration: state.connectionGeneration + 1,
-          }));
-          if (rememberPassword) {
-            localStorage.setItem('isLoggedIn', 'true');
-          } else {
-            localStorage.removeItem('isLoggedIn');
-          }
-        } catch (error: unknown) {
-          const message =
-            error instanceof Error
-              ? error.message
-              : typeof error === 'string'
-                ? error
-                : 'Connection failed';
-          set({
-            connectionStatus: 'error',
-            connectionError: message || 'Connection failed',
-          });
-          throw error;
-        }
+      // Only an explicit sign-in can accept a new instance at the same address.
+      login: (credentials) => {
+        cancelRestore();
+        return connect(credentials, null);
       },
 
-      // 登出
       logout: () => {
-        restoreSessionPromise = null;
-        useConfigStore.getState().clearCache();
-        useUsageStatsStore.getState().clearUsageStats();
-        useModelsStore.getState().clearCache();
-        set({
+        ++loginRevision;
+        cancelRestore();
+        dismissMismatch();
+        apiClient.disconnect();
+        obfuscatedStorage.removeItem('managementKey');
+        clearConnectionCaches();
+        set((state) => ({
           isAuthenticated: false,
           apiBase: '',
           managementAccessPath: '',
           managementKey: '',
+          rememberPassword: false,
           serverVersion: null,
           serverCommit: null,
           serverBuildDate: null,
+          serverId: null,
+          serverIdPersistent: null,
+          serverIdMismatch: false,
           connectionStatus: 'disconnected',
           connectionError: null,
-        });
+          connectionGeneration: state.connectionGeneration + 1,
+        }));
         localStorage.removeItem('isLoggedIn');
       },
 
-      // 检查认证状态
       checkAuth: async () => {
-        const { managementKey, apiBase, managementAccessPath } = get();
-
-        if (!managementKey || !apiBase) {
+        const {
+          managementKey,
+          apiBase,
+          managementAccessPath,
+          serverId,
+          serverIdMismatch,
+          connectionStatus,
+        } = get();
+        if (!managementKey || !apiBase || serverIdMismatch || connectionStatus === 'connecting')
           return false;
+        if (get().isAuthenticated) {
+          try {
+            await apiClient.get('/config');
+            return true;
+          } catch {
+            return false;
+          }
         }
-
+        cancelRestore();
         try {
-          // 重新配置客户端
-          apiClient.setConfig({ apiBase, managementAccessPath, managementKey });
-
-          // 验证连接
-          await useConfigStore.getState().fetchConfig();
-
-          set((state) => ({
-            isAuthenticated: true,
-            connectionStatus: 'connected',
-            connectionGeneration: state.connectionGeneration + 1,
-          }));
-
+          await connect(
+            { apiBase, managementAccessPath, managementKey },
+            normalizeServerId(serverId)
+          );
           return true;
         } catch {
-          set({
-            isAuthenticated: false,
-            connectionStatus: 'error',
-          });
           return false;
         }
       },
 
       // 更新服务器版本
       updateServerVersion: (version, buildDate, commit) => {
+        const state = get();
+        if (
+          state.serverVersion === (version || null) &&
+          state.serverCommit === (commit || null) &&
+          state.serverBuildDate === (buildDate || null)
+        )
+          return;
         set({
           serverVersion: version || null,
           serverCommit: commit || null,
@@ -264,7 +338,13 @@ export const useAuthStore = create<AuthStoreState>()(
       partialize: (state) => ({
         apiBase: state.apiBase,
         managementAccessPath: state.managementAccessPath,
-        ...(state.rememberPassword ? { managementKey: state.managementKey } : {}),
+        ...(state.rememberPassword
+          ? {
+              managementKey: state.managementKey,
+              serverId: state.serverId,
+              serverIdMismatch: state.serverIdMismatch,
+            }
+          : {}),
         rememberPassword: state.rememberPassword,
         serverVersion: state.serverVersion,
         serverCommit: state.serverCommit,
@@ -276,6 +356,27 @@ export const useAuthStore = create<AuthStoreState>()(
 
 // 监听全局未授权事件
 if (typeof window !== 'undefined') {
+  window.addEventListener('server-identity-update', () => {
+    const state = useAuthStore.getState();
+    if (!state.isAuthenticated || state.connectionStatus !== 'connected') return;
+    const { serverId, persistent } = apiClient.serverIdentity();
+    useAuthStore.setState({ serverId, serverIdPersistent: persistent });
+  });
+
+  window.addEventListener('server-identity-mismatch', () => {
+    // Changing the route, connection generation or connectivity status would
+    // remount editors. Keep the original session visible and freeze transport.
+    cancelRestore();
+    const message = instanceMismatchError().message;
+    useAuthStore.setState({ serverIdMismatch: true, connectionError: message });
+    localStorage.removeItem('isLoggedIn');
+    dismissMismatch();
+    useNotificationStore.getState().showNotification(message, 'warning', 0);
+    const notices = useNotificationStore.getState().notifications;
+    const latest = notices[notices.length - 1];
+    if (latest?.message === message) mismatchNotice = latest.id;
+  });
+
   window.addEventListener('unauthorized', () => {
     useAuthStore.getState().logout();
   });
@@ -284,10 +385,6 @@ if (typeof window !== 'undefined') {
     const detail = e.detail || {};
     useAuthStore
       .getState()
-      .updateServerVersion(
-        detail.version || null,
-        detail.buildDate || null,
-        detail.commit || null
-      );
+      .updateServerVersion(detail.version || null, detail.buildDate || null, detail.commit || null);
   }) as EventListener);
 }

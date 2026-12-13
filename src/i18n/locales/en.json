@@ -6852,5 +6852,14 @@
     "test_failed": "Test failed",
     "diagnostics": "Diagnostic details",
     "inherit_priority": "Inherit channel ({{priority}})"
+  },
+  "server_identity": {
+    "label": "Server ID",
+    "previous": "Previous server ID",
+    "copy": "Copy server ID",
+    "copied": "Server ID copied.",
+    "copy_failed": "Select the server ID and copy it manually.",
+    "temporary": "Temporary ID. It changes when the server restarts.",
+    "changed": "The server at this address changed. Management requests are paused. Copy any unsaved edits, then sign out and reconnect."
   }
 }

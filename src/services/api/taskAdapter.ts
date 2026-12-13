@@ -245,7 +245,12 @@ const pendingReads = new Map<string, Set<PendingRead>>();
 export const sameTaskConnection = (
   a: ApiClientConnectionSnapshot,
   b: ApiClientConnectionSnapshot
-) => a.apiBase === b.apiBase && a.managementKey === b.managementKey && a.timeout === b.timeout;
+) =>
+  a.apiBase === b.apiBase &&
+  a.managementKey === b.managementKey &&
+  a.timeout === b.timeout &&
+  a.generation === b.generation &&
+  (a.serverId === b.serverId || (a.generation !== undefined && (!a.serverId || !b.serverId)));
 
 // A GET started before a cancellation can still return a running snapshot.
 export function invalidateTaskReads(path: string, connection: ApiClientConnectionSnapshot) {

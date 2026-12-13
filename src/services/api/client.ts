@@ -12,11 +12,21 @@ import {
   VERSION_HEADER_KEYS,
 } from '@/utils/constants';
 import { computeApiUrl } from '@/utils/connection';
+import {
+  EXPECTED_SERVER_ID_HEADER,
+  SERVER_ID_HEADER,
+  ServerIdentityBinding,
+  instanceMismatchError,
+  normalizeServerId,
+  staleConnectionError,
+} from './serverIdentity';
 
 export type ApiClientConnectionSnapshot = Readonly<{
   apiBase: string;
   managementKey: string;
   timeout: number;
+  generation?: number;
+  serverId?: string;
 }>;
 
 type ScopedAxiosRequestConfig = AxiosRequestConfig & {
@@ -27,6 +37,9 @@ class ApiClient {
   private instance: AxiosInstance;
   private apiBase: string = '';
   private managementKey: string = '';
+  private generation = 0;
+  private identity = new ServerIdentityBinding();
+  private disconnected = false;
 
   constructor() {
     this.instance = axios.create({
@@ -42,9 +55,16 @@ class ApiClient {
   /**
    * 设置 API 配置
    */
-  setConfig(config: ApiClientConfig): void {
-    this.apiBase = computeApiUrl(config.apiBase, config.managementAccessPath);
+  setConfig(config: ApiClientConfig, session?: { expectedServerId?: string | null }): void {
+    const base = computeApiUrl(config.apiBase, config.managementAccessPath);
+    if (session || base !== this.apiBase || config.managementKey !== this.managementKey) {
+      this.identity.streams.abort();
+      this.generation += 1;
+      this.identity = new ServerIdentityBinding(session?.expectedServerId);
+    }
+    this.apiBase = base;
     this.managementKey = config.managementKey;
+    this.disconnected = false;
 
     if (config.timeout) {
       this.instance.defaults.timeout = config.timeout;
@@ -91,9 +111,71 @@ class ApiClient {
     return null;
   }
 
-  private connectionIsCurrent(connection?: ApiClientConnectionSnapshot): boolean {
-    if (!connection) return true;
-    return connection.apiBase === this.apiBase && connection.managementKey === this.managementKey;
+  disconnect(): void {
+    this.setConfig({ apiBase: '', managementKey: '' }, {});
+    this.disconnected = true;
+  }
+
+  serverIdentity() {
+    return this.identity.snapshot();
+  }
+
+  private connectionIsCurrent(connection: ApiClientConnectionSnapshot): boolean {
+    return (
+      connection.apiBase === this.apiBase &&
+      connection.managementKey === this.managementKey &&
+      (connection.generation === undefined || connection.generation === this.generation)
+    );
+  }
+
+  // A retired credential cannot authorize a queued request, even across an
+  // A -> B -> A switch. Preserve independent, legacy unbound task handles.
+  private checkConnection(connection: ApiClientConnectionSnapshot) {
+    if (this.disconnected) throw staleConnectionError();
+    if (!this.connectionIsCurrent(connection)) {
+      if (
+        connection.apiBase === this.apiBase ||
+        (connection.generation !== undefined && (connection.managementKey || connection.serverId))
+      ) {
+        throw staleConnectionError();
+      }
+      return false;
+    }
+    this.identity.assertUsable();
+    if (connection.serverId && this.serverIdentity().serverId !== connection.serverId) {
+      throw staleConnectionError();
+    }
+    return true;
+  }
+
+  expectedServerId(connection: ApiClientConnectionSnapshot) {
+    return this.checkConnection(connection)
+      ? this.serverIdentity().serverId
+      : normalizeServerId(connection.serverId);
+  }
+
+  streamSignal(connection: ApiClientConnectionSnapshot): AbortSignal | undefined {
+    return this.checkConnection(connection) ? this.identity.streams.signal : undefined;
+  }
+
+  // Axios and the live log stream share the same response checks. Do this
+  // before returning data, advancing an ETag or publishing a build version.
+  verifyResponse(
+    connection: ApiClientConnectionSnapshot,
+    headers: unknown,
+    status: number,
+    data?: unknown,
+    url?: string
+  ): boolean {
+    const header = this.readHeader(headers as Record<string, unknown>, [SERVER_ID_HEADER]);
+    if (!this.checkConnection(connection)) {
+      const id = normalizeServerId(header);
+      if (id && connection.serverId && id !== connection.serverId) throw instanceMismatchError();
+      return false;
+    }
+    const identityEndpoint = url?.split(/[?#]/, 1)[0] === '/server/server-id';
+    this.identity.observe(header, status, data, identityEndpoint);
+    return true;
   }
 
   /**
@@ -104,22 +186,32 @@ class ApiClient {
     this.instance.interceptors.request.use(
       (config) => {
         const scopedConfig = config as ScopedAxiosRequestConfig;
-        const connection = scopedConfig.__apiClientConnection;
-        // 设置 baseURL
-        config.baseURL = connection?.apiBase ?? this.apiBase;
-        config.timeout = connection?.timeout ?? config.timeout;
+        const connection = scopedConfig.__apiClientConnection ?? this.captureConnection();
+        scopedConfig.__apiClientConnection = connection;
+        const expected = this.expectedServerId(connection);
+        const target = (config.url ?? '').trim();
+        if (
+          /^(?:[a-z][a-z\d+.-]*:|[\\/]{2})/i.test(target) ||
+          /(?:^|[\\/])(?:\.|%2e){2}(?:[\\/]|$)/i.test(target.split(/[?#]/, 1)[0])
+        ) {
+          throw staleConnectionError();
+        }
+        config.baseURL = connection.apiBase;
+        config.timeout = connection.timeout;
         if (config.url) {
           // Normalize deprecated Gemini endpoint to the current path.
           config.url = config.url.replace(/\/generative-language-api-key\b/g, '/gemini-api-key');
         }
 
         // 添加认证头
-        const managementKey = connection?.managementKey ?? this.managementKey;
-        if (managementKey) {
-          config.headers.Authorization = `Bearer ${managementKey}`;
+        config.headers.delete('X-Management-Key');
+        if (connection.managementKey) {
+          config.headers.set('Authorization', `Bearer ${connection.managementKey}`, true);
         } else {
-          delete config.headers.Authorization;
+          config.headers.delete('Authorization');
         }
+        if (expected) config.headers.set(EXPECTED_SERVER_ID_HEADER, expected, true);
+        else config.headers.delete(EXPECTED_SERVER_ID_HEADER);
 
         return config;
       },
@@ -130,13 +222,27 @@ class ApiClient {
     this.instance.interceptors.response.use(
       (response) => {
         const connection = (response.config as ScopedAxiosRequestConfig).__apiClientConnection;
+        if (
+          !connection ||
+          !this.verifyResponse(
+            connection,
+            response.headers,
+            response.status,
+            response.data,
+            response.config.url
+          ) ||
+          response.status < 200 ||
+          response.status >= 300
+        ) {
+          return response;
+        }
         const headers = response.headers as Record<string, string | undefined>;
         const version = this.readHeader(headers, VERSION_HEADER_KEYS);
         const commit = this.readHeader(headers, COMMIT_HEADER_KEYS);
         const buildDate = this.readHeader(headers, BUILD_DATE_HEADER_KEYS);
 
         // 触发版本更新事件（后续通过 store 处理）
-        if ((version || commit || buildDate) && this.connectionIsCurrent(connection)) {
+        if (version || commit || buildDate) {
           window.dispatchEvent(
             new CustomEvent('server-version-update', {
               detail: {
@@ -159,6 +265,8 @@ class ApiClient {
     return {
       apiBase: this.apiBase,
       managementKey: this.managementKey,
+      generation: this.generation,
+      serverId: this.serverIdentity().serverId ?? undefined,
       timeout: Number.isFinite(timeout) && timeout > 0 ? timeout : REQUEST_TIMEOUT_MS,
     };
   }
@@ -169,7 +277,13 @@ class ApiClient {
   ): ScopedAxiosRequestConfig {
     return {
       ...(config ?? {}),
-      __apiClientConnection: connection,
+      __apiClientConnection: {
+        ...connection,
+        timeout: config?.timeout ?? connection.timeout,
+        generation:
+          connection.generation ??
+          (this.connectionIsCurrent(connection) ? this.generation : undefined),
+      },
     };
   }
 
@@ -180,7 +294,22 @@ class ApiClient {
     const isRecord = (value: unknown): value is Record<string, unknown> =>
       value !== null && typeof value === 'object';
 
+    if (error instanceof Error && (error.name === 'ApiError' || error.name === 'AbortError'))
+      return error;
     if (axios.isAxiosError(error)) {
+      const config = (error.config ?? error.response?.config) as
+        | ScopedAxiosRequestConfig
+        | undefined;
+      const connection = config?.__apiClientConnection;
+      const current =
+        connection &&
+        this.verifyResponse(
+          connection,
+          error.response?.headers,
+          error.response?.status ?? 0,
+          error.response?.data,
+          config?.url
+        );
       const responseData: unknown = error.response?.data;
       const responseRecord = isRecord(responseData) ? responseData : null;
       const errorValue = responseRecord?.error;
@@ -200,9 +329,7 @@ class ApiClient {
       apiError.data = responseData;
 
       // 401 未授权 - 触发登出事件
-      const connection = (error.config as ScopedAxiosRequestConfig | undefined)
-        ?.__apiClientConnection;
-      if (error.response?.status === 401 && this.connectionIsCurrent(connection)) {
+      if (error.response?.status === 401 && current) {
         window.dispatchEvent(new Event('unauthorized'));
       }
 
@@ -224,7 +351,10 @@ class ApiClient {
    * GET 请求
    */
   async get<T = unknown>(url: string, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.instance.get<T>(url, config);
+    const response = await this.instance.get<T>(
+      url,
+      this.scopedConfig(this.captureConnection(), config)
+    );
     return response.data;
   }
 
@@ -241,7 +371,11 @@ class ApiClient {
    * POST 请求
    */
   async post<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.instance.post<T>(url, data, config);
+    const response = await this.instance.post<T>(
+      url,
+      data,
+      this.scopedConfig(this.captureConnection(), config)
+    );
     return response.data;
   }
 
@@ -259,11 +393,20 @@ class ApiClient {
    * PUT 请求
    */
   async put<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.instance.put<T>(url, data, config);
+    const response = await this.instance.put<T>(
+      url,
+      data,
+      this.scopedConfig(this.captureConnection(), config)
+    );
     return response.data;
   }
 
-  async putAtConnection<T = unknown>(connection: ApiClientConnectionSnapshot, url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
+  async putAtConnection<T = unknown>(
+    connection: ApiClientConnectionSnapshot,
+    url: string,
+    data?: unknown,
+    config?: AxiosRequestConfig
+  ): Promise<T> {
     const response = await this.instance.put<T>(url, data, this.scopedConfig(connection, config));
     return response.data;
   }
@@ -272,7 +415,11 @@ class ApiClient {
    * PATCH 请求
    */
   async patch<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.instance.patch<T>(url, data, config);
+    const response = await this.instance.patch<T>(
+      url,
+      data,
+      this.scopedConfig(this.captureConnection(), config)
+    );
     return response.data;
   }
 
@@ -290,7 +437,10 @@ class ApiClient {
    * DELETE 请求
    */
   async delete<T = unknown>(url: string, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.instance.delete<T>(url, config);
+    const response = await this.instance.delete<T>(
+      url,
+      this.scopedConfig(this.captureConnection(), config)
+    );
     return response.data;
   }
 
@@ -307,7 +457,7 @@ class ApiClient {
    * 获取原始响应（用于下载等场景）
    */
   async getRaw(url: string, config?: AxiosRequestConfig): Promise<AxiosResponse> {
-    return this.instance.get(url, config);
+    return this.instance.get(url, this.scopedConfig(this.captureConnection(), config));
   }
 
   /**
@@ -318,13 +468,17 @@ class ApiClient {
     formData: FormData,
     config?: AxiosRequestConfig
   ): Promise<T> {
-    const response = await this.instance.post<T>(url, formData, {
-      ...config,
-      headers: {
-        ...(config?.headers || {}),
-        'Content-Type': 'multipart/form-data',
-      },
-    });
+    const response = await this.instance.post<T>(
+      url,
+      formData,
+      this.scopedConfig(this.captureConnection(), {
+        ...config,
+        headers: {
+          ...(config?.headers || {}),
+          'Content-Type': 'multipart/form-data',
+        },
+      })
+    );
     return response.data;
   }
 
@@ -339,7 +493,7 @@ class ApiClient {
   }
 
   async requestRaw(config: AxiosRequestConfig): Promise<AxiosResponse> {
-    return this.instance.request(config);
+    return this.instance.request(this.scopedConfig(this.captureConnection(), config));
   }
 }
 

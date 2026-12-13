@@ -1,0 +1,39 @@
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+
+  [role='alert'] {
+    flex-basis: 100%;
+    color: var(--warning-text);
+  }
+}
+
+.value {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+
+  code {
+    font-size: 13px;
+    color: var(--text-primary);
+    user-select: all;
+    overflow-wrap: anywhere;
+  }
+
+  button {
+    flex: none;
+    svg {
+      display: block;
+    }
+  }
+}

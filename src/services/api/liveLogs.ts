@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { EXPECTED_SERVER_ID_HEADER } from './serverIdentity';
 
 export type LiveLogEvent = {
   cursor: number;
@@ -161,15 +162,27 @@ export const streamLiveLogs = async (
 
   const url = new URL(`${connection.apiBase.replace(/\/+$/, '')}/logs/stream`);
   appendQuery(url, query);
+  const expected = apiClient.expectedServerId(connection);
+  const sessionSignal = apiClient.streamSignal(connection);
+  const streamSignal = sessionSignal ? AbortSignal.any([signal, sessionSignal]) : signal;
   const response = await fetch(url, {
     method: 'GET',
     headers: {
       Accept: 'text/event-stream',
+      ...(expected ? { [EXPECTED_SERVER_ID_HEADER]: expected } : {}),
       ...(connection.managementKey ? { Authorization: `Bearer ${connection.managementKey}` } : {}),
     },
     cache: 'no-store',
-    signal,
+    redirect: 'error',
+    signal: streamSignal,
   });
+  try {
+    apiClient.verifyResponse(connection, response.headers, response.status);
+    streamSignal.throwIfAborted();
+  } catch (error) {
+    await response.body?.cancel().catch(() => {});
+    throw error;
+  }
   if (!response.ok) {
     let message = `Live logs request failed with HTTP ${response.status}`;
     try {
@@ -178,29 +191,43 @@ export const streamLiveLogs = async (
     } catch {
       // Keep the bounded status-only error when the response is not JSON.
     }
+    apiClient.verifyResponse(connection, response.headers, response.status, { error: message });
     throw streamError(message, response.status);
   }
   if (!response.body) throw streamError('Live logs response has no stream body', response.status);
-  callbacks.onOpen?.();
-
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   const consume = (block: string) => {
+    streamSignal.throwIfAborted();
     const parsed = parseSseMessage(block);
     if (!parsed?.data) return;
     if (parsed.event === 'log') callbacks.onEvent(JSON.parse(parsed.data) as LiveLogEvent);
     if (parsed.event === 'gap') callbacks.onGap(JSON.parse(parsed.data) as LiveLogGap);
   };
 
-  while (true) {
-    const { value, done } = await reader.read();
-    buffer += decoder.decode(value, { stream: !done });
-    const normalized = buffer.replace(/\r\n/g, '\n');
-    const blocks = normalized.split('\n\n');
-    buffer = blocks.pop() ?? '';
-    blocks.forEach(consume);
-    if (done) break;
+  // A session can change even while a read is pending or while onEvent is
+  // processing the first item in a batch.
+  const cancelRead = () => {
+    void reader.cancel().catch(() => {});
+  };
+  streamSignal.addEventListener('abort', cancelRead, { once: true });
+  try {
+    callbacks.onOpen?.();
+    while (true) {
+      streamSignal.throwIfAborted();
+      const { value, done } = await reader.read();
+      streamSignal.throwIfAborted();
+      buffer += decoder.decode(value, { stream: !done });
+      const normalized = buffer.replace(/\r\n/g, '\n');
+      const blocks = normalized.split('\n\n');
+      buffer = blocks.pop() ?? '';
+      blocks.forEach(consume);
+      if (done) break;
+    }
+    if (buffer.trim()) consume(buffer);
+  } finally {
+    streamSignal.removeEventListener('abort', cancelRead);
+    reader.releaseLock();
   }
-  if (buffer.trim()) consume(buffer);
 };
