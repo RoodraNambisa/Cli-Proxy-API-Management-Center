@@ -67,51 +67,54 @@ const open = async () => {
 };
 
 describe('Codex renewal details', () => {
-  it('shows each timestamp, failure and independent recovery signal without leaking unrelated metadata', () => {
-    const data: AuthFileItem = {
-      ...file,
-      requires_sign_in: false,
-      renewal_state: 'retry_scheduled',
-      recovery_stage: 'quota_blocked',
-      access_token_expires_at: '2026-12-15T05:10:00.123456789Z',
-      renewal_verified_at: '2026-12-11T00:00:00Z',
-      last_refresh: '2026-12-12T00:00:00Z',
-      next_refresh_after: '2026-12-13T02:00:00Z',
-      refresh_error: {
-        code: 'refresh_pre_send',
-        message: 'Connection failed',
-        stage: 'transport',
-        http_status: 503,
-      },
-      adopted: true,
-      inference_verified: true,
-      renewal_verified: false,
-      metadata: { access_token: 'fixture-sensitive' },
-    };
-    render(
-      <CodexRenewal file={data} actions={{ open: vi.fn(), refresh: vi.fn(), disabled: false }} />
-    );
-    expect(screen.queryByRole('button', { name: t('reauthorize') })).toBeNull();
-    fireEvent.click(screen.getByText(t('title')));
-    for (const [key, date] of [
-      ['expires', '2026-12-15T05:10:00.123Z'],
-      ['last_renewal', '2026-12-11T00:00:00.000Z'],
-      ['last_refresh', '2026-12-12T00:00:00.000Z'],
-      ['refresh_after', '2026-12-13T02:00:00.000Z'],
-    ])
-      expect(valueFor(key).querySelector('time')?.dateTime).toBe(date);
-    expect(screen.getByText(t('retry_scheduled'))).toBeTruthy();
-    expect(valueFor('stage').textContent).toBe(t('quota_blocked'));
-    expect(screen.getByText('Connection failed')).toBeTruthy();
-    expect(screen.getByText(/HTTP 503.*refresh_pre_send.*transport/)).toBeTruthy();
-    const evidence = screen.getAllByRole('listitem');
-    expect(evidence.map((item) => item.getAttribute('data-confirmed'))).toEqual([
-      'true',
-      'true',
-      'false',
-    ]);
-    expect(document.body.innerHTML).not.toContain('fixture-sensitive');
-  });
+  it.each([false, true])(
+    'keeps the last renewal and a retry visible together (verified=%s)',
+    (verified) => {
+      const data: AuthFileItem = {
+        ...file,
+        requires_sign_in: false,
+        renewal_state: 'retry_scheduled',
+        recovery_stage: 'quota_blocked',
+        access_token_expires_at: '2026-12-15T05:10:00.123456789Z',
+        renewal_verified_at: '2026-12-11T00:00:00Z',
+        last_refresh: '2026-12-12T00:00:00Z',
+        next_refresh_after: '2026-12-13T02:00:00Z',
+        refresh_error: {
+          code: 'refresh_pre_send',
+          message: 'Connection failed',
+          stage: 'transport',
+          http_status: 503,
+        },
+        adopted: true,
+        inference_verified: true,
+        renewal_verified: verified,
+        metadata: { access_token: 'fixture-sensitive' },
+      };
+      render(
+        <CodexRenewal file={data} actions={{ open: vi.fn(), refresh: vi.fn(), disabled: false }} />
+      );
+      expect(screen.queryByRole('button', { name: t('reauthorize') })).toBeNull();
+      fireEvent.click(screen.getByText(t('title')));
+      for (const [key, date] of [
+        ['expires', '2026-12-15T05:10:00.123Z'],
+        ['last_renewal', '2026-12-11T00:00:00.000Z'],
+        ['last_refresh', '2026-12-12T00:00:00.000Z'],
+        ['refresh_after', '2026-12-13T02:00:00.000Z'],
+      ])
+        expect(valueFor(key).querySelector('time')?.dateTime).toBe(date);
+      expect(screen.getByText(t('retry_scheduled'))).toBeTruthy();
+      expect(valueFor('stage').textContent).toBe(t('quota_blocked'));
+      expect(screen.getByText('Connection failed')).toBeTruthy();
+      expect(screen.getByText(/HTTP 503.*refresh_pre_send.*transport/)).toBeTruthy();
+      const evidence = screen.getAllByRole('listitem');
+      expect(evidence.map((item) => item.getAttribute('data-confirmed'))).toEqual([
+        'true',
+        'true',
+        String(verified),
+      ]);
+      expect(document.body.innerHTML).not.toContain('fixture-sensitive');
+    }
+  );
 
   it('does not promote a legacy last_refresh time to a genuine renewal or guess missing fields', () => {
     render(
