@@ -23,12 +23,18 @@ Press `Cmd K` or `Ctrl K` from the console. Use the arrow keys, Enter and Escape
 | Inspect credential activity | Search for `API channel` or `auth files`. Expand a row for details or use the pencil to edit it. List and card views are available. |
 | Verify a saved model policy | In the credential or channel editor, enter the upstream model ID. The preview shows the expected value and policy source without generating a response. |
 | Check limits | Search for `API Key` or `concurrency`. Key searches stay local and the live panel polls the current page only. |
+| Check remaining quota | Open **Credentials**. Each row and card has a status switch. Expand a credential for quota observations and reset times. |
+| Set the number of credentials to try per round | Search for `max-retry-credentials`. A blank priority override inherits the global value. Zero allows all available credentials in that priority. |
 | Review usage | Choose a window for live traffic independently of the history range. Inspect request details, models, credentials, failures and costs. |
 | Manage providers and maintenance | Use the provider and OAuth pages for connections. System information includes version checks, storage and maintenance tasks. The logs page appears when file or live logging is enabled. |
 
 The form and YAML editor share a draft. Review the masked diff before saving. For a client key, use **Save limits** for concurrency, RPM and queue changes. Pending limits survive filters, pagination and section changes. Access changes save immediately. Save any manual source edits before updating key settings separately. On a version conflict, choose **Compare YAML** to review the server and draft in a read-only diff. Keep a copy of any edits before reloading. For servers without strong ETags, a final read narrows the race between review and submission. Atomic protection requires conditional writes on the server.
 
-Credential rows use the selected date range. Expand a row to fetch all-time model totals and their reported input, output, cached and other token counts.
+The credentials page uses the latest available observations and manual quota checks. A dash means no data, zero means exhausted, and a crossed-out value is stale. Opening the page does not start upstream quota checks. Select a row with the checkbox or change its enabled state with the switch. Enable a disabled parent channel before enabling a child.
+
+In **Usage**, refreshing request details keeps the filters and returns to the first page with a new time window. With an updated server, subsequent pages exclude requests that finished after page one. Refresh to include them.
+
+Usage by credential follows the selected date range. Expand a row to fetch all-time model totals and their reported input, output, cached and other token counts.
 
 Historical collection and persistence are independent. Live counters and queues reset on process restart. Supported instances store model prices through `/usage/prices`.
 
