@@ -16,7 +16,12 @@ import { STATE_STRATEGY_KEYS } from '@/utils/codexStateStrategy';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import { readTLSTrustAnchors, supportsTLSTrustAnchors, TLS_TRUST_ANCHORS_KEY } from '@/features/chatgptWeb/tlsTrustAnchors';
 import { requireRoutingCredentialSupport } from './routingCredentials';
-import { parseConfigHead, parseConfigStream, requirePersistedConfig, splitConfigStream } from '@/features/config/document/stream';
+import {
+  parseConfigHead,
+  parseConfigStream,
+  requirePersistedConfig,
+  splitConfigStream,
+} from '@/features/config/document/stream';
 import i18n from '@/i18n';
 import { AUTH_IMAGE_PRIORITY_CAPABILITY } from '@/utils/authModelExclusions';
 
@@ -28,11 +33,12 @@ function decodeYaml(data: unknown): { text: string; encoding: ConfigYamlEncoding
   if (typeof data === 'string') return { text: data, encoding: 'utf-8' };
   if (!(data instanceof ArrayBuffer)) throw new Error(i18n.t('yaml_documents.encoding'));
   const bytes = new Uint8Array(data);
-  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe
-    ? 'utf-16le'
-    : bytes[0] === 0xfe && bytes[1] === 0xff
-      ? 'utf-16be'
-      : 'utf-8';
+  const encoding =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? 'utf-16le'
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? 'utf-16be'
+        : 'utf-8';
   try {
     const text = new TextDecoder(encoding, { fatal: true, ignoreBOM: true }).decode(bytes);
     return { text, encoding };
@@ -46,7 +52,8 @@ function encodeYaml(content: string, encoding: ConfigYamlEncoding) {
   const text = content.startsWith('\uFEFF') ? content : '\uFEFF' + content;
   const buffer = new ArrayBuffer(text.length * 2);
   const view = new DataView(buffer);
-  for (let i = 0; i < text.length; i++) view.setUint16(i * 2, text.charCodeAt(i), encoding === 'utf-16le');
+  for (let i = 0; i < text.length; i++)
+    view.setUint16(i * 2, text.charCodeAt(i), encoding === 'utf-16le');
   return buffer;
 }
 
@@ -87,7 +94,9 @@ export async function requireYamlDocumentSupport(
   signal?.throwIfAborted();
   let config: Record<string, unknown> | undefined;
   try {
-    config = await apiClient.getAtConnection<Record<string, unknown>>(connection, '/config', { signal });
+    config = await apiClient.getAtConnection<Record<string, unknown>>(connection, '/config', {
+      signal,
+    });
   } catch (error) {
     if (![404, 405, 501].includes((error as { status?: number })?.status ?? 0)) throw error;
   }
@@ -145,7 +154,11 @@ export const configFileApi = {
     signal?: AbortSignal,
     onVersion?: (etag: string | undefined, encoding?: ConfigYamlEncoding) => void
   ): Promise<string> {
-    const request = { responseType: 'arraybuffer' as const, headers: { Accept: 'application/yaml, text/yaml, text/plain' }, signal };
+    const request = {
+      responseType: 'arraybuffer' as const,
+      headers: { Accept: 'application/yaml, text/yaml, text/plain' },
+      signal,
+    };
     const response = connection
       ? await apiClient.requestRawAtConnection(connection, { ...request, method: 'GET', url: '/config.yaml' })
       : await apiClient.getRaw('/config.yaml', request);
@@ -154,15 +167,18 @@ export const configFileApi = {
     return text;
   },
 
-  async saveConfigYaml(content: string, options: {
-    previousContent?: string;
-    encoding?: ConfigYamlEncoding;
-    // Exact server text for a final check on connections without a strong ETag.
-    expectedContent?: string;
-    version?: ConfigWriteVersion;
-    connection?: ApiClientConnectionSnapshot;
-    signal?: AbortSignal;
-  } = {}): Promise<ConfigYamlSaveResult | void> {
+  async saveConfigYaml(
+    content: string,
+    options: {
+      previousContent?: string;
+      encoding?: ConfigYamlEncoding;
+      // Exact server text for a final check on connections without a strong ETag.
+      expectedContent?: string;
+      version?: ConfigWriteVersion;
+      connection?: ApiClientConnectionSnapshot;
+      signal?: AbortSignal;
+    } = {}
+  ): Promise<ConfigYamlSaveResult | void> {
     const {
       previousContent,
       encoding = 'utf-8',
@@ -179,8 +195,11 @@ export const configFileApi = {
         : previousContent === content
           ? current
           : readPreviousYaml(previousContent);
-    const needsDocuments = current.multiple || previous?.multiple ||
-      (expectedContent !== undefined && expectedContent !== previousContent &&
+    const needsDocuments =
+      current.multiple ||
+      previous?.multiple ||
+      (expectedContent !== undefined &&
+        expectedContent !== previousContent &&
         splitConfigStream(expectedContent).multiple);
     const { root, merged } = current;
     const codexChannels = merged?.['codex-api-key'];
@@ -524,10 +543,14 @@ export const configFileApi = {
     if (!version && suppliedConnection && expectedContent !== undefined) {
       let etag: string | undefined;
       let latestEncoding: ConfigYamlEncoding = 'utf-8';
-      const latest = await configFileApi.fetchConfigYaml(suppliedConnection, signal, (tag, codec) => {
-        etag = tag;
-        latestEncoding = codec ?? 'utf-8';
-      });
+      const latest = await configFileApi.fetchConfigYaml(
+        suppliedConnection,
+        signal,
+        (tag, codec) => {
+          etag = tag;
+          latestEncoding = codec ?? 'utf-8';
+        }
+      );
       ensureWritable();
       if (etag !== undefined || latest !== expectedContent || latestEncoding !== encoding) {
         throw Object.assign(new Error('Config changed'), { status: 412 });
