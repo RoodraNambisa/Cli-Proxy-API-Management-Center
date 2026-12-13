@@ -3,7 +3,10 @@ import {
   Composer,
   Parser,
   isAlias,
+  isMap,
+  isNode,
   isScalar,
+  isSeq,
   parseDocument,
   visit,
   type Alias,
@@ -42,8 +45,7 @@ export function splitConfigStream(source: string) {
   return { first: source, tail: '', multiple: false };
 }
 
-type HeadOptions = Pick<ParseOptions, 'intAsBigInt' | 'uniqueKeys'> &
-  Pick<SchemaOptions, 'customTags'>;
+type HeadOptions = Pick<ParseOptions, 'intAsBigInt'> & Pick<SchemaOptions, 'customTags'>;
 
 function invalidYaml(source: string, document: number, offset: number, code: string): never {
   // Parser messages can include credentials or entire lines of the file.
@@ -55,6 +57,17 @@ function invalidYaml(source: string, document: number, offset: number, code: str
     last = i;
   }
   const column = prefix.length - last;
+  if (code === 'UNSUPPORTED_VERSION') {
+    const fallback =
+      'Unsupported YAML version in document ' +
+      document +
+      ', line ' +
+      line +
+      '. Use %YAML 1.1 or omit the version directive.';
+    throw new Error(
+      i18n.t('yaml_documents.version', { document, line, defaultValue: fallback }) || fallback
+    );
+  }
   const fallback = `Invalid YAML in document ${document}, line ${line}, column ${column} (${code}).`;
   throw new Error(
     i18n.t('yaml_documents.invalid', { document, line, column, code, defaultValue: fallback }) ||
@@ -68,10 +81,22 @@ function validateDocument(
   index: number,
   start: number,
   hasAliases: boolean,
-  checkKeys: boolean
+  checkVersion = true
 ) {
   const error = doc.errors[0];
   if (error) invalidYaml(source, index, start + error.pos[0], error.code);
+  // yaml.v3 accepts an explicit 1.1 directive only. Keep the privacy
+  // scanner able to mask rejected input without displaying a parser error.
+  const version = doc.directives.yaml;
+  if (checkVersion && version.explicit && version.version !== '1.1') {
+    const offset = start + doc.range[0];
+    invalidYaml(
+      source,
+      index,
+      Math.max(start, source.lastIndexOf('%YAML', offset)),
+      'UNSUPPORTED_VERSION'
+    );
+  }
   const aliases = new Map<Alias, Node>();
   let aliasOffset: number | undefined;
   if (hasAliases) {
@@ -90,29 +115,63 @@ function validateDocument(
       },
     });
   }
-  // The default duplicate check scans all preceding entries for each key.
-  // A set keeps large maps linear and resolves aliased keys as well.
-  if (checkKeys || aliases.size) {
-    visit(doc, {
-      Map(_, node) {
-        if (node.items.length < 2) return;
-        const seen = new Set<unknown>();
-        for (const { key } of node.items) {
-          const actual = isAlias(key) ? aliases.get(key) : key;
-          if (!isScalar(actual)) continue;
-          const value =
-            typeof actual.value === 'bigint' && Number.isSafeInteger(Number(actual.value))
-              ? Number(actual.value)
-              : actual.value;
-          if (seen.has(value)) {
-            const offset = (isAlias(key) ? key : actual).range?.[0] ?? doc.range[0];
-            invalidYaml(source, index, start + offset, 'DUPLICATE_KEY');
-          }
-          seen.add(value);
+  // yaml.v3 compares decoded physical key text, not JS numeric values.
+  // This also avoids the parser's quadratic scan of preceding entries.
+  const resolve = (node: unknown) => (isAlias(node) ? aliases.get(node) : node);
+  visit(doc, {
+    Map(_, node) {
+      const seen = new Set<string>();
+      for (const { key, value } of node.items) {
+        const actual = resolve(key);
+        const offset =
+          start + ((isNode(key) ? key.range?.[0] : undefined) ?? node.range?.[0] ?? doc.range[0]);
+        if (!isScalar(actual)) invalidYaml(source, index, offset, 'INVALID_KEY');
+        const text =
+          actual.tag === 'tag:yaml.org,2002:binary' && actual.value instanceof Uint8Array
+            ? new TextDecoder().decode(actual.value)
+            : (actual.source ?? String(actual.value));
+        if (seen.has(text)) invalidYaml(source, index, offset, 'DUPLICATE_KEY');
+        seen.add(text);
+        if (text !== '<<' || !isScalar(key)) continue;
+        const merge = key.tag ? key.tag === 'tag:yaml.org,2002:merge' : key.type === 'PLAIN';
+        if (!merge) continue;
+        const valid = isSeq(value)
+          ? value.items.every((item) => isMap(resolve(item)))
+          : isMap(resolve(value));
+        if (!valid) invalidYaml(source, index, offset, 'INVALID_MERGE');
+      }
+    },
+    Scalar(_, node) {
+      if (!node.tag || !node.tag.startsWith('tag:yaml.org,2002:')) return;
+      const value = node.source ?? '';
+      // Unresolved standard tags are warnings in yaml-js, but a decoding
+      // error in the service. Leave opaque application tags alone.
+      let invalid = false;
+      switch (node.tag.slice('tag:yaml.org,2002:'.length)) {
+        case 'int':
+          invalid =
+            typeof node.value === 'string' &&
+            !/^[-+]?(?:0x[\da-f]+|0b[01]+|0o[0-7]+|\d+)$/i.test(value.replace(/_/g, ''));
+          break;
+        case 'float':
+          invalid =
+            typeof node.value === 'string' &&
+            !/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(value.replace(/_/g, ''));
+          break;
+        case 'bool':
+        case 'null':
+          invalid = typeof node.value === 'string';
+          break;
+        case 'binary': {
+          const compact = value.replace(/[\r\n]/g, '');
+          invalid = compact.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(compact);
+          break;
         }
-      },
-    });
-  }
+      }
+      if (invalid)
+        invalidYaml(source, index, start + (node.range?.[0] ?? doc.range[0]), 'INVALID_TAG');
+    },
+  });
   if (aliasOffset !== undefined) {
     try {
       // Apply the library's expansion limits without coercing arbitrary map keys.
@@ -130,6 +189,10 @@ export function visitYamlDocuments(
   inspect?: (doc: Document.Parsed, aliases: ReadonlyMap<Alias, Node>) => void
 ) {
   const view = yamlParserView(source.slice(start));
+  if (!inspect && view.includes('\uFEFF')) {
+    const boundary = /\n\uFEFF(?=---(?:[ \t\r\n]|$))/.exec(view);
+    if (boundary) invalidYaml(source, 2, start + boundary.index + 1, 'UNEXPECTED_BOM');
+  }
   // An initial "..." completes an empty placeholder for the already parsed
   // head. Parsing it also checks for illegal content on the end marker line.
   let index = start === 0 || view.startsWith('...') ? 0 : 1;
@@ -157,7 +220,7 @@ export function visitYamlDocuments(
       ++index,
       start,
       view.slice(from, to).includes('*'),
-      true
+      !inspect
     );
     inspect?.(doc, aliases);
   }
@@ -167,15 +230,26 @@ export function visitYamlDocuments(
 
 export function parseConfigHead(source: string, options: HeadOptions = {}) {
   const parts = splitConfigStream(source);
-  const large = parts.first.length > 32768;
   const doc = parseDocument(yamlParserView(parts.first), {
     prettyErrors: false,
     logLevel: 'error',
     ...options,
-    uniqueKeys: large ? false : options.uniqueKeys,
+    uniqueKeys: false,
   });
-  validateDocument(doc, source, 1, 0, parts.first.includes('*'), large);
+  validateDocument(doc, source, 1, 0, parts.first.includes('*'));
   return { ...parts, doc };
+}
+
+// An empty document is useful as an editing surface, but it cannot be a
+// successful server snapshot. The first persisted document must be a map.
+export function requirePersistedConfig(doc: Document) {
+  if (!isMap(doc.contents)) {
+    throw new Error(
+      i18n.t('settings_hub.invalid_document', {
+        defaultValue: 'Expected a YAML configuration mapping.',
+      }) || 'Expected a YAML configuration mapping.'
+    );
+  }
 }
 
 export function parseConfigStream(source: string, options: HeadOptions = {}) {
@@ -202,13 +276,21 @@ const editableOptions: HeadOptions = {
         stringify(node, ctx, onComment, onChompKeep) {
           if (node.type === 'PLAIN' && node.source) {
             const raw = node.source;
-            if (
-              (typeof node.value === 'bigint' &&
-                /^(?:[-+]?\d+|0x[\da-f]+|0o[0-7]+)$/i.test(raw) &&
-                BigInt(raw) === node.value) ||
-              (typeof node.value === 'number' && Object.is(Number(raw), node.value))
-            )
+            const digits = raw.replace(/_/g, '');
+            if (typeof node.value === 'bigint') {
+              const sign = digits.startsWith('-') ? -1n : 1n;
+              let magnitude = digits.replace(/^[-+]/, '');
+              // An explicit YAML 1.1 document can use legacy octal spelling.
+              if (node.format === 'OCT' && /^0[0-7]+$/.test(magnitude))
+                magnitude = '0o' + magnitude.slice(1);
+              if (
+                /^(?:\d+|0x[\da-f]+|0o[0-7]+|0b[01]+)$/i.test(magnitude) &&
+                BigInt(magnitude) * sign === node.value
+              )
+                return raw;
+            } else if (typeof node.value === 'number' && Object.is(Number(digits), node.value)) {
               return raw;
+            }
           }
           return stringify(node, ctx, onComment, onChompKeep);
         },

@@ -283,12 +283,17 @@ describe('management instance binding', () => {
   });
 });
 
-it.each(['text', 'arraybuffer'])(
+it.each(['text', 'arraybuffer', 'blob'] as const)(
   'detects a stripped-header conflict on %s responses',
   async (type) => {
     await apiClient.get('/config');
     const body = JSON.stringify({ error: SERVER_ID_MISMATCH });
-    const data = type === 'text' ? body : new TextEncoder().encode(body).buffer;
+    const data =
+      type === 'text'
+        ? body
+        : type === 'blob'
+          ? new Blob([body], { type: 'application/json' })
+          : new TextEncoder().encode(body).buffer;
     adapter.mockImplementationOnce(async (config) => {
       throw new AxiosError(
         'fixture',
@@ -298,9 +303,9 @@ it.each(['text', 'arraybuffer'])(
         response(config, undefined, data, 409)
       );
     });
-    await expect(
-      apiClient.getRaw('/config.yaml', { responseType: type === 'text' ? 'text' : 'arraybuffer' })
-    ).rejects.toMatchObject(mismatch);
+    await expect(apiClient.getRaw('/config.yaml', { responseType: type })).rejects.toMatchObject(
+      mismatch
+    );
     expect(apiClient.serverIdentity().mismatch).toBe(true);
   }
 );
@@ -339,4 +344,50 @@ it('does not leak the rest of a live log batch after switching sessions in onEve
     streamLiveLogs({}, { onEvent, onGap: vi.fn() }, new AbortController().signal)
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(onEvent).toHaveBeenCalledOnce();
+});
+
+it('does not quarantine a new login when an old download conflict finishes decoding', async () => {
+  await apiClient.get('/config');
+  const reading = gate(),
+    finish = gate();
+  const blob = new Blob(['{}']);
+  Object.defineProperty(blob, 'text', {
+    value: async () => {
+      reading.release();
+      await finish.pending;
+      return JSON.stringify({ error: SERVER_ID_MISMATCH });
+    },
+  });
+  adapter.mockImplementationOnce(async (config) => {
+    throw new AxiosError('fixture', undefined, config, {}, response(config, undefined, blob, 409));
+  });
+  const download = apiClient.getRaw('/auth-files/download', { responseType: 'blob' });
+  await reading.pending;
+  apiClient.setConfig(other, { expectedServerId: B });
+  finish.release();
+  await expect(download).rejects.toMatchObject({ name: 'AbortError' });
+  expect(apiClient.serverIdentity()).toMatchObject({ serverId: B, mismatch: false });
+});
+
+it('does not open large error downloads or classify an ordinary 409 as an instance change', async () => {
+  await apiClient.get('/config');
+  const large = new Blob(['x'.repeat(4097)]);
+  const text = vi.fn();
+  Object.defineProperty(large, 'text', { value: text });
+  for (const blob of [large, new Blob(['{"error":"config_changed"}'])]) {
+    adapter.mockImplementationOnce(async (config) => {
+      throw new AxiosError(
+        'fixture',
+        undefined,
+        config,
+        {},
+        response(config, undefined, blob, 409)
+      );
+    });
+    await expect(
+      apiClient.getRaw('/auth-files/download', { responseType: 'blob' })
+    ).rejects.toMatchObject({ status: 409, data: blob });
+    expect(apiClient.serverIdentity().mismatch).toBe(false);
+  }
+  expect(text).not.toHaveBeenCalled();
 });

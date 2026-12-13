@@ -232,16 +232,9 @@ export function AuthFilesPage() {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
+  // A build header may appear late or change without retiring an OAuth state.
   const connectionGenerationKey = useAuthStore((state) =>
-    JSON.stringify([
-      state.apiBase,
-      state.managementAccessPath,
-      state.connectionStatus,
-      state.serverVersion,
-      state.serverCommit,
-      state.serverBuildDate,
-      state.connectionGeneration ?? 0,
-    ])
+    JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration ?? 0])
   );
   const setCodexQuota = useQuotaStore((state) => state.setCodexQuota);
   const resolvedTheme: ResolvedTheme = useThemeStore((state) => state.resolvedTheme);
@@ -252,6 +245,11 @@ export function AuthFilesPage() {
   const isCurrentLayer = pageTransitionLayer ? pageTransitionLayer.status === 'current' : true;
   const navigate = useNavigate();
   const serverIdMismatch = useAuthStore((state) => state.serverIdMismatch);
+  const [renewalCheck, setRenewalCheck] = useState<{
+    scope: string;
+    order: number;
+    names: Set<string>;
+  }>();
   const [reauthorization, setReauthorization] = useState<{ file: AuthFileItem; scope: string }>();
   const [targetCredential, setTargetCredential] = useState<AuthFileItem | null>(null);
   const [viewMode, setViewMode] = useState<'diagram' | 'list'>('list');
@@ -494,6 +492,7 @@ export function AuthFilesPage() {
 
   useEffect(() => {
     setSelectionDetails([]);
+    setRenewalCheck(undefined);
     setReauthorization(undefined);
     setSelectingFiltered(false);
     setTargetCredential(null);
@@ -978,6 +977,26 @@ export function AuthFilesPage() {
   };
 
   const refreshRenewal = () => loadFiles({ background: true, reportErrorToCaller: true });
+  // A terminal OAuth result can precede the list refresh. Keep stale rows
+  // guarded even after closing the dialog, until a newer list replaces them.
+  const staleRenewals =
+    renewalCheck?.scope === connectionGenerationKey && renewalCheck.order === filesSnapshotOrder
+      ? renewalCheck.names
+      : undefined;
+  const refreshAfterAuthorization = () => {
+    if (reauthorization && filesLoadedAtMs) {
+      const name = reauthorization.file.name;
+      setRenewalCheck((previous) => {
+        const names =
+          previous?.scope === connectionGenerationKey && previous.order === filesSnapshotOrder
+            ? new Set(previous.names)
+            : new Set<string>();
+        names.add(name);
+        return { scope: connectionGenerationKey, order: filesSnapshotOrder, names };
+      });
+    }
+    return refreshRenewal();
+  };
   const getCodexRenewalActions = (file: AuthFileItem) => {
     const disabled =
       disableControls ||
@@ -986,6 +1005,7 @@ export function AuthFilesPage() {
       loading ||
       queryPending ||
       !!error ||
+      !!staleRenewals?.has(file.name) ||
       deleting === file.name ||
       !!statusUpdating[file.name] ||
       codexIdentityConversion.active ||
@@ -1207,6 +1227,23 @@ export function AuthFilesPage() {
         }
       >
         {error && <div className={styles.errorBox}>{error}</div>}
+        {!reauthorization &&
+          staleRenewals &&
+          files.some((file) => staleRenewals.has(file.name)) && (
+            <div role="alert" className={styles.errorBox}>
+              {t('codex_renewal.stale', {
+                defaultValue: 'Refresh the credential list to confirm the authorization result.',
+              })}{' '}
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={disableControls || serverIdMismatch || loading || queryPending}
+                onClick={() => void loadFiles({ reportErrorToCaller: true }).catch(() => {})}
+              >
+                {t('codex_renewal.refresh')}
+              </Button>
+            </div>
+          )}
 
         {showCodexPlanRefreshPanel && codexPlanRefreshTask && (
           <div className={styles.codexPlanRefreshPanel}>
@@ -1402,7 +1439,7 @@ export function AuthFilesPage() {
               !!currentTarget.disabled === !!reauthorization.file.disabled &&
               !getCodexRenewalActions(currentTarget).disabled
             }
-            onRefresh={refreshRenewal}
+            onRefresh={refreshAfterAuthorization}
             onClose={() => setReauthorization(undefined)}
           />
         )}

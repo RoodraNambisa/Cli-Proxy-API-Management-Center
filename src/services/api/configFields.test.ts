@@ -39,6 +39,9 @@ const active = {
 const other = { apiBase: 'https://other.invalid', managementKey: 'another-fictional-key' };
 const strategy = ['routing', 'strategy'];
 const url = '/config/routing/strategy';
+// Synthetic validators supplied by these protocol tests are external to a
+// field read, so they must travel with their originating connection.
+const pinned = () => ({ connection: apiClient.captureConnection() });
 const capability = { [CONFIG_FIELDS_CAPABILITY]: true };
 const ok = { status: 'ok', applied: true };
 const missing = {
@@ -131,7 +134,7 @@ describe('conditional configuration fields', () => {
     0.25,
     null,
   ])('transmits the bare JSON value %j without coercion', async (value) => {
-    await fields.put(strategy, value, '"current"');
+    await fields.put(strategy, value, '"current"', pinned());
     expect(writes()[0].data).toBe(JSON.stringify(value));
     expect(JSON.parse(writes()[0].data)).toEqual(value);
   });
@@ -192,7 +195,7 @@ describe('conditional configuration fields', () => {
     adapter.mockImplementationOnce(async (config) =>
       reply(config, { status: 'ok', applied: false, restart_required: true }, '"v,2"')
     );
-    const result = await fields.patch(['routing'], { strategy: 'fill-first' }, '"v1"');
+    const result = await fields.patch(['routing'], { strategy: 'fill-first' }, '"v1"', pinned());
     expect(result.restartRequired).toBe(true);
     const next = await fields.patchRoot({ 'request-retry': 0, debug: false }, result.etag);
     await fields.put(['routing', 'priority-overrides'], [{ priority: 0 }], next.etag);
@@ -309,20 +312,21 @@ describe('validation and server compatibility', () => {
     ).rejects.toMatchObject(forbidden);
     await expect(fields.patchRoot({ 'proxy-pools': [] }, '"v"')).rejects.toMatchObject(forbidden);
     expect(adapter).not.toHaveBeenCalled();
-    await fields.patch(['remote-management'], { 'live-logs': { enabled: true } }, '"v"');
+    await fields.patch(['remote-management'], { 'live-logs': { enabled: true } }, '"v"', pinned());
     await fields.patchRoot(
       { 'remote-management': { diagnostics: { 'detail-level': 'safe' } } },
-      '"v"'
+      '"v"',
+      pinned()
     );
     expect(writes()).toHaveLength(2);
   });
 
   it('preserves literal dots, segment limits and legacy-alias-like dynamic keys', async () => {
     const path = ['usage-pricing', 'models', 'generative-language-api-key.v2', 'input-per-million'];
-    await fields.put(path, 7, '"tag"');
+    await fields.put(path, 7, '"tag"', pinned());
     expect(decodeURIComponent(writes()[0].url!)).toBe('/config/' + path.join('/'));
-    await fields.put(['x'.repeat(512)], 0, '"old"');
-    await fields.patch(Array(64).fill('x'), 0, '"old"');
+    await fields.put(['x'.repeat(512)], 0, '"old"', pinned());
+    await fields.patch(Array(64).fill('x'), 0, '"old"', pinned());
     expect(writes()).toHaveLength(3);
   });
 
@@ -401,7 +405,7 @@ describe('validation and server compatibility', () => {
       await expect(fields.get(strategy)).rejects.toMatchObject({ status: 404 });
     }
     adapter.mockImplementationOnce(async (config) => reply(config, missing, '"v"', 404));
-    await expect(fields.delete(strategy, '"v"')).rejects.toMatchObject({
+    await expect(fields.delete(strategy, '"v"', pinned())).rejects.toMatchObject({
       status: 404,
       code: 'not_found',
     });
@@ -424,7 +428,7 @@ describe('validation and server compatibility', () => {
       adapter.mockImplementationOnce(async (config) => reply(config, readData(1), tag));
       await expect(fields.get(strategy)).rejects.toMatchObject({ code: 'invalid_config_etag' });
       adapter.mockImplementationOnce(async (config) => reply(config, ok, tag));
-      await expect(fields.put(strategy, 1, '"base"')).rejects.toMatchObject({
+      await expect(fields.put(strategy, 1, '"base"', pinned())).rejects.toMatchObject({
         code: 'invalid_config_etag',
       });
     }
@@ -434,7 +438,7 @@ describe('validation and server compatibility', () => {
       { ...ok, restart_required: 'true' },
     ]) {
       adapter.mockImplementationOnce(async (config) => reply(config, data, '"v"'));
-      await expect(fields.put(strategy, 1, '"base"')).rejects.toMatchObject({
+      await expect(fields.put(strategy, 1, '"base"', pinned())).rejects.toMatchObject({
         code: 'invalid_config_response',
       });
     }
@@ -523,7 +527,7 @@ describe('concurrency, cancellation and identity', () => {
       const pending = fields.get<string>(strategy);
       await start.pending;
       if (mode === 'read') await fields.get(strategy);
-      else await fields.patch(['debug'], false, '"disk"');
+      else await fields.patch(['debug'], false, '"disk"', pinned());
       end.open();
       await expect(pending).rejects.toMatchObject({ code: 'config_changed', status: 409 });
     }
@@ -716,7 +720,7 @@ describe('concurrency, cancellation and identity', () => {
         )
       );
       const failed = await fields
-        .put(strategy, 'sensitive draft', '"base"')
+        .put(strategy, 'sensitive draft', '"base"', pinned())
         .catch((err: unknown) => err);
       expect(failed).toMatchObject({
         status: 503,
@@ -730,4 +734,74 @@ describe('concurrency, cancellation and identity', () => {
       window.removeEventListener('unauthorized', logout);
     }
   });
+});
+
+describe('field draft ownership', () => {
+  it('binds a snapshot to its field and login even after B reads the same disk version', async () => {
+    const before = await fields.get<string>(strategy);
+    await expect(fields.patch(['debug'], true, before)).rejects.toMatchObject({
+      code: 'invalid_path',
+    });
+    await expect(fields.delete(strategy, { ...before })).rejects.toMatchObject({
+      code: 'invalid_path',
+    });
+    apiClient.setConfig(other, {});
+    await expect(fields.put(strategy, 'random', before.etag)).rejects.toMatchObject({
+      status: 409,
+      code: 'config_changed',
+    });
+    const fresh = await fields.get<string>(strategy);
+    expect(fresh.etag).toBe(before.etag);
+    await expect(fields.put(strategy, 'random', before)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    await expect(fields.delete(strategy, before)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(writes()).toHaveLength(0);
+    await fields.put(strategy, 'random', fresh);
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0].headers.get('If-Match')).toBe(fresh.etag);
+  });
+
+  it('allows the exact missing-field snapshot to authorize creation and a later undo', async () => {
+    await fields.supported();
+    adapter.mockImplementationOnce(async (config) => reply(config, missing, '"missing"', 404));
+    const before = await fields.get(['debug']);
+    const saved = await fields.put(['debug'], false, before);
+    await fields.restore(['debug'], before, saved.etag);
+    expect(writes().map((req) => [req.method, req.headers.get('If-Match')])).toEqual([
+      ['put', '"missing"'],
+      ['delete', '"next"'],
+    ]);
+  });
+
+  it.each(['caller', 'logout'])(
+    'joins cancellation without AbortSignal.any on %s',
+    async (owner) => {
+      const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, 'any');
+      Object.defineProperty(AbortSignal, 'any', { configurable: true, value: undefined });
+      try {
+        const controller = new AbortController();
+        const signal = controller.signal;
+        const before = await fields.get(strategy, { signal });
+        const started = gate();
+        adapter.mockImplementationOnce(async (config) => {
+          started.open();
+          await new Promise<void>((resolve) => {
+            config.signal?.addEventListener?.('abort', () => resolve(), { once: true });
+          });
+          return reply(config, ok, '"late"');
+        });
+        const pending = fields.put(strategy, 'random', before, { signal });
+        await started.pending;
+        if (owner === 'caller') controller.abort();
+        else apiClient.disconnect();
+        await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+        expect(signal.aborted).toBe(owner === 'caller');
+        expect(writes()).toHaveLength(1);
+      } finally {
+        if (descriptor) Object.defineProperty(AbortSignal, 'any', descriptor);
+        else Reflect.deleteProperty(AbortSignal, 'any');
+      }
+    }
+  );
 });

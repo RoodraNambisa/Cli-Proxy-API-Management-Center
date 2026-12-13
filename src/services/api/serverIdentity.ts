@@ -36,6 +36,23 @@ export function staleConnectionError() {
   });
 }
 
+// Downloads keep their response type on HTTP errors. Read only small
+// conflict bodies, without replacing the Blob exposed to the caller.
+export async function readConflictBlob(blob: Blob): Promise<string | undefined> {
+  if (blob.size > 4096) return;
+  try {
+    if (typeof blob.text === 'function') return await blob.text();
+    return await new Promise<string | undefined>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
+      reader.onerror = reader.onabort = () => resolve(undefined);
+      reader.readAsText(blob);
+    });
+  } catch {
+    return undefined;
+  }
+}
+
 // YAML reads and exports can request a text or binary response. A proxy can
 // also strip the identity header, leaving only the structured conflict body.
 function isInstanceConflict(data: unknown): boolean {

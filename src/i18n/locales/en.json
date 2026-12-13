@@ -6867,7 +6867,14 @@
     "invalid": "Invalid YAML in document {{document}}, line {{line}}, column {{column}} ({{code}}). Fix the source before saving.",
     "upgrade": "This server has not confirmed support for multi-document YAML. Saving is blocked to protect the remaining documents. Upgrade the server and try again.",
     "encoding": "The configuration file could not be decoded without data loss. Check that it uses valid UTF-8 or UTF-16 with a BOM.",
-    "changed": "The later documents read back from the server differ from your draft. Copy your local source before reviewing the server version."
+    "changed": "The later documents read back from the server differ from your draft. Copy your local source before reviewing the server version.",
+    "unconfirmed": "The save request was sent, but the server content could not be confirmed. Your edits are still here. Check the server copy again.",
+    "recheck": "Check again",
+    "confirmed": "Server configuration confirmed.",
+    "invalid_reply": "The server did not confirm the save. Check the connection and configuration. Your edits have been kept.",
+    "restart_fields": "Configuration saved. Restart the service to apply {{fields}}.",
+    "restart": "Configuration saved. Restart the service to apply all changes.",
+    "version": "The server does not support the version directive in YAML document {{document}}, line {{line}}. Use %YAML 1.1 or omit the version directive."
   },
   "codex_renewal": {
     "title": "Codex OAuth renewal",
@@ -6942,6 +6949,7 @@
     "disabled_status": "Skipped, credential disabled",
     "unavailable_status": "Unavailable",
     "saved_unknown": "Credential saved. Refresh the list to confirm it was loaded.",
-    "unknown_hint": "The previous grant may already have been used. Restore the latest credential from the instance that renewed it or sign in again with the original account and workspace."
+    "unknown_hint": "The previous grant may already have been used. Restore the latest credential from the instance that renewed it or sign in again with the original account and workspace.",
+    "stale": "Refresh the credential list to confirm the authorization result. Reauthorization for this credential is paused until the list updates."
   }
 }

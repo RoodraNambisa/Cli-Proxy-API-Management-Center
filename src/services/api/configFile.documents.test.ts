@@ -15,7 +15,7 @@ vi.mock('@/i18n', () => ({ default: { t: (key: string) => key } }));
 
 const connection = { apiBase: 'https://one.invalid', managementKey: 'fixture', timeout: 1000 };
 const supported = { 'yaml-multi-document-supported': true };
-const original = '\uFEFFport: 8000\r\n...  # ending\r\n%YAML 1.2\r\n---\r\nname: 🐬\n---\n';
+const original = '\uFEFFport: 8000\r\n...  # ending\r\n%YAML 1.1\r\n---\r\nname: 🐬\n---\n';
 const draft = original.replace('8000', '8001');
 const signal = new AbortController().signal;
 
@@ -137,7 +137,7 @@ it.each([
   'a: ok\n---\nb: [fixture-secret',
   'port: &port 1\n---\nport: *port',
   'a: ok\n---\nvalid: true\n---\nvalue: bad\nvalue: duplicate',
-  'a: ok\n...\n%YAML 1.2',
+  'a: ok\n...\n%YAML 1.1',
 ])('rejects invalid input before any capability request or write', async (text) => {
   await expect(
     configFileApi.saveConfigYaml(text, { connection, expectedContent: original })

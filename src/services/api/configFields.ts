@@ -1,6 +1,7 @@
 import type { AxiosRequestConfig, AxiosResponse } from 'axios';
 import type { ApiError } from '@/types';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
+import { withRequestSignal } from './requestSignal';
 import { strongConfigETag } from './configVersion';
 import { SERVER_ID_MISMATCH, staleConnectionError } from './serverIdentity';
 
@@ -14,6 +15,8 @@ export interface ConfigFieldSnapshot<T> {
   readonly etag: string;
   readonly exists: boolean;
 }
+
+export type ConfigFieldVersion = string | ConfigFieldSnapshot<unknown>;
 
 export interface ConfigFieldWriteResult {
   etag: string;
@@ -246,11 +249,13 @@ interface FieldRead {
 
 interface FieldSession {
   supported: boolean;
+  validators: Set<string>;
   probes: Map<AbortSignal, Promise<boolean>>;
   reads: Map<string, FieldRead>;
 }
 
 interface Scope {
+  explicit: boolean;
   connection: ApiClientConnectionSnapshot;
   session: FieldSession;
   lifetime: AbortSignal;
@@ -271,12 +276,29 @@ function scopeFor(options: ConfigFieldOptions = {}): Scope {
   if (!lifetime || lifetime.aborted) throw staleConnectionError();
   let session = sessions.get(lifetime);
   if (!session) {
-    session = { supported: false, probes: new Map(), reads: new Map() };
+    session = { supported: false, validators: new Set(), probes: new Map(), reads: new Map() };
     sessions.set(lifetime, session);
   }
   const signal = options.signal ?? lifetime;
   signal.throwIfAborted();
-  return { connection, lifetime, signal, session };
+  return { connection, lifetime, signal, session, explicit: !!options.connection };
+}
+
+// Raw version strings are valid across fields, but not across logins. Keep
+// recent receipts only. Long-lived editors can always supply their original
+// connection or the exact read snapshot without relying on this cache.
+function rememberTag(session: FieldSession, tag: string) {
+  const tags = session.validators;
+  tags.delete(tag);
+  tags.add(tag);
+  if (tags.size > 64) tags.delete(tags.values().next().value!);
+}
+
+function originalFor(scope: Scope, key: string, snapshot: ConfigFieldSnapshot<unknown>) {
+  const original = originals.get(snapshot);
+  if (!original || original.key !== key) throw invalidPath();
+  if (original.lifetime !== scope.lifetime) throw staleConnectionError();
+  return original;
 }
 
 function assertCurrent(scope: Scope) {
@@ -287,13 +309,9 @@ function assertCurrent(scope: Scope) {
 async function request(scope: Scope, config: AxiosRequestConfig): Promise<AxiosResponse<unknown>> {
   assertCurrent(scope);
   try {
-    const response = await apiClient.requestRawAtConnection(scope.connection, {
-      ...config,
-      signal:
-        scope.signal === scope.lifetime
-          ? scope.signal
-          : AbortSignal.any([scope.signal, scope.lifetime]),
-    });
+    const response = await withRequestSignal(scope.signal, scope.lifetime, (signal) =>
+      apiClient.requestRawAtConnection(scope.connection, { ...config, signal })
+    );
     assertCurrent(scope);
     return response;
   } catch (err) {
@@ -388,12 +406,13 @@ async function get<T = unknown>(
     read.accepted = Math.max(read.accepted, order);
     read.etag = etag;
     const value = exists ? (data as { value: T }).value : undefined;
-    const snapshot = { value, exists, etag };
+    const snapshot = Object.freeze({ value, exists, etag });
     originals.set(snapshot, {
       key,
       lifetime: scope.lifetime,
       body: exists ? encodeValue(value) : undefined,
     });
+    rememberTag(scope.session, etag);
     return snapshot;
   } finally {
     if (--read.active === 0 && reads.get(key) === read) reads.delete(key);
@@ -405,10 +424,17 @@ async function write(
   method: 'PUT' | 'PATCH' | 'DELETE',
   url: string,
   body: string | undefined,
-  etag: string
+  version: ConfigFieldVersion,
+  field?: string
 ): Promise<ConfigFieldWriteResult> {
-  const tag = requireTag(etag);
+  const snapshot = typeof version === 'object' && version !== null ? version : undefined;
+  if (snapshot) {
+    if (!field) throw invalidPath();
+    originalFor(scope, field, snapshot);
+  }
+  const tag = requireTag(snapshot ? snapshot.etag : version);
   await requireSupport(scope);
+  if (!snapshot && !scope.explicit && !scope.session.validators.has(tag)) throw changed();
   // Never fetch a fresher validator for an existing draft or retry a mutation.
   const response = await request(scope, {
     method,
@@ -437,6 +463,7 @@ async function write(
     );
   }
   const result: ConfigFieldWriteResult = { etag: responseTag(response) };
+  rememberTag(scope.session, result.etag);
   if (typeof data.restart_required === 'boolean') result.restartRequired = data.restart_required;
   return result;
 }
@@ -451,16 +478,26 @@ export const configFieldsApi = {
 
   get,
 
-  async put(path: string[], value: unknown, etag: string, options?: ConfigFieldOptions) {
+  async put(
+    path: string[],
+    value: unknown,
+    version: ConfigFieldVersion,
+    options?: ConfigFieldOptions
+  ) {
     const { key, url } = fieldPath(path);
     guardUpdate(key, value, false);
-    return write(scopeFor(options), 'PUT', url, encodeValue(value), etag);
+    return write(scopeFor(options), 'PUT', url, encodeValue(value), version, key);
   },
 
-  async patch(path: string[], value: unknown, etag: string, options?: ConfigFieldOptions) {
+  async patch(
+    path: string[],
+    value: unknown,
+    version: ConfigFieldVersion,
+    options?: ConfigFieldOptions
+  ) {
     const { key, url } = fieldPath(path);
     guardUpdate(key, value, true);
-    return write(scopeFor(options), 'PATCH', url, encodeValue(value), etag);
+    return write(scopeFor(options), 'PATCH', url, encodeValue(value), version, key);
   },
 
   async patchRoot(value: Record<string, unknown>, etag: string, options?: ConfigFieldOptions) {
@@ -469,10 +506,10 @@ export const configFieldsApi = {
     return write(scopeFor(options), 'PATCH', '/config', encodeValue(value), etag);
   },
 
-  async delete(path: string[], etag: string, options?: ConfigFieldOptions) {
+  async delete(path: string[], version: ConfigFieldVersion, options?: ConfigFieldOptions) {
     const { key, url } = fieldPath(path);
     guardField(key, true);
-    return write(scopeFor(options), 'DELETE', url, undefined, etag);
+    return write(scopeFor(options), 'DELETE', url, undefined, version, key);
   },
 
   // Undo only the selected field, against the version returned by its write.
@@ -484,10 +521,14 @@ export const configFieldsApi = {
   ) {
     const { key, url } = fieldPath(path);
     const scope = scopeFor(options);
-    const original = originals.get(before);
-    if (!original || original.key !== key) throw invalidPath();
-    if (original.lifetime !== scope.lifetime) throw staleConnectionError();
+    const original = originalFor(scope, key, before);
     guardField(key, true);
-    return write(scope, original.body === undefined ? 'DELETE' : 'PUT', url, original.body, etag);
+    return write(
+      { ...scope, explicit: true },
+      original.body === undefined ? 'DELETE' : 'PUT',
+      url,
+      original.body,
+      etag
+    );
   },
 };

@@ -18,6 +18,7 @@ import {
   ServerIdentityBinding,
   instanceMismatchError,
   normalizeServerId,
+  readConflictBlob,
   staleConnectionError,
 } from './serverIdentity';
 
@@ -256,7 +257,16 @@ class ApiClient {
 
         return response;
       },
-      (error) => Promise.reject(this.handleError(error))
+      async (error: unknown) => {
+        const response = axios.isAxiosError(error) ? error.response : undefined;
+        const body = response?.data;
+        const conflict =
+          response?.status === 409 && typeof Blob !== 'undefined' && body instanceof Blob
+            ? await readConflictBlob(body)
+            : undefined;
+        // Verify against the captured connection after any asynchronous read.
+        throw this.handleError(error, conflict);
+      }
     );
   }
 
@@ -290,7 +300,7 @@ class ApiClient {
   /**
    * 错误处理
    */
-  private handleError(error: unknown): ApiError {
+  private handleError(error: unknown, conflictBody?: string): ApiError {
     const isRecord = (value: unknown): value is Record<string, unknown> =>
       value !== null && typeof value === 'object';
 
@@ -307,7 +317,7 @@ class ApiClient {
           connection,
           error.response?.headers,
           error.response?.status ?? 0,
-          error.response?.data,
+          conflictBody ?? error.response?.data,
           config?.url
         );
       const responseData: unknown = error.response?.data;

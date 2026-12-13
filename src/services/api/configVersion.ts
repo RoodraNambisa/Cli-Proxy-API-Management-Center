@@ -1,3 +1,4 @@
+import { withRequestSignal } from './requestSignal';
 import type { AxiosRequestConfig } from 'axios';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 
@@ -41,19 +42,21 @@ export class ConfigWriteVersion {
       this.conflict = true;
       throw Object.assign(new Error('Missing config version'), { status: 412 });
     }
-    const signal =
-      options.signal && options.signal !== this.signal
-        ? AbortSignal.any([this.signal, options.signal as AbortSignal])
-        : this.signal;
+    const tag = this.tag;
     try {
-      const response = await apiClient.requestRawAtConnection(this.connection, {
-        ...options,
-        url,
-        method,
-        data,
-        signal,
-        headers: { ...options.headers, 'If-Match': this.tag },
-      });
+      const response = await withRequestSignal(
+        this.signal,
+        options.signal as AbortSignal | undefined,
+        (signal) =>
+          apiClient.requestRawAtConnection(this.connection, {
+            ...options,
+            url,
+            method,
+            data,
+            signal,
+            headers: { ...options.headers, 'If-Match': tag },
+          })
+      );
       this.tag = strongConfigETag(response.headers) ?? '';
       return response.data;
     } catch (err) {

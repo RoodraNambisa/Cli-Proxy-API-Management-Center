@@ -99,7 +99,7 @@ vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }));
 
 const head = 'port: 8123\r\ncommercial-mode: false\r\napi-keys: [fixture-first]\r\n';
 const tail =
-  '... # first end\r\n%YAML 1.2\r\n--- # notes\nport: 9123\nsecret-key: fixture-later\r\ncommercial-mode: true\r\ncodex: {time-context: {enabled: true}}\r\n---\r\n- item';
+  '... # first end\r\n%YAML 1.1\r\n--- # notes\nport: 9123\nsecret-key: fixture-later\r\ncommercial-mode: true\r\ncodex: {time-context: {enabled: true}}\r\n---\r\n- item';
 const connection = { apiBase: 'https://fixture.invalid', managementKey: 'fixture', timeout: 1000 };
 let remote: string;
 let tag: string | undefined;
@@ -388,4 +388,152 @@ it('rejects an invalid later document for a panel-only save, even in source mode
   await waitFor(() => expect(messages().join(' ')).toMatch(/document 4/));
   expect(extra.panelSave).not.toHaveBeenCalled();
   expect(apiClient.getAtConnection).not.toHaveBeenCalled();
+});
+
+it('holds the draft through a lost readback and retries only the read', async () => {
+  await mount('source');
+  const attempted = source().value.replace('9123', '9210');
+  edit(source(), attempted);
+  save();
+  await dialog();
+  const request = vi.mocked(apiClient.requestRawAtConnection);
+  const original = request.getMockImplementation()!;
+  let fail = true;
+  request.mockImplementation(async (connection, options) => {
+    if (options.method === 'GET' && fail) throw new Error('fixture-private');
+    return original(connection, options);
+  });
+  confirm();
+  const warning = await screen.findByRole('alert');
+  expect(warning.textContent).not.toContain('fixture-private');
+  expect(messages()).not.toContain(i18n.t('config_management.save_success'));
+  expect(source().value).toBe(attempted);
+  expect(button('config_management.save').disabled).toBe(true);
+  fail = false;
+  const retry = screen.getByRole('button', {
+    name: i18n.t('yaml_documents.recheck', { defaultValue: 'Check again' }),
+  });
+  fireEvent.click(retry);
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect(writes).toHaveLength(1);
+  expect(source().value).toBe(attempted);
+  expect(source().readOnly).toBe(false);
+  expect(button('config_management.save').disabled).toBe(true);
+});
+
+it('does not discard a draft when a legacy proxy returns a sign-in page instead of saving', async () => {
+  remote = 'port: 8123\n';
+  tag = undefined;
+  vi.mocked(apiClient.putAtConnection).mockResolvedValue('<html>fixture-private</html>');
+  await mount('source');
+  edit(source(), 'port: 8124\n');
+  save();
+  await dialog();
+  confirm();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(apiClient.putAtConnection).toHaveBeenCalledOnce();
+  expect(messages().join(' ')).not.toContain('fixture-private');
+  expect(messages()).not.toContain(i18n.t('config_management.save_success'));
+  expect(source().value).toBe('port: 8124\n');
+  expect(button('config_management.save').disabled).toBe(false);
+});
+
+it('refuses to adopt a legacy readback that exactly matches the old, unchanged file', async () => {
+  remote = 'port: 8123\n';
+  tag = undefined;
+  vi.mocked(apiClient.putAtConnection).mockResolvedValue({ ok: true });
+  await mount('source');
+  edit(source(), 'port: 8124\n');
+  save();
+  await dialog();
+  confirm();
+  await screen.findByRole('alert');
+  expect(apiClient.putAtConnection).toHaveBeenCalledOnce();
+  expect(source().value).toBe('port: 8124\n');
+  expect(messages()).not.toContain(i18n.t('config_management.save_success'));
+  fireEvent.click(button('config_diff_privacy.compare'));
+  const diff = await dialog();
+  expect(diff.textContent).toContain('8124');
+  expect(diff.textContent).toContain('8123');
+});
+
+it('checks intended removal of the entire suffix, even with a matching response ETag', async () => {
+  remote = 'port: 8123\n---\nnotes: external\n';
+  await mount('source');
+  edit(source(), 'port: 8123\n');
+  save();
+  await dialog();
+  const request = vi.mocked(apiClient.requestRawAtConnection);
+  const original = request.getMockImplementation()!;
+  request.mockImplementation(async (connection, options) => {
+    const response = await original(connection, options);
+    if (options.method === 'PUT') remote += '---\nnotes: external\n';
+    return response;
+  });
+  confirm();
+  await screen.findByRole('alert');
+  expect(messages()).toContain(i18n.t('yaml_documents.changed'));
+  expect(messages()).not.toContain(i18n.t('config_management.save_success'));
+  expect(source().value).toBe('port: 8123\n');
+  expect(writes).toEqual(['port: 8123\n']);
+});
+
+it('reports a required restart for startup-only fields without echoing unknown response text', async () => {
+  remote = 'port: 8123\n';
+  await mount('visual');
+  edit(screen.getByLabelText('port'), '8444');
+  save();
+  await dialog();
+  const request = vi.mocked(apiClient.requestRawAtConnection);
+  const original = request.getMockImplementation()!;
+  request.mockImplementation(async (connection, options) => {
+    const response = await original(connection, options);
+    return options.method === 'PUT'
+      ? {
+          ...response,
+          data: {
+            status: 'ok',
+            applied: true,
+            restart_required: true,
+            restart_fields: ['port', 'fixture-private'],
+          },
+        }
+      : response;
+  });
+  confirm();
+  await waitFor(() => expect(messages().join(' ')).toMatch(/restart.*port/i));
+  expect(messages().join(' ')).not.toContain('fixture-private');
+});
+
+it('masks protected solver paths and ICE usernames in both sides of a multi-document diff', async () => {
+  remote =
+    'port: 8123\nsentinel-solver:\n  access-path: /fixture-old\n---\ncodex:\n  live-media-relay:\n    ice-servers:\n      - urls: [turn:service.invalid:3478]\n        username: fixture-user-old\n        credential: fixture-password-old\n';
+  await mount('source');
+  edit(source(), source().value.replace(/old/g, 'new'));
+  save();
+  const diff = await dialog();
+  expect(diff.innerHTML).not.toContain('fixture-');
+  expect(diff.textContent).toContain('username');
+  expect(diff.textContent).toContain('access-path');
+});
+
+it('keeps the draft if a proxy serves an HTML page on the final read', async () => {
+  remote = 'port: 8123\n';
+  tag = undefined;
+  await mount('source');
+  edit(source(), 'port: 8666\n');
+  save();
+  await dialog();
+  const request = vi.mocked(apiClient.requestRawAtConnection);
+  const original = request.getMockImplementation()!;
+  request.mockImplementation(async (connection, options) => {
+    const response = await original(connection, options);
+    return writes.length > 0 ? { ...response, data: '<html>fixture-private</html>' } : response;
+  });
+  confirm();
+  await screen.findByRole('alert');
+  expect(source().value).toBe('port: 8666\n');
+  expect(document.body.innerHTML).not.toContain('fixture-private');
+  expect(messages()).not.toContain(i18n.t('config_management.save_success'));
+  expect(writes).toHaveLength(1);
 });

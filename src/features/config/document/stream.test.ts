@@ -21,7 +21,7 @@ const edit = (source: string, patch: Partial<VisualConfigValues>) => {
 };
 
 const head = [
-  '\uFEFF%YAML 1.2',
+  '\uFEFF%YAML 1.1',
   '--- # primary',
   'port: 8123',
   'logs-retention-days: &days 7 # keep the alias',
@@ -41,7 +41,7 @@ const head = [
 const tail = [
   '...  # keep this exact ending  ',
   '# between documents',
-  '%YAML 1.2',
+  '%YAML 1.1',
   '%TAG !test! tag:example.invalid,2026:',
   '---    # other document',
   'port: 9182',
@@ -69,7 +69,7 @@ describe('configuration document streams', () => {
     const result = edit(source, { debug: true, logsRetentionDays: '', port: '8124' });
     const parts = splitConfigStream(result);
     expect(parts.tail).toBe(tail);
-    expect(parts.first).toMatch(/^\uFEFF%YAML 1.2\r\n---/);
+    expect(parts.first).toMatch(/^\uFEFF%YAML 1.1\r\n---/);
     expect(parts.first).not.toMatch(/(?<!\r)\n/);
     expect(parts.first).toContain('# primary');
     expect(parts.first).toContain('900719925474099312345');
@@ -94,7 +94,7 @@ describe('configuration document streams', () => {
 
   it('retains original preambles, mixed separator whitespace and block chomping', () => {
     const prefix =
-      '\uFEFF# title\n%YAML 1.2\n%TAG !custom! tag:example.invalid,2026:\n---  # top  \r\n# keep exactly\r\n';
+      '\uFEFF# title\n%YAML 1.1\n%TAG !custom! tag:example.invalid,2026:\n---  # top  \r\n# keep exactly\r\n';
     const separator = '\r\n\r\n# before the next document  \r\n\n---  # next\r\nname: example';
     const source = prefix + 'port: 1' + separator;
     const saved = edit(source, { port: '2' });
@@ -106,7 +106,7 @@ describe('configuration document streams', () => {
   });
 
   it('preserves explicit root anchors and avoids doubling CR in comments', () => {
-    const source = '%YAML 1.2\r\n--- &primary\r\nport: 1\r\n---\nname: second';
+    const source = '%YAML 1.1\r\n--- &primary\r\nport: 1\r\n---\nname: second';
     const saved = edit(source, { port: '2' });
     expect(saved).toContain('&primary');
     expect(saved).not.toContain('\r\r\n');
@@ -132,7 +132,7 @@ describe('configuration document streams', () => {
     ['---\n# comment only\n', '...\n---\nport: 9'],
     ['# before\n', '... # implicit empty head\n---\nport: 9'],
     ['---\n', '---\n---\n'],
-    ['port: 1\n', '...\n%YAML 1.2\n---\nport: 9'],
+    ['port: 1\n', '...\n%YAML 1.1\n---\nport: 9'],
     ['port: 1\n', '--- # secondary\n- 3\n- true\n--- scalar'],
   ])('preserves the delimiter after a short first document %j', (first, later) => {
     const saved = edit(first + later, { debug: true });
@@ -160,10 +160,10 @@ describe('configuration document streams', () => {
     ['port: &p 8\n...\n---\nkey: *p', 2],
     ['port: 8\n---\nkey: &p [*p]', 2],
     ['port: 8\n---\nkey: &p key\n*p : 3', 2],
-    ['port: 8\n---\nkey: {1: true, 1.0: false}', 2],
+    ['port: 8\n---\nkey: {1: true, "1": false}', 2],
     ['port: 8\n... illegal text\n---\nx: 1', 1],
-    ['port: 8\n...\n%YAML 1.2\n', 2],
-    ['port: 8\n---\nx: 1\n...\n%YAML 1.2\nfoo: value', 3],
+    ['port: 8\n...\n%YAML 1.1\n', 2],
+    ['port: 8\n---\nx: 1\n...\n%YAML 1.1\nfoo: value', 3],
   ])('rejects malformed input %j with a safe document and line number', (source, document) => {
     const baseline = readVisualDocument('');
     for (const action of [
@@ -174,6 +174,39 @@ describe('configuration document streams', () => {
       expect(action).toThrow(new RegExp('document ' + document + ', line [0-9]+, column [0-9]+'));
       expect(action).not.toThrow(/fixture-no-disclosure/);
     }
+  });
+
+  it('compares physical keys without rounding large or normalizing numeric keys', () => {
+    const keys = '001: one\n1: two\n1.0: three\n9007199254740992: x\n9007199254740993: y\n';
+    const first = 'port: 8123\nopaque:\n' + keys.replace(/^(.+)/gm, '  $1');
+    const tail = '---\n' + keys;
+    const saved = edit(first + tail, { port: '9000' });
+    expect(saved).toBe(first.replace('8123', '9000') + tail);
+    expect(() => parseConfigStream('port: 8\n---\n1: x\n"1": y\n')).toThrow(/DUPLICATE_KEY/);
+  });
+
+  it.each([
+    ['invalid:\n  <<: 42', 'INVALID_MERGE'],
+    ['list: &bad [1]\nrecord: {<<: *bad}', 'INVALID_MERGE'],
+    ['a: &one {ok: true}\nresult: {<<: [*one, false]}', 'INVALID_MERGE'],
+    ['invalid: !!int value', 'INVALID_TAG'],
+    ['invalid: !!binary mistake', 'INVALID_TAG'],
+    ['? [a, b]\n: value', 'INVALID_KEY'],
+  ])('rejects a server-incompatible mapping or tag in any document (%s)', (value, code) => {
+    for (const prefix of ['port: 8\n', 'port: 8\n---\n', 'port: 8\n---\n{}\n---\n']) {
+      expect(() => parseConfigStream(prefix + value)).toThrow(new RegExp(code));
+    }
+  });
+
+  it('keeps literal merge keys, custom tags, aliases and version-like text in blocks', () => {
+    const suffix =
+      '...\n%YAML 1.1\n---\nbase: &base {x: 1}\nvia: {<<: [*base]}\nextra: !future {a: 2}\n';
+    const original = 'port: 8\nliteral: {"<<": 42}\nbody: |\n  %YAML 1.2\n  ---\n';
+    expect(edit(original + suffix, { port: '9' }).endsWith(suffix)).toBe(true);
+    expect(() => parseConfigStream('port: 1\n...\n\uFEFF---\nvalue: ok')).toThrow(/UNEXPECTED_BOM/);
+    expect(() => parseConfigStream('port: 1\n...\n%YAML 1.2\n---\nvalue: ok')).toThrow(
+      /document 2, line 3/
+    );
   });
 
   it('uses the document-local alias expansion limit', () => {

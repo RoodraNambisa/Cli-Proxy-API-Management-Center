@@ -18,7 +18,8 @@ function isSensitive(field: string, parent: string) {
   return (
     secretField.test(field) ||
     /^(?:tokens|credentials|cookies?|set-cookie|session-cookie|bearer|proxy-auth)$/.test(field) ||
-    (parent === 'remote-management' && field === 'access-path') ||
+    ((parent === 'remote-management' || parent === 'sentinel-solver') && field === 'access-path') ||
+    (parent === 'ice-servers' && field === 'username') ||
     ((keyCollection.test(parent) || secretField.test(parent)) && /^(?:key|value)$/.test(field)) ||
     (headerField.test(parent) && secretHeader.test(field))
   );
@@ -176,7 +177,7 @@ function maskYaml(source: string, mask: Mask) {
           const key = isAlias(pair.key) ? aliases.get(pair.key) : pair.key;
           if (!isScalar(key)) throw new Error('Invalid YAML field');
           const child = fieldName(String(key.value));
-          if (child === '<<') {
+          if (child === '<<' || (key.source === '<<' && typeof key.value === 'symbol')) {
             // A merged header or management field inherits the use-site context.
             walk(pair.value, field, parent);
             continue;

@@ -6,7 +6,7 @@ import { useStartupStatusStore } from '@/stores/useStartupStatusStore';
 import { apiClient } from '@/services/api/client';
 import { apiKeysApi } from '@/services/api/apiKeys';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
-import type { AxiosResponse } from 'axios';
+import { AxiosHeaders } from 'axios';
 
 const harness = vi.hoisted(() => ({
   connectionGeneration: 0,
@@ -110,8 +110,7 @@ vi.mock('@/stores', () => {
   };
 });
 
-vi.mock('@/components/config/VisualConfigEditor', async () => {
-  const React = await import('react');
+vi.mock('@/components/config/VisualConfigEditor', () => {
   return {
     VisualConfigEditor: ({
       renderRequestBodyPanels,
@@ -312,6 +311,7 @@ vi.mock('@/features/chatgptWeb/components/ChatGptWebImportPanel', async () => {
 vi.mock('@/features/chatgptWeb/components/ChatGptWebAccountInfoPanel', async () => {
   const React = await import('react');
   type Props = {
+    active: boolean;
     onDirtyChange?: (dirty: boolean) => void;
     onErrorCountChange?: (count: number) => void;
   };
@@ -654,8 +654,15 @@ describe('ConfigPage save coordination', () => {
       onVersion(tag);
       return tag === '"C"' ? 'request-body-audit: {keywords: [other]}\n' : 'request-retry: 0\n';
     });
-    const write = vi.spyOn(apiClient, 'requestRawAtConnection')
-      .mockResolvedValueOnce({ headers: { etag: '"B"' } } as AxiosResponse)
+    const write = vi
+      .spyOn(apiClient, 'requestRawAtConnection')
+      .mockResolvedValueOnce({
+        headers: { etag: '"B"' },
+        status: 200,
+        statusText: 'OK',
+        data: { status: 'ok', applied: true },
+        config: { headers: new AxiosHeaders() },
+      })
       .mockRejectedValueOnce({ status: 500 });
     harness.saveYaml.mockImplementation(async (text, { version }) => {
       await version.write('PUT', '/config.yaml', text);
@@ -686,17 +693,41 @@ describe('ConfigPage save coordination', () => {
     }
   });
 
+  test.each([false, true])(
+    'stops before an unversioned panel could drop a new document (between panels=%s)',
+    async (betweenPanels) => {
+      harness.releaseDirty = true;
+      harness.auditDirty = true;
+      const original = 'request-retry: 0\n';
+      harness.fetchYaml.mockResolvedValueOnce(original);
+      if (betweenPanels) harness.fetchYaml.mockResolvedValueOnce(original);
+      harness.fetchYaml.mockResolvedValue(original + '---\nnotes: concurrent\n');
+      renderPage();
+      await clickSave();
+      expect((await screen.findByRole('alert')).textContent).toContain(
+        'config_management.version_conflict'
+      );
+      expect(harness.releaseSave).toHaveBeenCalledTimes(betweenPanels ? 1 : 0);
+      expect(harness.auditSave).not.toHaveBeenCalled();
+      expect(harness.saveYaml).not.toHaveBeenCalled();
+    }
+  );
+
   test('refreshes the YAML snapshot after a sidecar-only save', async () => {
     harness.releaseDirty = true;
     harness.fetchYaml
+      .mockResolvedValueOnce('request-retry: 0\n')
       .mockResolvedValueOnce('request-retry: 0\n')
       .mockResolvedValueOnce('request-body-release:\n  enable: true\n');
 
     renderPage();
     await clickSave();
 
-    await waitFor(() => expect(harness.fetchYaml).toHaveBeenCalledTimes(2));
-    expect(harness.fetchYaml.mock.invocationCallOrder[1]).toBeGreaterThan(
+    await waitFor(() => expect(harness.fetchYaml).toHaveBeenCalledTimes(3));
+    expect(harness.fetchYaml.mock.invocationCallOrder[1]).toBeLessThan(
+      harness.releaseSave.mock.invocationCallOrder[0]
+    );
+    expect(harness.fetchYaml.mock.invocationCallOrder[2]).toBeGreaterThan(
       harness.releaseSave.mock.invocationCallOrder[0]
     );
     expect(harness.loadVisualValues).toHaveBeenLastCalledWith(
@@ -734,6 +765,7 @@ describe('ConfigPage save coordination', () => {
     harness.sentinelDirty = true;
     harness.fetchYaml
       .mockResolvedValueOnce('chatgpt-web: {}\n')
+      .mockResolvedValueOnce('chatgpt-web: {}\n')
       .mockResolvedValueOnce('chatgpt-web:\n  sentinel:\n    sdk-workers: 4\n');
 
     renderPage();
@@ -750,6 +782,7 @@ describe('ConfigPage save coordination', () => {
     harness.importDirty = true;
     harness.fetchYaml
       .mockResolvedValueOnce('chatgpt-web: {}\n')
+      .mockResolvedValueOnce('chatgpt-web: {}\n')
       .mockResolvedValueOnce('chatgpt-web:\n  import:\n    workers: 8\n');
 
     renderPage();
@@ -765,6 +798,7 @@ describe('ConfigPage save coordination', () => {
   test('saves ChatGPT Web account info through the unified sidecar flow', async () => {
     harness.accountInfoDirty = true;
     harness.fetchYaml
+      .mockResolvedValueOnce('chatgpt-web: {}\n')
       .mockResolvedValueOnce('chatgpt-web: {}\n')
       .mockResolvedValueOnce('chatgpt-web:\n  account-info:\n    refresh-workers: 6\n');
 
@@ -801,6 +835,7 @@ describe('ConfigPage save coordination', () => {
     harness.usageCacheDirty = true;
     harness.fetchYaml
       .mockResolvedValueOnce('chatgpt-web: {}\n')
+      .mockResolvedValueOnce('chatgpt-web: {}\n')
       .mockResolvedValueOnce('chatgpt-web:\n  estimate-token-usage: true\n');
 
     renderPage();
@@ -817,6 +852,7 @@ describe('ConfigPage save coordination', () => {
     harness.loginProxyDirty = true;
     harness.fetchYaml
       .mockResolvedValueOnce('chatgpt-web: {}\n')
+      .mockResolvedValueOnce('chatgpt-web: {}\n')
       .mockResolvedValueOnce('chatgpt-web:\n  login-proxy:\n    enabled: true\n');
 
     renderPage();
@@ -832,6 +868,7 @@ describe('ConfigPage save coordination', () => {
   test('saves the ChatGPT Web browser region through the unified sidecar flow', async () => {
     harness.browserRegionDirty = true;
     harness.fetchYaml
+      .mockResolvedValueOnce('chatgpt-web: {}\n')
       .mockResolvedValueOnce('chatgpt-web: {}\n')
       .mockResolvedValueOnce('chatgpt-web:\n  browser-region:\n    auto-timezone: true\n');
 
@@ -992,13 +1029,14 @@ describe('ConfigPage save coordination', () => {
     harness.fetchYaml
       .mockResolvedValueOnce('request-retry: 0\n')
       .mockResolvedValueOnce('request-retry: 0\n')
+      .mockResolvedValueOnce('request-retry: 1\n')
       .mockResolvedValueOnce('request-retry: 1\n');
 
     renderPage();
     await clickSave();
     fireEvent.click(await screen.findByRole('button', { name: 'confirm-diff' }));
 
-    await waitFor(() => expect(harness.fetchYaml).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(harness.fetchYaml).toHaveBeenCalledTimes(4));
     expect(harness.releaseReload).not.toHaveBeenCalled();
     expect(harness.auditReload).toHaveBeenCalledTimes(1);
     expect(harness.showNotification).toHaveBeenCalledWith(

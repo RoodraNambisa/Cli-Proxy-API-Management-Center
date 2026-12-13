@@ -34,11 +34,16 @@ export type PanelSaveResult = { succeeded: PanelId[]; failed: PanelId[] };
 export async function saveChangedPanels(
   changed: Panel[],
   version: ConfigWriteVersion | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  beforeLegacyWrite?: (previousWrite: boolean) => Promise<void>
 ): Promise<PanelSaveResult> {
   const result: PanelSaveResult = { succeeded: [], failed: [] };
   for (const { id, ref } of changed) {
     signal.throwIfAborted();
+    if (!version && beforeLegacyWrite) {
+      await beforeLegacyWrite(result.succeeded.length > 0);
+      signal.throwIfAborted();
+    }
     const panel = ref.current;
     const ok = panel && (version ? await panel.save(version) : await panel.save());
     signal.throwIfAborted();

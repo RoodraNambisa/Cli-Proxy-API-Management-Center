@@ -18,7 +18,7 @@ const before = await configFieldsApi.get<string>(path, options);
 
 // 用户确认修改后调用
 async function saveStrategy(selection: string) {
-  const saved = await configFieldsApi.put(path, selection, before.etag, options);
+  const saved = await configFieldsApi.put(path, selection, before, options);
   return {
     restartRequired: saved.restartRequired,
     // 仅在用户明确选择撤销时调用
@@ -30,7 +30,8 @@ async function saveStrategy(selection: string) {
 - `get<T>` 返回磁盘上的 `{ value: T | undefined, exists: boolean, etag: string }`。仅当服务端返回 404、`code: "not_found"` 和强 ETag 时，才返回 `exists: false`，可用该版本创建。未知路径、文件缺失和无版本的 404 保留为错误。已配置的 `false`、`0`、空字符串或 `null` 均为存在。
 - 未配置时用当前路由预览的生效值展示默认策略。若磁盘值与预览冲突，先刷新并让用户核对。版本来自字段读取，`GET /config` 的已发布快照可能落后于磁盘。
 - 保存、删除或撤销成功后刷新配置缓存和路由预览，再次编辑前重读字段。若 `restartRequired` 为真，向用户提示需要重启。客户端不会代替视图更新缓存。
-- 省略 `connection` 会在每次调用时捕获当时的连接。相同内容的配置在不同实例上可能拥有相同 ETag，跨请求的编辑必须保留打开对话框时的连接。
+- 优先给 `put`、`patch`、`delete` 传入 `get` 返回的快照原对象。客户端核对原字段和登录会话，复制对象或切换连接后会拒绝写入。相同内容的配置在不同实例上可能拥有相同 ETag。
+- 使用来自其他接口的版本串时，请显式传入读取时捕获的 `connection`。省略连接的短操作仅接受本次登录最近 64 个已确认的字段版本。字符串本身无法区分两个返回相同版本的实例，长时间打开的编辑器请始终传原连接或原始快照。
 
 ## 兼容性与写入语义
 

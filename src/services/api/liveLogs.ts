@@ -1,4 +1,5 @@
-import { apiClient } from './client';
+import { apiClient, type ApiClientConnectionSnapshot } from './client';
+import { withRequestSignal } from './requestSignal';
 import { EXPECTED_SERVER_ID_HEADER } from './serverIdentity';
 
 export type LiveLogEvent = {
@@ -162,9 +163,18 @@ export const streamLiveLogs = async (
 
   const url = new URL(`${connection.apiBase.replace(/\/+$/, '')}/logs/stream`);
   appendQuery(url, query);
+  return withRequestSignal(signal, apiClient.streamSignal(connection), (streamSignal) =>
+    readLiveLogs(url, connection, callbacks, streamSignal)
+  );
+};
+
+async function readLiveLogs(
+  url: URL,
+  connection: ApiClientConnectionSnapshot,
+  callbacks: LiveLogCallbacks,
+  streamSignal: AbortSignal
+) {
   const expected = apiClient.expectedServerId(connection);
-  const sessionSignal = apiClient.streamSignal(connection);
-  const streamSignal = sessionSignal ? AbortSignal.any([signal, sessionSignal]) : signal;
   const response = await fetch(url, {
     method: 'GET',
     headers: {
@@ -230,4 +240,4 @@ export const streamLiveLogs = async (
     streamSignal.removeEventListener('abort', cancelRead);
     reader.releaseLock();
   }
-};
+}
