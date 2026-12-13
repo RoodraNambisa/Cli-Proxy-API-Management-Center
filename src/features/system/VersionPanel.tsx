@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { IconCopy } from '@/components/ui/icons';
 import { copyToClipboard } from '@/utils/clipboard';
 import { apiClient } from '@/services/api/client';
+import { useInlineServerMismatch } from '@/stores/useAuthStore';
 import identityStyles from './ServerIdentity.module.scss';
 import { Modal } from '@/components/ui/Modal';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
@@ -197,7 +198,7 @@ function ServerIdentityRow() {
   const { t } = useTranslation();
   const serverId = useAuthStore((state) => state.serverId);
   const persistent = useAuthStore((state) => state.serverIdPersistent);
-  const mismatch = useAuthStore((state) => state.serverIdMismatch);
+  const mismatch = useInlineServerMismatch();
   const generation = useAuthStore((state) => state.connectionGeneration);
   const connected = useAuthStore(
     (state) => state.isAuthenticated && state.connectionStatus === 'connected'

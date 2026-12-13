@@ -39,6 +39,12 @@ export function CodexReauthorizationDialog({ file, available, onRefresh, onClose
   const [refresh, setRefresh] = useState<'busy' | 'failed'>();
   const active = useRef<ReturnType<typeof createCodexAuthorization> | null>(null);
   const refreshId = useRef<symbol | undefined>(undefined);
+  // The attempt keeps its original connection and target, but must refresh
+  // the current list even if the query or snapshot changed during verification.
+  const refreshList = useRef(onRefresh);
+  useLayoutEffect(() => {
+    refreshList.current = onRefresh;
+  }, [onRefresh]);
   const closeForSwitch = useEffectEvent(() => {
     active.current?.release();
     onClose();
@@ -83,7 +89,7 @@ export function CodexReauthorizationDialog({ file, available, onRefresh, onClose
     refreshId.current = id;
     setRefresh('busy');
     try {
-      await onRefresh();
+      await refreshList.current();
       if (id === refreshId.current) setRefresh(undefined);
     } catch {
       if (id === refreshId.current) setRefresh('failed');

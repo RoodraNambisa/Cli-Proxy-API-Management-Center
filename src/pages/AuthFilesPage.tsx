@@ -1,6 +1,7 @@
 import { ProviderCredentialCard } from '@/features/providerCredentials/ProviderCredentialCard';
 import { ProviderCredentialEditor } from '@/features/providerCredentials/ProviderCredentialEditor';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { useInlineServerMismatch } from '@/stores/useAuthStore';
 import { CredentialDeskActions } from '@/features/authFiles/components/CredentialDeskActions';
 import { CredentialDeskFilters } from '@/features/authFiles/components/CredentialDeskFilters';
 import { CredentialList } from '@/features/authFiles/components/CredentialList';
@@ -36,6 +37,7 @@ import { CredentialTargetModal } from '@/features/authFiles/components/Credentia
 import { AuthFileCard } from '@/features/authFiles/components/AuthFileCard';
 import { CodexReauthorizationDialog } from '@/features/authFiles/components/CodexReauthorizationDialog';
 import { codexTarget } from '@/features/authFiles/codexRenewal';
+import { captureAuthFileSnapshotOrder } from '@/features/authFiles/snapshotOrder';
 import { AuthFilesBatchSettingsModal } from '@/features/authFiles/components/AuthFilesBatchSettingsModal';
 import { CodexAgentIdentityConversionModal } from '@/features/authFiles/components/CodexAgentIdentityConversionModal';
 import { AuthFilesDependencyDeleteModal } from '@/features/authFiles/components/AuthFilesDependencyDeleteModal';
@@ -244,11 +246,12 @@ export function AuthFilesPage() {
   const pageTransitionLayer = usePageTransitionLayer();
   const isCurrentLayer = pageTransitionLayer ? pageTransitionLayer.status === 'current' : true;
   const navigate = useNavigate();
-  const serverIdMismatch = useAuthStore((state) => state.serverIdMismatch);
+  const serverIdMismatch = useInlineServerMismatch(isCurrentLayer);
   const [renewalCheck, setRenewalCheck] = useState<{
     scope: string;
     order: number;
     names: Set<string>;
+    retryFailed?: boolean;
   }>();
   const [reauthorization, setReauthorization] = useState<{ file: AuthFileItem; scope: string }>();
   const [targetCredential, setTargetCredential] = useState<AuthFileItem | null>(null);
@@ -373,7 +376,7 @@ export function AuthFilesPage() {
 
   const refreshFilesInBackground = useCallback(() => loadFiles({ background: true }), [loadFiles]);
 
-  const disableControls = connectionStatus !== 'connected';
+  const disableControls = connectionStatus !== 'connected' || serverIdMismatch;
   const usageSummaryCache = useAuthFilesUsageSummary(usageAuths);
 
   const {
@@ -977,30 +980,40 @@ export function AuthFilesPage() {
   };
 
   const refreshRenewal = () => loadFiles({ background: true, reportErrorToCaller: true });
-  // A terminal OAuth result can precede the list refresh. Keep stale rows
-  // guarded even after closing the dialog, until a newer list replaces them.
+  // Only a list request started after the latest OAuth update can confirm it.
+  // A saved-but-verifying response may already have replaced the opening list.
   const staleRenewals =
-    renewalCheck?.scope === connectionGenerationKey && renewalCheck.order === filesSnapshotOrder
+    renewalCheck?.scope === connectionGenerationKey && renewalCheck.order >= filesSnapshotOrder
       ? renewalCheck.names
       : undefined;
   const refreshAfterAuthorization = () => {
-    if (reauthorization && filesLoadedAtMs) {
+    if (reauthorization) {
       const name = reauthorization.file.name;
+      const order = captureAuthFileSnapshotOrder();
       setRenewalCheck((previous) => {
         const names =
-          previous?.scope === connectionGenerationKey && previous.order === filesSnapshotOrder
+          previous?.scope === connectionGenerationKey && previous.order >= filesSnapshotOrder
             ? new Set(previous.names)
             : new Set<string>();
         names.add(name);
-        return { scope: connectionGenerationKey, order: filesSnapshotOrder, names };
+        return { scope: connectionGenerationKey, order, names };
       });
     }
     return refreshRenewal();
   };
+  const retryRenewalCheck = async () => {
+    try {
+      await loadFiles({ reportErrorToCaller: true });
+    } catch {
+      setRenewalCheck((current) =>
+        current && current === renewalCheck ? { ...current, retryFailed: true } : current
+      );
+    }
+  };
+
   const getCodexRenewalActions = (file: AuthFileItem) => {
     const disabled =
       disableControls ||
-      serverIdMismatch ||
       !isCurrentLayer ||
       loading ||
       queryPending ||
@@ -1149,6 +1162,11 @@ export function AuthFilesPage() {
 
   return (
     <div className={styles.container}>
+      {serverIdMismatch && isCurrentLayer && (
+        <div className={styles.instanceWarning} role="alert">
+          {t('server_identity.changed')}
+        </div>
+      )}
       {apiEditor && (
         <ProviderCredentialEditor
           workModesSupported={fillOrderCapability?.['codex-work-modes-supported'] === true}
@@ -1226,19 +1244,26 @@ export function AuthFilesPage() {
           />
         }
       >
-        {error && <div className={styles.errorBox}>{error}</div>}
-        {!reauthorization &&
+        {error && !serverIdMismatch && <div className={styles.errorBox}>{error}</div>}
+        {!serverIdMismatch &&
+          !reauthorization &&
           staleRenewals &&
           files.some((file) => staleRenewals.has(file.name)) && (
-            <div role="alert" className={styles.errorBox}>
-              {t('codex_renewal.stale', {
-                defaultValue: 'Refresh the credential list to confirm the authorization result.',
-              })}{' '}
+            <div role="alert" className={styles.renewalWarning}>
+              <span>
+                {renewalCheck?.retryFailed
+                  ? t('codex_renewal.refresh_failed')
+                  : t('codex_renewal.stale', {
+                      defaultValue:
+                        'Refresh the credential list to confirm the authorization result.',
+                    })}
+              </span>
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={disableControls || serverIdMismatch || loading || queryPending}
-                onClick={() => void loadFiles({ reportErrorToCaller: true }).catch(() => {})}
+                loading={loading}
+                disabled={disableControls || loading || queryPending}
+                onClick={() => void retryRenewalCheck()}
               >
                 {t('codex_renewal.refresh')}
               </Button>

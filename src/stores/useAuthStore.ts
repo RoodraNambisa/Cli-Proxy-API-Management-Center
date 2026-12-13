@@ -3,6 +3,7 @@
  * 从原项目 src/modules/login.js 和 src/core/connection.js 迁移
  */
 
+import { useLayoutEffect } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { AuthState, LoginCredentials, ConnectionStatus } from '@/types';
@@ -68,6 +69,33 @@ function clearConnectionCaches() {
 function dismissMismatch() {
   if (mismatchNotice) useNotificationStore.getState().removeNotification(mismatchNotice);
   mismatchNotice = undefined;
+}
+
+// Editors can show the warning in the page without covering the sign-out
+// button. Keep the global fallback for pages without an inline warning.
+let inlineWarnings = 0;
+
+function showMismatchFallback() {
+  if (inlineWarnings || mismatchNotice || !useAuthStore.getState().serverIdMismatch) return;
+  const message = instanceMismatchError().message;
+  useNotificationStore.getState().showNotification(message, 'warning', 0);
+  const notices = useNotificationStore.getState().notifications;
+  const latest = notices[notices.length - 1];
+  if (latest?.message === message) mismatchNotice = latest.id;
+}
+
+export function useInlineServerMismatch(active = true) {
+  const mismatch = useAuthStore((state) => state.serverIdMismatch);
+  useLayoutEffect(() => {
+    if (!active) return;
+    inlineWarnings++;
+    dismissMismatch();
+    return () => {
+      inlineWarnings--;
+      showMismatchFallback();
+    };
+  }, [active]);
+  return mismatch;
 }
 
 async function connect(
@@ -370,11 +398,7 @@ if (typeof window !== 'undefined') {
     const message = instanceMismatchError().message;
     useAuthStore.setState({ serverIdMismatch: true, connectionError: message });
     localStorage.removeItem('isLoggedIn');
-    dismissMismatch();
-    useNotificationStore.getState().showNotification(message, 'warning', 0);
-    const notices = useNotificationStore.getState().notifications;
-    const latest = notices[notices.length - 1];
-    if (latest?.message === message) mismatchNotice = latest.id;
+    showMismatchFallback();
   });
 
   window.addEventListener('unauthorized', () => {

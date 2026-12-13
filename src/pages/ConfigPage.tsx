@@ -22,6 +22,8 @@ import {
   type PanelSaveResult,
 } from '@/features/config/useConfigPanels';
 import { ConfigDraftGuard } from '@/features/config/ConfigDraftGuard';
+import { useInlineServerMismatch } from '@/stores/useAuthStore';
+import { SERVER_ID_MISMATCH } from '@/services/api/serverIdentity';
 import { resolveConfigSection } from '@/components/config/configCatalog';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -71,6 +73,11 @@ type ConfigDraft = {
   edit?: string;
 };
 
+// A changed instance already has a persistent inline warning.
+function isInstanceMismatch(error: unknown) {
+  return (error as { code?: unknown } | null)?.code === SERVER_ID_MISMATCH;
+}
+
 function normalizedYaml(source: string) {
   try {
     return serializeConfigStream(parseEditableHead(source));
@@ -116,7 +123,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
   const showNotification = useNotificationStore((state) => state.showNotification);
   const showConfirmation = useNotificationStore((state) => state.showConfirmation);
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const serverIdMismatch = useAuthStore((state) => state.serverIdMismatch);
+  const serverIdMismatch = useInlineServerMismatch(isCurrentLayer);
   const connected = connectionStatus === 'connected' && !serverIdMismatch;
   const [connection] = useState(() => apiClient.captureConnection());
   const startup = useStartupStatusStore((state) => state.snapshot);
@@ -549,6 +556,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
       await useConfigStore.getState().fetchConfig(undefined, true);
     } catch (refreshError: unknown) {
       if (connectionGenerationKey !== currentConnectionKey.current) return;
+      if (isInstanceMismatch(refreshError)) return;
       const message =
         refreshError instanceof Error
           ? refreshError.message
@@ -640,6 +648,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
       setMergedYaml(local);
       setDiffModalOpen(true);
     } catch (err) {
+      if (isInstanceMismatch(err)) return;
       if (!controller.signal.aborted && key === currentConnectionKey.current)
         showNotification(
           err instanceof Error ? err.message : t('notification.refresh_failed'),
@@ -706,6 +715,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
         reportConflict();
         return;
       }
+      if (isInstanceMismatch(err)) return;
       if ((err as { code?: string })?.code === 'config_save_unconfirmed') setDiffModalOpen(false);
       const message = err instanceof Error ? err.message : '';
       showNotification(`${t('notification.save_failed')}: ${message}`, 'error');
@@ -735,6 +745,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
         await saveSidecarsWithoutYaml(version, controller.signal, draft.saved);
       } catch (err) {
         if (controller.signal.aborted || key !== currentConnectionKey.current) return;
+        if (isInstanceMismatch(err)) return;
         if (isConfigConflict(err)) reportConflict();
         else
           showNotification(
@@ -854,6 +865,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
       setDiffModalOpen(true);
     } catch (err: unknown) {
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
+      if (isInstanceMismatch(err)) return;
       if (isConfigConflict(err)) {
         reportConflict();
         return;
@@ -867,6 +879,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
 
   // Status text
   const statusText = (() => {
+    if (serverIdMismatch) return '';
     const status = (full: string, short: string) => t(isMobile ? short : full);
     if (startupWriteBlocked)
       return status(
@@ -998,7 +1011,12 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
             </Button>
           </div>
         )}
-        {readback && isCurrentLayer && (
+        {serverIdMismatch && isCurrentLayer && (
+          <div role="alert" className={styles.conflict}>
+            {t('server_identity.changed')}
+          </div>
+        )}
+        {!serverIdMismatch && readback && isCurrentLayer && (
           <div className={styles.conflict}>
             <span role="alert">
               {t('yaml_documents.unconfirmed', {
@@ -1016,7 +1034,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
             </Button>
           </div>
         )}
-        {versionConflict && isCurrentLayer && (
+        {!serverIdMismatch && versionConflict && isCurrentLayer && (
           <div className={styles.conflict}>
             <span role="alert">{t('config_management.version_conflict')}</span>
             {yamlDirty && (
@@ -1035,7 +1053,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
       </div>
       <div className={styles.workspaceShell}>
         <div className={styles.content}>
-          {error && <div className="error-box">{error}</div>}
+          {error && !serverIdMismatch && <div className="error-box">{error}</div>}
           {!error && visualParseError && (
             <div className="error-box">
               {t('config_management.visual_mode_unavailable_detail', { message: visualParseError })}
@@ -1108,7 +1126,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
       </div>
 
       <DiffModal
-        open={diffModalOpen}
+        open={diffModalOpen && !serverIdMismatch}
         original={serverYaml}
         modified={mergedYaml}
         onConfirm={versionConflict || !connected ? undefined : handleConfirmSave}

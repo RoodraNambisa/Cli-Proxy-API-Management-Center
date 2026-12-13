@@ -188,6 +188,77 @@ it('cannot undo an explicit reload back to the previous server revision', async 
   assertCleanHistory(fileB);
 });
 
+it('keeps a UTF-8 signature out of CodeMirror edits and restores the exact clean state on undo', async () => {
+  currentFile = '\uFEFFport: 8654\r\n---\ntext: "a\uFEFFb"\r\n';
+  click('config_management.reload');
+  const visible = 'port: 8654\n---\ntext: "a\uFEFFb"\n';
+  await loaded(visible);
+  const view = editor()!;
+  act(() => view.dispatch({ changes: { from: 0, insert: '# first line\n' } }));
+  expect(view.state.doc.toString()).toBe('# first line\n' + visible);
+  expect(hasPendingEdits()).toBe(true);
+  fireEvent.keyDown(view.contentDOM, { key: 'z', code: 'KeyZ', ctrlKey: true, keyCode: 90 });
+  await loaded(visible);
+  expect(hasPendingEdits()).toBe(false);
+  expect(undoDepth(view.state)).toBe(0);
+});
+
+it.each(['', '\uFEFF'])(
+  'normalizes a pasted signature immediately before another edit (%j)',
+  async (bom) => {
+    currentFile = bom + 'port: 8654\r\ndebug: false\r\n';
+    click('config_management.reload');
+    await loaded('port: 8654\ndebug: false\n');
+    const view = editor()!;
+    const pasted = 'port: 8655\ndebug: false\n';
+    act(() => {
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: '\uFEFF' + pasted },
+        userEvent: 'input.paste',
+      });
+      expect(view.state.doc.toString()).toBe(pasted);
+      view.dispatch({
+        changes: { from: view.state.doc.line(2).from, insert: '# next\n' },
+        userEvent: 'input.type',
+      });
+    });
+    expect(view.state.doc.toString()).toBe('port: 8655\n# next\ndebug: false\n');
+    for (let i = 0; i < 2 && undoDepth(view.state); i++) {
+      fireEvent.keyDown(view.contentDOM, { key: 'z', code: 'KeyZ', ctrlKey: true, keyCode: 90 });
+    }
+    await loaded('port: 8654\ndebug: false\n');
+    expect(undoDepth(view.state)).toBe(0);
+    expect(hasPendingEdits()).toBe(false);
+  }
+);
+
+it('shows one inline instance warning instead of blocking the header while reviewing a draft', async () => {
+  edit();
+  reportedId = idB;
+  click('config_management.save');
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe(i18n.t('server_identity.changed'));
+  expect(useNotificationStore.getState().notifications).toHaveLength(0);
+  expect(hasPendingEdits()).toBe(true);
+  expect(editor()!.state.doc.toString()).toContain('9999');
+  expect(adapter.mock.calls.every(([request]) => request.method === 'get')).toBe(true);
+});
+
+it('reinstates the instance warning when the inline editor leaves and the session is still paused', async () => {
+  reportedId = idB;
+  await act(async () => {
+    await expect(apiClient.get('/config')).rejects.toMatchObject({ code: SERVER_ID_MISMATCH });
+  });
+  expect(screen.getByRole('alert').textContent).toBe(i18n.t('server_identity.changed'));
+  expect(useNotificationStore.getState().notifications).toHaveLength(0);
+  cleanup();
+  expect(useNotificationStore.getState().notifications).toMatchObject([
+    { message: i18n.t('server_identity.changed'), duration: 0 },
+  ]);
+  useAuthStore.getState().logout();
+  expect(useNotificationStore.getState().notifications).toHaveLength(0);
+});
+
 it('keeps a mismatched instance draft available to copy without allowing writes', async () => {
   edit();
   reportedId = idB;
