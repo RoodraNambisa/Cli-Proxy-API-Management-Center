@@ -29,9 +29,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
   parseConfigHead,
   parseConfigStream,
-  parseEditableHead,
   requirePersistedConfig,
-  serializeConfigStream,
   splitConfigStream,
   yamlParserView,
 } from '@/features/config/document/stream';
@@ -76,15 +74,6 @@ type ConfigDraft = {
 // A changed instance already has a persistent inline warning.
 function isInstanceMismatch(error: unknown) {
   return (error as { code?: unknown } | null)?.code === SERVER_ID_MISMATCH;
-}
-
-function normalizedYaml(source: string) {
-  try {
-    return serializeConfigStream(parseEditableHead(source));
-  } catch {
-    // A conflict review can still show a damaged remote file, read-only.
-    return source;
-  }
 }
 
 function saveSettings({ doc, first }: ReturnType<typeof parseConfigHead>) {
@@ -643,8 +632,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       const visualOnly = activeTab === 'visual' && visualDirty;
       const local = visualOnly ? applyVisualChangesToYaml(draft.base, { strict: true }) : content;
-      const remote = visualOnly && !hasSourceDraft ? normalizedYaml(yaml) : yaml;
-      setServerYaml(remote);
+      setServerYaml(yaml);
       setMergedYaml(local);
       setDiffModalOpen(true);
     } catch (err) {
@@ -784,24 +772,6 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
         return;
       }
 
-      let diffOriginal = latestServerYaml;
-      if (!writesSource) {
-        try {
-          diffOriginal = serializeConfigStream(parseEditableHead(latestServerYaml));
-        } catch (error) {
-          showNotification(
-            t('config_management.visual_mode_latest_yaml_invalid', {
-              message:
-                error instanceof Error
-                  ? error.message
-                  : t('config_management.visual_mode_save_blocked'),
-            }),
-            'error'
-          );
-          return;
-        }
-      }
-
       if (
         !tag &&
         !writesSource &&
@@ -845,7 +815,8 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
         }
       }
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      if (diffOriginal === nextMergedYaml) {
+      // Compare against the exact server copy. Printing both sides can hide changes to scalars.
+      if (latestServerYaml === nextMergedYaml) {
         applyYamlSnapshot(latestServerYaml);
         if (changed.length > 0) {
           await saveSidecarsWithoutYaml(version, controller.signal, latestServerYaml);
@@ -860,7 +831,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
       diffTag.current = tag;
       diffBase.current = latestServerYaml;
       diffConnectionKey.current = key;
-      setServerYaml(diffOriginal);
+      setServerYaml(latestServerYaml);
       setMergedYaml(nextMergedYaml);
       setDiffModalOpen(true);
     } catch (err: unknown) {

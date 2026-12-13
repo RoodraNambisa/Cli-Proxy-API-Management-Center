@@ -176,6 +176,132 @@ describe('configuration document streams', () => {
     }
   });
 
+  it('preserves the spelling of YAML 1.1 string fields across a visual edit and a list addition', () => {
+    const tokens = [
+      '2026-12-13T11:15:07.123456Z',
+      '2026-12-13 13:14:15+09:00',
+      '2026-1-2',
+      '1:20:30',
+      '12:34.050',
+      '-001:02:03.000',
+      '999999999999999999:01',
+    ];
+    const source =
+      '\uFEFF%YAML 1.1\r\n--- # retained\r\nport: 8123\r\napi-keys:\r\n' +
+      tokens.map((v) => '  - ' + v + '\r\n').join('') +
+      '  - "12:34.010"\r\n  - !!str 2026-12-13\r\n' +
+      'stamp: &when 2026-12-13T11:15:07.123456789+01:00\r\ncopy: *when\r\n' +
+      tail;
+    const after = edit(source, { port: '8124' });
+    expect(after).toBe(source.replace('8123', '8124'));
+    const keys = [...tokens, '12:34.010', '2026-12-13'];
+    expect(readVisualDocument(source).apiKeysText).toBe(keys.join('\n'));
+    const appended = edit(after, { apiKeysText: [...keys, 'demo'].join('\n') });
+    expect(appended).toBe(after.replace('stamp: &when', '  - demo\r\nstamp: &when'));
+  });
+
+  it.each(['', '%YAML 1.1\n---\n'])(
+    'keeps explicit timestamp tags and string styles under %j',
+    (start) => {
+      const source =
+        start +
+        'debug: false\napi-keys:\n' +
+        '  - !!timestamp "2026-12-13T11:15:07.123456Z"\n' +
+        "  - '1:20:30'\n" +
+        '  - !!str 2026-01-02\n' +
+        tail;
+      expect(readVisualDocument(source).apiKeysText).toBe(
+        '2026-12-13T11:15:07.123456Z\n1:20:30\n2026-01-02'
+      );
+      expect(edit(source, { debug: true })).toBe(source.replace('debug: false', 'debug: true'));
+      expect(() => parseEditableStream(start + 'bad: !!timestamp invalid')).toThrow();
+    }
+  );
+
+  it('retains unquoted string keys, aliases and group restrictions when adding a row', () => {
+    const source =
+      '%YAML 1.1\n---\nport: &p 8123\napi-keys:\n' +
+      '  - *p\n  - 00123\n  - YES\n  - 900719925474099312345\n' +
+      'api-key-groups:\n  - api-key: 00123\n    name: Sample\n    providers: [ codex ]\n';
+    const before = readVisualDocument(source);
+    expect(before.port).toBe('8123');
+    expect(before.apiKeysText).toBe('8123\n00123\nYES\n900719925474099312345');
+    expect(before.apiKeyNames).toEqual({ '00123': 'Sample' });
+    expect(edit(source, { apiKeysText: before.apiKeysText + '\nnext' })).toBe(
+      source.replace('api-key-groups:', '  - next\napi-key-groups:')
+    );
+  });
+
+  it('keeps the same string identity through a merged list, group and scalar alias', () => {
+    const source =
+      '%YAML 1.1\n---\n' +
+      'clients: &keys [ &id 00123, YES, 1:20:30 ]\ngroup: &group {api-key: *id, name: Sample}\n' +
+      'defaults: &defaults\n  api-keys: *keys\n  api-key-groups:\n    - <<: *group\n      providers: [ codex ]\n<<: *defaults\n';
+    const keys = '00123\nYES\n1:20:30';
+    expect(readVisualDocument(source)).toMatchObject({
+      apiKeysText: keys,
+      apiKeyNames: { '00123': 'Sample' },
+    });
+    const added = edit(source, { apiKeysText: keys + '\nnext' });
+    expect(readVisualDocument(added)).toMatchObject({
+      apiKeysText: keys + '\nnext',
+      apiKeyNames: { '00123': 'Sample' },
+    });
+    expect(added).toContain('providers:');
+    expect(added).toContain('codex');
+  });
+
+  it('keeps YAML 1.1 inherited strings and scalar aliases when changing an override', () => {
+    const source =
+      '%YAML 1.1\n---\nbase: &base\n  api-keys:\n    - 1:20:30\n' +
+      '  auth-dir: 2026-12-13T11:15:07.123456Z\n<<: *base\n' +
+      'proxy-url: &old 12:34.050\ncopy: *old\n' +
+      tail;
+    const before = readVisualDocument(source);
+    expect(before.apiKeysText).toBe('1:20:30');
+    expect(before.authDir).toBe('2026-12-13T11:15:07.123456Z');
+    const result = edit(source, { proxyUrl: 'http://demo.invalid' });
+    expect(result).toContain('proxy-url: &old http://demo.invalid');
+    expect(result).toContain('copy: 12:34.050');
+    expect(result).toContain('<<: *base');
+    expect(result.endsWith(tail)).toBe(true);
+  });
+
+  it.each([
+    ['%YAML 1.1\n---\n', '<<'],
+    ['', '!!merge <<'],
+    ['%YAML 1.1\n---\n', '!!merge <<'],
+  ])(
+    'retains the inherited settings with %j and %s without activating a quoted key',
+    (start, merge) => {
+      const source =
+        start +
+        'base: &base\n  tls:\n    enable: true\n    cert: 12:34.050\n' +
+        '    key: 2026-01-02\n' +
+        merge +
+        ': *base\nextra:\n  "<<": literal\n';
+      const values = readVisualDocument(source);
+      expect(values).toMatchObject({ tlsEnable: true, tlsCert: '12:34.050', tlsKey: '2026-01-02' });
+      const changed = edit(source, { tlsCert: 'test.crt' });
+      expect(changed).toContain('  "<<": literal');
+      expect(changed).toContain('<<: *base');
+      expect(readVisualDocument(changed)).toMatchObject({
+        tlsEnable: true,
+        tlsCert: 'test.crt',
+        tlsKey: '2026-01-02',
+      });
+    }
+  );
+
+  it.each(['', '%YAML 1.1\n---\n'])(
+    'never inherits a quoted mapping named << under %j',
+    (start) => {
+      const source = start + 'debug: false\n"<<":\n  routing:\n    strategy: fill-first\n';
+      expect(readVisualDocument(source).routingStrategy).toBe('round-robin');
+      expect(edit(source, { debug: true })).toBe(source.replace('false', 'true'));
+    }
+  );
+
   it('compares physical keys without rounding large or normalizing numeric keys', () => {
     const keys = '001: one\n1: two\n1.0: three\n9007199254740992: x\n9007199254740993: y\n';
     const first = 'port: 8123\nopaque:\n' + keys.replace(/^(.+)/gm, '  $1');
@@ -209,13 +335,43 @@ describe('configuration document streams', () => {
     );
   });
 
-  it('uses the document-local alias expansion limit', () => {
-    const repeated = Array(110).fill('*item').join(', ');
-    expect(() => parseConfigStream('a: 1\n---\nb: &item 2\nc: [' + repeated + ']')).toThrow(
-      /BAD_ALIAS/
-    );
-    const local = '---\nb: &item 2\nc: [*item, *item]\n';
-    expect(() => parseConfigStream('a: 1\n' + local.repeat(80))).not.toThrow();
+  it('checks inactive aliases without constructing JS values or weakening the active document', () => {
+    const repeated = 'b: &item 2\nc: [' + Array(250).fill('*item').join(', ') + ']\n';
+    const later = '---\n' + repeated;
+    const toJS = vi.spyOn(Document.prototype, 'toJS');
+    expect(parseConfigStream('a: 1\n' + later.repeat(2)).tail).toBe(later.repeat(2));
+    expect(toJS).not.toHaveBeenCalled();
+    expect(() => parseConfigStream(repeated + later)).toThrow(/BAD_ALIAS/);
+    expect(edit('port: 8\n' + later, { port: '9' })).toBe('port: 9\n' + later);
+  });
+
+  it('resets alias costs and uses the latest preceding definition within each document', () => {
+    const many =
+      '---\na: &a [' +
+      Array(250).fill('1').join(', ') +
+      ']\n' +
+      'b: [' +
+      Array(300).fill('*a').join(', ') +
+      ']\n' +
+      'c: &a {k: v}\nd: {<<: *a}\n';
+    expect(parseConfigStream('debug: false\n' + many.repeat(3)).multiple).toBe(true);
+    expect(() => parseConfigStream('a: 1\n' + many + '---\nref: *a\n')).toThrow(/BAD_ALIAS/);
+    expect(() => parseConfigStream('a: 1\n' + many + 'e: &a {<<: *a}')).toThrow(/BAD_ALIAS/);
+  });
+
+  it('bounds recursive expansion, repeated merges and byte cost independently without hydration', () => {
+    const toJS = vi.spyOn(Document.prototype, 'toJS');
+    const nested = Array.from(
+      { length: 18 },
+      (_, i) => 'k' + (i + 1) + ': &a' + (i + 1) + ' {<<: [*a' + i + ', *a' + i + ']}'
+    ).join('\n');
+    // 32,766 two-byte characters plus the short !!str tag exceed 64 KiB.
+    const large =
+      'a: &text ' + 'é'.repeat(32766) + '\nrows: [' + Array(1024).fill('*text').join(',') + ']\n';
+    for (const body of ['start: &a0 {v: 1}\n' + nested, large]) {
+      expect(() => parseConfigStream('ok: true\n---\n' + body)).toThrow(/ALIAS_LIMIT/);
+    }
+    expect(toJS).not.toHaveBeenCalled();
   });
 
   it('does not hydrate unused documents or miss late duplicates in a large map', () => {

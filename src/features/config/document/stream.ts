@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import {
   Composer,
   Parser,
+  Schema,
   isAlias,
   isMap,
   isNode,
@@ -14,7 +15,9 @@ import {
   type Node,
   type ParseOptions,
   type SchemaOptions,
+  type ScalarTag,
 } from 'yaml';
+import { resolveAliases } from './aliases';
 
 // The backend also accepts bare CR and YAML 1.1 line breaks. Keep UTF-16
 // offsets identical and always take the suffix from the untouched source.
@@ -97,24 +100,11 @@ function validateDocument(
       'UNSUPPORTED_VERSION'
     );
   }
-  const aliases = new Map<Alias, Node>();
-  let aliasOffset: number | undefined;
-  if (hasAliases) {
-    const anchors = new Map<string, Node>();
-    visit(doc, {
-      Value(_, node) {
-        if (node.anchor) anchors.set(node.anchor, node);
-      },
-      Alias(_, alias, path) {
-        const target = anchors.get(alias.source);
-        aliasOffset = alias.range?.[0] ?? doc.range[0];
-        if (!target || path.includes(target)) {
-          invalidYaml(source, index, start + aliasOffset, 'BAD_ALIAS');
-        }
-        aliases.set(alias, target);
-      },
-    });
-  }
+  const aliases = hasAliases
+    ? resolveAliases(doc.contents, (alias, code) =>
+        invalidYaml(source, index, start + (alias.range?.[0] ?? doc.range[0]), code)
+      )
+    : new Map<Alias, Node>();
   // yaml.v3 compares decoded physical key text, not JS numeric values.
   // This also avoids the parser's quadratic scan of preceding entries.
   const resolve = (node: unknown) => (isAlias(node) ? aliases.get(node) : node);
@@ -172,14 +162,6 @@ function validateDocument(
         invalidYaml(source, index, start + (node.range?.[0] ?? doc.range[0]), 'INVALID_TAG');
     },
   });
-  if (aliasOffset !== undefined) {
-    try {
-      // Apply the library's expansion limits without coercing arbitrary map keys.
-      doc.toJS({ mapAsMap: true });
-    } catch {
-      invalidYaml(source, index, start + aliasOffset, 'BAD_ALIAS');
-    }
-  }
   return aliases;
 }
 
@@ -236,7 +218,17 @@ export function parseConfigHead(source: string, options: HeadOptions = {}) {
     ...options,
     uniqueKeys: false,
   });
-  validateDocument(doc, source, 1, 0, parts.first.includes('*'));
+  const aliases = validateDocument(doc, source, 1, 0, parts.first.includes('*'));
+  if (aliases.size) {
+    // Only the active document will be converted to JS by configuration readers.
+    // Keep their library expansion limit in addition to the structural budget.
+    try {
+      doc.toJS({ mapAsMap: true });
+    } catch {
+      const alias = aliases.keys().next().value;
+      invalidYaml(source, 1, alias?.range?.[0] ?? doc.range[0], 'BAD_ALIAS');
+    }
+  }
   return { ...parts, doc };
 }
 
@@ -258,12 +250,37 @@ export function parseConfigStream(source: string, options: HeadOptions = {}) {
   return stream;
 }
 
+const knownTags = new Schema({ schema: 'core', resolveKnownTags: true }).knownTags;
+const timestamp = 'tag:yaml.org,2002:timestamp';
+const nativeTimestamp = knownTags[timestamp] as ScalarTag;
+// Validate explicit !!timestamp with the same decoder, but keep its full
+// precision and offset, including in documents without a version directive.
+const explicitTimestamp: ScalarTag = {
+  tag: timestamp,
+  resolve(text, onError, options) {
+    nativeTimestamp.resolve(text, onError, options);
+    return text;
+  },
+};
+
+// yaml.v3 can re-emit a plain merge as "!!merge <<". Keep the text
+// addressable by the same path as an untagged merge.
+const explicitMerge: ScalarTag = { tag: 'tag:yaml.org,2002:merge', resolve: (text) => text };
+
 const editableOptions: HeadOptions = {
   intAsBigInt: true,
-  // Go may decode an unquoted number into a string. Keep the spelling of
-  // unchanged numeric scalars (including leading zeroes and exact integers).
-  customTags: (tags) =>
-    tags.map((tag) => {
+  // yaml.v3 keeps these spellings for string fields. Avoid converting them
+  // to JS dates or base-60 numbers before reading, copying or editing a row.
+  customTags: (tags) => {
+    // Readers resolve merges explicitly. A quoted "<<" must stay a literal key.
+    const active = tags.filter(
+      (tag) =>
+        typeof tag === 'string' ||
+        (tag.format !== 'TIME' && tag.tag !== timestamp && tag.tag !== explicitMerge.tag)
+    );
+    active.push(explicitTimestamp, explicitMerge);
+    return active.map((tag) => {
+      // Keep the spelling of unchanged numeric scalars, including leading zeroes.
       if (
         typeof tag === 'string' ||
         !tag.stringify ||
@@ -295,7 +312,8 @@ const editableOptions: HeadOptions = {
           return stringify(node, ctx, onComment, onChompKeep);
         },
       };
-    }),
+    });
+  },
 };
 
 export function parseEditableHead(source: string) {

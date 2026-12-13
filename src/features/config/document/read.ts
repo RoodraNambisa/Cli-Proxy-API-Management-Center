@@ -1,5 +1,5 @@
 import { requireSettingsRoot } from './yaml';
-import { parseConfigStream } from './stream';
+import { parseEditableStream } from './stream';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import { readOAuthSettings } from '@/utils/oauthSettings';
 import { readImageRefillRetries, readImageReturnPartial } from '@/features/chatgptWeb/imageRefill';
@@ -45,7 +45,7 @@ import {
   parseStringList,
   parseIntegerStringList,
 } from '@/features/config/document/yaml';
-import { resolveApiKeysText } from '@/features/config/document/apiKeys';
+import { readApiKeyGroups, resolveApiKeysText } from '@/features/config/document/apiKeys';
 import {
   parseChatGPTWebRemoteImageDownloadMode,
   parseNativeImagesConfig,
@@ -76,7 +76,7 @@ function ordinaryValue({ value, source }: Scalar): unknown {
 }
 
 export function readVisualDocument(yamlContent: string): VisualConfigValues {
-  const { doc: document, first } = parseConfigStream(yamlContent, { intAsBigInt: true });
+  const { doc: document, first } = parseEditableStream(yamlContent);
 
   requireSettingsRoot(document);
   // Give ordinary form fields the same merge semantics as the specialized
@@ -100,9 +100,7 @@ export function readVisualDocument(yamlContent: string): VisualConfigValues {
     },
   });
   const parsed = asRecord(document.toJS()) ?? {};
-  const apiKeyGroups = normalizeClientApiKeyGroups(
-    readMergedYamlField(document, ['api-key-groups'])
-  );
+  const apiKeyGroups = normalizeClientApiKeyGroups(readApiKeyGroups(document));
   // Resolve aliases/merges for this map without changing legacy field readers.
   const oauthRequestScopedErrors =
     normalizeOAuthRequestScopedErrors(readOAuthErrorRulesYaml(document)) ?? {};
@@ -334,7 +332,7 @@ export function readVisualDocument(yamlContent: string): VisualConfigValues {
           : '',
 
     authDir: typeof parsed['auth-dir'] === 'string' ? parsed['auth-dir'] : '',
-    apiKeysText: resolveApiKeysText(parsed),
+    apiKeysText: resolveApiKeysText(parsed, document),
     apiKeyNames: Object.fromEntries(
       apiKeyGroups.filter((group) => group.name).map((group) => [group.apiKey, group.name!])
     ),

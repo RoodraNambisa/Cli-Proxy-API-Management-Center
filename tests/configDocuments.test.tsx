@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AxiosHeaders } from 'axios';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ConfigPage } from '@/pages/ConfigPage';
+import * as privacy from '@/components/config/configDiffPrivacy';
 import { apiClient } from '@/services/api/client';
 import { proxyIPApi } from '@/services/api/proxyIp';
 import i18n from '@/i18n';
@@ -289,6 +290,47 @@ it('allows source recovery of an invalid server tail and masks the broken side',
   confirm();
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0].endsWith('secret: [fixture-broken]')).toBe(true);
+});
+
+it('compares against the actual YAML 1.1 server bytes and sends untouched string rows and inactive aliases', async () => {
+  const compare = vi.spyOn(privacy, 'configDiffPrivacy');
+  const suffix =
+    '...\r\n---\r\nlabel: &item test\r\nrows: [' + Array(250).fill('*item').join(', ') + ']\r\n';
+  const initial =
+    '\uFEFF%YAML 1.1\r\n---\r\nport:    8123\r\napi-keys:\r\n' +
+    '  - 2026-12-13T11:15:07.123456Z\r\n  - 12:34.050\r\n' +
+    suffix;
+  remote = initial;
+  await mount('visual');
+  edit(screen.getByLabelText('port'), '8124');
+  save();
+  const diff = await dialog();
+  const expected = initial.replace('port:    8123', 'port: 8124');
+  expect(compare).toHaveBeenCalledWith(initial, expected);
+  expect(diff.innerHTML).not.toContain('2026-12-13');
+  expect(diff.innerHTML).not.toContain('12:34.050');
+  confirm();
+  await waitFor(() => expect(writes).toEqual([expected]));
+  await waitFor(() => expect(button('config_management.save').disabled).toBe(true));
+});
+
+it('keeps a conflicting remote document verbatim and builds the local preview on the loaded copy', async () => {
+  const compare = vi.spyOn(privacy, 'configDiffPrivacy');
+  const initial = '%YAML 1.1\n---\nport: 8123\nlabel: 1:20:30\n' + tail;
+  remote = initial;
+  await mount('visual');
+  edit(screen.getByLabelText('port'), '8124');
+  tag = '"concurrent"';
+  remote = initial.replace('label: 1:20:30', 'label:    12:34.050');
+  save();
+  await screen.findByRole('alert');
+  fireEvent.click(button('config_diff_privacy.compare'));
+  await dialog();
+  expect(compare).toHaveBeenCalledWith(remote, initial.replace('8123', '8124'));
+  expect(
+    screen.queryByRole('button', { name: i18n.t('config_management.diff.confirm') })
+  ).toBeNull();
+  expect(writes).toEqual([]);
 });
 
 it('retains a rejected draft until explicit confirmation on a capable server', async () => {
