@@ -19,6 +19,7 @@ import {
   configPageHasDirtyFields,
 } from '@/components/config/configCatalog';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
+import { useConfigStore } from '@/stores/useConfigStore';
 import { apiClient } from '@/services/api/client';
 import { chatGptWebApi } from '@/services/api/chatgptWeb';
 import {
@@ -413,9 +414,18 @@ describe('configuration settings center', () => {
       Object.values(item.fieldTargets ?? {}).map((target) => [target])
     )
   )('restores a searchable field from its URL: %s', (target) => {
-    renderEditor(`/config?section=${target}`);
-    expect(document.getElementById(target)).not.toBeNull();
-    expect(screen.getByTestId('location').textContent).toBe(`/config?section=${target}`);
+    const previous = useConfigStore.getState().config;
+    useConfigStore.setState({
+      config: { raw: { 'admission-supported': true, 'cooldown-policy-supported': true } },
+    });
+    const view = renderEditor(`/config?section=${target}`);
+    try {
+      expect(document.getElementById(target)).not.toBeNull();
+      expect(screen.getByTestId('location').textContent).toBe(`/config?section=${target}`);
+    } finally {
+      view.unmount();
+      useConfigStore.setState({ config: previous });
+    }
   });
 
   test('searches fully qualified nested YAML keys', () => {
@@ -426,7 +436,9 @@ describe('configuration settings center', () => {
     });
     fireEvent.click(screen.getByText('config_management.visual.sections.network.routing_strategy'));
 
-    expect(screen.getByTestId('location').textContent).toBe('/config?section=config-routing');
+    expect(screen.getByTestId('location').textContent).toBe(
+      '/config?section=config-routing-fill-first-per-auth-rpm'
+    );
   });
 
   test('finds the error response rewrite editor by its nested YAML key', () => {

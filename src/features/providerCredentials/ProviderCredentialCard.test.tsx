@@ -117,7 +117,7 @@ describe('API credential card', () => {
       '7',
       '83',
       '840',
-      '92%',
+      '91.6%',
       'HTTP 429',
       'rate limit reached',
       '最近错误',

@@ -160,15 +160,15 @@ export function preserveRoutingOverrideNodes(
   const originals = new Map(
     sourceMaps(doc, source, plain).map((entry) => [String(entry.get('priority')), entry])
   );
-  const previousRules = new Map(baseline.map((rule) => [rule.clientId, rule]));
-  const previousEntries = new Map(serializedBaseline.map((entry) => [entry.priority, entry]));
-  const currentRules = new Map(rules.map((rule) => [Number(rule.priority), rule]));
-  return serialized.map((values) => {
-    const rule = currentRules.get(Number(values.priority));
-    if (!rule) return doc.createNode(values);
-    const previous = previousRules.get(rule.clientId);
+  const previousRules = new Map(
+    baseline.map((rule, index) => [rule.clientId, { rule, values: serializedBaseline[index] }])
+  );
+  return serialized.map((values, index) => {
+    const rule = rules[index];
+    const saved = previousRules.get(rule.clientId);
+    const previous = saved?.rule;
     const original = previous && originals.get(previous.priority);
-    const previousValues = previous && previousEntries.get(Number(previous.priority));
+    const previousValues = saved?.values;
     if (original && previousValues && sameValue(previousValues, values)) return original;
     const map = mergeFields(
       doc,

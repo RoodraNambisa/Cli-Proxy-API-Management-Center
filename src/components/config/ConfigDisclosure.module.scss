@@ -53,6 +53,7 @@
 
 .copy {
   display: flex;
+  overflow-wrap: anywhere;
   min-width: 0;
   flex-direction: column;
   gap: 3px;

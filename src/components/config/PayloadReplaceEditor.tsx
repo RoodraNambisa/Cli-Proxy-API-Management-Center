@@ -218,23 +218,21 @@ export function PayloadReplaceEditor({
                 </div>
                 <div className={styles.blockStack}>
                   <div className={styles.blockLabel}>{targetTitle}</div>
-                  <div className={styles.sectionGrid}>
-                    <Select
-                      options={targetOptions}
-                      ariaLabel={targetTitle}
-                      value={rule.role}
-                      onChange={(role) => patch({ role: role as ReplaceRole })}
+                  <Select
+                    options={targetOptions}
+                    ariaLabel={targetTitle}
+                    value={rule.role}
+                    onChange={(role) => patch({ role: role as ReplaceRole })}
+                    disabled={disabled}
+                  />
+                  {rule.role !== 'paths' && (
+                    <ToggleSwitch
+                      label={t('payload_replace.all')}
+                      checked={rule.all}
                       disabled={disabled}
+                      onChange={(all) => patch({ all })}
                     />
-                    {rule.role !== 'paths' && (
-                      <ToggleSwitch
-                        label={t('payload_replace.all')}
-                        checked={rule.all}
-                        disabled={disabled}
-                        onChange={(all) => patch({ all })}
-                      />
-                    )}
-                  </div>
+                  )}
                   {interactionsOnly && rule.role !== 'paths' && (
                     <div className="hint">{t('payload_replace.interactions_hint')}</div>
                   )}

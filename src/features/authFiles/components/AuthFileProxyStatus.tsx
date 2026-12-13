@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores';
 import type { AuthFileItem, AuthFileProxyRoute } from '@/types/authFile';
 import { formatDateTime } from '@/utils/format';
 import styles from './AuthFileProxyStatus.module.scss';
+import { credentialProxyRoute } from '../proxyRoute';
 import { credentialConcurrencySummary } from '@/features/traffic/credentialSummary';
 import type { TrafficSnapshot } from '@/features/traffic/types';
 
@@ -115,28 +116,8 @@ export function AuthFileProxyStatus({
         {concurrencyRow}
       </div>
     );
-  const source = [
-    'auth',
-    'pool',
-    'global',
-    'inherit',
-    'direct',
-    'source_snapshot',
-    'relay',
-  ].includes(route.source)
-    ? route.source
-    : 'inherit';
-  const relay = source === 'relay';
+  const { source, relay, address } = credentialProxyRoute(route, t);
   const failed = route.ok === false || route.mode === 'invalid' || Boolean(current?.error);
-  const address = relay
-    ? t('credential_proxy.relay')
-    : route.mode === 'invalid'
-      ? t('credential_proxy.invalid')
-      : route.pending
-        ? t('credential_proxy.pending')
-        : route.mode === 'direct'
-          ? t('credential_proxy.direct')
-          : route.address || t('credential_proxy.inherit');
   const title = [
     route.linked ? t('credential_proxy.linked') : '',
     t('credential_proxy.check_hint'),

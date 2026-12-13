@@ -5,6 +5,7 @@ import {
   PageTransitionLayerContext,
 } from '@/components/common/PageTransitionLayer';
 import { UsagePage } from '@/pages/UsagePage';
+import { triggerHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import i18n from '@/i18n';
 import { providersApi } from '@/services/api';
 import { apiClient } from '@/services/api/client';
@@ -377,12 +378,243 @@ describe('usage workspace', () => {
     await screen.findByText('new range unavailable');
     expect(screen.queryByText('result-1')).toBeNull();
     expect(button(cn.usage_stats.export_csv).hasAttribute('disabled')).toBe(true);
+    const retryAt = Date.parse(summary.mock.calls[1][0]!.to!) + hour;
+    vi.spyOn(Date, 'now').mockReturnValue(retryAt);
     fireEvent.click(button(cn.usage_stats.refresh));
     await screen.findByText('result-0');
     expect(details.mock.calls[3][0]).toMatchObject({
-      from: summary.mock.calls[1][0]?.from,
+      from: new Date(retryAt - 7 * hour).toISOString(),
+      to: new Date(retryAt).toISOString(),
       offset: 0,
     });
+  });
+
+  it('moves the details window on refresh and pins it while loading more', async () => {
+    const { details, summary } = mockUsage();
+    const start = Date.parse(timestamp);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    const at = (hours: number) => new Date(start + hours * hour).toISOString();
+    const records = [
+      { timestamp: at(1), model: 'at-upper-bound' },
+      { timestamp: at(0.5), model: 'new-arrival' },
+      { timestamp: at(-1), model: 'previous-first' },
+      { timestamp: at(-24), model: 'expired' },
+    ];
+    details.mockImplementation(async ({ from, to, offset = 0 } = {}) => {
+      const matches = records.filter((row) => row.timestamp >= from! && row.timestamp < to!);
+      return {
+        items: matches.slice(offset, offset + 1),
+        offset,
+        has_more: offset + 1 < matches.length,
+        next_offset: offset + 1,
+        total: matches.length,
+      };
+    });
+    render(<UsagePage />);
+    fireEvent.click(tab(cn.usage_workspace.events));
+    await screen.findByText('previous-first');
+    fireEvent.click(button(cn.usage_stats.request_events_load_more));
+    await screen.findByText('expired');
+
+    clock.mockReturnValue(start + hour);
+    fireEvent.click(button(cn.usage_stats.refresh));
+    await waitFor(() => expect(details).toHaveBeenCalledTimes(3));
+    const refreshed = { from: at(-23), to: at(1) };
+    expect(details.mock.lastCall?.[0]).toMatchObject({ ...refreshed, offset: 0, limit: 200 });
+    await screen.findByText('new-arrival');
+    expect(screen.queryByText('previous-first')).toBeNull();
+    expect(screen.queryByText('expired')).toBeNull();
+    const historyRegion = screen.getByRole('region', { name: cn.usage_workspace.history });
+    const visibleEnd = () =>
+      historyRegion.querySelector<HTMLTimeElement>('time:last-of-type')?.dateTime;
+    expect(visibleEnd()).toBe(at(1));
+    expect(summary).toHaveBeenCalledOnce();
+
+    clock.mockReturnValue(start + 2 * hour);
+    fireEvent.click(tab(cn.usage_workspace.models));
+    expect(visibleEnd()).toBe(at(0));
+    fireEvent.click(tab(cn.usage_workspace.events));
+    expect(visibleEnd()).toBe(at(1));
+    fireEvent.click(button(cn.usage_stats.request_events_load_more));
+    await screen.findByText('previous-first');
+    expect(details.mock.lastCall?.[0]).toMatchObject({ ...refreshed, offset: 1 });
+    expect(screen.getByText('new-arrival')).toBeTruthy();
+    expect(screen.queryByText('at-upper-bound')).toBeNull();
+    expect(details).toHaveBeenCalledTimes(4);
+  });
+
+  it('invalidates retained pages on page and header refresh even in the same millisecond', async () => {
+    const { details, summary } = mockUsage();
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(timestamp));
+    render(<UsagePage />);
+    fireEvent.click(tab(cn.usage_workspace.events));
+    await screen.findByText('result-0');
+    fireEvent.click(button(cn.usage_stats.request_events_load_more));
+    await screen.findByText('result-1');
+    fireEvent.click(button(cn.usage_workspace.refresh));
+    await waitFor(() => expect(details).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText('result-1')).toBeNull();
+    fireEvent.click(tab(cn.usage_workspace.models));
+    await act(triggerHeaderRefresh);
+    expect(summary).toHaveBeenCalledTimes(3);
+    expect(details).toHaveBeenCalledTimes(3);
+    fireEvent.click(tab(cn.usage_workspace.events));
+    await waitFor(() => expect(details).toHaveBeenCalledTimes(4));
+    expect(details.mock.calls.map(([query]) => query?.offset)).toEqual([0, 1, 0, 0]);
+  });
+
+  it('keeps filters across refreshes and discards a late append after header refresh', async () => {
+    localStorage.setItem(rangeKey, 'all');
+    const { details, summary } = mockUsage();
+    const start = Date.parse(timestamp);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    const row = { timestamp, model: 'alpha', source: 'sample', auth_index: 'a1', failed: false };
+    details.mockResolvedValue({
+      items: [{ ...row, request_path: '/test/first' }],
+      request_path_supported: true,
+      has_more: true,
+      next_offset: 1,
+    });
+    render(<UsagePage />);
+    fireEvent.click(tab(cn.usage_workspace.events));
+    await screen.findByText('/test/first');
+    for (const [label, name] of [
+      [cn.usage_stats.request_events_filter_model, 'alpha'],
+      [cn.usage_stats.request_events_filter_source, 'sample'],
+      [cn.usage_stats.request_events_filter_auth_index, 'a1'],
+      [cn.usage_stats.request_events_filter_result, cn.stats.success],
+    ]) {
+      fireEvent.click(button(label));
+      fireEvent.click(screen.getByRole('option', { name }));
+      await screen.findByText('/test/first');
+    }
+    fireEvent.change(screen.getByRole('textbox', { name: cn.usage_stats.request_path_filter }), {
+      target: { value: ' /test ' },
+    });
+    clock.mockReturnValue(start + hour);
+    fireEvent.click(button(cn.usage_stats.refresh));
+    await screen.findByText('/test/first');
+    const range = { from: new Date(0).toISOString(), to: new Date(start + hour).toISOString() };
+    const filters = {
+      model: 'alpha',
+      source: 'sample',
+      auth_index: 'a1',
+      failed: false,
+      request_path: '/test',
+    };
+    expect(details.mock.lastCall?.[0]).toMatchObject({ ...range, ...filters, offset: 0 });
+    await waitFor(() =>
+      expect(vi.mocked(usageApi.getUsageFacets).mock.lastCall?.[0]).toMatchObject(range)
+    );
+    expect(details).toHaveBeenCalledTimes(6);
+
+    const late = pending<Awaited<ReturnType<typeof usageApi.getUsageDetails>>>();
+    details.mockReturnValueOnce(late.promise).mockResolvedValueOnce({
+      items: [{ ...row, request_path: '/test/fresh' }],
+      request_path_supported: true,
+    });
+    fireEvent.click(button(cn.usage_stats.request_events_load_more));
+    expect(details.mock.lastCall?.[0]).toMatchObject({ ...range, ...filters, offset: 1 });
+    const signal = details.mock.lastCall?.[1]?.signal;
+    clock.mockReturnValue(start + 2 * hour);
+    await act(triggerHeaderRefresh);
+    await screen.findByText('/test/fresh');
+    expect(signal?.aborted).toBe(true);
+    const latest = { ...range, to: new Date(start + 2 * hour).toISOString() };
+    expect(summary.mock.lastCall?.[0]).toMatchObject(latest);
+    expect(details.mock.lastCall?.[0]).toMatchObject({ ...latest, ...filters, offset: 0 });
+    await act(async () => late.resolve({ items: [{ ...row, request_path: '/test/stale' }] }));
+    expect(screen.queryByText('/test/stale')).toBeNull();
+    expect(screen.queryByText('/test/first')).toBeNull();
+    expect(screen.getByText('/test/fresh')).toBeTruthy();
+    expect(details).toHaveBeenCalledTimes(8);
+  });
+
+  it('uses the first page snapshot on append and restarts once if history changed', async () => {
+    const { details } = mockUsage();
+    const snapshot = '18446744073709551614.0.1200';
+    details.mockResolvedValueOnce({
+      items:[{ timestamp, model:'first-page' }], has_more:true, next_offset:1, snapshot,
+    }).mockRejectedValueOnce(Object.assign(new Error('usage_detail_snapshot_expired'),{status:409}))
+      .mockResolvedValueOnce({items:[{timestamp,model:'after-reload'}]});
+    render(<UsagePage/>);
+    fireEvent.click(tab(cn.usage_workspace.events));
+    await screen.findByText('first-page');
+    fireEvent.click(button(cn.usage_stats.request_events_load_more));
+    await screen.findByText('after-reload');
+    expect(screen.queryByText('first-page')).toBeNull();
+    expect(details).toHaveBeenCalledTimes(3);
+    expect(details.mock.calls.map(([q])=>[q?.offset,q?.snapshot])).toEqual([
+      [0,undefined],[1,snapshot],[0,undefined],
+    ]);
+  });
+
+  it('waits for a pending path filter when refreshing the 7-day history', async () => {
+    localStorage.setItem(rangeKey, '7d');
+    const { details, summary } = mockUsage();
+    const start = Date.parse(timestamp);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    details.mockImplementation(async (query) => ({
+      request_path_supported: true,
+      items: [{ timestamp, model: query?.request_path ? 'filtered' : 'initial' }],
+    }));
+    render(<UsagePage />);
+    fireEvent.click(tab(cn.usage_workspace.events));
+    await screen.findByText('initial');
+    fireEvent.change(screen.getByRole('textbox', { name: cn.usage_stats.request_path_filter }), {
+      target: { value: '/new' },
+    });
+    for (const action of [cn.usage_stats.export_csv, cn.usage_stats.export_json]) {
+      expect((button(action) as HTMLButtonElement).disabled).toBe(true);
+    }
+    clock.mockReturnValue(start + hour);
+    fireEvent.click(button(cn.usage_workspace.refresh));
+    await screen.findByText('filtered');
+    const range = {
+      from: new Date(start + hour - 7 * 24 * hour).toISOString(),
+      to: new Date(start + hour).toISOString(),
+    };
+    expect(summary.mock.lastCall?.[0]).toMatchObject(range);
+    expect(details.mock.lastCall?.[0]).toMatchObject({ ...range, offset: 0, request_path: '/new' });
+    expect(details).toHaveBeenCalledTimes(2);
+  });
+
+  it('appends to the retained details even if another view uses the shared store', async () => {
+    const { details } = mockUsage();
+    render(<UsagePage />);
+    fireEvent.click(tab(cn.usage_workspace.events));
+    await screen.findByText('result-0');
+    fireEvent.click(tab(cn.usage_workspace.models));
+    const readOtherView = () =>
+      act(async () => {
+        details.mockResolvedValueOnce({ items: [{ timestamp, model: 'unrelated' }] });
+        await useUsageStatsStore.getState().loadUsageDetails({ query: { limit: 1000 } });
+      });
+    await readOtherView();
+    fireEvent.click(tab(cn.usage_workspace.events));
+    const next = pending<Awaited<ReturnType<typeof usageApi.getUsageDetails>>>();
+    details.mockReturnValueOnce(next.promise);
+    fireEvent.click(button(cn.usage_stats.request_events_load_more));
+    await readOtherView();
+    expect(button(cn.usage_stats.export_csv).hasAttribute('disabled')).toBe(true);
+    await act(async () => next.resolve({ items: [{ timestamp, model: 'result-1' }], offset: 1 }));
+    expect(screen.getByText('result-1')).toBeTruthy();
+    expect(screen.queryByText('unrelated')).toBeNull();
+    expect(screen.getByText('result-0')).toBeTruthy();
+    expect(useUsageStatsStore.getState().usageDetails[0].__modelName).toBe('unrelated');
+
+    const failure = pending<void>();
+    details.mockImplementationOnce(async () => {
+      await failure.promise;
+      throw new Error('refresh failed');
+    });
+    fireEvent.click(button(cn.usage_stats.refresh));
+    await waitFor(() => expect(details).toHaveBeenCalledTimes(5));
+    await readOtherView();
+    await act(async () => failure.resolve());
+    expect(screen.queryByText('unrelated')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('refresh failed');
+    expect(useUsageStatsStore.getState().detailsError).toBeNull();
   });
 
   it('keeps the path editable while loading and after a failed filter without leaking older results', async () => {

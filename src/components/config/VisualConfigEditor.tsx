@@ -20,7 +20,12 @@ import { createPortal } from 'react-dom';
 import { SearchHost, queryForSetting } from '@/features/config/searchNavigation';
 import { KeyGroupSession } from '@/features/config/keyGroupSession';
 import { SettingsSearch } from '@/features/config/SettingsSearch';
-import { prioritySection, type JumpTarget } from '@/features/config/findSettings';
+import {
+  priorityFieldFromParam,
+  priorityFieldSupported,
+  prioritySection,
+  type JumpTarget,
+} from '@/features/config/findSettings';
 import {
   CONFIG_PAGE_DEFINITIONS,
   DEFAULT_CONFIG_PAGE_ID,
@@ -154,16 +159,25 @@ export function VisualConfigEditor({
     Number.isSafeInteger(Number(requestedPriority))
       ? String(Number(requestedPriority))
       : undefined;
-  const priorityField = searchParams.get('field');
-  const priorityFocus =
-    selectedPriority !== undefined
-      ? 'rule-' +
-        selectedPriority +
-        '-' +
-        (priorityField && ['tier', 'limit', 'queue', 'concurrency'].includes(priorityField)
-          ? priorityField
-          : 'priority')
+  const priorityField = priorityFieldFromParam(searchParams.get('field'));
+  const subscription = searchParams.get('subscription');
+  const selectedSubscription =
+    selectedPriority !== undefined &&
+    subscription &&
+    /^\d+$/.test(subscription) &&
+    Number.isSafeInteger(Number(subscription))
+      ? Number(subscription)
       : undefined;
+  const priorityFocus =
+    selectedPriority === undefined
+      ? undefined
+      : selectedSubscription === undefined
+        ? `rule-${selectedPriority}-${priorityField}`
+        : `rule-${selectedPriority}-subscriptions-${selectedSubscription}-${priorityField}`;
+  // Retry a deferred deep link only when its own control becomes available.
+  const focusAvailable = priorityFocus
+    ? priorityFieldSupported(priorityField, caps)
+    : !resolvedSection?.capability || caps[resolvedSection.capability];
   const [focusRequest, setFocusRequest] = useState(0);
 
   const pages = useMemo<VisualPage[]>(
@@ -194,26 +208,25 @@ export function VisualConfigEditor({
   }, [activePageId, focusTarget, searchParams, sectionParam, setSearchParams]);
 
   useEffect(() => {
-    if (!focusTarget || !currentLayer || !visualActive) return undefined;
+    if (!focusTarget || !focusAvailable || !currentLayer || !visualActive) return undefined;
     let highlightedTarget: HTMLElement | undefined;
     let highlightTimer: number | undefined;
     const timer = window.setTimeout(() => {
-      const exactTarget = priorityFocus
-        ? document.getElementById(priorityFocus)
-        : focusTarget === 'config-service-tier-policy'
-          ? document.getElementById('routing-service-tier-select')
-          : null;
-      const target =
-        exactTarget ??
-        (selectedPriority !== undefined
-          ? document.getElementById('rule-' + selectedPriority + '-priority')
-          : null) ??
-        document.getElementById(focusTarget);
+      // A missing field must never send keystrokes to a different setting.
+      const target = document.getElementById(
+        priorityFocus ??
+          (focusTarget === 'config-service-tier-policy'
+            ? 'routing-service-tier-select'
+            : focusTarget)
+      );
       if (!target) return;
-      const focusable = target.matches('input, textarea, select, button')
+      const focusable = target.matches('input, textarea, select, button, [role="note"]')
         ? target
         : (target.querySelector<HTMLElement>('[data-settings-default-focus]') ??
-          target.querySelector<HTMLElement>('input, textarea, select, button, [tabindex]'));
+          target.querySelector<HTMLElement>(
+            'input, textarea, select, button:not([aria-haspopup="dialog"]), [tabindex]'
+          ) ??
+          target.querySelector<HTMLElement>('button'));
       const visibleTarget =
         target.getClientRects().length > 0
           ? target
@@ -249,9 +262,7 @@ export function VisualConfigEditor({
     focusTarget,
     focusRequest,
     priorityFocus,
-    selectedPriority,
-    caps.admissionSupported,
-    caps.tierSupported,
+    focusAvailable,
   ]);
 
   const jumpTo = useCallback(
@@ -351,6 +362,8 @@ export function VisualConfigEditor({
     navigate,
     focusRequest,
     selectedPriority,
+    selectedSubscription,
+    priorityFocus,
     jumpTo,
     ...caps,
     ...issues,
@@ -468,17 +481,17 @@ export function VisualConfigEditor({
               >
                 <SectionStack>
                   <PageGroup active={activePageId === 'global-network'}>
-                    {caps.tierSupported && <TierSettings {...sectionProps} />}
-                    <RoutingSettings {...sectionProps} />
-                    <PrioritySettings {...sectionProps} />
                     <ProxySettings {...sectionProps} />
                     <RetrySettings {...sectionProps} />
+                    <RoutingSettings {...sectionProps} />
+                    <AffinitySettings {...sectionProps} />
+                    {caps.tierSupported && <TierSettings {...sectionProps} />}
+                    <PrioritySettings {...sectionProps} />
                   </PageGroup>
                   {activePageId === 'global-request' && <ErrorRuleSettings {...sectionProps} />}
                   {activePageId === 'global-request' && (
                     <ResponseRewriteSettings {...sectionProps} />
                   )}
-                  {activePageId === 'global-network' && <AffinitySettings {...sectionProps} />}
                   {activePageId === 'provider-codex' && <CodexRequestSettings {...sectionProps} />}
                   {activePageId === 'provider-codex' && <CodexRuntimeSettings {...sectionProps} />}
                 </SectionStack>

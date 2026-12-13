@@ -12,10 +12,8 @@ import {
   asRecord,
   parseStringList,
   normalizeStringListItems,
-  parsePositiveIntegerString,
   areStringArraysEqual,
   parseIntegerString,
-  parseNonNegativeIntegerString,
 } from '@/features/config/document/yaml';
 
 export function normalizeRoutingPriorityOverrideStrategy(
@@ -227,83 +225,43 @@ export function areRoutingPriorityOverridesEqual(
 export function serializeRoutingPriorityOverridesForYaml(
   rules: RoutingPriorityOverrideVisualEntry[]
 ): Array<Record<string, unknown>> {
-  return rules.reduce<Array<Record<string, unknown>>>((result, rule) => {
-    const priority = parseIntegerString(rule.priority);
-    if (priority === null) return result;
-
-    const entry: Record<string, unknown> = { priority };
+  // Keep one entry per form row, including incomplete drafts. Validation blocks
+  // invalid edits, and the YAML merger keeps unchanged legacy values verbatim.
+  function setNumber(entry: Record<string, unknown>, key: string, value?: string) {
+    if (value?.trim()) entry[key] = parseIntegerString(value) ?? value.trim();
+  }
+  return rules.map((rule) => {
+    const entry: Record<string, unknown> = {
+      priority: parseIntegerString(rule.priority) ?? rule.priority,
+    };
     if (rule.codex && Object.keys(rule.codex).length) entry.codex = rule.codex;
-    if (rule.strategy) {
-      entry.strategy = rule.strategy;
-    }
-    if (rule.maxRetryCredentials.trim()) {
-      const maxRetryCredentials = parseNonNegativeIntegerString(rule.maxRetryCredentials);
-      if (maxRetryCredentials === null) return result;
-      entry['max-retry-credentials'] = maxRetryCredentials;
-    }
-    if (rule.fillFirstRange.trim()) {
-      const fillFirstRange = parsePositiveIntegerString(rule.fillFirstRange);
-      if (fillFirstRange === null) return result;
-      entry['fill-first-range'] = fillFirstRange;
-    }
-    if (rule.fillFirstPerAuthRpm.trim()) {
-      const fillFirstPerAuthRpm = parseNonNegativeIntegerString(rule.fillFirstPerAuthRpm);
-      if (fillFirstPerAuthRpm === null) return result;
-      entry['fill-first-per-auth-rpm'] = fillFirstPerAuthRpm;
-    }
-    if (rule.perAuthConcurrency?.trim())
-      entry['per-auth-concurrency'] = Number(rule.perAuthConcurrency);
+    if (rule.strategy) entry.strategy = rule.strategy;
+    setNumber(entry, 'max-retry-credentials', rule.maxRetryCredentials);
+    setNumber(entry, 'fill-first-range', rule.fillFirstRange);
+    setNumber(entry, 'fill-first-per-auth-rpm', rule.fillFirstPerAuthRpm);
+    setNumber(entry, 'per-auth-concurrency', rule.perAuthConcurrency);
     if (rule.queue !== undefined) entry.queue = rule.queue;
     if (rule.serviceTierPolicy && rule.serviceTierPolicy !== 'inherit')
       entry['service-tier-policy'] = rule.serviceTierPolicy;
     if (rule.sessionAffinityCapacitySpillover !== undefined)
       entry['session-affinity-capacity-spillover'] = rule.sessionAffinityCapacitySpillover;
-    if (rule.perAuthRequestLimit.trim()) {
-      const perAuthRequestLimit = parseNonNegativeIntegerString(rule.perAuthRequestLimit);
-      if (perAuthRequestLimit === null) return result;
-      entry['per-auth-request-limit'] = perAuthRequestLimit;
-    }
-    if (rule.perAuthRequestWindowMinutes.trim()) {
-      const perAuthRequestWindowMinutes = parsePositiveIntegerString(
-        rule.perAuthRequestWindowMinutes
-      );
-      if (perAuthRequestWindowMinutes === null) return result;
-      entry['per-auth-request-window-minutes'] = perAuthRequestWindowMinutes;
-    }
+    setNumber(entry, 'per-auth-request-limit', rule.perAuthRequestLimit);
+    setNumber(entry, 'per-auth-request-window-minutes', rule.perAuthRequestWindowMinutes);
     if (rule.subscriptionOverrides.length > 0) {
-      entry['subscription-overrides'] = rule.subscriptionOverrides.reduce<
-        Array<Record<string, unknown>>
-      >((subscriptionResult, subscriptionRule) => {
-        const planTypes = normalizeRoutingPlanTypes(subscriptionRule.planTypes);
-        const subscriptionEntry: Record<string, unknown> = {
-          'plan-types': planTypes,
+      entry['subscription-overrides'] = rule.subscriptionOverrides.map((sub) => {
+        const row: Record<string, unknown> = {
+          'plan-types': normalizeRoutingPlanTypes(sub.planTypes),
         };
-        const credentials = normalizeRoutingCredentials(subscriptionRule.credentials ?? []);
-        if (credentials.length > 0) subscriptionEntry.credentials = credentials;
-        const providers = normalizeRoutingProviders(subscriptionRule.providers);
-        if (providers.length > 0) {
-          subscriptionEntry.providers = providers;
-        }
-        if (subscriptionRule.perAuthConcurrency?.trim())
-          subscriptionEntry['per-auth-concurrency'] = Number(subscriptionRule.perAuthConcurrency);
-        if (subscriptionRule.perAuthRequestLimit.trim()) {
-          const limit = parseNonNegativeIntegerString(subscriptionRule.perAuthRequestLimit);
-          subscriptionEntry['per-auth-request-limit'] =
-            limit ?? subscriptionRule.perAuthRequestLimit.trim();
-        }
-        if (subscriptionRule.perAuthRequestWindowMinutes.trim()) {
-          const windowMinutes = parsePositiveIntegerString(
-            subscriptionRule.perAuthRequestWindowMinutes
-          );
-          subscriptionEntry['per-auth-request-window-minutes'] =
-            windowMinutes ?? subscriptionRule.perAuthRequestWindowMinutes.trim();
-        }
-        subscriptionResult.push(subscriptionEntry);
-        return subscriptionResult;
-      }, []);
+        const credentials = normalizeRoutingCredentials(sub.credentials ?? []);
+        if (credentials.length) row.credentials = credentials;
+        const providers = normalizeRoutingProviders(sub.providers);
+        if (providers.length) row.providers = providers;
+        setNumber(row, 'per-auth-concurrency', sub.perAuthConcurrency);
+        setNumber(row, 'per-auth-request-limit', sub.perAuthRequestLimit);
+        setNumber(row, 'per-auth-request-window-minutes', sub.perAuthRequestWindowMinutes);
+        return row;
+      });
     }
-
-    result.push(entry);
-    return result;
-  }, []);
+    return entry;
+  });
 }

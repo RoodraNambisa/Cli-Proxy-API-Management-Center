@@ -29,6 +29,7 @@ import type {
   CodexPlanTypeRefreshMode,
   CodexPlanTypeRefreshTask,
 } from '@/types';
+import { credentialIdentity } from '@/utils/credentialIdentity';
 import { mapWithConcurrency } from '@/utils/concurrency';
 import { matchesAuthFileRecovery } from '../linkedFilters';
 import { formatFileSize } from '@/utils/format';
@@ -66,11 +67,33 @@ const readDependentCount = (file: AuthFileItem): number => {
 };
 
 export const isBatchSelectableAuthFile = (file: AuthFileItem): boolean =>
+  Boolean(file.name) &&
+  (file.config_ref
+    ? Boolean(file.config_ref.id?.trim() && file.config_ref.revision?.trim()) &&
+      file.capabilities?.edit !== false
+    : file.entry_kind !== 'api') &&
   !isRuntimeOnlyAuthFile(file) &&
   file.retired !== true &&
   ![file.provider, file.type].some(
     (value) => normalizeProviderKey(String(value ?? '')) === 'gemini-cli'
   );
+
+export const canToggleCredential = (file: AuthFileItem): boolean =>
+  isBatchSelectableAuthFile(file) &&
+  !isRetainedCodexAuthFile(file) &&
+  file.capabilities?.toggle !== false;
+
+function writableStatusTarget(
+  file: AuthFileItem | undefined,
+  includeConfig?: boolean
+): file is AuthFileItem {
+  return (
+    !!file &&
+    canToggleCredential(file) &&
+    !file.config_ref?.parent_disabled &&
+    (!file.config_ref || !!includeConfig)
+  );
+}
 
 export type AuthFileDependencyDeleteState = {
   targets?: AuthFileItem[];
@@ -332,9 +355,10 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
   const operationFiles = useMemo(() => Array.from(operationByName.values()), [operationByName]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const batchStatusPendingRef = useRef(false);
+  const queuedStatus = useRef<Map<string, AuthFileItem> | null>(null);
   const codexPlanRefreshTaskRef = useRef<CodexPlanTypeRefreshTask | null>(null);
   const codexPlanRefreshPollErrorNotifiedRef = useRef(false);
+  const pendingStatus = useRef(new Set<string>());
   const loadFilesRequestRef = useRef(0);
   const loadFilesConnectionRef = useRef<string | null>(connectionGenerationKey);
   const loadFilesAbortRef = useRef<AbortController | null>(null);
@@ -413,6 +437,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
     if (deletedNames.length === 0) return;
 
     const deletedSet = new Set(deletedNames);
+    deletedNames.forEach((name) => queuedStatus.current?.delete(name));
     setFiles((prev) => prev.filter((file) => !deletedSet.has(file.name)));
     setSelectedFiles((prev) => {
       if (prev.size === 0) return prev;
@@ -460,6 +485,20 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
           ? await authFilesApi.listPaged(currentListParams, connection, abortController.signal)
           : await authFilesApi.list(connection, abortController.signal);
         if (!isCurrentRequest()) return;
+        // Invalidate queued writes before the next worker can run, even if
+        // React has not committed this response yet. Other pages remain eligible.
+        const queued = queuedStatus.current;
+        if (queued?.size) {
+          for (const file of data?.files ?? []) {
+            const target = queued.get(file.name);
+            if (
+              target &&
+              (!writableStatusTarget(file, currentListParams?.includeConfig) ||
+                credentialIdentity(target) !== credentialIdentity(file))
+            )
+              queued.delete(file.name);
+          }
+        }
         setLoadedKey(requestListParamsKey);
         setFiles(data?.files || []);
         setFilesTotal(
@@ -1206,31 +1245,46 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         return;
       }
       const name = item.name;
-      const nextDisabled = !enabled;
-      const previousDisabled = item.disabled === true;
-
+      const pending = pendingStatus.current;
+      if (
+        !writableStatusTarget(item, listParamsRef.current?.includeConfig) ||
+        pending.has(name) ||
+        queuedStatus.current ||
+        loadFilesConnectionRef.current !== connectionGenerationKey
+      )
+        return;
+      pending.add(name);
+      // Keep the row in place until the server has confirmed the change.
+      // Under a local status filter an optimistic mutation would move the next
+      // credential's switch directly under the pointer.
       setStatusUpdating((prev) => ({ ...prev, [name]: true }));
-      setFiles((prev) => prev.map((f) => (f.name === name ? { ...f, disabled: nextDisabled } : f)));
-
       try {
-        const res = await setCredentialStatus(item, name, nextDisabled);
+        const res = await setCredentialStatus(item, name, !enabled);
+        if (loadFilesConnectionRef.current !== connectionGenerationKey) return;
+        await loadFiles({ background: true });
+        if (loadFilesConnectionRef.current !== connectionGenerationKey) return;
+        // Only fall back to the mutation result if the original object is still
+        // present. Never overwrite a replacement or a more recent list snapshot.
         setFiles((prev) =>
-          prev.map((f) => (f.name === name ? { ...f, disabled: res.disabled } : f))
+          prev.includes(item)
+            ? prev.map((file) => (file === item ? { ...file, disabled: res.disabled } : file))
+            : prev
         );
         showNotification(
-          enabled
-            ? t('auth_files.status_enabled_success', { name })
-            : t('auth_files.status_disabled_success', { name }),
+          t(
+            res.disabled
+              ? 'auth_files.status_disabled_success'
+              : 'auth_files.status_enabled_success',
+            { name: item.display_name || name }
+          ),
           'success'
         );
-        await loadFiles({ background: true });
       } catch (err: unknown) {
         const errorMessage = err instanceof Error ? err.message : '';
-        setFiles((prev) =>
-          prev.map((f) => (f.name === name ? { ...f, disabled: previousDisabled } : f))
-        );
+        if (loadFilesConnectionRef.current !== connectionGenerationKey) return;
         showNotification(`${t('notification.update_failed')}: ${errorMessage}`, 'error');
       } finally {
+        pending.delete(name);
         setStatusUpdating((prev) => {
           if (!prev[name]) return prev;
           const next = { ...prev };
@@ -1239,7 +1293,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         });
       }
     },
-    [loadFiles, showNotification, t]
+    [connectionGenerationKey, loadFiles, showNotification, t]
   );
 
   const handleXaiFieldToggle = useCallback(
@@ -1388,22 +1442,27 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
 
   const batchSetStatus = useCallback(
     async (names: string[], enabled: boolean) => {
-      if (batchStatusPendingRef.current) return;
+      if (queuedStatus.current) return;
 
       const uniqueNames = Array.from(new Set(names));
       if (uniqueNames.length === 0) return;
-      if (uniqueNames.some((name) => statusUpdating[name] === true)) return;
+      if (
+        uniqueNames.some((name) => pendingStatus.current.has(name) || statusUpdating[name] === true)
+      )
+        return;
 
       let retainedSkipped = 0;
-      const originalDisabled = new Map<string, boolean>();
+      let blocked = 0;
+      const queued = new Map<string, AuthFileItem>();
       for (const name of uniqueNames) {
         const file = operationByName.get(name);
-        if (!file || !isBatchSelectableAuthFile(file)) continue;
-        if (isRetainedCodexAuthFile(file)) retainedSkipped++;
-        else originalDisabled.set(name, file.disabled === true);
+        if (file && isRetainedCodexAuthFile(file)) retainedSkipped++;
+        else if (!writableStatusTarget(file, listParamsRef.current?.includeConfig)) blocked++;
+        else queued.set(name, file);
       }
-      const targetNames = new Set(originalDisabled.keys());
-      const targetNameList = Array.from(targetNames);
+      if (blocked)
+        showNotification(t('credential_desk.status_skipped', { count: blocked }), 'warning');
+      const targetNameList = Array.from(queued.keys());
       if (targetNameList.length === 0) {
         if (retainedSkipped > 0) {
           showNotification(t('auth_files.retained_codex_batch_status_blocked'), 'warning');
@@ -1413,7 +1472,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
 
       const nextDisabled = !enabled;
 
-      batchStatusPendingRef.current = true;
+      queuedStatus.current = queued;
       setBatchStatusUpdating(true);
       setStatusUpdating((prev) => {
         const next = { ...prev };
@@ -1422,9 +1481,18 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         });
         return next;
       });
+      // "Select all" may include thousands of off-page credentials.
+      // Only the current page needs optimistic objects for rendering.
+      const optimistic = new Map<string, AuthFileItem>();
+      for (const file of files) {
+        if (queued.get(file.name) === file)
+          optimistic.set(file.name, { ...file, disabled: nextDisabled });
+      }
       setFiles((prev) =>
         prev.map((file) =>
-          targetNames.has(file.name) ? { ...file, disabled: nextDisabled } : file
+          optimistic.has(file.name) && operationByName.get(file.name) === file
+            ? optimistic.get(file.name)!
+            : file
         )
       );
 
@@ -1436,45 +1504,47 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
             if (loadFilesConnectionRef.current !== connectionGenerationKey) {
               throw new Error('Connection changed');
             }
-            return setCredentialStatus(operationByName.get(name), name, nextDisabled);
+            const target = queued.get(name);
+            queued.delete(name);
+            if (!target || selectionScopeRef.current !== selectionScope) return;
+            return setCredentialStatus(target, name, nextDisabled);
           }
         );
         if (loadFilesConnectionRef.current !== connectionGenerationKey) return;
 
         let successCount = 0;
         let failCount = 0;
-        const failedNames = new Set<string>();
+        let skipped = 0;
         const confirmedDisabled = new Map<string, boolean>();
 
         results.forEach((result, index) => {
           const name = targetNameList[index];
-          if (result.status === 'fulfilled') {
+          if (result.status === 'fulfilled' && result.value) {
             successCount++;
-            confirmedDisabled.set(name, result.value.disabled);
+            if (optimistic.has(name)) confirmedDisabled.set(name, result.value.disabled);
           } else {
-            failCount++;
-            failedNames.add(name);
+            if (result.status === 'rejected') failCount++;
+            else skipped++;
           }
         });
 
         setFiles((prev) =>
           prev.map((file) => {
-            if (failedNames.has(file.name)) {
-              return { ...file, disabled: originalDisabled.get(file.name) === true };
-            }
-            if (confirmedDisabled.has(file.name)) {
-              return { ...file, disabled: confirmedDisabled.get(file.name) };
-            }
-            return file;
+            if (file !== optimistic.get(file.name)) return file;
+            const disabled = confirmedDisabled.get(file.name);
+            if (disabled === undefined) return operationByName.get(file.name) ?? file;
+            return disabled === file.disabled ? file : { ...file, disabled };
           })
         );
 
-        if (failCount === 0) {
+        if (skipped > 0)
+          showNotification(t('credential_desk.status_skipped', { count: skipped }), 'warning');
+        if (failCount === 0 && successCount > 0) {
           showNotification(
             t('auth_files.batch_status_success', { count: successCount }),
             'success'
           );
-        } else {
+        } else if (failCount > 0) {
           showNotification(
             t('auth_files.batch_status_partial', { success: successCount, failed: failCount }),
             'warning'
@@ -1497,7 +1567,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
         }
         await loadFiles({ background: true });
       } finally {
-        batchStatusPendingRef.current = false;
+        queuedStatus.current = null;
         setBatchStatusUpdating(false);
         setStatusUpdating((prev) => {
           const next = { ...prev };
@@ -1510,6 +1580,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
     },
     [
       connectionGenerationKey,
+      files,
       loadFiles,
       operationByName,
       selectionScope,

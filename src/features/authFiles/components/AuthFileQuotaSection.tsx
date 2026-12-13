@@ -1,17 +1,21 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
+import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
+import type { QuotaStatusState } from '@/components/quota/QuotaCard';
+import { useCredentialQuotaRequest, type QuotaAction } from '../hooks/useCredentialQuotaRefresh';
 import {
   ANTIGRAVITY_CONFIG,
   CLAUDE_CONFIG,
   CODEX_CONFIG,
   KIMI_CONFIG,
   XAI_CONFIG,
+  type QuotaConfig,
 } from '@/components/quota';
 import { Button } from '@/components/ui/Button';
 import { useNotificationStore, useQuotaStore } from '@/stores';
+import { quotaIdentity } from '@/stores/useQuotaStore';
 import type { AuthFileItem, CodexRateLimitResetCredit } from '@/types';
-import { formatShanghaiDateTime, getStatusFromError } from '@/utils/quota';
+import { formatShanghaiDateTime } from '@/utils/quota';
 import {
   isRuntimeOnlyAuthFile,
   resolveQuotaErrorMessage,
@@ -20,232 +24,151 @@ import {
 import { QuotaProgressBar } from '@/features/authFiles/components/QuotaProgressBar';
 import styles from '@/pages/AuthFilesPage.module.scss';
 
-type QuotaState = { status?: string; error?: string; errorStatus?: number } | undefined;
-
-const assertNever = (value: never): never => {
-  throw new Error(`Unsupported quota type: ${value}`);
-};
-
-const getQuotaConfig = (type: QuotaProviderType) => {
-  if (type === 'antigravity') return ANTIGRAVITY_CONFIG;
-  if (type === 'claude') return CLAUDE_CONFIG;
-  if (type === 'codex') return CODEX_CONFIG;
-  if (type === 'kimi') return KIMI_CONFIG;
-  if (type === 'xai') return XAI_CONFIG;
-  return assertNever(type);
-};
-
+type QuotaState = QuotaStatusState & { resetCredits?: CodexRateLimitResetCredit[] };
 export type AuthFileQuotaSectionProps = {
   file: AuthFileItem;
   quotaType: QuotaProviderType;
   disableControls: boolean;
+  statusUpdating?: boolean;
 };
 
-export function AuthFileQuotaSection(props: AuthFileQuotaSectionProps) {
-  const { file, quotaType, disableControls } = props;
+export function AuthFileQuotaSection({ quotaType, ...props }: AuthFileQuotaSectionProps) {
+  switch (quotaType) {
+    case 'antigravity':
+      return <QuotaDetails {...props} config={ANTIGRAVITY_CONFIG} />;
+    case 'claude':
+      return <QuotaDetails {...props} config={CLAUDE_CONFIG} />;
+    case 'codex':
+      return <QuotaDetails {...props} config={CODEX_CONFIG} />;
+    case 'kimi':
+      return <QuotaDetails {...props} config={KIMI_CONFIG} />;
+    case 'xai':
+      return <QuotaDetails {...props} config={XAI_CONFIG} />;
+  }
+}
+
+function QuotaDetails<T extends QuotaState, Data, Credits>({
+  file,
+  disableControls,
+  statusUpdating = false,
+  config,
+}: Omit<AuthFileQuotaSectionProps, 'quotaType'> & { config: QuotaConfig<T, Data, Credits> }) {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
   const showConfirmation = useNotificationStore((state) => state.showConfirmation);
-  const [resetCreditsRefreshing, setResetCreditsRefreshing] = useState(false);
-  const [resettingCreditId, setResettingCreditId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ action: QuotaAction } | null>(null);
+  const pendingConfirm = useRef<(() => Promise<void>) | null>(null);
+  const currentLayer = usePageTransitionLayer()?.isCurrentLayer ?? true;
   const quotaReadBlocked =
+    !currentLayer ||
     disableControls ||
     isRuntimeOnlyAuthFile(file) ||
-    (quotaType === 'codex' &&
+    (config.type === 'codex' &&
       (file.retained_for_dependents === true || file.deletion_state === 'retained_for_dependents'));
 
+  const quotaLocked = quotaReadBlocked || statusUpdating;
+  const fileIdentity = useMemo(() => quotaIdentity(file), [file]);
   const quota = useQuotaStore((state) => {
-    if (quotaType === 'antigravity') return state.antigravityQuota[file.name] as QuotaState;
-    if (quotaType === 'claude') return state.claudeQuota[file.name] as QuotaState;
-    if (quotaType === 'codex') return state.codexQuota[file.name] as QuotaState;
-    if (quotaType === 'kimi') return state.kimiQuota[file.name] as QuotaState;
-    if (quotaType === 'xai') return state.xaiQuota[file.name] as QuotaState;
-    return assertNever(quotaType);
+    const identity = state.identities.get(file.name);
+    if (identity !== undefined && identity !== fileIdentity) return undefined;
+    return config.storeSelector(state)[file.name];
   });
-
-  const updateQuotaState = useQuotaStore((state) => {
-    if (quotaType === 'antigravity')
-      return state.setAntigravityQuota as unknown as (updater: unknown) => void;
-    if (quotaType === 'claude')
-      return state.setClaudeQuota as unknown as (updater: unknown) => void;
-    if (quotaType === 'codex') return state.setCodexQuota as unknown as (updater: unknown) => void;
-    if (quotaType === 'kimi') return state.setKimiQuota as unknown as (updater: unknown) => void;
-    if (quotaType === 'xai') return state.setXaiQuota as unknown as (updater: unknown) => void;
-    return assertNever(quotaType);
-  });
-
-  const refreshQuotaForFile = useCallback(async () => {
-    if (quotaReadBlocked) return;
-    if (quota?.status === 'loading') return;
-
-    const config = getQuotaConfig(quotaType) as unknown as {
-      i18nPrefix: string;
-      fetchQuota: (file: AuthFileItem, t: TFunction) => Promise<unknown>;
-      fetchResetCredits?: (file: AuthFileItem, t: TFunction) => Promise<unknown>;
-      buildLoadingState: () => unknown;
-      buildSuccessState: (data: unknown, previous?: unknown) => unknown;
-      buildResetCreditsSuccessState?: (data: unknown, previous?: unknown) => unknown;
-      getResetCreditsRefreshError?: (data: unknown) => string;
-      buildErrorState: (message: string, status?: number) => unknown;
-      renderQuotaItems: (quota: unknown, t: TFunction, helpers: unknown) => unknown;
-    };
-
-    updateQuotaState((prev: Record<string, unknown>) => ({
-      ...prev,
-      [file.name]: config.buildLoadingState(),
-    }));
-
-    try {
-      const data = await config.fetchQuota(file, t);
-      updateQuotaState((prev: Record<string, unknown>) => ({
-        ...prev,
-        [file.name]: config.buildSuccessState(data, prev[file.name]),
-      }));
-      showNotification(t('auth_files.quota_refresh_success', { name: file.name }), 'success');
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : t('common.unknown_error');
-      const status = getStatusFromError(err);
-      updateQuotaState((prev: Record<string, unknown>) => ({
-        ...prev,
-        [file.name]: config.buildErrorState(message, status),
-      }));
-      showNotification(t('auth_files.quota_refresh_failed', { name: file.name, message }), 'error');
-    }
-  }, [quotaReadBlocked, file, quota?.status, quotaType, showNotification, t, updateQuotaState]);
-
-  const config = getQuotaConfig(quotaType) as unknown as {
-    i18nPrefix: string;
-    renderQuotaItems: (quota: unknown, t: TFunction, helpers: unknown) => unknown;
-    fetchResetCredits?: (file: AuthFileItem, t: TFunction) => Promise<unknown>;
-    resetQuota?: (file: AuthFileItem, t: TFunction, creditId: string) => Promise<unknown>;
-    buildSuccessState: (data: unknown, previous?: unknown) => unknown;
-    buildResetCreditsSuccessState?: (data: unknown, previous?: unknown) => unknown;
-    getResetCreditsRefreshError?: (data: unknown) => string;
-  };
-
-  const resetQuotaForFile = useCallback(
-    (credit: CodexRateLimitResetCredit) => {
-      if (quotaReadBlocked) return;
-      if (file.disabled) return;
-      if (quota?.status === 'loading') return;
-      if (resettingCreditId) return;
-
-      const resetQuota = config.resetQuota;
-      if (!resetQuota) return;
-      const creditId = credit.id.trim();
-      if (!creditId) return;
-
-      showConfirmation({
-        title: t('codex_quota.reset_confirm_title'),
-        message: t('codex_quota.reset_credit_confirm_message', {
-          name: file.name,
-          expiresAt: formatShanghaiDateTime(credit.expiresAt) || credit.expiresAt,
-        }),
-        confirmText: t('codex_quota.reset_confirm_button'),
-        variant: 'primary',
-        onConfirm: async () => {
-          setResettingCreditId(creditId);
-          try {
-            const data = await resetQuota(file, t, creditId);
-            updateQuotaState((prev: Record<string, unknown>) => ({
-              ...prev,
-              [file.name]: config.buildSuccessState(data, prev[file.name]),
-            }));
-            showNotification(t('codex_quota.reset_success', { name: file.name }), 'success');
-          } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : t('common.unknown_error');
-            showNotification(t('codex_quota.reset_failed', { name: file.name, message }), 'error');
-          } finally {
-            setResettingCreditId((current) => (current === creditId ? null : current));
-          }
-        },
-      });
-    },
-    [
-      config,
-      quotaReadBlocked,
-      file,
-      quota?.status,
-      resettingCreditId,
-      showConfirmation,
-      showNotification,
-      t,
-      updateQuotaState,
-    ]
+  const { prepare, isCurrent } = useCredentialQuotaRequest(
+    config,
+    file.disabled ? 'disabled:' + fileIdentity : fileIdentity,
+    !quotaLocked
   );
+  const resetCreditsRefreshing = busy?.action === 'credits';
+  const resettingCreditId = typeof busy?.action === 'object' ? busy.action.creditId : null;
+  const quotaStatus = busy?.action === 'usage' ? 'loading' : (quota?.status ?? 'idle');
 
-  const refreshResetCreditsForFile = useCallback(async () => {
-    if (quotaReadBlocked) return;
-    if (resetCreditsRefreshing) return;
-    const fetchResetCredits = config.fetchResetCredits;
-    const buildResetCreditsSuccessState = config.buildResetCreditsSuccessState;
-    if (!fetchResetCredits || !buildResetCreditsSuccessState) return;
-
-    setResetCreditsRefreshing(true);
+  const refresh = async (action: QuotaAction) => {
+    if (quotaLocked || quotaStatus === 'loading' || busy) return;
+    const load = prepare(file, action, 'card');
+    if (!load) return;
+    const request = { action };
+    setBusy(request);
     try {
-      const data = await fetchResetCredits(file, t);
-      const refreshError = config.getResetCreditsRefreshError?.(data) ?? '';
-      updateQuotaState((prev: Record<string, unknown>) => ({
-        ...prev,
-        [file.name]: buildResetCreditsSuccessState(data, prev[file.name]),
-      }));
-
-      if (refreshError) {
-        showNotification(
-          t('auth_files.reset_credits_refresh_failed', {
-            name: file.name,
-            message: refreshError,
-          }),
-          'warning'
-        );
-        return;
-      }
-
+      const result = await load();
+      if (!result || !isCurrent()) return;
+      const key =
+        action === 'usage'
+          ? 'auth_files.quota_refresh'
+          : action === 'credits'
+            ? 'auth_files.reset_credits_refresh'
+            : 'codex_quota.reset';
       showNotification(
-        t('auth_files.reset_credits_refresh_success', { name: file.name }),
-        'success'
-      );
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : t('common.unknown_error');
-      showNotification(
-        t('auth_files.reset_credits_refresh_failed', { name: file.name, message }),
-        'error'
+        t(key + (result.success ? '_success' : '_failed'), {
+          name: file.name,
+          message: result.message,
+        }),
+        result.success ? 'success' : result.warning ? 'warning' : 'error'
       );
     } finally {
-      setResetCreditsRefreshing(false);
+      setBusy((current) => (current === request ? null : current));
     }
-  }, [
-    config,
-    quotaReadBlocked,
-    file,
-    resetCreditsRefreshing,
-    showNotification,
-    t,
-    updateQuotaState,
-  ]);
+  };
 
-  const quotaStatus = quota?.status ?? 'idle';
-  const canRefreshQuota = !quotaReadBlocked && !resettingCreditId;
+  useLayoutEffect(
+    () => () => {
+      const notifications = useNotificationStore.getState();
+      if (
+        pendingConfirm.current &&
+        notifications.confirmation.options?.onConfirm === pendingConfirm.current
+      )
+        notifications.hideConfirmation();
+      pendingConfirm.current = null;
+    },
+    [isCurrent, quota?.resetCredits]
+  );
+
+  const resetQuotaForFile = (credit: CodexRateLimitResetCredit) => {
+    const creditId = credit.id.trim();
+    if (!creditId || quotaLocked || file.disabled || busy || !config.resetQuota) return;
+    const onConfirm = async () => {
+      if (
+        pendingConfirm.current !== onConfirm ||
+        useNotificationStore.getState().confirmation.options?.onConfirm !== onConfirm ||
+        !useQuotaStore.getState().codexQuota[file.name]?.resetCredits?.includes(credit)
+      )
+        return;
+      pendingConfirm.current = null;
+      await refresh({ creditId });
+    };
+    pendingConfirm.current = onConfirm;
+    showConfirmation({
+      title: t('codex_quota.reset_confirm_title'),
+      message: t('codex_quota.reset_credit_confirm_message', {
+        name: file.name,
+        expiresAt: formatShanghaiDateTime(credit.expiresAt) || credit.expiresAt,
+      }),
+      confirmText: t('codex_quota.reset_confirm_button'),
+      variant: 'primary',
+      onConfirm,
+    });
+  };
+
+  const canRefreshQuota = !quotaLocked && !busy && quotaStatus !== 'loading';
   const supportsResetCredits = Boolean(
     config.fetchResetCredits && config.buildResetCreditsSuccessState
   );
-  const showQuotaActions = !quotaReadBlocked;
-  const canRefreshResetCredits = canRefreshQuota && supportsResetCredits;
   const quotaErrorMessage = resolveQuotaErrorMessage(
     t,
     quota?.errorStatus,
     quota?.error || t('common.unknown_error')
   );
 
+  if (quotaReadBlocked && quotaStatus === 'idle') return null;
+
   return (
     <div className={styles.quotaSection}>
-      {showQuotaActions && (
+      {!quotaReadBlocked && (
         <div className={styles.quotaInlineActions}>
           <button
             type="button"
             className={styles.quotaInlineAction}
-            onClick={() => void refreshQuotaForFile()}
-            disabled={!canRefreshQuota || quotaStatus === 'loading' || resetCreditsRefreshing}
+            onClick={() => void refresh('usage')}
+            disabled={!canRefreshQuota}
             title={file.disabled ? t('auth_files.disabled_quota_refresh_hint') : undefined}
           >
             {t(`${config.i18nPrefix}.refresh_button`)}
@@ -254,10 +177,8 @@ export function AuthFileQuotaSection(props: AuthFileQuotaSectionProps) {
             <button
               type="button"
               className={styles.quotaInlineAction}
-              onClick={() => void refreshResetCreditsForFile()}
-              disabled={
-                !canRefreshResetCredits || quotaStatus === 'loading' || resetCreditsRefreshing
-              }
+              onClick={() => void refresh('credits')}
+              disabled={!canRefreshQuota}
               title={file.disabled ? t('auth_files.disabled_quota_refresh_hint') : undefined}
             >
               {resetCreditsRefreshing
@@ -269,28 +190,14 @@ export function AuthFileQuotaSection(props: AuthFileQuotaSectionProps) {
       )}
       {quotaStatus === 'loading' ? (
         <div className={styles.quotaMessage}>{t(`${config.i18nPrefix}.loading`)}</div>
-      ) : quotaStatus === 'idle' ? (
-        <button
-          type="button"
-          className={`${styles.quotaMessage} ${styles.quotaMessageAction}`}
-          onClick={() => void refreshQuotaForFile()}
-          disabled={!canRefreshQuota}
-          title={
-            file.disabled && !quotaReadBlocked
-              ? t('auth_files.disabled_quota_refresh_hint')
-              : undefined
-          }
-        >
-          {t(`${config.i18nPrefix}.idle`)}
-        </button>
       ) : quotaStatus === 'error' ? (
         <div className={styles.quotaError}>
           {t(`${config.i18nPrefix}.load_failed`, {
             message: quotaErrorMessage,
           })}
         </div>
-      ) : quota ? (
-        (config.renderQuotaItems(quota, t, {
+      ) : quota && quotaStatus !== 'idle' ? (
+        config.renderQuotaItems(quota, t, {
           styles,
           QuotaProgressBar,
           renderResetCreditAction: config.resetQuota
@@ -302,9 +209,8 @@ export function AuthFileQuotaSection(props: AuthFileQuotaSectionProps) {
                   className={styles.codexResetCreditAction}
                   onClick={() => resetQuotaForFile(credit)}
                   disabled={
-                    quotaReadBlocked ||
+                    quotaLocked ||
                     file.disabled ||
-                    quotaStatus === 'loading' ||
                     resetCreditsRefreshing ||
                     resettingCreditId !== null
                   }
@@ -316,10 +222,8 @@ export function AuthFileQuotaSection(props: AuthFileQuotaSectionProps) {
                 </Button>
               )
             : undefined,
-        }) as ReactNode)
-      ) : (
-        <div className={styles.quotaMessage}>{t(`${config.i18nPrefix}.idle`)}</div>
-      )}
+        })
+      ) : null}
     </div>
   );
 }

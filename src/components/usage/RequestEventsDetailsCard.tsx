@@ -14,6 +14,7 @@ import type {
   ProviderKeyConfig,
   OpenAIProviderConfig,
   UsageAuthSummary,
+  UsageDetailsQuery,
   UsageRangeQuery,
 } from '@/types';
 import type { CredentialInfo } from '@/types/sourceInfo';
@@ -29,7 +30,7 @@ import {
   type UsageDetail,
 } from '@/utils/usage';
 import { downloadBlob } from '@/utils/download';
-import { buildUsageDetailsQuery, type UsageDetailFilters } from './requestDetailsQuery';
+import { buildUsageDetailsQuery } from './requestDetailsQuery';
 import type { UsageResourceStatus } from './hooks/useUsageData';
 import styles from '@/pages/UsagePage.module.scss';
 import { UsageErrorDetails } from './UsageErrorDetails';
@@ -83,6 +84,7 @@ export interface RequestEventsDetailsCardProps {
   vertexConfigs: ProviderKeyConfig[];
   openaiProviders: OpenAIProviderConfig[];
   range: UsageRangeQuery;
+  onRefresh?: () => void;
   availableModels: string[];
   availableSources: string[];
   authSummaries: UsageAuthSummary[];
@@ -113,6 +115,7 @@ export function RequestEventsDetailsCard({
   vertexConfigs,
   openaiProviders,
   range,
+  onRefresh,
   availableModels,
   availableSources,
   authSummaries,
@@ -121,8 +124,7 @@ export function RequestEventsDetailsCard({
 }: RequestEventsDetailsCardProps) {
   const { t, i18n } = useTranslation();
   const loadUsageDetails = useUsageStatsStore((state) => state.loadUsageDetails);
-  const detailsLoading = useUsageStatsStore((state) => state.detailsLoading);
-  const loadError = useUsageStatsStore((state) => state.detailsError);
+  const [detailsLoading, setDetailsLoading] = useState(false);
   const latencyHint = t('usage_stats.latency_unit_hint', {
     field: LATENCY_SOURCE_FIELD,
     unit: t('usage_stats.duration_unit_ms'),
@@ -133,7 +135,9 @@ export function RequestEventsDetailsCard({
   const [selectedExecution, setSelectedExecution] = useState<RequestEventRow | null>(null);
   const [selectedError, setSelectedError] = useState<UsageFailureDetails | null>(null);
   const [detailsUnsupported, setDetailsUnsupported] = useState(false);
-  const [loaded, setLoaded] = useState<{ key: string; page: UsageDetailsPage } | null>(null);
+  const [loaded, setLoaded] = useState<{ query: UsageDetailsQuery; page: UsageDetailsPage } | null>(
+    null
+  );
   const [modelFilter, setModelFilter] = useState(ALL_FILTER);
   const [pathSearch, setPathSearch] = useState('');
   const [pathFilter, setPathFilter] = useState('');
@@ -145,12 +149,31 @@ export function RequestEventsDetailsCard({
   const [authIndexFilter, setAuthIndexFilter] = useState(ALL_FILTER);
   const [resultFilter, setResultFilter] = useState(ALL_FILTER);
   const [sourceValue, setSourceValue] = useState<string>();
-  const queryKey = JSON.stringify([range.from, range.to, pathFilter, modelFilter, sourceFilter, authIndexFilter, resultFilter]);
-  const detailsPage = loaded?.key === queryKey ? loaded.page : null;
+  // Each refresh supplies a new range, even when the clock returns the same millisecond.
+  const query = useMemo(
+    () =>
+      buildUsageDetailsQuery(
+        {
+          requestPath: pathFilter,
+          model: modelFilter,
+          source: sourceFilter,
+          authIndex: authIndexFilter,
+          result: resultFilter,
+        },
+        range,
+        sourceValue
+      ),
+    [authIndexFilter, modelFilter, pathFilter, range, resultFilter, sourceFilter, sourceValue]
+  );
+  const detailsPage = loaded?.query === query ? loaded.page : null;
   // A pending or failed filter query does not change the server's capabilities.
   const pathSupported = loaded?.page.requestPathSupported === true;
-  const [errorKey, setErrorKey] = useState<string | null>(null);
-  const detailsError = errorKey === queryKey ? loadError : null;
+  const pathPending = pathSupported && pathSearch.trim() !== pathFilter;
+  const [failure, setFailure] = useState<{ query: UsageDetailsQuery; message: string } | null>(
+    null
+  );
+  const detailsError =
+    failure?.query === query ? failure.message || t('usage_stats.loading_error') : null;
   const canLoadDetails = availabilityStatus === 'ready' || availabilityStatus === 'empty';
   const showDetails = detailsOpened && canLoadDetails && !detailsUnsupported;
   const detailsControllerRef = useRef<AbortController | null>(null);
@@ -367,36 +390,24 @@ export function RequestEventsDetailsCard({
     [t]
   );
 
-  const currentFilters = useMemo(
-    () => ({
-      ...(pathFilter ? { requestPath: pathFilter } : {}),
-      model: modelFilter,
-      source: sourceFilter,
-      authIndex: authIndexFilter,
-      result: resultFilter,
-    }),
-    [authIndexFilter, modelFilter, pathFilter, resultFilter, sourceFilter]
-  );
-
   const loadDetailsPage = useCallback(
-    async (filters: UsageDetailFilters, offset = 0, append = false) => {
+    async (previous?: UsageDetailsPage) => {
       detailsControllerRef.current?.abort();
       const controller = new AbortController();
       detailsControllerRef.current = controller;
-      const sourceFilterValue =
-        filters.source === ALL_FILTER
-          ? undefined
-          : sourceValue;
+      setDetailsLoading(true);
+      setFailure(null);
       try {
         const page = await loadUsageDetails({
-          query: { ...buildUsageDetailsQuery(filters, range, sourceFilterValue), offset },
-          append,
+          query: { ...query, offset: previous?.nextOffset ?? 0,
+            ...(previous?.snapshot ? {snapshot:previous.snapshot}:{}),
+          },
+          appendTo: previous,
           signal: controller.signal,
         });
         if (!controller.signal.aborted) {
           setDetailsUnsupported(false);
-          setErrorKey(null);
-          setLoaded({ key: queryKey, page });
+          setLoaded({ query, page });
         }
       } catch (error: unknown) {
         if (controller.signal.aborted) return;
@@ -404,19 +415,26 @@ export function RequestEventsDetailsCard({
           error && typeof error === 'object' && 'status' in error
             ? Number((error as { status?: unknown }).status)
             : undefined;
+        if (status === 409 && previous?.snapshot && onRefresh &&
+            error instanceof Error && error.message === 'usage_detail_snapshot_expired') {
+          // Only continuations can expire. Restart once from a fresh first page.
+          onRefresh();
+          return;
+        }
         if (status === 404) {
           setDetailsUnsupported(true);
           return;
         }
-        setErrorKey(queryKey);
+        setFailure({ query, message: error instanceof Error ? error.message : '' });
         throw error;
       } finally {
         if (detailsControllerRef.current === controller) {
           detailsControllerRef.current = null;
+          setDetailsLoading(false);
         }
       }
     },
-    [loadUsageDetails, queryKey, range, sourceValue]
+    [loadUsageDetails, onRefresh, query]
   );
 
   useEffect(
@@ -474,18 +492,24 @@ export function RequestEventsDetailsCard({
 
   useEffect(() => {
     if (!showDetails) return;
-    if (detailsPage) return () => detailsControllerRef.current?.abort();
+    if (detailsPage || pathPending) return () => detailsControllerRef.current?.abort();
     let disposed = false;
     void Promise.resolve()
       .then(() => {
-        if (!disposed) return loadDetailsPage(currentFilters, 0, false);
+        if (!disposed) return loadDetailsPage();
       })
       .catch(() => {});
     return () => {
       disposed = true;
       detailsControllerRef.current?.abort();
     };
-  }, [currentFilters, detailsPage, loadDetailsPage, showDetails]);
+  }, [detailsPage, loadDetailsPage, pathPending, showDetails]);
+
+  const handleRefresh = () => {
+    if (pathPending) setPathFilter(pathSearch.trim());
+    if (onRefresh) onRefresh();
+    else if (!pathPending) void loadDetailsPage().catch(() => {});
+  };
 
   const handleOpenDetails = () => {
     setDetailsOpened(true);
@@ -678,7 +702,7 @@ export function RequestEventsDetailsCard({
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => void loadDetailsPage(currentFilters, 0, false).catch(() => {})}
+                onClick={handleRefresh}
                 disabled={detailsLoading}
               >
                 {detailsLoading ? t('common.loading') : t('usage_stats.refresh')}
@@ -687,7 +711,7 @@ export function RequestEventsDetailsCard({
                 variant="secondary"
                 size="sm"
                 onClick={handleExportCsv}
-                disabled={rows.length === 0 || detailsLoading}
+                disabled={rows.length === 0 || detailsLoading || pathPending}
               >
                 {t('usage_stats.export_csv')}
               </Button>
@@ -695,7 +719,7 @@ export function RequestEventsDetailsCard({
                 variant="secondary"
                 size="sm"
                 onClick={handleExportJson}
-                disabled={rows.length === 0 || detailsLoading}
+                disabled={rows.length === 0 || detailsLoading || pathPending}
               >
                 {t('usage_stats.export_json')}
               </Button>
@@ -966,14 +990,8 @@ export function RequestEventsDetailsCard({
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() =>
-                      void loadDetailsPage(
-                        currentFilters,
-                        detailsPage?.nextOffset ?? 0,
-                        true
-                      ).catch(() => {})
-                    }
-                    disabled={detailsLoading}
+                    onClick={() => void loadDetailsPage(detailsPage).catch(() => {})}
+                    disabled={detailsLoading || pathPending}
                   >
                     {detailsLoading
                       ? t('common.loading')

@@ -379,31 +379,8 @@ export function ChatImageSettings({
                 onChange({ chatgptWebMaxImageResponseMegabytes: event.target.value })
               }
             />
-            <ChatGptWebImageRefill
-              retries={values.chatgptWebNAggregationMaxRetries}
-              partial={values.chatgptWebNAggregationReturnPartial}
-              onRetriesChange={(chatgptWebNAggregationMaxRetries) =>
-                onChange({ chatgptWebNAggregationMaxRetries })
-              }
-              onPartialChange={(chatgptWebNAggregationReturnPartial) =>
-                onChange({ chatgptWebNAggregationReturnPartial })
-              }
-              connectionKey={chatGptWebConnectionGenerationKey}
-              active={activePageId === 'provider-chatgpt-web'}
-              disabled={disabled}
-              error={getValidationMessage(t, validationErrors?.chatgptWebNAggregationMaxRetries)}
-            />
-            <ChatGptWebImageAggregation
-              value={values.chatgptWebNAggregationConcurrency}
-              error={getValidationMessage(t, validationErrors?.chatgptWebNAggregationConcurrency)}
-              onChange={(chatgptWebNAggregationConcurrency) =>
-                onChange({ chatgptWebNAggregationConcurrency })
-              }
-              connectionKey={chatGptWebConnectionGenerationKey}
-              active={activePageId === 'provider-chatgpt-web'}
-              disabled={disabled}
-              enabled={Number(values.chatgptWebMaxN) > 1}
-            />
+          </SectionGrid>
+          <SectionGrid>
             <Input
               id="config-chatgpt-web-max-n"
               type="number"
@@ -417,7 +394,32 @@ export function ChatImageSettings({
               disabled={disabled}
               onChange={(event) => onChange({ chatgptWebMaxN: event.target.value })}
             />
+            <ChatGptWebImageAggregation
+              value={values.chatgptWebNAggregationConcurrency}
+              error={getValidationMessage(t, validationErrors?.chatgptWebNAggregationConcurrency)}
+              onChange={(chatgptWebNAggregationConcurrency) =>
+                onChange({ chatgptWebNAggregationConcurrency })
+              }
+              connectionKey={chatGptWebConnectionGenerationKey}
+              active={activePageId === 'provider-chatgpt-web'}
+              disabled={disabled}
+              enabled={Number(values.chatgptWebMaxN) > 1}
+            />
           </SectionGrid>
+          <ChatGptWebImageRefill
+            retries={values.chatgptWebNAggregationMaxRetries}
+            partial={values.chatgptWebNAggregationReturnPartial}
+            onRetriesChange={(chatgptWebNAggregationMaxRetries) =>
+              onChange({ chatgptWebNAggregationMaxRetries })
+            }
+            onPartialChange={(chatgptWebNAggregationReturnPartial) =>
+              onChange({ chatgptWebNAggregationReturnPartial })
+            }
+            connectionKey={chatGptWebConnectionGenerationKey}
+            active={activePageId === 'provider-chatgpt-web'}
+            disabled={disabled}
+            error={getValidationMessage(t, validationErrors?.chatgptWebNAggregationMaxRetries)}
+          />
         </SectionStack>
       </SettingsDisclosure>
     </>

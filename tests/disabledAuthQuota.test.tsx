@@ -34,9 +34,7 @@ test.each([{ retained_for_dependents: true }, { deletion_state: 'retained_for_de
       />
     );
     expect(screen.queryByRole('button', { name: 'codex_quota.refresh_button' })).toBeNull();
-    const idle = screen.getByRole('button', { name: 'codex_quota.idle' });
-    expect((idle as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(idle);
+    expect(screen.queryByRole('button')).toBeNull();
     expect(fetchQuota).not.toHaveBeenCalled();
   }
 );
@@ -53,6 +51,7 @@ test('manually refreshes a disabled credential without auto-fetching or enabling
     .spyOn(CODEX_CONFIG, 'fetchQuota')
     .mockResolvedValue({ planType: 'pro', windows: [] });
   render(<AuthFileQuotaSection file={file} quotaType="codex" disableControls={false} />);
+  expect(screen.queryByText('codex_quota.idle')).toBeNull();
   const refresh = screen.getByRole('button', { name: 'codex_quota.refresh_button' });
   expect((refresh as HTMLButtonElement).disabled).toBe(false);
   expect(refresh.title).toBe('auth_files.disabled_quota_refresh_hint');
@@ -139,9 +138,7 @@ test.each([
     />
   );
   expect(screen.queryByRole('button', { name: 'codex_quota.refresh_button' })).toBeNull();
-  const idle = screen.getByRole('button', { name: 'codex_quota.idle' });
-  expect((idle as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(idle);
+  expect(screen.queryByRole('button')).toBeNull();
   expect(fetchQuota).not.toHaveBeenCalled();
 });
 

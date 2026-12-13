@@ -1,9 +1,3 @@
-// Reserve space only on pages with at least one actionable sign-in.
-.signInHeader:not([hidden]),
-.signInRow:not([hidden]) {
-  grid-template-columns: 38px minmax(0, 1fr) 78px;
-}
-
 .signInRow [data-warning] > .signInLabel {
   white-space: normal;
   line-height: 1.3;
@@ -22,11 +16,16 @@
   background: var(--failure-badge-bg);
 }
 
-@container (max-width: 720px) {
-  .signInRow:not([hidden]) {
-    grid-template-columns: 32px minmax(0, 1fr) 44px;
-  }
+@container summary (max-width: 330px) {
   .rowActions {
+    padding: 0;
+  }
+  .rowActions > button {
+    width: 31px;
+  }
+}
+@container credential-list (max-width: 900px) {
+  .signInRow .rowActions {
     flex-direction: column;
     justify-content: flex-start;
     padding: 0;

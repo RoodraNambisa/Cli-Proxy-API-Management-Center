@@ -36,6 +36,7 @@ export type LoadUsageDetailsOptions = {
   force?: boolean;
   query?: UsageDetailsQuery;
   append?: boolean;
+  appendTo?: UsageDetailsPage;
   signal?: AbortSignal;
 };
 
@@ -50,6 +51,7 @@ export type LoadUsageAuthsOptions = {
 type UsageStatsSnapshot = Record<string, unknown>;
 
 export type UsageDetailsPage = {
+  snapshot?: string;
   requestPathSupported?: boolean;
   details: UsageDetail[];
   offset: number;
@@ -298,6 +300,8 @@ const buildDetailsPage = (
   response: UsageDetailsResponse,
   details: UsageDetail[]
 ): UsageDetailsPage => ({
+  ...(typeof response.snapshot === 'string' && /^\d{1,20}\.\d{1,20}\.\d{1,20}$/.test(response.snapshot)
+    ? { snapshot: response.snapshot } : {}),
   ...(response.request_path_supported === true ? { requestPathSupported: true } : {}),
   details,
   offset: Math.max(toNumber(response.offset), 0),
@@ -484,11 +488,12 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
 
   loadUsageDetails: async (options = {}) => {
     const query = options.query ?? {};
-    const append = options.append === true;
     const { apiBase = '', managementAccessPath = '', managementKey = '' } = useAuthStore.getState();
     const scopeKey = `${apiBase}::${managementAccessPath}::${managementKey}`;
     const state = get();
     const scopeChanged = state.scopeKey !== scopeKey;
+    // The log viewer can replace the shared page while the usage tab retains its rows.
+    const previous = options.appendTo?.details ?? (options.append ? state.usageDetails : null);
 
     if (scopeChanged) {
       set({
@@ -518,19 +523,13 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
       const details = detailsRaw.map((detail, index) => normalizeUsageDetail(detail, index));
       const page = buildDetailsPage(response, details);
 
-      if (requestId !== detailsRequestToken) return page;
+      const nextPage =
+        previous && !scopeChanged ? { ...page, details: [...previous, ...details] } : page;
 
-      const currentDetails = append ? get().usageDetails : [];
-      const nextDetails = append ? [...currentDetails, ...page.details] : page.details;
-      const nextPage = append
-        ? {
-            ...page,
-            details: nextDetails,
-          }
-        : page;
+      if (requestId !== detailsRequestToken) return nextPage;
 
       set({
-        usageDetails: nextDetails,
+        usageDetails: nextPage.details,
         detailsPage: nextPage,
         detailsLoading: false,
         detailsError: null,
@@ -540,16 +539,9 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
       return nextPage;
     } catch (error: unknown) {
       if (requestId !== detailsRequestToken) {
-        return (
-          get().detailsPage ?? {
-            details: [],
-            offset: 0,
-            limit: 0,
-            nextOffset: null,
-            hasMore: false,
-            totalMatched: null,
-          }
-        );
+        // A different consumer's latest page cannot satisfy this query.
+        if (options.signal?.aborted) return buildDetailsPage({}, []);
+        throw error;
       }
       if (options.signal?.aborted) {
         set({ detailsLoading: false, detailsError: null });
@@ -561,7 +553,8 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
         detailsError: message,
         scopeKey,
       });
-      if (isNotFoundError(error)) throw error;
+      // Consumers may need to start over after history was cleared or replaced.
+      if (isNotFoundError(error) || query.snapshot) throw error;
       throw new Error(message);
     }
   },

@@ -75,7 +75,9 @@ function ordinaryValue({ value, source }: Scalar): unknown {
   return value === 0n && source?.startsWith('-') ? -0 : Number(value);
 }
 
-export function readVisualDocument(yamlContent: string): VisualConfigValues {
+export type VisualDocumentValues = VisualConfigValues & { legacySessionAffinity?: boolean };
+
+export function readVisualDocument(yamlContent: string): VisualDocumentValues {
   const { doc: document, first } = parseEditableStream(yamlContent);
 
   requireSettingsRoot(document);
@@ -302,7 +304,8 @@ export function readVisualDocument(yamlContent: string): VisualConfigValues {
       ? 'full'
       : 'safe';
 
-  const newValues: VisualConfigValues = {
+  const legacySessionAffinity = routing?.['claude-code-session-affinity'] === true;
+  const newValues: VisualDocumentValues = {
     grok: readGrokConfig(readMergedYamlField(document, ['xai'])),
     host: typeof parsed.host === 'string' ? parsed.host : '',
     port: String(parsed.port ?? ''),
@@ -799,9 +802,9 @@ export function readVisualDocument(yamlContent: string): VisualConfigValues {
     routingPriorityOverrides: parseRoutingPriorityOverrides(
       routing?.['priority-overrides'] ?? routing?.priorityOverrides
     ),
-    routingSessionAffinity: Boolean(
-      routing?.['session-affinity'] ?? routing?.sessionAffinity ?? routing?.['sessionAffinity']
-    ),
+    ...(legacySessionAffinity && { legacySessionAffinity }),
+    routingSessionAffinity:
+      legacySessionAffinity || Boolean(routing?.['session-affinity'] ?? routing?.sessionAffinity),
     routingSessionAffinityAcrossPriorities: routingSessionAffinityAcrossPriorities ?? false,
     routingServiceTierPolicy: readTierPolicy(routing?.['service-tier-policy']) ?? 'inherit',
     routingSessionAffinityCapacitySpillover: routingSessionAffinityCapacitySpillover ?? false,

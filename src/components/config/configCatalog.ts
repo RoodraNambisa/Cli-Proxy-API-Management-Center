@@ -357,6 +357,19 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     yamlKeys: ['request-retry'],
   },
   {
+    id: 'config-max-retry-credentials',
+    pageId: 'global-network',
+    labelKey: 'config_management.visual.sections.network.max_retry_credentials',
+    yamlKeys: ['max-retry-credentials'],
+    aliases: ['每轮最多使用凭证数'],
+  },
+  {
+    id: 'config-max-retry-interval',
+    pageId: 'global-network',
+    labelKey: 'config_management.visual.sections.network.max_retry_interval',
+    yamlKeys: ['max-retry-interval'],
+  },
+  {
     id: 'config-credential-request-retry',
     pageId: 'global-network',
     labelKey: 'ai_providers.request_retry_label',
@@ -371,18 +384,6 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     aliases: ['credential request retries', '凭证重试', '憑證重試', 'повторы для учётных данных'],
   },
   {
-    id: 'config-max-retry-credentials',
-    pageId: 'global-network',
-    labelKey: 'config_management.visual.sections.network.max_retry_credentials',
-    yamlKeys: ['max-retry-credentials'],
-  },
-  {
-    id: 'config-max-retry-interval',
-    pageId: 'global-network',
-    labelKey: 'config_management.visual.sections.network.max_retry_interval',
-    yamlKeys: ['max-retry-interval'],
-  },
-  {
     id: 'config-routing',
     pageId: 'global-network',
     labelKey: 'config_management.visual.sections.network.routing_strategy',
@@ -391,6 +392,10 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
       'routing.fill-first-range',
       'routing.fill-first-per-auth-rpm',
     ],
+    fieldTargets: {
+      'routing.fill-first-range': 'config-routing-fill-first-range',
+      'routing.fill-first-per-auth-rpm': 'config-routing-fill-first-per-auth-rpm',
+    },
     aliases: ['route', '路由', '填充范围', 'fill first', 'weighted-round-robin', 'weight', '加权', '權重', 'вес'],
   },
   {
@@ -399,14 +404,6 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     labelKey: 'settings_hub.concurrency',
     yamlKeys: ['routing.per-auth-concurrency'],
     aliases: ['并发', '并发上限', '並發上限', '並行上限', 'concurrency limit', 'concurrent requests', 'параллельные запросы'],
-    capability: 'admissionSupported',
-  },
-  {
-    id: 'config-routing-queue',
-    pageId: 'global-network',
-    labelKey: 'settings_hub.queue',
-    yamlKeys: ['routing.queue','routing.queue.enabled','routing.queue.max-waiting','routing.queue.wait-timeout-seconds','admission.max-queued-requests','admission.max-queued-bytes'],
-    aliases: ['排队', '排隊', '队列','等待超时','queue timeout', 'очередь'],
     capability: 'admissionSupported',
   },
   {
@@ -424,54 +421,42 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     aliases: ['request limit window', '限速窗口', '限速視窗'],
   },
   {
-    id: 'config-routing-priority-overrides',
+    id: 'config-routing-queue',
     pageId: 'global-network',
-    labelKey: 'config_management.visual.sections.network.priority_overrides',
-    aliases: ['优先级','優先順序','优先级设置','优先级并发上限','优先级覆盖','优先级限速','优先级排队','priority limits', 'priority tier','приоритет'],
-    yamlKeys: [
-      'routing.priority-overrides',
-      'routing.priority-overrides[].codex',
-      'routing.priority-overrides[].priority',
-      'routing.priority-overrides[].strategy',
-      'routing.priority-overrides[].service-tier-policy',
-      'routing.priority-overrides[].session-affinity-capacity-spillover',
-      'routing.priority-overrides[].per-auth-concurrency',
-      'routing.priority-overrides[].queue',
-      'routing.priority-overrides[].queue.enabled',
-      'routing.priority-overrides[].queue.max-waiting',
-      'routing.priority-overrides[].queue.wait-timeout-seconds',
-      'routing.priority-overrides[].subscription-overrides[].per-auth-concurrency',
-      'routing.priority-overrides[].max-retry-credentials',
-      'routing.priority-overrides[].fill-first-range',
-      'routing.priority-overrides[].fill-first-per-auth-rpm',
-      'routing.priority-overrides[].per-auth-request-limit',
-      'routing.priority-overrides[].per-auth-request-window-minutes',
-      'routing.priority-overrides[].subscription-overrides',
-      'routing.priority-overrides[].subscription-overrides[].providers',
-      'routing.priority-overrides[].subscription-overrides[].credentials',
-      'routing.priority-overrides[].subscription-overrides[].plan-types',
-      'routing.priority-overrides[].subscription-overrides[].per-auth-request-limit',
-      'routing.priority-overrides[].subscription-overrides[].per-auth-request-window-minutes',
-    ],
+    labelKey: 'settings_hub.queue',
+    yamlKeys: ['routing.queue','routing.queue.enabled','routing.queue.max-waiting','routing.queue.wait-timeout-seconds'],
+    fieldTargets: {
+      'routing.queue.max-waiting': 'config-routing-queue-max-waiting',
+      'routing.queue.wait-timeout-seconds': 'config-routing-queue-wait-timeout-seconds',
+    },
+    aliases: ['排队', '排隊', '队列','等待超时','queue timeout', 'очередь'],
+    capability: 'admissionSupported',
+  },
+  {
+    id: 'config-routing-max-queued-requests',
+    pageId: 'global-network',
+    labelKey: 'traffic.process_requests',
+    yamlKeys: ['admission.max-queued-requests'],
+    capability: 'admissionSupported',
+  },
+  {
+    id: 'config-routing-max-queued-bytes',
+    pageId: 'global-network',
+    labelKey: 'traffic.process_bytes',
+    yamlKeys: ['admission.max-queued-bytes'],
+    capability: 'admissionSupported',
   },
   {
     id: 'config-session-affinity',
     pageId: 'global-network',
     labelKey: 'config_management.visual.sections.network.session_affinity',
-    yamlKeys: [
-      'routing.session-affinity',
-      'routing.session-affinity-ttl',
-      'routing.session-affinity-failover',
-    ],
+    yamlKeys: ['routing.session-affinity', 'routing.claude-code-session-affinity'],
   },
   {
-    id: 'config-rebind-policy', pageId: 'global-network',
-    labelKey: 'route_policy.policy', yamlKeys: ['routing.session-affinity-rebind-on', 'routing.session-affinity-rebind-on-models'],
-  },
-  {
-    id: 'config-service-tier-policy', capability: 'tierSupported', pageId: 'global-network',
-    labelKey: 'tier_policy.title', yamlKeys: ['routing.service-tier-policy'],
-    aliases: ['服务档位策略','服务档位','服务等级','速度档位','服務檔位','Fast','service_tier','default-fast','强制 Fast','强制标准','默认 Fast','允许客户端选择','service tier','быстрый режим'],
+    id: 'config-session-affinity-failover',
+    pageId: 'global-network',
+    labelKey: 'config_management.visual.sections.network.session_affinity_failover',
+    yamlKeys: ['routing.session-affinity-failover'],
   },
   {
     id: 'config-session-affinity-capacity-spillover', capability: 'spilloverSupported', pageId: 'global-network',
@@ -485,18 +470,18 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     yamlKeys: ['routing.session-affinity-across-priorities'],
   },
   {
-    id: 'config-session-affinity-use-history',
-    pageId: 'global-network',
-    labelKey: 'config_management.visual.sections.network.session_affinity_use_history',
-    yamlKeys: ['routing.session-affinity-use-history'],
-    aliases: ['message hash', 'history fallback', '消息历史', '消息哈希'],
-  },
-  {
     id: 'config-session-affinity-subagents',
     pageId: 'global-network',
     labelKey: 'config_management.visual.sections.network.session_affinity_subagents',
     yamlKeys: ['routing.session-affinity-subagents'],
     aliases: ['subagent', 'fork', '子代理', '分叉', 'подагент'],
+  },
+  {
+    id: 'config-session-affinity-use-history',
+    pageId: 'global-network',
+    labelKey: 'config_management.visual.sections.network.session_affinity_use_history',
+    yamlKeys: ['routing.session-affinity-use-history'],
+    aliases: ['message hash', 'history fallback', '消息历史', '消息哈希'],
   },
   {
     id: 'config-session-affinity-lcp',
@@ -517,6 +502,62 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     labelKey: 'config_management.visual.sections.network.ws_auth',
     yamlKeys: ['ws-auth'],
     aliases: ['websocket auth', 'WebSocket 鉴权'],
+  },
+  {
+    id: 'config-session-affinity-ttl',
+    pageId: 'global-network',
+    labelKey: 'config_management.visual.sections.network.session_affinity_ttl',
+    yamlKeys: ['routing.session-affinity-ttl'],
+  },
+  {
+    id: 'config-rebind-policy',
+    pageId: 'global-network',
+    labelKey: 'route_policy.policy',
+    yamlKeys: ['routing.session-affinity-rebind-on'],
+    capability: 'rebindSupported',
+  },
+  {
+    id: 'never-models',
+    pageId: 'global-network',
+    labelKey: 'route_policy.models',
+    yamlKeys: ['routing.session-affinity-rebind-on-models'],
+    capability: 'rebindSupported',
+  },
+  {
+    id: 'config-service-tier-policy', capability: 'tierSupported', pageId: 'global-network',
+    labelKey: 'tier_policy.title', yamlKeys: ['routing.service-tier-policy'],
+    aliases: ['服务档位策略','服务档位','服务等级','速度档位','服務檔位','Fast','service_tier','default-fast','强制 Fast','强制标准','默认 Fast','允许客户端选择','service tier','быстрый режим'],
+  },
+  {
+    id: 'config-routing-priority-overrides',
+    pageId: 'global-network',
+    labelKey: 'config_management.visual.sections.network.priority_overrides',
+    aliases: ['优先级','優先順序','优先级设置','优先级并发上限','优先级覆盖','优先级限速','优先级排队','priority limits', 'priority tier','приоритет','套餐','方案限制','plan limits','тариф'],
+    yamlKeys: [
+      'routing.priority-overrides',
+      'routing.priority-overrides[].priority',
+      'routing.priority-overrides[].strategy',
+      'routing.priority-overrides[].max-retry-credentials',
+      'routing.priority-overrides[].service-tier-policy',
+      'routing.priority-overrides[].session-affinity-capacity-spillover',
+      'routing.priority-overrides[].per-auth-concurrency',
+      'routing.priority-overrides[].per-auth-request-limit',
+      'routing.priority-overrides[].per-auth-request-window-minutes',
+      'routing.priority-overrides[].fill-first-range',
+      'routing.priority-overrides[].fill-first-per-auth-rpm',
+      'routing.priority-overrides[].queue',
+      'routing.priority-overrides[].queue.enabled',
+      'routing.priority-overrides[].queue.max-waiting',
+      'routing.priority-overrides[].queue.wait-timeout-seconds',
+      'routing.priority-overrides[].codex',
+      'routing.priority-overrides[].subscription-overrides',
+      'routing.priority-overrides[].subscription-overrides[].providers',
+      'routing.priority-overrides[].subscription-overrides[].plan-types',
+      'routing.priority-overrides[].subscription-overrides[].credentials',
+      'routing.priority-overrides[].subscription-overrides[].per-auth-concurrency',
+      'routing.priority-overrides[].subscription-overrides[].per-auth-request-limit',
+      'routing.priority-overrides[].subscription-overrides[].per-auth-request-window-minutes',
+    ],
   },
   {
     id: 'request-body-release',
@@ -583,16 +624,22 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     ],
   },
   {
+    id: 'config-cooldown-policy',
+    capability: 'cooldownSupported',
+    fieldTargets: {
+      'transient-error-cooldown-seconds': 'cooldown-seconds',
+      'save-cooldown-status': 'config-save-cooldown-status',
+      'model-level-cooling': 'config-model-level-cooling',
+    },
+    pageId: 'global-request',
+    labelKey: 'route_policy.cooling',
+    yamlKeys: ['transient-error-cooldown-seconds', 'save-cooldown-status', 'model-level-cooling'],
+  },
+  {
     id: 'config-fixed-error-cooldowns',
     pageId: 'global-request',
     labelKey: 'config_management.visual.sections.quota.fixed_error_cooldowns',
     yamlKeys: ['fixed-error-cooldowns'],
-  },
-  {
-    id: 'config-cooldown-policy',
-    pageId: 'global-request',
-    labelKey: 'route_policy.cooling',
-    yamlKeys: ['transient-error-cooldown-seconds', 'save-cooldown-status', 'model-level-cooling'],
   },
   {
     id: 'config-no-cooldown-status-codes',
@@ -1489,6 +1536,10 @@ export function isConfigPageId(value: string | null | undefined): value is Confi
 }
 
 const CONFIG_SECTION_ALIASES: Record<string, { pageId: ConfigPageId; targetId?: string }> = {
+  'config-network-proxy': { pageId: 'global-network', targetId: 'config-network-proxy' },
+  'config-network-retry': { pageId: 'global-network', targetId: 'config-network-retry' },
+  'config-network-routing': { pageId: 'global-network', targetId: 'config-network-routing' },
+  'config-network-session': { pageId: 'global-network', targetId: 'config-network-session' },
   'config-codex-request-policies': { pageId: 'provider-codex', targetId: 'config-codex-request-policies' },
   'config-codex-collaboration': { pageId: 'provider-codex', targetId: 'config-codex-collaboration' },
   'config-codex-image-endpoints': { pageId: 'provider-codex', targetId: 'config-codex-image-endpoints' },
@@ -1498,7 +1549,11 @@ const CONFIG_SECTION_ALIASES: Record<string, { pageId: ConfigPageId; targetId?: 
 
 export function resolveConfigSection(
   value: string | null | undefined
-): { pageId: ConfigPageId; targetId?: string } | null {
+): {
+  pageId: ConfigPageId;
+  targetId?: string;
+  capability?: ConfigSearchDefinition['capability'];
+} | null {
   if (!value) return null;
   if (isConfigPageId(value)) return { pageId: value };
   const alias = CONFIG_SECTION_ALIASES[value];
@@ -1506,7 +1561,9 @@ export function resolveConfigSection(
   const searchItem = CONFIG_SEARCH_DEFINITIONS.find(
     (item) => item.id === value || Object.values(item.fieldTargets ?? {}).includes(value)
   );
-  return searchItem ? { pageId: searchItem.pageId, targetId: value } : null;
+  return searchItem
+    ? { pageId: searchItem.pageId, targetId: value, capability: searchItem.capability }
+    : null;
 }
 
 export function configPageHasDirtyFields(

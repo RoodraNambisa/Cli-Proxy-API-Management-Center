@@ -128,6 +128,7 @@ export function StateValuePicker({
       <div className={styles.entry}>
         <Input
           id={id}
+          data-settings-default-focus=""
           value={draft}
           placeholder={placeholder ?? text('picker_input')}
           disabled={disabled}

@@ -1,6 +1,6 @@
 import { TierSelect } from '@/components/providers/ServiceTierPolicy';
 import { CodexIdentityEditor } from '@/features/codexIdentity/CodexIdentityEditor';
-import { QueueFields } from '@/features/traffic/QueueFields';
+import { RoutingQueueFields } from './RoutingQueueFields';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -19,7 +19,7 @@ import {
   limitOverrideSummary,
   hasDirtyConfigField,
 } from '@/features/config/settingsFields';
-import { FieldShell, SettingInput } from '@/features/config/SettingsLayout';
+import { FieldShell, SettingInput, SectionGrid } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 import { PrioritySubscriptionOverrides } from './PrioritySubscriptionOverrides';
 
@@ -42,6 +42,8 @@ export function PrioritySettings({
   focusTarget,
   focusRequest,
   selectedPriority,
+  priorityFocus,
+  selectedSubscription,
   admissionSupported,
   codexIdentitySupported,
   tierSupported,
@@ -70,10 +72,10 @@ export function PrioritySettings({
       ? t('tier_policy.inherit_legacy')
       : t('tier_policy.' + values.routingServiceTierPolicy);
   const saved = useMemo(() => {
-    const priorities = new Set<string>();
+    const priorities = new Map<string, RoutingPriorityOverrideVisualEntry>();
     const subscriptions = new Set<string>();
     for (const rule of baselineValues.routingPriorityOverrides) {
-      priorities.add(rule.clientId);
+      priorities.set(rule.clientId, rule);
       for (const entry of rule.subscriptionOverrides) subscriptions.add(entry.clientId);
     }
     return { priorities, subscriptions };
@@ -198,6 +200,12 @@ export function PrioritySettings({
                 selected ? 'rule-' + selectedPriority + '-' + field : undefined;
               const strategyLabelId = `routing-priority-${rule.clientId}-strategy-label`;
               const effectiveStrategy = rule.strategy || values.routingStrategy;
+              const original = saved.priorities.get(rule.clientId);
+              const showFillFirst =
+                effectiveStrategy === 'fill-first' ||
+                (selected && priorityFocus?.startsWith(`rule-${selectedPriority}-fill-first-`)) ||
+                rule.fillFirstRange !== (original?.fillFirstRange ?? '') ||
+                rule.fillFirstPerAuthRpm !== (original?.fillFirstPerAuthRpm ?? '');
               const effectivePerAuthRequestLimit = Number(
                 rule.perAuthRequestLimit.trim()
                   ? rule.perAuthRequestLimit
@@ -211,7 +219,7 @@ export function PrioritySettings({
                   title={t('config_management.visual.sections.network.priority_overrides_rule', {
                     index: index + 1,
                   })}
-                  initialExpanded={!saved.priorities.has(rule.clientId)}
+                  initialExpanded={!original}
                   invalid={Object.entries(validationErrors ?? {}).some(
                     ([key, error]) => Boolean(error) && key.startsWith(`${path}.`)
                   )}
@@ -238,12 +246,7 @@ export function PrioritySettings({
                           strategyOptions.find((option) => option.value === rule.strategy)?.label ??
                             rule.strategy,
                         ],
-                        [
-                          t('traffic.queue_policy'),
-                          admissionSupported && rule.queue
-                            ? t(rule.queue.enabled ? 'traffic.queue_on' : 'traffic.no_queue')
-                            : '',
-                        ],
+                        ['max-retry-credentials', rule.maxRetryCredentials],
                         [
                           t('tier_policy.title'),
                           tierSupported
@@ -262,15 +265,15 @@ export function PrioritySettings({
                                   : 'codex_identity.off'
                               ),
                         ],
+                        ['per-auth-concurrency', limitOverrideSummary(rule.perAuthConcurrency, t)],
                         [
-                          'Codex',
-                          codexIdentitySupported && rule.codex && Object.keys(rule.codex).length
-                            ? t('codex_identity.overridden', {
-                                count: Object.keys(rule.codex).length,
-                              })
-                            : '',
+                          'per-auth-request-limit',
+                          limitOverrideSummary(rule.perAuthRequestLimit, t),
                         ],
-                        ['max-retry-credentials', rule.maxRetryCredentials],
+                        [
+                          'per-auth-request-window-minutes',
+                          effectivePerAuthRequestLimit > 0 ? rule.perAuthRequestWindowMinutes : '',
+                        ],
                         [
                           t('config_management.visual.sections.network.routing_fill_first_range'),
                           rule.fillFirstRange,
@@ -282,14 +285,19 @@ export function PrioritySettings({
                           rule.fillFirstPerAuthRpm,
                         ],
                         [
-                          'per-auth-request-limit',
-                          limitOverrideSummary(rule.perAuthRequestLimit, t),
+                          t('traffic.queue_policy'),
+                          admissionSupported && rule.queue
+                            ? t(rule.queue.enabled ? 'traffic.queue_on' : 'traffic.no_queue')
+                            : '',
                         ],
                         [
-                          'per-auth-request-window-minutes',
-                          effectivePerAuthRequestLimit > 0 ? rule.perAuthRequestWindowMinutes : '',
+                          'Codex',
+                          codexIdentitySupported && rule.codex && Object.keys(rule.codex).length
+                            ? t('codex_identity.overridden', {
+                                count: Object.keys(rule.codex).length,
+                              })
+                            : '',
                         ],
-                        ['per-auth-concurrency', limitOverrideSummary(rule.perAuthConcurrency, t)],
                         [
                           t(
                             'config_management.visual.sections.network.priority_subscription_overrides'
@@ -316,20 +324,7 @@ export function PrioritySettings({
                     </Button>
                   }
                 >
-                  {codexIdentitySupported && (
-                    <CodexIdentityEditor
-                      id={`codex-identity-${rule.clientId}`}
-                      value={rule.codex}
-                      error={fieldError('codex')}
-                      disabled={disabled}
-                      onChange={(codex) => update({ codex })}
-                    />
-                  )}
-                  <div
-                    className={`${styles.priorityOverrideGrid} ${
-                      effectiveStrategy === 'fill-first' ? styles.priorityOverrideGridWithFill : ''
-                    }`}
-                  >
+                  <SectionGrid>
                     <SettingInput
                       label={t(
                         'config_management.visual.sections.network.priority_overrides_priority'
@@ -349,6 +344,7 @@ export function PrioritySettings({
                       labelId={strategyLabelId}
                     >
                       <Select
+                        id={fieldId('strategy')}
                         value={rule.strategy}
                         options={strategyOptions}
                         disabled={disabled}
@@ -363,6 +359,7 @@ export function PrioritySettings({
                         'config_management.visual.sections.network.priority_overrides_max_retry_credentials'
                       )}
                       type="number"
+                      id={fieldId('max-retry-credentials')}
                       placeholder={followLimit(values.maxRetryCredentials)}
                       value={rule.maxRetryCredentials}
                       onChange={(event) => update({ maxRetryCredentials: event.target.value })}
@@ -388,6 +385,7 @@ export function PrioritySettings({
                         labelId={`spillover-${rule.clientId}`}
                       >
                         <Select
+                          id={fieldId('spillover')}
                           ariaLabelledBy={`spillover-${rule.clientId}`}
                           value={
                             rule.sessionAffinityCapacitySpillover === undefined
@@ -419,33 +417,20 @@ export function PrioritySettings({
                       </FieldShell>
                     )}
                     {admissionSupported && (
-                      <>
-                        <SettingInput
-                          label={t('traffic.credential_limit')}
-                          type="number"
-                          min={0}
-                          id={fieldId('concurrency')}
-                          value={rule.perAuthConcurrency ?? ''}
-                          placeholder={followLimit(values.routingAdmission?.concurrency ?? 0)}
-                          disabled={disabled}
-                          onChange={(e) => update({ perAuthConcurrency: e.target.value })}
-                        />
-                        <QueueFields
-                          id={fieldId('queue')}
-                          inherit
-                          inheritedLabel={fromGlobal(
-                            t(
-                              values.routingAdmission?.queue.enabled
-                                ? 'traffic.queue_on'
-                                : 'traffic.no_queue'
-                            )
-                          )}
-                          value={rule.queue}
-                          disabled={disabled}
-                          onChange={(queue) => update({ queue })}
-                        />
-                      </>
+                      <SettingInput
+                        label={t('traffic.credential_limit')}
+                        type="number"
+                        min={0}
+                        id={fieldId('concurrency')}
+                        value={rule.perAuthConcurrency ?? ''}
+                        error={fieldError('perAuthConcurrency')}
+                        placeholder={followLimit(values.routingAdmission?.concurrency ?? 0)}
+                        disabled={disabled}
+                        onChange={(e) => update({ perAuthConcurrency: e.target.value })}
+                      />
                     )}
+                  </SectionGrid>
+                  <SectionGrid>
                     <SettingInput
                       label={t(
                         'config_management.visual.sections.network.priority_overrides_per_auth_request_limit'
@@ -471,6 +456,7 @@ export function PrioritySettings({
                       placeholder={fromGlobal(
                         Number(values.routingPerAuthRequestWindowMinutes) || 1
                       )}
+                      id={fieldId('window')}
                       value={rule.perAuthRequestWindowMinutes}
                       onChange={(event) =>
                         update({ perAuthRequestWindowMinutes: event.target.value })
@@ -481,48 +467,87 @@ export function PrioritySettings({
                       )}
                       error={fieldError('perAuthRequestWindowMinutes')}
                     />
-                    {effectiveStrategy === 'fill-first' && (
-                      <>
-                        <SettingInput
-                          label={t(
-                            'config_management.visual.sections.network.priority_overrides_fill_first_range'
-                          )}
-                          type="number"
-                          min={1}
-                          placeholder={fromGlobal(Number(values.routingFillFirstRange) || 1)}
-                          value={rule.fillFirstRange}
-                          onChange={(event) => update({ fillFirstRange: event.target.value })}
-                          disabled={disabled}
-                          hint={t(
-                            'config_management.visual.sections.network.priority_overrides_fill_first_range_hint'
-                          )}
-                          error={fieldError('fillFirstRange')}
-                        />
-                        <SettingInput
-                          label={t(
-                            'config_management.visual.sections.network.priority_overrides_fill_first_per_auth_rpm'
-                          )}
-                          type="number"
-                          min={0}
-                          placeholder={followLimit(values.routingFillFirstPerAuthRpm)}
-                          value={rule.fillFirstPerAuthRpm}
-                          onChange={(event) => update({ fillFirstPerAuthRpm: event.target.value })}
-                          disabled={disabled}
-                          hint={`${t(
-                            'config_management.visual.sections.network.priority_overrides_fill_first_per_auth_rpm_hint'
-                          )}${
-                            effectivePerAuthRequestLimit > 0
-                              ? ` ${t(
-                                  'config_management.visual.sections.network.routing_generic_limit_precedence'
-                                )}`
-                              : ''
-                          }`}
-                          error={fieldError('fillFirstPerAuthRpm')}
-                        />
-                      </>
-                    )}
-                  </div>
+                  </SectionGrid>
+                  {showFillFirst && effectiveStrategy !== 'fill-first' && (
+                    <div className="hint">
+                      {t('config_management.visual.sections.network.fill_first_inactive')}
+                    </div>
+                  )}
+                  {showFillFirst && (
+                    <SectionGrid>
+                      <SettingInput
+                        label={t(
+                          'config_management.visual.sections.network.priority_overrides_fill_first_range'
+                        )}
+                        type="number"
+                        min={1}
+                        id={fieldId('fill-first-range')}
+                        placeholder={fromGlobal(
+                          Math.max(1, Number(values.routingFillFirstRange) || 1)
+                        )}
+                        value={rule.fillFirstRange}
+                        onChange={(event) => update({ fillFirstRange: event.target.value })}
+                        disabled={disabled}
+                        hint={t(
+                          'config_management.visual.sections.network.priority_overrides_fill_first_range_hint'
+                        )}
+                        error={fieldError('fillFirstRange')}
+                      />
+                      <SettingInput
+                        label={t(
+                          'config_management.visual.sections.network.priority_overrides_fill_first_per_auth_rpm'
+                        )}
+                        type="number"
+                        min={0}
+                        id={fieldId('fill-first-per-auth-rpm')}
+                        placeholder={followLimit(values.routingFillFirstPerAuthRpm)}
+                        value={rule.fillFirstPerAuthRpm}
+                        onChange={(event) => update({ fillFirstPerAuthRpm: event.target.value })}
+                        disabled={disabled}
+                        hint={`${t(
+                          'config_management.visual.sections.network.priority_overrides_fill_first_per_auth_rpm_hint'
+                        )}${
+                          effectivePerAuthRequestLimit > 0
+                            ? ` ${t(
+                                'config_management.visual.sections.network.routing_generic_limit_precedence'
+                              )}`
+                            : ''
+                        }`}
+                        error={fieldError('fillFirstPerAuthRpm')}
+                      />
+                    </SectionGrid>
+                  )}
+                  {admissionSupported && (
+                    <RoutingQueueFields
+                      id={fieldId('queue')}
+                      path={`${path}.queue`}
+                      focusTarget={priorityFocus}
+                      validationErrors={validationErrors}
+                      inheritedLabel={fromGlobal(
+                        t(
+                          values.routingAdmission?.queue.enabled
+                            ? 'traffic.queue_on'
+                            : 'traffic.no_queue'
+                        )
+                      )}
+                      value={rule.queue}
+                      disabled={disabled}
+                      onChange={(queue) => update({ queue })}
+                    />
+                  )}
+                  {codexIdentitySupported && (
+                    <CodexIdentityEditor
+                      id={fieldId('codex') ?? `codex-identity-${rule.clientId}`}
+                      value={rule.codex}
+                      error={fieldError('codex')}
+                      disabled={disabled}
+                      onChange={(codex) => update({ codex })}
+                    />
+                  )}
                   <PrioritySubscriptionOverrides
+                    id={fieldId('subscriptions')}
+                    selectedIndex={selected ? selectedSubscription : undefined}
+                    focusRequest={focusRequest}
                     rule={rule}
                     savedIds={saved.subscriptions}
                     providerOptions={providerOptions}

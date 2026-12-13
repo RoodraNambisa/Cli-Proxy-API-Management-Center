@@ -10,7 +10,7 @@ import {
   type RoutingPriorityOverrideVisualEntry,
   type RoutingSubscriptionOverrideVisualEntry,
 } from '@/types/visualConfig';
-import { FieldShell, SettingInput } from '@/features/config/SettingsLayout';
+import { FieldShell, SettingInput, SectionGrid } from '@/features/config/SettingsLayout';
 import { getValidationMessage, limitOverrideSummary } from '@/features/config/settingsFields';
 import type { SettingsSectionProps } from '@/features/config/settingsTypes';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
@@ -45,12 +45,16 @@ type Props = Pick<
   SettingsSectionProps,
   'providerOptions' | 'disabled' | 'admissionSupported' | 'validationErrors'
 > & {
+  id?: string;
+  selectedIndex?: number;
+  focusRequest?: number;
   rule: Pick<RoutingPriorityOverrideVisualEntry, 'clientId' | 'priority' | 'subscriptionOverrides'>;
   savedIds: ReadonlySet<string>;
   onChange: (rules: SubscriptionRule[]) => void;
 };
 
 function MatchTags({
+  targetId,
   rule,
   field,
   options,
@@ -58,6 +62,7 @@ function MatchTags({
   error,
   onChange,
 }: {
+  targetId?: string;
   rule: SubscriptionRule;
   field: 'planTypes' | 'providers';
   options: ComponentProps<typeof TagListEditor>['suggestionOptions'];
@@ -66,7 +71,9 @@ function MatchTags({
   onChange: (values: string[]) => void;
 }) {
   const { t } = useTranslation();
-  const inputId = `routing-subscription-${rule.clientId}-${field === 'planTypes' ? 'plan-types' : 'providers'}`;
+  const inputId =
+    targetId ??
+    `routing-subscription-${rule.clientId}-${field === 'planTypes' ? 'plan-types' : 'providers'}`;
   const hintId = `${inputId}-hint`;
   const errorId = `${inputId}-error`;
   const prefix = `${MESSAGES}_${field === 'planTypes' ? 'plan_types' : 'providers'}`;
@@ -101,6 +108,9 @@ function MatchTags({
 }
 
 export function PrioritySubscriptionOverrides({
+  id,
+  selectedIndex,
+  focusRequest,
   rule,
   savedIds,
   providerOptions,
@@ -140,7 +150,7 @@ export function PrioritySubscriptionOverrides({
     ]);
 
   return (
-    <div className={styles.subscriptionOverrideSection}>
+    <div id={id} className={styles.subscriptionOverrideSection}>
       <div className={styles.blockHeaderRow}>
         <div className={styles.fieldCaption}>
           <div className={styles.blockLabel}>{title}</div>
@@ -159,11 +169,18 @@ export function PrioritySubscriptionOverrides({
           columns={[...labels, t('config_management.visual.common.actions')]}
         >
           {rows.map((row, index) => {
+            const selected = index === selectedIndex;
+            const fieldId = (name: string) =>
+              selected && id ? `${id}-${index}-${name}` : undefined;
             const path = `routingPriorityOverrides.${rule.clientId}.subscriptionOverrides.${row.clientId}`;
             const planError = getValidationMessage(t, validationErrors?.[`${path}.planTypes`]);
             const credentialsError = getValidationMessage(
               t,
               validationErrors?.[`${path}.credentials`]
+            );
+            const concurrencyError = getValidationMessage(
+              t,
+              validationErrors?.[`${path}.perAuthConcurrency`]
             );
             const limitError = getValidationMessage(
               t,
@@ -186,28 +203,31 @@ export function PrioritySubscriptionOverrides({
             return (
               <ConfigTableRow
                 key={row.clientId}
+                reveal={selected ? focusRequest : undefined}
                 title={t(`${MESSAGES}_rule`, { index: index + 1 })}
                 initialExpanded={!savedIds.has(row.clientId)}
-                invalid={Boolean(planError || credentialsError || limitError || windowError)}
+                invalid={Boolean(
+                  planError || credentialsError || concurrencyError || limitError || windowError
+                )}
                 labels={labels}
                 cells={[
                   <strong>#{index + 1}</strong>,
                   <ConfigSummary
                     entries={[
-                      [t('routing_credentials.label'), (row.credentials ?? []).join(', ')],
                       ['providers', row.providers.join(', ')],
                       ['plan-types', row.planTypes.join(', ') || t(`${MESSAGES}_plan_types_empty`)],
+                      [t('routing_credentials.label'), (row.credentials ?? []).join(', ')],
                     ]}
                   />,
                   <ConfigSummary
                     empty={inherit}
                     entries={[
+                      ['per-auth-concurrency', limitOverrideSummary(row.perAuthConcurrency, t)],
                       ['per-auth-request-limit', limitOverrideSummary(row.perAuthRequestLimit, t)],
                       [
                         'per-auth-request-window-minutes',
                         unlimited ? '' : row.perAuthRequestWindowMinutes,
                       ],
-                      ['per-auth-concurrency', limitOverrideSummary(row.perAuthConcurrency, t)],
                     ]}
                   />,
                 ]}
@@ -224,43 +244,50 @@ export function PrioritySubscriptionOverrides({
                   </Button>
                 }
               >
-                <div className={styles.subscriptionOverrideGrid}>
-                  <div className={styles.subscriptionCredentialPicker}>
-                    <RoutingCredentialPicker
-                      value={row.credentials ?? []}
-                      priority={rule.priority}
-                      disabled={disabled}
-                      error={credentialsError}
-                      onChange={(credentials) => update({ credentials })}
-                    />
-                  </div>
+                <SectionGrid>
+                  <MatchTags
+                    rule={row}
+                    field="providers"
+                    targetId={fieldId('providers')}
+                    options={providerOptions}
+                    disabled={disabled}
+                    onChange={(providers) => update({ providers })}
+                  />
                   <MatchTags
                     rule={row}
                     field="planTypes"
+                    targetId={fieldId('plan-types')}
                     options={planOptions}
                     disabled={disabled}
                     error={planError}
                     onChange={(planTypes) => update({ planTypes })}
                   />
-                  <MatchTags
-                    rule={row}
-                    field="providers"
-                    options={providerOptions}
+                </SectionGrid>
+                <div id={fieldId('credentials')}>
+                  <RoutingCredentialPicker
+                    value={row.credentials ?? []}
+                    priority={rule.priority}
                     disabled={disabled}
-                    onChange={(providers) => update({ providers })}
+                    error={credentialsError}
+                    onChange={(credentials) => update({ credentials })}
                   />
+                </div>
+                <SectionGrid>
                   {admissionSupported && (
                     <SettingInput
+                      id={fieldId('concurrency')}
                       label={t('traffic.credential_limit')}
                       type="number"
                       min={0}
                       value={row.perAuthConcurrency ?? ''}
+                      error={concurrencyError}
                       placeholder={t('traffic.inherit')}
                       disabled={disabled}
                       onChange={(e) => update({ perAuthConcurrency: e.target.value })}
                     />
                   )}
                   <SettingInput
+                    id={fieldId('limit')}
                     label={t(`${MESSAGES}_limit`)}
                     type="number"
                     min={0}
@@ -272,6 +299,7 @@ export function PrioritySubscriptionOverrides({
                     error={limitError}
                   />
                   <SettingInput
+                    id={fieldId('window')}
                     label={t(`${MESSAGES}_window`)}
                     type="number"
                     min={1}
@@ -284,7 +312,7 @@ export function PrioritySubscriptionOverrides({
                     hint={t(`${MESSAGES}_window_hint`)}
                     error={windowError}
                   />
-                </div>
+                </SectionGrid>
               </ConfigTableRow>
             );
           })}

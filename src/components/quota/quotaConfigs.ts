@@ -22,6 +22,7 @@ import type {
   CodexQuotaWindow,
   CodexUsagePayload,
   KimiQuotaRow,
+  KimiUsageDetail,
   KimiQuotaState,
   XaiBillingSummary,
   XaiQuotaState,
@@ -60,6 +61,7 @@ import {
   formatQuotaResetTime,
   formatKimiResetHint,
   buildAntigravityQuotaGroups,
+  getAntigravityQuotaInfo,
   buildKimiQuotaRows,
   buildXaiBillingSummary,
   mergeXaiBillingSummaries,
@@ -148,6 +150,7 @@ type CodexResetCreditsData = {
 };
 
 type CodexQuotaData = {
+  observedAtMs?: number;
   planType: string | null;
   windows: CodexQuotaWindow[];
   resetCreditsData?: CodexResetCreditsData;
@@ -272,7 +275,16 @@ const fetchAntigravityQuota = async (
         continue;
       }
 
-      const groups = buildAntigravityQuotaGroups(models as AntigravityModelsPayload);
+      const modelData = models as AntigravityModelsPayload;
+      const groups = buildAntigravityQuotaGroups(modelData);
+      // The detailed view also renders reset-only groups as zero.
+      for (const group of groups) {
+        if (
+          group.remainingFraction === 0 &&
+          !group.models.some((id) => getAntigravityQuotaInfo(modelData[id]).remainingFraction === 0)
+        )
+          group.inferred = true;
+      }
       if (groups.length === 0) {
         lastError = t('antigravity_quota.empty_models');
         continue;
@@ -299,7 +311,11 @@ const fetchAntigravityQuota = async (
   throw createStatusError(lastError || t('common.unknown_error'), priorityStatus ?? lastStatus);
 };
 
-const buildCodexQuotaWindows = (payload: CodexUsagePayload, t: TFunction): CodexQuotaWindow[] => {
+const buildCodexQuotaWindows = (
+  payload: CodexUsagePayload,
+  t: TFunction,
+  observedAtMs: number
+): CodexQuotaWindow[] => {
   const FIVE_HOUR_SECONDS = 18000;
   const WEEK_SECONDS = 604800;
   const WINDOW_META = {
@@ -332,6 +348,15 @@ const buildCodexQuotaWindows = (payload: CodexUsagePayload, t: TFunction): Codex
   ) => {
     if (!window) return;
     const resetLabel = formatCodexResetLabel(window);
+    const absolute = normalizeNumberValue(window.reset_at ?? window.resetAt);
+    const relative = normalizeNumberValue(window.reset_after_seconds ?? window.resetAfterSeconds);
+    const seconds = getWindowSeconds(window);
+    const resetAtMs =
+      absolute !== null && absolute > 0
+        ? absolute * 1000
+        : relative !== null && relative >= 0
+          ? observedAtMs + relative * 1000
+          : undefined;
     const usedPercentRaw = normalizeNumberValue(window.used_percent ?? window.usedPercent);
     const isLimitReached = Boolean(limitReached) || allowed === false;
     const usedPercent = usedPercentRaw ?? (isLimitReached && resetLabel !== '-' ? 100 : null);
@@ -340,6 +365,11 @@ const buildCodexQuotaWindows = (payload: CodexUsagePayload, t: TFunction): Codex
       label,
       labelKey,
       labelParams,
+      resetAtMs,
+      windowMinutes: seconds !== null && seconds > 0 ? seconds / 60 : undefined,
+      inferred:
+        usedPercentRaw === null ||
+        (usedPercentRaw === 0 && seconds === 0 && relative === 0 && !absolute),
       usedPercent,
       resetLabel,
     });
@@ -605,8 +635,11 @@ const fetchCodexQuota = async (
   }
 
   const planTypeFromUsage = normalizePlanType(payload.plan_type ?? payload.planType);
-  const windows = buildCodexQuotaWindows(payload, t);
+  // A page refresh may wait for slower siblings before publishing this response.
+  const observedAtMs = Date.now();
+  const windows = buildCodexQuotaWindows(payload, t, observedAtMs);
   return {
+    observedAtMs,
     planType: planTypeFromUsage ?? planTypeFromFile,
     windows,
   };
@@ -905,6 +938,7 @@ const buildClaudeQuotaWindows = (
       id,
       label: t(labelKey),
       labelKey,
+      resetAtMs: Date.parse(typedWindow.resets_at),
       usedPercent,
       resetLabel,
     });
@@ -1115,6 +1149,7 @@ export const CLAUDE_CONFIG: QuotaConfig<
   buildLoadingState: () => ({ status: 'loading', windows: [] }),
   buildSuccessState: (data) => ({
     status: 'success',
+    observedAtMs: Date.now(),
     windows: data.windows,
     extraUsage: data.extraUsage,
     planType: data.planType,
@@ -1141,7 +1176,7 @@ export const ANTIGRAVITY_CONFIG: QuotaConfig<AntigravityQuotaState, AntigravityQ
   storeSelector: (state) => state.antigravityQuota,
   storeSetter: 'setAntigravityQuota',
   buildLoadingState: () => ({ status: 'loading', groups: [] }),
-  buildSuccessState: (groups) => ({ status: 'success', groups }),
+  buildSuccessState: (groups) => ({ status: 'success', observedAtMs: Date.now(), groups }),
   buildErrorState: (message, status) => ({
     status: 'error',
     groups: [],
@@ -1169,6 +1204,7 @@ export const CODEX_CONFIG: QuotaConfig<CodexQuotaState, CodexQuotaData, CodexRes
   buildSuccessState: (data, previous) => ({
     status: data.refreshError ? 'error' : 'success',
     error: data.refreshError,
+    observedAtMs: data.observedAtMs ?? Date.now(),
     windows: data.windows,
     planType: data.planType,
     resetCreditsAvailableCount:
@@ -1185,6 +1221,7 @@ export const CODEX_CONFIG: QuotaConfig<CodexQuotaState, CodexQuotaData, CodexRes
   }),
   buildResetCreditsSuccessState: (data, previous) => ({
     status: 'success',
+    observedAtMs: previous?.observedAtMs,
     windows: previous?.windows ?? [],
     planType: previous?.planType,
     resetCreditsAvailableCount:
@@ -1233,7 +1270,26 @@ const fetchKimiQuota = async (
     throw new Error(t('kimi_quota.empty_data'));
   }
 
-  return buildKimiQuotaRows(payload);
+  // resetHint is a rounded display string. Keep the original deadline for snapshots.
+  const observedAtMs = Date.now();
+  return buildKimiQuotaRows(payload).map((row) => {
+    const limit = payload.limits?.[Number(row.id.slice('limit-'.length))];
+    const detail: KimiUsageDetail | undefined =
+      row.id === 'summary' ? payload.usage : (limit?.detail ?? limit);
+    const absolute = detail?.reset_at ?? detail?.resetAt ?? detail?.reset_time ?? detail?.resetTime;
+    const relative = normalizeNumberValue(detail?.reset_in ?? detail?.resetIn ?? detail?.ttl);
+    return {
+      ...row,
+      inferred:
+        normalizeNumberValue(detail?.used) === null &&
+        normalizeNumberValue(detail?.remaining) === null,
+      resetAtMs: absolute
+        ? Date.parse(absolute)
+        : relative !== null && relative >= 0
+          ? observedAtMs + relative * 1000
+          : undefined,
+    };
+  });
 };
 
 const renderKimiItems = (
@@ -1297,7 +1353,7 @@ export const KIMI_CONFIG: QuotaConfig<KimiQuotaState, KimiQuotaRow[]> = {
   storeSelector: (state) => state.kimiQuota,
   storeSetter: 'setKimiQuota',
   buildLoadingState: () => ({ status: 'loading', rows: [] }),
-  buildSuccessState: (rows) => ({ status: 'success', rows }),
+  buildSuccessState: (rows) => ({ status: 'success', observedAtMs: Date.now(), rows }),
   buildErrorState: (message, status) => ({
     status: 'error',
     rows: [],
@@ -1732,7 +1788,7 @@ export const XAI_CONFIG: QuotaConfig<XaiQuotaState, XaiBillingSummary> = {
   storeSelector: (state) => state.xaiQuota,
   storeSetter: 'setXaiQuota',
   buildLoadingState: () => ({ status: 'loading', billing: null }),
-  buildSuccessState: (billing) => ({ status: 'success', billing }),
+  buildSuccessState: (billing) => ({ status: 'success', observedAtMs: Date.now(), billing }),
   buildErrorState: (message, status) => ({
     status: 'error',
     billing: null,

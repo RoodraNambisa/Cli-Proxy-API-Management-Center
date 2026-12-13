@@ -158,6 +158,8 @@ function UsageWorkspace() {
     costsResource,
     pricesResource,
     querySnapshot,
+    detailsRange,
+    refreshDetails,
     legacyPriceImportAvailable,
     loadUsage,
     handleExport,
@@ -252,10 +254,11 @@ function UsageWorkspace() {
     };
   }, [section, usage, summaryResource.status, costsResource]);
 
-  const range = querySnapshot.range;
+  const range = section === 'events' ? detailsRange : querySnapshot.range;
+  const asOf = range.to ?? querySnapshot.asOf;
   const start = parseTimestamp(timeRange === 'all' ? usageMeta?.oldest_at : range.from);
   const showStart = start && start.getTime() > 0;
-  const end = new Date(querySnapshot.asOf);
+  const end = new Date(asOf);
   const dateFormat: Intl.DateTimeFormatOptions = {
     ...(timeRange === 'all' || start?.getFullYear() !== end.getFullYear()
       ? { year: 'numeric' }
@@ -385,7 +388,7 @@ function UsageWorkspace() {
                   –{' '}
                 </>
               )}
-              <time dateTime={querySnapshot.asOf}>
+              <time dateTime={asOf}>
                 {showStart ? endLabel : t('usage_workspace.as_of', { time: endLabel })}
               </time>
             </div>
@@ -491,7 +494,8 @@ function UsageWorkspace() {
                 codexConfigs={config?.codexApiKeys ?? EMPTY_PROVIDERS}
                 vertexConfigs={config?.vertexApiKeys ?? EMPTY_PROVIDERS}
                 openaiProviders={openaiProvidersForUsage}
-                range={range}
+                range={detailsRange}
+                onRefresh={refreshDetails}
                 availableModels={modelNames}
                 availableSources={sourceNames}
                 authSummaries={authUsage}

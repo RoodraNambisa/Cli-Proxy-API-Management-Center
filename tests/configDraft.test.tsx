@@ -658,3 +658,62 @@ test('each standalone key edit updates its row without a second list download', 
   expect(source().value).toContain('concurrency-limit: 13');
   expect(source().value).toContain('9007199254740993');
 });
+
+test('a legacy save round-trips inactive priority fields and a concurrent extension-only edit', async () => {
+  tag = undefined;
+  yaml = `routing:
+  priority-overrides:
+    - priority: 8
+      strategy: random
+      fill-first-range: 0 # keep
+      queue: { enabled: false, max-waiting: 0 }
+      per-auth-concurrency: 0
+      max-retry-credentials: 3
+      future: 7
+      subscription-overrides:
+        - providers: [ codex ]
+          per-auth-concurrency: 0
+          extra: false
+    - priority: 1
+      max-retry-credentials: 2
+`;
+  vi.mocked(configFileApi.saveConfigYaml).mockRestore();
+  const put = vi.spyOn(apiClient, 'putAtConnection').mockImplementation(async (_, path, body) => {
+    expect(path).toBe('/config.yaml');
+    yaml = String(body);
+    return { status: 'ok' };
+  });
+  await mount('visual', 'config-routing-priority-overrides&priority=8');
+  expect(document.getElementById('rule-8-concurrency')).toBeNull();
+  edit(document.getElementById('rule-8-max-retry-credentials')!, '0');
+  yaml = yaml.replace('future: 7', 'future: 9007199254740993');
+  const expected = yaml.replace('credentials: 3', 'credentials: 0');
+  fireEvent.click(button('save'));
+  expect(await pending()).toBe(expected);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm YAML' }));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(button('tabs.source').disabled).toBe(false));
+  fireEvent.click(button('tabs.source'));
+  expect(yaml).toBe(expected);
+  await waitFor(() => expect(source().value).toBe(expected));
+});
+
+test('switching strategy cannot bypass a bad priority range or discard the rule in source', async () => {
+  yaml =
+    'routing:\n  priority-overrides:\n    - priority: 3\n      strategy: fill-first\n      keep: false\n';
+  await mount('visual', 'config-routing-priority-overrides&priority=3&field=fill-first-range');
+  edit(document.getElementById('rule-3-fill-first-range')!, '0');
+  fireEvent.click(document.getElementById('rule-3-strategy')!);
+  fireEvent.click(
+    screen.getByRole('option', {
+      name: i18n.t('config_management.visual.sections.network.strategy_random'),
+    })
+  );
+  expect(button('save').disabled).toBe(true);
+  fireEvent.click(button('tabs.source'));
+  const draft = parse(await waitFor(() => source().value));
+  expect(draft.routing['priority-overrides']).toEqual([
+    { priority: 3, strategy: 'random', 'fill-first-range': 0, keep: false },
+  ]);
+  expect(configFileApi.saveConfigYaml).not.toHaveBeenCalled();
+});

@@ -11,7 +11,7 @@ import { makeClientId } from '@/types/visualConfig';
 import { TagListEditor } from '@/components/config/VisualConfigEditorBlocks';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
-import { ToggleRow, PageGroup, FieldShell } from '@/features/config/SettingsLayout';
+import { ToggleRow, PageGroup, FieldShell, SectionGrid } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
 export function ResponseRewriteSettings({
@@ -236,7 +236,7 @@ export function ResponseRewriteSettings({
                       </Button>
                     }
                   >
-                    <div className={styles.errorResponseRewriteFilterGrid}>
+                    <SectionGrid>
                       <FieldShell
                         label={t(
                           'config_management.visual.sections.network.error_response_rewrites_sources'
@@ -314,7 +314,7 @@ export function ResponseRewriteSettings({
                           }
                         />
                       </FieldShell>
-                    </div>
+                    </SectionGrid>
 
                     {hasLocalPriorityConflict ? (
                       <div className={styles.errorRewriteFilterWarning} role="note">
@@ -324,7 +324,7 @@ export function ResponseRewriteSettings({
                       </div>
                     ) : null}
 
-                    <div className={styles.errorResponseRewriteGrid}>
+                    <SectionGrid>
                       <Input
                         label={t(
                           'config_management.visual.sections.network.error_response_rewrites_status_code'
@@ -384,7 +384,7 @@ export function ResponseRewriteSettings({
                         )}
                         error={responseStatusCodeError}
                       />
-                    </div>
+                    </SectionGrid>
 
                     <ToggleRow
                       title={t(

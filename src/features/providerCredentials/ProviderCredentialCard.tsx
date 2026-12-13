@@ -1,4 +1,4 @@
-import {TierSummary} from '@/components/providers/ServiceTierPolicy';
+import { TierSummary } from '@/components/providers/ServiceTierPolicy';
 import { CodexImageGenerationSummary } from '@/components/providers/CodexImageGeneration';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -9,7 +9,7 @@ import { AuthFileUsageStatsPanel } from '@/features/authFiles/components/AuthFil
 import { CodexQuotaObservationPanel } from '@/features/authFiles/components/CodexQuotaObservationPanel';
 import {
   getAuthFileIcon,
-  getAuthFileStatusMessage,
+  getCredentialStatusNote,
   getTypeColor,
   type ResolvedTheme,
 } from '@/features/authFiles/constants';
@@ -29,6 +29,7 @@ export function ProviderCredentialCard({
   selected,
   compact,
   disabled,
+  readOnly = false,
   traffic,
   trafficStale,
   trafficVisible,
@@ -46,6 +47,7 @@ export function ProviderCredentialCard({
   selected: boolean;
   compact: boolean;
   disabled: boolean;
+  readOnly?: boolean;
   traffic?: TrafficSnapshot;
   trafficStale?: boolean;
   trafficVisible?: boolean;
@@ -53,10 +55,10 @@ export function ProviderCredentialCard({
   resolvedTheme: ResolvedTheme;
   usageSummary?: AuthFileUsageSummary;
   usageLoading: boolean;
-  onSelect: (name: string) => void;
+  onSelect?: (name: string) => void;
   onEdit: (id: string) => void;
   onDelete: (name: string) => void;
-  onToggle: (file: AuthFileItem, enabled: boolean) => void;
+  onToggle?: (file: AuthFileItem, enabled: boolean) => void;
   onReorder?: (file: AuthFileItem) => void;
 }) {
   const { t } = useTranslation();
@@ -69,7 +71,7 @@ export function ProviderCredentialCard({
   const icon = getAuthFileIcon(provider, resolvedTheme);
   const color = getTypeColor(provider, resolvedTheme);
   const providerStyle = { backgroundColor: color.bg, color: color.text, border: color.border };
-  const statusMessage = getAuthFileStatusMessage(file);
+  const statusMessage = getCredentialStatusNote(file);
   const lastErrorStatus = Number(
     file.lastErrorStatusCode ?? file.last_error_status_code ?? file.last_error?.http_status
   );
@@ -80,12 +82,14 @@ export function ProviderCredentialCard({
     >
       <div className={styles.fileCardMain}>
         <div className={styles.cardHeader}>
-          <SelectionCheckbox
-            checked={selected}
-            onChange={() => onSelect(file.name)}
-            ariaLabel={name}
-            className={styles.cardSelection}
-          />
+          {onSelect && (
+            <SelectionCheckbox
+              checked={selected}
+              onChange={() => onSelect(file.name)}
+              ariaLabel={name}
+              className={styles.cardSelection}
+            />
+          )}
           <div className={styles.providerAvatar} style={providerStyle} aria-hidden="true">
             {icon ? (
               <img src={icon} alt="" className={styles.providerAvatarImage} />
@@ -167,7 +171,7 @@ export function ProviderCredentialCard({
             <div className={styles.metaItem}>
               <span className={styles.metaLabel}>{t('fill_order.position')}</span>
               <span className={styles.metaValue}>{file.fill_order.position}</span>
-              {onReorder && (
+              {onReorder && !readOnly && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -202,8 +206,10 @@ export function ProviderCredentialCard({
         )}
         <AuthFileErrorHistory file={file} disabled={disabled} />
         {!compact && <AuthFileResponseModelStatus file={file} disabled={disabled} />}
+      </div>
+      <div className={styles.cardInsights}>
         {hasUsage ? (
-          <div className={styles.cardInsights}>
+          <>
             <div className={styles.cardStats}>
               <span className={`${styles.statPill} ${styles.statSuccess}`}>
                 <span className={styles.statLabel}>{t('stats.success')}</span>
@@ -221,7 +227,7 @@ export function ProviderCredentialCard({
                 loading={usageLoading}
               />
             )}
-          </div>
+          </>
         ) : (
           <span className={styles.noteText}>
             {t(usageLoading ? 'auth_files.usage_stats_loading' : 'auth_files.usage_stats_empty')}
@@ -231,31 +237,40 @@ export function ProviderCredentialCard({
           <CodexQuotaObservationPanel file={file} compact={compact} />
         )}
       </div>
-      <div className={`${styles.cardActions} ${cardStyles.actions}`}>
-        <Button variant="secondary" size="sm" onClick={() => onEdit(ref.id)} disabled={disabled}>
-          {t('api_credentials.edit')}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() =>
-            navigate(
-              `/config?section=config-routing-priority-overrides&priority=${file.priority ?? 0}&credential=${encodeURIComponent(String(file.auth_index ?? file.authIndex ?? file.id ?? file.name))}`
-            )
-          }
-        >
-          {t('api_credentials.edit_limits')}
-        </Button>
-        <ToggleSwitch
-          checked={!file.disabled}
-          onChange={(enabled) => onToggle(file, enabled)}
-          disabled={disabled}
-          label={t('api_credentials.enabled')}
-        />
-        <Button variant="danger" size="sm" onClick={() => onDelete(file.name)} disabled={disabled}>
-          {t('common.delete')}
-        </Button>
-      </div>
+      {!readOnly && (
+        <div className={`${styles.cardActions} ${cardStyles.actions}`}>
+          <Button variant="secondary" size="sm" onClick={() => onEdit(ref.id)} disabled={disabled}>
+            {t('api_credentials.edit')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              navigate(
+                `/config?section=config-routing-priority-overrides&priority=${file.priority ?? 0}&credential=${encodeURIComponent(String(file.auth_index ?? file.authIndex ?? file.id ?? file.name))}`
+              )
+            }
+          >
+            {t('api_credentials.edit_limits')}
+          </Button>
+          {onToggle && (
+            <ToggleSwitch
+              checked={!file.disabled}
+              onChange={(enabled) => onToggle(file, enabled)}
+              disabled={disabled}
+              label={t('api_credentials.enabled')}
+            />
+          )}
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => onDelete(file.name)}
+            disabled={disabled}
+          >
+            {t('common.delete')}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

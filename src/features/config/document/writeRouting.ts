@@ -8,8 +8,7 @@ import {
   asRecord,
   ensureMapInDoc,
   deleteIfMapEmpty,
-  parsePositiveIntegerString,
-  parseNonNegativeIntegerString,
+  parseIntegerString,
 } from '@/features/config/document/yaml';
 import {
   parseRoutingSubscriptionOverrides,
@@ -150,31 +149,21 @@ export function writeRouting(context: WriteContext) {
       | 'routingPerAuthRequestLimit'
       | 'routingPerAuthRequestWindowMinutes',
     name: string,
-    alias: string,
-    allowZero: boolean
+    alias: string
   ) => {
     if (!dirtyFields.has(field)) return;
-    const number = allowZero
-      ? parseNonNegativeIntegerString(values[field])
-      : parsePositiveIntegerString(values[field]);
-    doc.setIn(['routing', name], number ?? Number(DEFAULT_VISUAL_VALUES[field]));
+    const raw = values[field].trim() || DEFAULT_VISUAL_VALUES[field];
+    doc.setIn(['routing', name], parseIntegerString(raw) ?? raw);
     doc.deleteIn(['routing', alias]);
   };
-  if (values.routingStrategy === 'fill-first') {
-    writeNumber('routingFillFirstRange', 'fill-first-range', 'fillFirstRange', false);
-    writeNumber(
-      'routingFillFirstPerAuthRpm',
-      'fill-first-per-auth-rpm',
-      'fillFirstPerAuthRpm',
-      true
-    );
-  }
-  writeNumber('routingPerAuthRequestLimit', 'per-auth-request-limit', 'perAuthRequestLimit', true);
+  // A fill-first priority can inherit these even when the global strategy changes.
+  writeNumber('routingFillFirstRange', 'fill-first-range', 'fillFirstRange');
+  writeNumber('routingFillFirstPerAuthRpm', 'fill-first-per-auth-rpm', 'fillFirstPerAuthRpm');
+  writeNumber('routingPerAuthRequestLimit', 'per-auth-request-limit', 'perAuthRequestLimit');
   writeNumber(
     'routingPerAuthRequestWindowMinutes',
     'per-auth-request-window-minutes',
-    'perAuthRequestWindowMinutes',
-    false
+    'perAuthRequestWindowMinutes'
   );
   if (dirtyFields.has('routingServiceTierPolicy')) {
     if (values.routingServiceTierPolicy === 'inherit')
@@ -187,5 +176,12 @@ export function writeRouting(context: WriteContext) {
     doc.setIn(['routing', key], values[field]);
     doc.deleteIn(['routing', alias]);
   }
+  const legacyAffinity = ['routing', 'claude-code-session-affinity'];
+  if (
+    dirtyFields.has('routingSessionAffinity') &&
+    !values.routingSessionAffinity &&
+    doc.hasIn(legacyAffinity)
+  )
+    doc.setIn(legacyAffinity, false);
   deleteIfMapEmpty(doc, ['routing']);
 }

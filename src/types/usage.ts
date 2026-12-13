@@ -126,6 +126,7 @@ export interface UsageSummaryQuery extends UsageRangeQuery {
 }
 
 export interface UsageDetailsQuery extends UsageRangeQuery {
+  snapshot?: string;
   image_aggregation_role?: 'delivery' | 'attempt' | 'all';
   image_aggregation_batch?: string;
   image_aggregation_index?: number;
@@ -143,6 +144,7 @@ export interface UsageDetailsQuery extends UsageRangeQuery {
 }
 
 export interface UsageDetailsResponse {
+  snapshot?: string;
   request_path_supported?: boolean;
   items?: unknown[];
   total?: number;

@@ -136,7 +136,12 @@ export interface ClaudeProfileResponse {
   };
 }
 
+interface QuotaSnapshot {
+  observedAtMs?: number;
+}
+
 export interface ClaudeQuotaWindow {
+  resetAtMs?: number;
   id: string;
   label: string;
   labelKey?: string;
@@ -144,7 +149,7 @@ export interface ClaudeQuotaWindow {
   resetLabel: string;
 }
 
-export interface ClaudeQuotaState {
+export interface ClaudeQuotaState extends QuotaSnapshot {
   status: 'idle' | 'loading' | 'success' | 'error';
   windows: ClaudeQuotaWindow[];
   extraUsage?: ClaudeExtraUsage | null;
@@ -155,6 +160,7 @@ export interface ClaudeQuotaState {
 
 // Quota state types
 export interface AntigravityQuotaGroup {
+  inferred?: boolean;
   id: string;
   label: string;
   models: string[];
@@ -162,7 +168,7 @@ export interface AntigravityQuotaGroup {
   resetTime?: string;
 }
 
-export interface AntigravityQuotaState {
+export interface AntigravityQuotaState extends QuotaSnapshot {
   status: 'idle' | 'loading' | 'success' | 'error';
   groups: AntigravityQuotaGroup[];
   error?: string;
@@ -170,6 +176,9 @@ export interface AntigravityQuotaState {
 }
 
 export interface CodexQuotaWindow {
+  resetAtMs?: number;
+  windowMinutes?: number;
+  inferred?: boolean;
   id: string;
   label: string;
   labelKey?: string;
@@ -178,7 +187,7 @@ export interface CodexQuotaWindow {
   resetLabel: string;
 }
 
-export interface CodexQuotaState {
+export interface CodexQuotaState extends QuotaSnapshot {
   status: 'idle' | 'loading' | 'success' | 'error';
   windows: CodexQuotaWindow[];
   planType?: string | null;
@@ -234,6 +243,8 @@ export interface KimiUsagePayload {
 }
 
 export interface KimiQuotaRow {
+  resetAtMs?: number;
+  inferred?: boolean;
   id: string;
   label?: string;
   labelKey?: string;
@@ -243,7 +254,7 @@ export interface KimiQuotaRow {
   resetHint?: string;
 }
 
-export interface KimiQuotaState {
+export interface KimiQuotaState extends QuotaSnapshot {
   status: 'idle' | 'loading' | 'success' | 'error';
   rows: KimiQuotaRow[];
   error?: string;
@@ -329,7 +340,7 @@ export interface XaiBillingSummary {
   usedPercent: number | null;
 }
 
-export interface XaiQuotaState {
+export interface XaiQuotaState extends QuotaSnapshot {
   status: 'idle' | 'loading' | 'success' | 'error';
   billing: XaiBillingSummary | null;
   error?: string;

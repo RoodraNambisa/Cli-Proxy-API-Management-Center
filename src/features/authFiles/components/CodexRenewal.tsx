@@ -50,9 +50,7 @@ export function CodexRenewal({
     !info.codex_reauthorize_supported &&
     !file.access_token_expires_at &&
     !file.token_expires_at &&
-    !lastRefresh &&
-    file.auth_mode !== 'oauth' &&
-    file.authMode !== 'oauth'
+    !lastRefresh
   )
     return null;
   const label = (key: string) => t('codex_renewal.' + key);

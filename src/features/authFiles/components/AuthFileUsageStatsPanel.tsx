@@ -1,5 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import type { AuthFileUsageSummary } from '@/features/authFiles/hooks/useAuthFilesUsageSummary';
+import {
+  credentialSuccessRate,
+  type AuthFileUsageSummary,
+} from '@/features/authFiles/hooks/useAuthFilesUsageSummary';
 import { formatCompactNumber } from '@/utils/usage';
 import styles from '@/pages/AuthFilesPage.module.scss';
 
@@ -43,7 +46,7 @@ export function AuthFileUsageStatsPanel({
         {
           key: 'success-rate',
           label: t('auth_files.usage_stats_success_rate'),
-          value: `${Math.round(((summary?.successCount ?? 0) / (summary?.requestCount ?? 1)) * 100)}%`,
+          value: credentialSuccessRate(summary),
         },
         {
           key: 'recent',

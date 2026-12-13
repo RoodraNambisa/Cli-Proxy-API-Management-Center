@@ -8,6 +8,7 @@ import type {
 } from '@/types/visualConfig';
 import type { useChannelProviders } from '@/hooks/useChannelProviders';
 import type { useSettingsCapabilities } from '@/features/config/useSettingsCapabilities';
+import type { VisualDocumentValues } from './document/read';
 import type { useSettingsIssues } from '@/features/config/useSettingsIssues';
 
 export interface VisualConfigEditorProps {
@@ -16,7 +17,7 @@ export interface VisualConfigEditorProps {
   currentLayer?: boolean;
   visualActive?: boolean;
   values: VisualConfigValues;
-  baselineValues: VisualConfigValues;
+  baselineValues: VisualDocumentValues;
   validationErrors?: VisualConfigValidationErrors;
   codexCustomModelValidationErrors?: CodexCustomModelValidationErrors;
   hasPayloadValidationErrors?: boolean;
@@ -47,6 +48,8 @@ export type SettingsSectionProps = Required<
     focusTarget?: string;
     focusRequest: number;
     selectedPriority?: string;
+    priorityFocus?: string;
+    selectedSubscription?: number;
     jumpTo: (dest: import('./findSettings').JumpTarget) => void;
     activePageId: ConfigPageId;
     providerOptions: ReturnType<typeof useChannelProviders>['runtime'];

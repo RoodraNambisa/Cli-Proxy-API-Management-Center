@@ -17,12 +17,36 @@ export type SearchPage = Pick<ConfigPageDefinition, 'id' | 'group'> & {
 };
 export const prioritySection = 'config-routing-priority-overrides';
 export const tierSection = 'config-service-tier-policy';
-export type PriorityField = 'tier' | 'concurrency' | 'limit' | 'queue' | 'priority';
+const priorityFields = [
+  'priority',
+  'strategy',
+  'max-retry-credentials',
+  'tier',
+  'spillover',
+  'concurrency',
+  'limit',
+  'window',
+  'fill-first-range',
+  'fill-first-per-auth-rpm',
+  'queue',
+  'queue-max-waiting',
+  'queue-wait-timeout-seconds',
+  'codex',
+  'subscriptions',
+  'credentials',
+  'providers',
+  'plan-types',
+] as const;
+export type PriorityField = (typeof priorityFields)[number];
+export function priorityFieldFromParam(value: string | null): PriorityField {
+  return priorityFields.find((field) => field === value) ?? 'priority';
+}
 export type JumpTarget = {
   pageId: ConfigPageId;
   targetId?: string;
   priority?: string;
   field?: PriorityField;
+  subscription?: number;
 };
 export type SettingsHit = JumpTarget & {
   key: string;
@@ -47,12 +71,31 @@ const rpm = /^rpm$|限速|請求上限|请求上限|请求限额|每分钟|rate 
 const priorityPattern =
   /^(?:优先级|優先級|優先順序|priority|приоритет)\s*[#:=：]?\s*(-?\d+)(?:\s+(.+))?$/i;
 function fieldOf(query: string): PriorityField {
+  const key = query.slice(query.lastIndexOf('.') + 1);
+  if (key === 'max-waiting' || key === 'wait-timeout-seconds') return `queue-${key}`;
+  if (key === 'per-auth-request-window-minutes') return 'window';
+  if (key === 'session-affinity-capacity-spillover' || /spillover|临时借|暫時借/.test(query))
+    return 'spillover';
+  if (key === 'subscription-overrides' || /套餐|方案限制|plan limits|тариф/.test(query))
+    return 'subscriptions';
+  if (/每轮凭证|每輪憑證|credentials per round|лимит за раунд/.test(query))
+    return 'max-retry-credentials';
+  const field = priorityFields.find((field) => field === key);
+  if (field) return field;
   if (query.includes('tier') || query.includes('fast') || /档位|檔位|урове(нь|н)|уровн/.test(query))
     return 'tier';
   if (limits.test(query)) return 'concurrency';
   if (queue.test(query)) return 'queue';
   if (rpm.test(query) || query.includes('request-limit')) return 'limit';
   return 'priority';
+}
+
+export function priorityFieldSupported(field: PriorityField, caps: SettingsCapabilities) {
+  if (field === 'spillover') return caps.spilloverSupported;
+  if (field === 'tier') return caps.tierSupported;
+  if (field === 'codex') return caps.codexIdentitySupported;
+  if (field === 'concurrency' || field.startsWith('queue')) return caps.admissionSupported;
+  return true;
 }
 
 export function settingsSearch(
@@ -69,7 +112,9 @@ export function settingsSearch(
   const token = compact(query);
   const rules = draft.routingPriorityOverrides;
   const priority = priorityPattern.exec(query);
-  const index = /^routing\.priority-overrides\[(\d+)\]\./i.exec(raw.trim())?.[1];
+  const priorityField = priority ? fieldOf(priority[2] ?? '') : 'tier';
+  if (priority && !priorityFieldSupported(priorityField, caps)) return [];
+  const index = /^(?:routing\.)?priority-overrides\[(\d+)\]\./i.exec(raw.trim())?.[1];
   const isTierTerm =
     /^(?:fast|standard|强制fast|强制标准(?:模式)?|默认fast|服务档位|速度档位|服務檔位|servicetier|档位|檔位|tier|ultrafast|flex)$/.test(
       token
@@ -135,14 +180,16 @@ export function settingsSearch(
       };
     }
     if (!match) continue;
-    if (match.rank < 3) {
-      if (!caps.tierSupported && match.yamlKey.endsWith('.service-tier-policy')) continue;
-      if (
-        !caps.admissionSupported &&
-        /\.(?:per-auth-concurrency|concurrency-limit|rpm-limit|queue)(?:\.|$)/.test(match.yamlKey)
-      )
-        continue;
+    if (item.id === prioritySection) {
+      const field = fieldOf(match.rank < 3 ? match.yamlKey : query);
+      if (!priorityFieldSupported(field, caps)) continue;
     }
+    if (
+      item.id === 'config-api-keys' &&
+      !caps.admissionSupported &&
+      /\.(?:concurrency-limit|rpm-limit|queue)(?:\.|$)/.test(match.yamlKey)
+    )
+      continue;
     let rank = match.rank;
     if (rank >= 4) {
       if (item.id === tierSection && isTierTerm) rank = 0.4;
@@ -177,7 +224,16 @@ export function settingsSearch(
       const p = rules[Number(index ?? 0)]?.priority;
       if (p?.trim()) {
         result.priority = p;
-        result.field = fieldOf(query);
+        result.field = fieldOf(match.yamlKey);
+        if (match.yamlKey.includes('.subscription-overrides')) {
+          const child = /subscription-overrides\[(\d+)\]/i.exec(raw)?.[1];
+          if (child !== undefined && Number.isSafeInteger(Number(child))) {
+            result.subscription = Number(child);
+            if (result.field === 'subscriptions') result.field = 'providers';
+          } else {
+            result.field = 'subscriptions';
+          }
+        }
         result.context = t('settings_hub.priority', { value: p });
       }
     }
@@ -195,13 +251,12 @@ export function settingsSearch(
       )
         continue;
       found = true;
-      const field = priority ? fieldOf(priority[2] ?? '') : 'tier';
       hits.push({
         key: 'rule-' + rule.clientId,
         pageId: network.id,
         targetId: prioritySection,
         priority: rule.priority,
-        field,
+        field: priorityField,
         path: t('config_management.visual.sections.network.priority_overrides'),
         label: t('settings_hub.priority', { value: rule.priority }),
         rank: priority
@@ -221,7 +276,7 @@ export function settingsSearch(
         pageId: network.id,
         targetId: prioritySection,
         priority: value,
-        field: fieldOf(priority[2] ?? ''),
+        field: priorityField,
         path: t('config_management.visual.sections.network.priority_overrides'),
         label: t('settings_hub.priority', { value }),
         rank: 0,
