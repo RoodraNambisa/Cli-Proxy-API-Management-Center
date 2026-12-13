@@ -326,3 +326,81 @@ port: 9000 # access-path: /fixture-inline
     expect(error).not.toHaveBeenCalled();
   });
 });
+
+describe('multi-document diff privacy', () => {
+  it('keeps context and offsets when aliases are reused across document boundaries', () => {
+    const source = [
+      '\uFEFF---',
+      'item: &item fixture-a',
+      'api-keys: [*item]',
+      'note: |',
+      '  ---',
+      '  public example',
+      '... # secret-key: fixture-end',
+      '# api-key: fixture-disabled',
+      '%YAML 1.2',
+      '--- # next',
+      'item: &item fixture-b',
+      'keyKind: &kind X-Example-Key',
+      'headers: [{name: *kind, value: *item}]',
+      'credentials: {token: fixture-token}',
+      'metadata: &defaults {access-path: /fixture-access, enabled: false}',
+      'remote-management: {<<: *defaults}',
+      '... # keep end',
+      '---',
+      'item: &item public-item',
+      'name: *item',
+      'base: &h {X-Example-Signature: fixture-signature, Accept: text/plain}',
+      'headers: {<<: *h}',
+      'secret-key: |+',
+      '  fixture-last',
+      '  ---',
+      '',
+    ].join('\r\n');
+    const after = source.replace('fixture-token', 'fixture-updated');
+    const masks = configDiffPrivacy(source, after);
+    for (const masked of [display(source, masks.original), display(after, masks.modified)]) {
+      expect(masked).not.toContain('fixture-');
+      expect(masked).toContain('public-item');
+      expect(masked).toContain('public example');
+      expect(masked).toContain('Accept: text/plain');
+      expect(masked).toContain('enabled: false');
+      expect(masked.split('\r\n')).toHaveLength(source.split('\r\n').length);
+      expect(masked).toContain('%YAML 1.2\r\n--- # next');
+    }
+    expect(masks.original.get(14)).not.toBe(masks.modified.get(14));
+  });
+
+  it.each(['\r', '\u0085', '\u2028', '\u2029'])(
+    'protects values and disabled fields separated by %j',
+    (eol) => {
+      const source = [
+        'name: public',
+        '---',
+        '# password: fixture-comment',
+        'api-key: fixture-live',
+        '...',
+      ].join(eol);
+      const masked = display(source, configDiffPrivacy(source, '').original);
+      expect(masked).not.toContain('fixture-');
+      expect(masked).toContain('name: public');
+      expect(masked.split(eol)).toHaveLength(5);
+    }
+  );
+
+  it.each([
+    'secret-key: [fixture-invalid',
+    'unknown: *from-first',
+    'value: &loop [*loop]',
+    'key: fixture-ambiguous\nkey: repeated',
+    '...\n%YAML 1.2',
+  ])('masks even unclassified values on an invalid side containing %j', (invalid) => {
+    const source = 'unknown: &from-first fixture-unknown\n---\n' + invalid;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const masks = configDiffPrivacy(source, 'port: 8123\n---\napi-key: fixture-next');
+    expect(display(source, masks.original)).not.toContain('fixture-');
+    expect(masks.modified.has(1)).toBe(false);
+    expect(masks.modified.get(3)).not.toContain('fixture-next');
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

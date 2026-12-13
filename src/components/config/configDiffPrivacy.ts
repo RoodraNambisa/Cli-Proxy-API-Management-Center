@@ -1,4 +1,5 @@
-import { isAlias, isMap, isScalar, isSeq, parseAllDocuments, type Node } from 'yaml';
+import { isAlias, isMap, isScalar, isSeq, type Node } from 'yaml';
+import { visitYamlDocuments } from '@/features/config/document/stream';
 
 const fieldName = (key: string) =>
   key
@@ -16,7 +17,7 @@ const secretHeader =
 function isSensitive(field: string, parent: string) {
   return (
     secretField.test(field) ||
-    /^(?:tokens|cookies?|set-cookie|session-cookie|bearer|proxy-auth)$/.test(field) ||
+    /^(?:tokens|credentials|cookies?|set-cookie|session-cookie|bearer|proxy-auth)$/.test(field) ||
     (parent === 'remote-management' && field === 'access-path') ||
     ((keyCollection.test(parent) || secretField.test(parent)) && /^(?:key|value)$/.test(field)) ||
     (headerField.test(parent) && secretHeader.test(field))
@@ -28,8 +29,8 @@ type Mask = (value: string) => string;
 // Preserve the destination and other non-sensitive URL parameters.
 function maskUrl(value: string, mask: Mask) {
   return value
-    .replace(/\/\/([^/?#\s]+)@/g, (_, userInfo) => `//${mask(userInfo)}@`)
-    .replace(/([?&])([\w.-]+)=([^&#\s"']+)/g, (match, sep, key, content) =>
+    .replace(/\/\/([^/?#\s\u0085]+)@/g, (_, userInfo) => `//${mask(userInfo)}@`)
+    .replace(/([?&])([\w.-]+)=([^&#\s\u0085"']+)/g, (match, sep, key, content) =>
       isSensitive(fieldName(key), '') || /^(?:key|auth|signature)$/i.test(key)
         ? `${sep}${key}=${mask(content)}`
         : match
@@ -120,39 +121,40 @@ function maskComments(source: string, mask: Mask) {
     return text.slice(0, -value.length) + mask(value);
   }
 
-  return source.replace(/^([ \t]*)(\S[^\r\n]*)/gm, (line, leading: string, content: string) => {
-    const marker = content.match(/^#[ \t]?([ \t]*)/);
-    if (marker) {
-      const indent = leading.length + marker[1].length;
-      return leading + marker[0] + visit(content.slice(marker[0].length), indent, 'disabled');
-    }
+  // Match the same physical breaks as the parser, including NEL (which
+  // JavaScript's multiline anchors do not recognize).
+  return source.replace(
+    /(^|[\r\n\u0085\u2028\u2029])(\uFEFF?[ \t]*)([^\s\u0085][^\r\n\u0085\u2028\u2029]*)/g,
+    (line, eol: string, leading: string, content: string) => {
+      const marker = content.match(/^#[ \t]?([ \t]*)/);
+      if (marker) {
+        const indent = leading.length + marker[1].length;
+        return (
+          eol + leading + marker[0] + visit(content.slice(marker[0].length), indent, 'disabled')
+        );
+      }
 
-    while (owners[owners.length - 1]?.commented) owners.pop();
-    visit(content, leading.length, 'live');
-    return line.replace(
-      /([ \t]#[ \t]*)(.*)$/,
-      (_: string, prefix: string, text: string) => prefix + visit(text, 0, 'inline')
-    );
-  });
+      while (owners[owners.length - 1]?.commented) owners.pop();
+      visit(content, leading.length, 'live');
+      return line.replace(
+        /([ \t]#[ \t]*)(.*)$/,
+        (_: string, prefix: string, text: string) => prefix + visit(text, 0, 'inline')
+      );
+    }
+  );
 }
 
 function maskYaml(source: string, mask: Mask) {
   const replacements = new Map<number, { end: number; text: string }>();
-  const documents = parseAllDocuments(source, {
-    prettyErrors: false,
-    logLevel: 'silent',
-    uniqueKeys: false,
-  });
-  for (const doc of documents) {
-    if (doc.errors.length) throw new Error('Invalid YAML');
+  visitYamlDocuments(source, 0, (doc, aliases) => {
     const aliasContexts = new Map<Node, Set<string>>();
 
     // Keep the owning field across sequences. In a provider mapping, classify
     // each child separately so that model names, priorities and URLs stay visible.
     function walk(node: unknown, field = '', parent = '') {
       if (isAlias(node)) {
-        const target = node.resolve(doc);
-        if (!target) return;
+        const target = aliases.get(node);
+        if (!target) throw new Error('Invalid YAML alias');
         // Visit an anchor once per use context, even if it first appeared as
         // public data. Repeated or recursive references must stay bounded.
         const context = `${parent}\0${field}`;
@@ -164,14 +166,21 @@ function maskYaml(source: string, mask: Mask) {
       } else if (isSeq(node)) {
         node.items.forEach((item) => walk(item, field, parent));
       } else if (isMap(node)) {
-        const header =
+        const label =
           headerField.test(field) && node.has('value')
-            ? (node.get('name') ?? node.get('key'))
+            ? (node.get('name', true) ?? node.get('key', true))
             : null;
+        const resolved = isAlias(label) ? aliases.get(label) : label;
+        const header = isScalar(resolved) ? resolved.value : null;
         for (const pair of node.items) {
-          const key = isAlias(pair.key) ? pair.key.resolve(doc) : pair.key;
-          if (!isScalar(key)) continue;
+          const key = isAlias(pair.key) ? aliases.get(pair.key) : pair.key;
+          if (!isScalar(key)) throw new Error('Invalid YAML field');
           const child = fieldName(String(key.value));
+          if (child === '<<') {
+            // A merged header or management field inherits the use-site context.
+            walk(pair.value, field, parent);
+            continue;
+          }
           if (typeof header === 'string' && child === 'key') continue;
           walk(
             pair.value,
@@ -193,12 +202,15 @@ function maskYaml(source: string, mask: Mask) {
         const escapedUrl = !raw.includes(node.source) && maskUrl(node.source, mask) !== node.source;
         if (isSensitive(field, parent) || inlineHeader || bareProxy || escapedUrl) {
           const label = mask(node.source);
-          replacements.set(start, { end, text: raw.replace(/\S[^\r\n]*/g, label) });
+          replacements.set(start, {
+            end,
+            text: raw.replace(/[^\s\u0085][^\r\n\u0085\u2028\u2029]*/g, label),
+          });
         }
       }
     }
     walk(doc.contents);
-  }
+  });
 
   // Apply ranges to the original text without serializing the YAML. Every
   // newline survives, including those inside block and quoted scalars.
@@ -227,7 +239,7 @@ export function configDiffPrivacy(original: string, modified: string) {
       display = maskYaml(source, mask);
     } catch {
       // When parsing fails, no line can safely be assumed to be public.
-      display = source.replace(/\S[^\r\n]*/g, mask);
+      display = source.replace(/[^\s\u0085][^\r\n\u0085\u2028\u2029]*/g, mask);
     }
     const lines = new Map<number, string>();
     const raw = source.split('\n');

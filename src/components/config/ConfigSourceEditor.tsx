@@ -2,11 +2,11 @@ import { useMemo, type Ref } from 'react';
 import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror';
 import { yaml } from '@codemirror/lang-yaml';
 import { search, searchKeymap, highlightSelectionMatches } from '@codemirror/search';
-import { keymap } from '@codemirror/view';
+import { keymap, type ViewUpdate } from '@codemirror/view';
 
 type ConfigSourceEditorProps = {
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, update: ViewUpdate) => void;
   editorRef?: Ref<ReactCodeMirrorRef>;
   theme: 'light' | 'dark';
   editable: boolean;
@@ -34,6 +34,7 @@ export default function ConfigSourceEditor({
       extensions={extensions}
       theme={theme}
       editable={editable}
+      readOnly={!editable}
       placeholder={placeholder}
       height="100%"
       style={{ height: '100%' }}
@@ -60,4 +61,3 @@ export default function ConfigSourceEditor({
     />
   );
 }
-

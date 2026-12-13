@@ -1,4 +1,5 @@
 import { requireSettingsRoot } from './yaml';
+import { parseConfigStream } from './stream';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import { readOAuthSettings } from '@/utils/oauthSettings';
 import { readImageRefillRetries, readImageReturnPartial } from '@/features/chatgptWeb/imageRefill';
@@ -29,7 +30,7 @@ import { readCodexStreamTimeout } from '@/utils/codexStreamTimeout';
 import { readCodexBooleanPolicy, readCodexRequestCompression } from '@/utils/codexPolicy';
 import { readMergedYamlField, readOAuthErrorRulesYaml } from '@/utils/requestScopedErrorsYaml';
 import { normalizeOAuthRequestScopedErrors } from '@/utils/requestScopedErrors';
-import { isAlias, isMap, isSeq, isScalar, parseDocument, type Scalar, visit } from 'yaml';
+import { isAlias, isMap, isSeq, isScalar, type Scalar, visit } from 'yaml';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import {
@@ -75,20 +76,17 @@ function ordinaryValue({ value, source }: Scalar): unknown {
 }
 
 export function readVisualDocument(yamlContent: string): VisualConfigValues {
-  const document = parseDocument(yamlContent, {
+  const { doc: document, first } = parseConfigStream(yamlContent, {
     intAsBigInt: true,
     // Keep the default numeric key comparison, including 1 vs 1.0.
     uniqueKeys: (a, b) =>
       a === b || (isScalar(a) && isScalar(b) && ordinaryValue(a) === ordinaryValue(b)),
   });
-  if (document.errors.length > 0) {
-    throw new Error(document.errors[0]?.message ?? 'Invalid YAML');
-  }
 
   requireSettingsRoot(document);
   // Give ordinary form fields the same merge semantics as the specialized
   // readers. Opaque extension maps may use << as a plain string key.
-  if (yamlContent.includes('<<')) {
+  if (first.includes('<<')) {
     let hasMerge = false;
     visit(document, {
       Map(_, map) {

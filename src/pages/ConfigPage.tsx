@@ -16,7 +16,16 @@ import {
 import { ConfigDraftGuard } from '@/features/config/ConfigDraftGuard';
 import { resolveConfigSection } from '@/components/config/configCatalog';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { parse as parseYaml, parseDocument } from 'yaml';
+import {
+  parseConfigHead,
+  parseConfigStream,
+  parseEditableHead,
+  serializeConfigStream,
+  splitConfigStream,
+  yamlParserView,
+} from '@/features/config/document/stream';
+import type { ChangeSet } from '@codemirror/state';
+import { applySourceEdit, sourceEditorText } from '@/features/config/document/sourceText';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Button } from '@/components/ui/Button';
 import { ConfigSourceWorkspace } from '@/features/config/ConfigSourceWorkspace';
@@ -29,7 +38,11 @@ import { readConfigDocument, overlapsVisualEdits } from '@/features/config/docum
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { useNotificationStore, useAuthStore, useConfigStore } from '@/stores';
 import { startupMutationsBlocked, useStartupStatusStore } from '@/stores/useStartupStatusStore';
-import { configFileApi } from '@/services/api/configFile';
+import {
+  configFileApi,
+  requireYamlDocumentSupport,
+  type ConfigYamlEncoding,
+} from '@/services/api/configFile';
 import { apiKeysApi, createGroupUpdates } from '@/services/api/apiKeys';
 import styles from './ConfigPage.module.scss';
 
@@ -43,23 +56,30 @@ type ConfigDraft = {
   edit?: string;
 };
 
-function normalizedYaml(source: string, doc = parseDocument(source, { intAsBigInt: true })) {
+function normalizedYaml(source: string) {
   try {
-    return doc.errors.length
-      ? source
-      : doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+    return serializeConfigStream(parseEditableHead(source));
   } catch {
+    // A conflict review can still show a damaged remote file, read-only.
     return source;
   }
 }
 
-function readCommercialModeFromYaml(yamlContent: string): boolean {
+function saveSettings({ doc, first }: ReturnType<typeof parseConfigHead>) {
+  if (first.includes('<<')) doc.setSchema('1.2', { merge: true });
+  const settings = doc.toJS();
+  return {
+    commercialMode: Boolean(settings?.['commercial-mode']),
+    timeContext: settings?.codex?.['time-context'],
+  };
+}
+
+function previousSettings(source: string) {
   try {
-    const parsed = parseYaml(yamlContent);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
-    return Boolean((parsed as Record<string, unknown>)['commercial-mode']);
+    return saveSettings(parseConfigHead(source));
   } catch {
-    return false;
+    // Allow a user to repair invalid server YAML in source mode.
+    return undefined;
   }
 }
 
@@ -113,7 +133,18 @@ export function ConfigPage() {
   const requestBodyActive =
     isCurrentLayer && activeTab === 'visual' && section?.pageId === 'global-request';
   const [draft, setDraft] = useState<ConfigDraft>({ saved: '', base: '' });
-  const content = draft.edit ?? draft.preview ?? draft.base;
+  const sourceBase = draft.preview ?? draft.base;
+  const content = draft.edit ?? sourceBase;
+  const editorBase = useMemo(
+    () => (activeTab === 'source' ? sourceEditorText(sourceBase) : ''),
+    [activeTab, sourceBase]
+  );
+  // Embedded previews consume the settings document, never the entire stream.
+  // Keep parsing off the source editor's keystroke path.
+  const baseStream = useMemo(() => {
+    const { first, multiple } = splitConfigStream(draft.base);
+    return { first: yamlParserView(first), multiple };
+  }, [draft.base]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -127,6 +158,8 @@ export function ConfigPage() {
   const loadedTag = useRef<string | undefined>(undefined);
   const diffTag = useRef<string | undefined>(undefined);
   const diffBase = useRef('');
+  const loadedEncoding = useRef<ConfigYamlEncoding>('utf-8');
+  const commercialModeChanged = useRef(false);
   const [versionConflict, setVersionConflict] = useState(false);
   const [pendingLimits, setPendingLimits] = useState(0);
   const [keyRevision, setKeyRevision] = useState(0);
@@ -159,6 +192,20 @@ export function ConfigPage() {
     setDiffModalOpen(false);
   }, []);
 
+  const verifyDocumentTail = useCallback(
+    (expected: string, latest: string) => {
+      if (expected === latest) return;
+      const { tail } = splitConfigStream(expected);
+      if (!tail || splitConfigStream(latest).tail === tail) return;
+      // A successful response is not permission to discard a draft if the
+      // server unexpectedly rewrote or removed later documents.
+      setDraft((previous) => ({ ...previous, saved: latest }));
+      showNotification(t('yaml_documents.changed'), 'error');
+      throw Object.assign(new Error('config_changed'), { status: 412 });
+    },
+    [showNotification, t]
+  );
+
   const applyYamlSnapshot = useCallback(
     (nextContent: string) => {
       setDraft({ saved: nextContent, base: nextContent });
@@ -190,6 +237,9 @@ export function ConfigPage() {
         configSaveAbort.current = controller;
         setSaving(true);
         try {
+          if (baseStream.multiple) {
+            await requireYamlDocumentSupport(apiClient.captureConnection(), controller.signal);
+          }
           const next = await updateKeyGroup(
             patch,
             { yaml: draft.saved, tag: loadedTag.current },
@@ -203,6 +253,7 @@ export function ConfigPage() {
             reportConflict();
             return;
           }
+          verifyDocumentTail(draft.saved, next.yaml);
           // Form edits are still tracked relative to their original typed fields.
           // Only the backing document changes. A source edit cannot be rebased this way.
           if (visualDirty) {
@@ -211,6 +262,7 @@ export function ConfigPage() {
             applyYamlSnapshot(next.yaml);
           }
           loadedTag.current = next.tag;
+          loadedEncoding.current = next.encoding ?? 'utf-8';
           useConfigStore.getState().clearCache('api-keys');
         } catch (e) {
           if (controller.signal.aborted || key !== currentConnectionKey.current)
@@ -226,6 +278,7 @@ export function ConfigPage() {
       activeTab,
       applyYamlSnapshot,
       baselineValues,
+      baseStream.multiple,
       connectionGenerationKey,
       diffModalOpen,
       disableControls,
@@ -237,6 +290,7 @@ export function ConfigPage() {
       saving,
       t,
       versionConflict,
+      verifyDocumentTail,
       visualDirty,
       visualDirtyFields,
     ]
@@ -262,10 +316,15 @@ export function ConfigPage() {
       setLoading(true);
       setError('');
       try {
-        const { yaml: data, tag } = await readConfigDocument(connection, controller.signal);
+        const {
+          yaml: data,
+          tag,
+          encoding,
+        } = await readConfigDocument(connection, controller.signal);
         if (controller.signal.aborted || key !== currentConnectionKey.current) return;
         loadedConnectionKey.current = key;
         loadedTag.current = tag;
+        loadedEncoding.current = encoding ?? 'utf-8';
         setVersionConflict(false);
         setDiffModalOpen(false);
         if (discardLimits) {
@@ -307,14 +366,19 @@ export function ConfigPage() {
   }, [activeTab, showNotification, t, visualParseError]);
 
   const handleChange = useCallback(
-    (value: string) => {
+    (value: string, changes?: ChangeSet) => {
       if (visualParseError) clearVisualParseError();
+      // Apply consecutive editor transactions to the latest raw draft. Undo
+      // to the original LF view also restores all its original line breaks.
       setDraft((previous) => ({
         ...previous,
-        edit: value === (previous.preview ?? previous.base) ? undefined : value,
+        edit:
+          value === editorBase
+            ? undefined
+            : applySourceEdit(previous.edit ?? sourceBase, value, changes),
       }));
     },
-    [clearVisualParseError, visualParseError]
+    [clearVisualParseError, editorBase, sourceBase, visualParseError]
   );
 
   const handleTabChange = useCallback(
@@ -380,7 +444,7 @@ export function ConfigPage() {
   };
 
   const refreshSavedSnapshots = useCallback(
-    async (version: ConfigWriteVersion | undefined, reloadUnedited = false) => {
+    async (version: ConfigWriteVersion | undefined, expected: string, reloadUnedited = false) => {
       const key = connectionGenerationKey;
       if (key !== currentConnectionKey.current) return false;
       const connection = apiClient.captureConnection();
@@ -393,10 +457,12 @@ export function ConfigPage() {
           reloadUnedited ? reload(changed) : undefined,
         ]);
         if (controller.signal.aborted || key !== currentConnectionKey.current) return false;
+        verifyDocumentTail(expected, latestContent.yaml);
         if (version && !version.matchesSnapshot(latestContent.tag)) {
           throw Object.assign(new Error('config_changed'), { status: 412 });
         }
         loadedTag.current = latestContent.tag;
+        loadedEncoding.current = latestContent.encoding ?? 'utf-8';
         applyYamlSnapshot(latestContent.yaml);
         return true;
       } catch (refreshError: unknown) {
@@ -415,7 +481,15 @@ export function ConfigPage() {
         return false;
       }
     },
-    [connectionGenerationKey, applyYamlSnapshot, showNotification, t, changed, reload]
+    [
+      connectionGenerationKey,
+      applyYamlSnapshot,
+      showNotification,
+      t,
+      changed,
+      reload,
+      verifyDocumentTail,
+    ]
   );
 
   const refreshSharedConfig = useCallback(async () => {
@@ -462,10 +536,17 @@ export function ConfigPage() {
   );
 
   const saveSidecarsWithoutYaml = useCallback(
-    async (version: ConfigWriteVersion | undefined, signal: AbortSignal) => {
+    async (version: ConfigWriteVersion | undefined, signal: AbortSignal, expected: string) => {
+      // Panel-only writes can also cause the server to re-encode config.yaml.
+      const { multiple } = parseConfigStream(expected);
+      if (multiple)
+        await requireYamlDocumentSupport(
+          version?.connection ?? apiClient.captureConnection(),
+          signal
+        );
       const result = await saveDirtySidecars(version, signal);
       if (result.succeeded.length > 0) {
-        await refreshSavedSnapshots(version);
+        await refreshSavedSnapshots(version, expected);
       }
       showSidecarSaveSummary(result, false);
       return result;
@@ -522,15 +603,12 @@ export function ConfigPage() {
     if (!validateDirtySidecars()) return;
     setSaving(true);
     try {
-      const previousCommercialMode = readCommercialModeFromYaml(serverYaml);
-      const nextCommercialMode = readCommercialModeFromYaml(mergedYaml);
-      const commercialModeChanged = previousCommercialMode !== nextCommercialMode;
-
       const version = diffTag.current
         ? new ConfigWriteVersion(connection, diffTag.current, controller.signal)
         : undefined;
       await configFileApi.saveConfigYaml(mergedYaml, {
-        previousContent: serverYaml,
+        previousContent: diffBase.current,
+        encoding: loadedEncoding.current,
         expectedContent: version ? undefined : diffBase.current,
         connection,
         signal: controller.signal,
@@ -542,12 +620,12 @@ export function ConfigPage() {
 
       const sidecarResult = await saveDirtySidecars(version, controller.signal);
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      await refreshSavedSnapshots(version, true);
+      await refreshSavedSnapshots(version, mergedYaml, true);
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       await refreshSharedConfig();
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
 
-      if (commercialModeChanged) {
+      if (commercialModeChanged.current) {
         showNotification(t('notification.commercial_mode_restart_required'), 'warning');
       }
 
@@ -588,11 +666,15 @@ export function ConfigPage() {
     if (!yamlDirty && changed.length > 0) {
       setSaving(true);
       try {
-        await saveSidecarsWithoutYaml(version, controller.signal);
+        await saveSidecarsWithoutYaml(version, controller.signal, draft.saved);
       } catch (err) {
         if (controller.signal.aborted || key !== currentConnectionKey.current) return;
         if (isConfigConflict(err)) reportConflict();
-        else showNotification(t('notification.save_failed'), 'error');
+        else
+          showNotification(
+            err instanceof Error ? err.message : t('notification.save_failed'),
+            'error'
+          );
       } finally {
         if (key === currentConnectionKey.current) setSaving(false);
       }
@@ -608,28 +690,39 @@ export function ConfigPage() {
     try {
       await apiKeysApi.waitForGroupUpdates();
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      const { yaml: latestServerYaml, tag } = await readConfigDocument(
-        connection,
-        controller.signal
-      );
+      const {
+        yaml: latestServerYaml,
+        tag,
+        encoding,
+      } = await readConfigDocument(connection, controller.signal);
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
       // The pre-diff refresh must not silently rebase stale form or source edits.
       const writesSource = activeTab === 'source' || hasSourceDraft;
-      if (tag !== loadedTag.current || (writesSource && !tag && latestServerYaml !== draft.saved)) {
+      if (
+        tag !== loadedTag.current ||
+        (encoding ?? 'utf-8') !== loadedEncoding.current ||
+        ((writesSource || tag) && latestServerYaml !== draft.saved)
+      ) {
         reportConflict();
         return;
       }
 
-      const latestDocument = parseDocument(latestServerYaml, { intAsBigInt: true });
-      if (!writesSource && latestDocument.errors.length) {
-        showNotification(
-          t('config_management.visual_mode_latest_yaml_invalid', {
-            message:
-              latestDocument.errors[0]?.message ?? t('config_management.visual_mode_save_blocked'),
-          }),
-          'error'
-        );
-        return;
+      let diffOriginal = latestServerYaml;
+      if (!writesSource) {
+        try {
+          diffOriginal = serializeConfigStream(parseEditableHead(latestServerYaml));
+        } catch (error) {
+          showNotification(
+            t('config_management.visual_mode_latest_yaml_invalid', {
+              message:
+                error instanceof Error
+                  ? error.message
+                  : t('config_management.visual_mode_save_blocked'),
+            }),
+            'error'
+          );
+          return;
+        }
       }
 
       if (
@@ -655,33 +748,30 @@ export function ConfigPage() {
           : visualDirty
             ? applyVisualChangesToYaml(base, { strict: true })
             : base;
-      const timeContext = (source: string) =>
-        (parseYaml(source, { merge: true }) as { codex?: Record<string, unknown> } | null)?.codex?.[
-          'time-context'
-        ];
+      // The strict visual writer already validated every suffix document
+      // and copied it verbatim. Only a source draft can change that suffix.
+      const next = saveSettings(
+        writesSource ? parseConfigStream(nextMergedYaml) : parseConfigHead(nextMergedYaml)
+      );
+      const previous = previousSettings(latestServerYaml);
       if (
         (writesSource || visualDirtyFields.includes('codexTimeContext')) &&
-        JSON.stringify(latestDocument.errors.length ? undefined : timeContext(latestServerYaml)) !==
-          JSON.stringify(timeContext(nextMergedYaml))
+        JSON.stringify(previous?.timeContext) !== JSON.stringify(next.timeContext)
       ) {
         try {
-          const capability = await proxyIPApi.timeContext(apiClient.captureConnection());
+          const capability = await proxyIPApi.timeContext(connection);
           if (!capability.capabilities.codex_time_context) throw new Error();
         } catch {
+          if (controller.signal.aborted || key !== currentConnectionKey.current) return;
           showNotification(t('proxy_ip.upgrade'), 'error');
           return;
         }
       }
       if (controller.signal.aborted || key !== currentConnectionKey.current) return;
-      // Only normalize a purely visual diff. Formatting and comments are edits in source mode.
-      const diffOriginal = writesSource
-        ? latestServerYaml
-        : normalizedYaml(latestServerYaml, latestDocument);
-
       if (diffOriginal === nextMergedYaml) {
         applyYamlSnapshot(latestServerYaml);
         if (changed.length > 0) {
-          await saveSidecarsWithoutYaml(version, controller.signal);
+          await saveSidecarsWithoutYaml(version, controller.signal, latestServerYaml);
           return;
         }
         showNotification(t('config_management.diff.no_changes'), 'info');
@@ -689,6 +779,7 @@ export function ConfigPage() {
       }
 
       if (key !== currentConnectionKey.current) return;
+      commercialModeChanged.current = (previous?.commercialMode ?? false) !== next.commercialMode;
       diffTag.current = tag;
       diffBase.current = latestServerYaml;
       diffConnectionKey.current = key;
@@ -847,13 +938,18 @@ export function ConfigPage() {
             </div>
           )}
 
+          {baseStream.multiple && !error && !visualParseError && (
+            <div role="note" className={styles.status}>
+              {t('yaml_documents.scope')}
+            </div>
+          )}
           <div hidden={activeTab !== 'visual'}>
             <KeyGroupSession.Provider value={keySession}>
               <VisualConfigEditor
                 currentLayer={isCurrentLayer}
                 visualActive={activeTab === 'visual'}
                 openVisual={() => handleTabChange('visual')}
-                sourceYaml={content}
+                sourceYaml={baseStream.first}
                 values={visualValues}
                 baselineValues={baselineValues}
                 validationErrors={visualValidationErrors}

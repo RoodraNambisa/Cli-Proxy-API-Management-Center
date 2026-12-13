@@ -1,7 +1,8 @@
 import { writeNetwork } from '@/features/network/settings';
 import { writeReplacementRules } from '@/utils/payloadReplace';
 import { writeClientTools } from '@/utils/codexClientTools';
-import { isMap, parseDocument } from 'yaml';
+import { isMap } from 'yaml';
+import { parseEditableStream, serializeConfigStream } from './stream';
 import { preserveScalarAliases, requireSettingsRoot } from './yaml';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { writeAccess } from '@/features/config/document/writeAccess';
@@ -24,13 +25,18 @@ export function writeVisualDocument(
   apiKeyOrigins?: readonly number[]
 ): string {
   if (dirtyFields.size === 0) return currentYaml;
-  const doc = parseDocument(currentYaml, { intAsBigInt: true });
-  if (doc.errors.length > 0) throw doc.errors[0];
+  const stream = parseEditableStream(currentYaml);
+  const { doc, first } = stream;
   requireSettingsRoot(doc);
   const restoreAliases =
-    currentYaml.includes('*') && currentYaml.includes('&') ? preserveScalarAliases(doc) : undefined;
+    first.includes('*') && first.includes('&') ? preserveScalarAliases(doc) : undefined;
   if (!isMap(doc.contents)) {
-    doc.contents = doc.createNode({}) as unknown as typeof doc.contents;
+    const root = doc.createNode({});
+    // On an explicitly empty document, comments belong to the null scalar.
+    root.commentBefore = [doc.contents?.commentBefore, doc.contents?.comment]
+      .filter(Boolean)
+      .join('\n');
+    doc.contents = root as unknown as typeof doc.contents;
   }
 
   if (dirtyFields.has('payloadReplaceRules'))
@@ -41,7 +47,7 @@ export function writeVisualDocument(
     doc.setIn(['video-result-auth-cache-ttl'], values.videoBindingTTL.trim());
   if (dirtyFields.has('network')) writeNetwork(doc, values.network, baselineValues.network);
   const ctx: WriteContext = {
-    currentYaml,
+    currentYaml: first,
     doc,
     values,
     baselineValues,
@@ -59,5 +65,5 @@ export function writeVisualDocument(
   writeStreaming(ctx);
   writePayload(ctx);
   restoreAliases?.();
-  return doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+  return serializeConfigStream(stream);
 }

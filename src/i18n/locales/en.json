@@ -6861,5 +6861,12 @@
     "copy_failed": "Select the server ID and copy it manually.",
     "temporary": "Temporary ID. It changes when the server restarts.",
     "changed": "The server at this address changed. Management requests are paused. Copy any unsaved edits, then sign out and reconnect."
+  },
+  "yaml_documents": {
+    "scope": "The visual editor and the server use the first YAML document. You can view and edit the others in Source. All documents are saved together.",
+    "invalid": "Invalid YAML in document {{document}}, line {{line}}, column {{column}} ({{code}}). Fix the source before saving.",
+    "upgrade": "This server has not confirmed support for multi-document YAML. Saving is blocked to protect the remaining documents. Upgrade the server and try again.",
+    "encoding": "The configuration file could not be decoded without data loss. Check that it uses valid UTF-8 or UTF-16 with a BOM.",
+    "changed": "The later documents read back from the server differ from your draft. Copy your local source before reviewing the server version."
   }
 }
