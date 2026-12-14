@@ -1,0 +1,176 @@
+import { executionColumns, evidenceFields } from '@/utils/usage/execution';
+import { downloadBlob } from '@/utils/download';
+import type { UsageFailureDetails } from '@/utils/usage/failureDetails';
+import type { RequestEventRow } from './rows';
+const encodeCsv = (value: string | number): string => {
+  const text = String(value ?? '');
+  const trimmedLeft = text.replace(/^\s+/, '');
+  const safeText = trimmedLeft && /^[=+\-@]/.test(trimmedLeft) ? `'${text}` : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
+};
+
+// Export only the current page and keep machine-readable fields independent of column visibility.
+export function exportEventCsv(rows: RequestEventRow[]) {
+  const hasLatencyData = rows.some((row) => row.latencyMs !== null);
+  const hasStreamData = rows.some((row) => row.stream !== undefined);
+  const hasGenerateData = rows.some((row) => row.generate !== undefined);
+  const hasTTFTData = rows.some((row) => row.ttftMs !== null);
+  const hasFirstPacketData = rows.some((row) => row.firstPacketMs !== null);
+  const columns = executionColumns(rows);
+
+  const hasPrevious = rows.some((row) => row.previousEffort);
+  const hasAttempts = rows.some((row) => row.attempts?.length);
+  const hasTransport = rows.some((row) => row.transport);
+  const evidence = evidenceFields.filter((field) =>
+    rows.some((row) => row.evidence?.[field] !== undefined)
+  );
+  if (!rows.length) return;
+  const diagnostics = (
+    [
+      'status_code',
+      'upstream_status_code',
+      'error_code',
+      'error_type',
+      'failure_stage',
+      'error_message',
+      'request_id',
+      'upstream_request_id',
+      'error_response',
+      'credential_selected',
+      'upstream_committed',
+      'auth_request_slot_consumed',
+      'aggregation_from',
+      'aggregation_to',
+    ] as const satisfies readonly (keyof UsageFailureDetails)[]
+  ).filter((key) => rows.some((row) => row.diagnostics[key] !== undefined));
+  const aggregationFields = rows.some((row) => row.diagnostics.image_aggregation)
+    ? ([
+        'role',
+        'batch_id',
+        'image_index',
+        'attempt_index',
+        'requested',
+        'generated',
+        'delivered',
+        'retry_attempts',
+        'executed',
+        'original_code',
+        'original_stage',
+      ] as const)
+    : [];
+
+  const csvHeader = [
+    'timestamp',
+    'request_method',
+    'request_path',
+    'model',
+    'source',
+    'source_raw',
+    'auth_index',
+    'result',
+    ...aggregationFields.map((field) => `image_aggregation_${field}`),
+    ...(hasStreamData ? ['stream'] : []),
+    ...(hasGenerateData ? ['generate'] : []),
+    ...(hasLatencyData ? ['latency_ms'] : []),
+    ...(hasTTFTData ? ['ttft_ms'] : []),
+    ...(hasFirstPacketData ? ['first_packet_ms'] : []),
+    ...columns.tiers,
+    ...columns.fields,
+    ...columns.media,
+    ...(hasTransport ? ['upstream_transport'] : []),
+    ...evidence.map((key) => 'execution_' + key),
+    ...(hasPrevious ? ['previous_effort'] : []),
+    ...(hasAttempts ? ['attempt_details'] : []),
+    ...diagnostics,
+    'input_tokens',
+    'output_tokens',
+    'reasoning_tokens',
+    'cached_tokens',
+    'cache_creation_tokens',
+    'total_tokens',
+  ];
+
+  const csvRows = rows.map((row) =>
+    [
+      row.timestamp,
+      row.requestMethod,
+      row.requestPath,
+      row.model,
+      row.source,
+      row.sourceRaw,
+      row.authIndex,
+      row.failed ? 'failed' : 'success',
+      ...aggregationFields.map((field) => String(row.diagnostics.image_aggregation?.[field] ?? '')),
+      ...(hasStreamData ? [row.stream === undefined ? '' : String(row.stream)] : []),
+      ...(hasGenerateData ? [row.generate === undefined ? '' : String(row.generate)] : []),
+      ...(hasLatencyData ? [row.latencyMs ?? ''] : []),
+      ...(hasTTFTData ? [row.ttftMs ?? ''] : []),
+      ...(hasFirstPacketData ? [row.firstPacketMs ?? ''] : []),
+      ...columns.tiers.map((field) => row.execution[field] ?? ''),
+      ...columns.fields.map((field) => row.execution[field] ?? ''),
+      ...columns.media.map((field) => row.media[field] ?? ''),
+      ...(hasTransport ? [row.transport ?? ''] : []),
+      ...evidence.map((key) => String(row.evidence?.[key] ?? '')),
+      ...(hasPrevious ? [row.previousEffort ?? ''] : []),
+      ...(hasAttempts ? [row.attempts ? JSON.stringify(row.attempts) : ''] : []),
+      ...diagnostics.map((key) => String(row.diagnostics[key] ?? '')),
+      row.inputTokens,
+      row.outputTokens,
+      row.reasoningTokens,
+      row.cachedTokens,
+      row.cacheCreationTokens,
+      row.totalTokens,
+    ]
+      .map((value) => encodeCsv(value))
+      .join(',')
+  );
+
+  const content = [csvHeader.join(','), ...csvRows].join('\n');
+  const fileTime = new Date().toISOString().replace(/[:.]/g, '-');
+  downloadBlob({
+    filename: `usage-events-${fileTime}.csv`,
+    blob: new Blob([content], { type: 'text/csv;charset=utf-8' }),
+  });
+}
+
+export function exportEventJson(rows: RequestEventRow[]) {
+  if (!rows.length) return;
+
+  const payload = rows.map((row) => ({
+    timestamp: row.timestamp,
+    ...(row.requestMethod ? { request_method: row.requestMethod } : {}),
+    ...(row.requestPath ? { request_path: row.requestPath } : {}),
+    model: row.model,
+    source: row.source,
+    source_raw: row.sourceRaw,
+    auth_index: row.authIndex,
+    failed: row.failed,
+    ...row.diagnostics,
+    ...(row.stream !== undefined ? { stream: row.stream } : {}),
+    ...(row.generate !== undefined ? { generate: row.generate } : {}),
+    ...(row.latencyMs !== null ? { latency_ms: row.latencyMs } : {}),
+    ...(row.ttftMs !== null ? { ttft_ms: row.ttftMs } : {}),
+    ...(row.firstPacketMs !== null ? { first_packet_ms: row.firstPacketMs } : {}),
+    ...row.execution,
+    ...(row.transport ? { upstream_transport: row.transport } : {}),
+    ...(row.evidence ? { execution: row.evidence } : {}),
+    ...(row.previousEffort ? { previous_effort: row.previousEffort } : {}),
+    ...(row.attempts ? { attempt_details: row.attempts } : {}),
+    tokens: {
+      ...row.media,
+      input_tokens: row.inputTokens,
+      output_tokens: row.outputTokens,
+      reasoning_tokens: row.reasoningTokens,
+      cached_tokens: row.cachedTokens,
+      cache_creation_tokens: row.cacheCreationTokens,
+      total_tokens: row.totalTokens,
+    },
+  }));
+
+  const content = JSON.stringify(payload, null, 2);
+  const fileTime = new Date().toISOString().replace(/[:.]/g, '-');
+  downloadBlob({
+    filename: `usage-events-${fileTime}.json`,
+    blob: new Blob([content], { type: 'application/json;charset=utf-8' }),
+  });
+}

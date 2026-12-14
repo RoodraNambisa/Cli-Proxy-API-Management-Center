@@ -1,0 +1,32 @@
+.check {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.result {
+  font-size: 13px;
+  color: var(--text-secondary);
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+
+  dl {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px 32px;
+    margin: 0;
+  }
+  dd,
+  strong {
+    margin: 3px 0 0;
+    color: var(--text-primary);
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+  }
+}

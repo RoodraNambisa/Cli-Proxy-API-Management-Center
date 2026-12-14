@@ -11,6 +11,7 @@ import {
   REQUEST_TIMEOUT_MS,
   VERSION_HEADER_KEYS,
 } from '@/utils/constants';
+import { MANAGEMENT_IP_BANNED, managementBanMessage } from './managementAccess';
 import { computeApiUrl } from '@/utils/connection';
 import {
   EXPECTED_SERVER_ID_HEADER,
@@ -331,10 +332,11 @@ class ApiClient {
             : typeof responseRecord?.message === 'string'
               ? responseRecord.message
               : error.message || 'Request failed';
-      const apiError = new Error(message) as ApiError;
+      const ban = error.response?.status === 403 && managementBanMessage(responseRecord);
+      const apiError = new Error(ban || message) as ApiError;
       apiError.name = 'ApiError';
       apiError.status = error.response?.status;
-      apiError.code = error.code;
+      apiError.code = ban ? MANAGEMENT_IP_BANNED : error.code;
       apiError.details = responseData;
       apiError.data = responseData;
 

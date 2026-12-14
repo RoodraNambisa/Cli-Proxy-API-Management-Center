@@ -1,7 +1,7 @@
 import type { AxiosRequestConfig, AxiosResponse } from 'axios';
 import type { ApiError } from '@/types';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
-import { withRequestSignal } from './requestSignal';
+import { assertNotAborted, withRequestSignal } from './requestSignal';
 import { strongConfigETag } from './configVersion';
 import { SERVER_ID_MISMATCH, staleConnectionError } from './serverIdentity';
 
@@ -280,7 +280,7 @@ function scopeFor(options: ConfigFieldOptions = {}): Scope {
     sessions.set(lifetime, session);
   }
   const signal = options.signal ?? lifetime;
-  signal.throwIfAborted();
+  assertNotAborted(signal);
   return { connection, lifetime, signal, session, explicit: !!options.connection };
 }
 
@@ -303,7 +303,7 @@ function originalFor(scope: Scope, key: string, snapshot: ConfigFieldSnapshot<un
 
 function assertCurrent(scope: Scope) {
   if (apiClient.streamSignal(scope.connection) !== scope.lifetime) throw staleConnectionError();
-  scope.signal.throwIfAborted();
+  assertNotAborted(scope.signal);
 }
 
 async function request(scope: Scope, config: AxiosRequestConfig): Promise<AxiosResponse<unknown>> {

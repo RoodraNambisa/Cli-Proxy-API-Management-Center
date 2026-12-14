@@ -10,6 +10,7 @@ import type { AuthState, LoginCredentials, ConnectionStatus } from '@/types';
 import { STORAGE_KEY_AUTH } from '@/utils/constants';
 import { obfuscatedStorage } from '@/services/storage/secureStorage';
 import { apiClient } from '@/services/api/client';
+import { managementRestriction } from '@/services/api/managementAccess';
 import {
   instanceMismatchError,
   normalizeServerId,
@@ -29,6 +30,7 @@ import { retryStartupLogin } from '@/utils/loginRetry';
 interface AuthStoreState extends AuthState {
   connectionStatus: ConnectionStatus;
   connectionError: string | null;
+  restoreRestriction?: string;
   connectionGeneration: number;
   serverId: string | null;
   serverIdPersistent: boolean | null;
@@ -124,6 +126,7 @@ async function connect(
   clearConnectionCaches();
   useAuthStore.setState({
     connectionStatus: 'connecting',
+    restoreRestriction: undefined,
     connectionError: null,
     serverVersion: null,
     serverCommit: null,
@@ -251,7 +254,9 @@ export const useAuthStore = create<AuthStoreState>()(
                 { signal: controller.signal }
               );
               return !controller.signal.aborted;
-            } catch {
+            } catch (error) {
+              const restriction = managementRestriction(error);
+              if (restriction && !controller.signal.aborted) set({ restoreRestriction: restriction });
               return false;
             }
           }
@@ -289,6 +294,7 @@ export const useAuthStore = create<AuthStoreState>()(
           serverIdMismatch: false,
           connectionStatus: 'disconnected',
           connectionError: null,
+          restoreRestriction: undefined,
           connectionGeneration: state.connectionGeneration + 1,
         }));
         localStorage.removeItem('isLoggedIn');

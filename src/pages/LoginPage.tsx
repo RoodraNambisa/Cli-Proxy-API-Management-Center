@@ -16,6 +16,7 @@ import { LANGUAGE_LABEL_KEYS, LANGUAGE_ORDER } from '@/utils/constants';
 import { isSupportedLanguage } from '@/utils/language';
 import { retryStartupLogin, type StartupLoginRetryProgress } from '@/utils/loginRetry';
 import { INLINE_LOGO_JPEG } from '@/assets/logoInline';
+import { MANAGEMENT_IP_BANNED } from '@/services/api/managementAccess';
 import type { ApiError } from '@/types';
 import styles from './LoginPage.module.scss';
 
@@ -47,7 +48,7 @@ function getLocalizedErrorMessage(error: unknown, t: (key: string) => string): s
     return t('login.error_unauthorized');
   }
   if (status === 403) {
-    return t('login.error_forbidden');
+    return code === MANAGEMENT_IP_BANNED && message ? message : t('login.error_forbidden');
   }
   if (status === 404) {
     return t('login.error_not_found');
@@ -88,6 +89,7 @@ export function LoginPage() {
   const restoreSession = useAuthStore((state) => state.restoreSession);
   const storedBase = useAuthStore((state) => state.apiBase);
   const storedManagementAccessPath = useAuthStore((state) => state.managementAccessPath);
+  const restoreRestriction = useAuthStore((state) => state.restoreRestriction);
   const storedKey = useAuthStore((state) => state.managementKey);
   const storedRememberPassword = useAuthStore((state) => state.rememberPassword);
 
@@ -99,7 +101,13 @@ export function LoginPage() {
   const [rememberPassword, setRememberPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [autoLoading, setAutoLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [loginError, setError] = useState('');
+  const error =
+    loginError ||
+    (restoreRestriction && !loading && (!showCustomBase ||
+      (apiBase === storedBase && managementAccessPath === storedManagementAccessPath))
+      ? restoreRestriction
+      : '');
   const [retryProgress, setRetryProgress] = useState<StartupLoginRetryProgress | null>(null);
   const loginAbortRef = useRef<AbortController | null>(null);
 

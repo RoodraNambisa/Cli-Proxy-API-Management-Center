@@ -50,10 +50,17 @@ export function normalizeModalities(tokens: Record<string, unknown>): UsageModal
 }
 
 export function formatExecutionValue(
-  field: string, value: string | undefined, t: (key: string) => string
+  field: string,
+  value: string | undefined,
+  t: (key: string) => string
 ) {
-  if (field === 'service_tier_source' && value && ['global','priority','credential','model','channel','channel-model'].includes(value)) return t('tier_policy.source_'+value);
- if (field === 'work_mode' && value === 'persistent') return t('usage_stats.persistent');
+  if (
+    field === 'service_tier_source' &&
+    value &&
+    ['global', 'priority', 'credential', 'model', 'channel', 'channel-model'].includes(value)
+  )
+    return t('tier_policy.source_' + value);
+  if (field === 'work_mode' && value === 'persistent') return t('usage_stats.persistent');
   if (field === 'work_mode' && value === 'ultra') return 'Ultra';
   return value || '—';
 }
@@ -67,4 +74,143 @@ export function executionColumns(rows: { execution: UsageExecution; media: Usage
     fields: executionFields.filter((key) => rows.some((row) => row.execution[key] !== undefined)),
     media: mediaKeys.filter((key) => rows.some((row) => row.media[key] !== undefined)),
   };
+}
+
+const efforts = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'auto',
+  'ultra',
+  'persistent',
+  'disabled',
+  'unknown',
+] as const;
+const executionNames = {
+  client_effort: efforts,
+  client_update: efforts,
+  outbound_effort: efforts,
+  outbound_update: efforts,
+  response_effort: efforts,
+  effort_source: ['top_level', 'update', 'previous_response'],
+  transform: ['compatibility', 'suffix', 'payload', 'normalized', 'removed'],
+  deadline_reason: ['activated', 'turn_start', 'updated', 'inherited'],
+  status: ['completed', 'incomplete', 'failed', 'cancelled', 'disconnected'],
+  incomplete_reason: [
+    'reasoning_deadline_exceeded',
+    'max_output_tokens',
+    'content_filter',
+    'other',
+  ],
+} as const;
+const executionKeys = Object.keys(executionNames) as (keyof typeof executionNames)[];
+export const evidenceFields = [
+  ...executionKeys,
+  'response_persistent',
+  'renewal_requested',
+  'deadline_at',
+  'attempts',
+  'credential_switches',
+] as const;
+
+export type UsageExecutionInfo = {
+  [K in keyof typeof executionNames]?: (typeof executionNames)[K][number];
+} & {
+  response_persistent?: boolean;
+  renewal_requested?: boolean;
+  deadline_at?: number;
+  attempts?: number;
+  credential_switches?: number;
+};
+
+export interface UsageAttempt {
+  number: number;
+  outcome: 'success' | 'failed' | 'unknown';
+  auth_index?: string;
+  duration_ms?: number;
+  status_code?: number;
+  upstream_status_code?: number;
+  error_code?: string;
+}
+
+export interface RequestEvidence {
+  attempt_details?: UsageAttempt[];
+  previous_effort?: (typeof efforts)[number];
+  execution?: UsageExecutionInfo;
+  upstream_transport?: 'http' | 'sse' | 'websocket';
+}
+
+const validNumber = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
+
+// The server retains the first and the 15 latest dispatches on long retries.
+// Never pass messages, arbitrary attempt objects or headers to the table or export.
+function readAttempts(value: unknown, count?: number): UsageAttempt[] | undefined {
+  if (!count || !Array.isArray(value) || value.length < 2 || value.length > 16) return;
+  const result: UsageAttempt[] = [];
+  let last = 0;
+  for (const step of value) {
+    if (!step || !validNumber(step.number, last + 1, count) || (!last && step.number !== 1)) return;
+    last = step.number;
+    const item: UsageAttempt = {
+      number: last,
+      outcome: step.outcome === 'failed' || step.outcome === 'success' ? step.outcome : 'unknown',
+    };
+    if (typeof step.auth_index === 'string' && /^[0-9a-f]{16}$/.test(step.auth_index))
+      item.auth_index = step.auth_index;
+    if (validNumber(step.duration_ms, 0, Number.MAX_SAFE_INTEGER))
+      item.duration_ms = step.duration_ms;
+    if (validNumber(step.status_code, 100, 599)) item.status_code = step.status_code;
+    if (validNumber(step.upstream_status_code, 100, 599))
+      item.upstream_status_code = step.upstream_status_code;
+    if (
+      item.outcome === 'failed' &&
+      typeof step.error_code === 'string' &&
+      /^[a-z][a-z0-9_]{0,63}$/.test(step.error_code)
+    )
+      item.error_code = step.error_code;
+    result.push(item);
+  }
+  return last === count ? result : undefined;
+}
+
+// Do not retain raw response objects or import arbitrary protocol text.
+export function normalizeEvidence(record: Record<string, unknown>): RequestEvidence {
+  const out: RequestEvidence = {};
+  const previous = record.previous_effort;
+  if (typeof previous === 'string' && (efforts as readonly string[]).includes(previous)) {
+    out.previous_effort = previous as RequestEvidence['previous_effort'];
+  }
+  const transport = record.upstream_transport;
+  if (transport === 'http' || transport === 'sse' || transport === 'websocket')
+    out.upstream_transport = transport;
+  if (!record.execution || typeof record.execution !== 'object' || Array.isArray(record.execution))
+    return out;
+  const raw = record.execution as Record<string, unknown>;
+  const values: Record<string, string | number | boolean> = {};
+  for (const key of executionKeys) {
+    const value = raw[key];
+    const names: readonly string[] = executionNames[key];
+    if (typeof value === 'string' && names.includes(value)) values[key] = value;
+  }
+  for (const key of ['response_persistent', 'renewal_requested']) {
+    if (typeof raw[key] === 'boolean') values[key] = raw[key];
+  }
+  for (const key of ['attempts', 'credential_switches', 'deadline_at']) {
+    const value = raw[key];
+    if (
+      typeof value === 'number' &&
+      Number.isSafeInteger(value) &&
+      (key === 'deadline_at' ? value > 0 && value <= 253402300799 : value >= 0 && value <= 65535)
+    )
+      values[key] = value;
+  }
+  if (Object.keys(values).length) out.execution = values;
+  const attempts = readAttempts(record.attempt_details, out.execution?.attempts);
+  if (attempts) out.attempt_details = attempts;
+  return out;
 }

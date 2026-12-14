@@ -389,6 +389,7 @@ export interface Config {
 }
 
 export type RawConfigSection =
+  | 'management-ui'
   | 'debug'
   | 'proxy-url'
   | 'request-retry'

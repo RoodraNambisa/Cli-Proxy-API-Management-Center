@@ -493,7 +493,14 @@ export const configApi = {
             throw new Error('Invalid display preference');
           }
         }
+        const columns = preferences['usage-detail-columns'];
+        const hasColumns = config.raw?.['usage-detail-columns-supported'] === true &&
+          config.raw?.['config-fields-supported'] === true &&
+          Array.isArray(columns) && columns.length <= 64 &&
+          columns.every((id) => typeof id === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(id)) &&
+          new Set(columns).size === columns.length;
         config.raw = { ...config.raw, 'management-ui': {
+          ...(hasColumns ? { 'usage-detail-columns': columns } : {}),
           'api-key-traffic': preferences['api-key-traffic'] !== false,
           'credential-traffic': preferences['credential-traffic'] !== false,
         } };

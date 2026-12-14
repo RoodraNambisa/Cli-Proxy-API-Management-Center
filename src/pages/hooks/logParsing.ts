@@ -11,7 +11,10 @@ const LOG_LATENCY_REGEX =
   /\b(?:\d+(?:\.\d+)?\s*(?:µs|us|ms|s|m))(?:\s*\d+(?:\.\d+)?\s*(?:µs|us|ms|s|m))*\b/i;
 const LOG_IPV4_REGEX = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
 const LOG_IPV6_REGEX = /\b(?:[a-f0-9]{0,4}:){2,7}[a-f0-9]{0,4}\b/i;
-const LOG_REQUEST_ID_REGEX = /^([a-f0-9]{8}|--------)$/i;
+// File and legacy pipe logs can span both generations of local IDs.
+const LOG_REQUEST_ID = '([a-f0-9]{8}(?:-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})?|--------)';
+const LOG_REQUEST_ID_REGEX = new RegExp('^' + LOG_REQUEST_ID + '$', 'i');
+const LOG_REQUEST_ID_HEADER = new RegExp('^\\[' + LOG_REQUEST_ID + '\\]\\s*', 'i');
 const LOG_TIME_OF_DAY_REGEX = /^\d{1,2}:\d{2}:\d{2}(?:\.\d{1,3})?$/;
 const GIN_TIMESTAMP_SEGMENT_REGEX =
   /^\[GIN\]\s+(\d{4})\/(\d{2})\/(\d{2})\s*-\s*(\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?)\s*$/;
@@ -112,7 +115,7 @@ export const parseLogLine = (raw: string): ParsedLogLine => {
   }
 
   let requestId: string | undefined;
-  const requestIdMatch = remaining.match(/^\[([a-f0-9]{8}|--------)\]\s*/i);
+  const requestIdMatch = remaining.match(LOG_REQUEST_ID_HEADER);
   if (requestIdMatch) {
     const id = requestIdMatch[1];
     if (!/^-+$/.test(id)) {
@@ -166,7 +169,6 @@ export const parseLogLine = (raw: string): ParsedLogLine => {
       }
     }
 
-    // request id (8-char hex or dashes)
     const requestIdIndex = segments.findIndex((segment) => LOG_REQUEST_ID_REGEX.test(segment));
     if (requestIdIndex >= 0) {
       const match = segments[requestIdIndex].match(LOG_REQUEST_ID_REGEX);

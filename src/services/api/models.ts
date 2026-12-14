@@ -1,12 +1,9 @@
-/**
- * 可用模型获取
- */
-
 import axios from 'axios';
 import { normalizeModelList } from '@/utils/models';
 import { normalizeApiBase } from '@/utils/connection';
 import { REQUEST_TIMEOUT_MS } from '@/utils/constants';
 import { apiCallApi, getApiCallErrorMessage } from './apiCall';
+import { apiClient } from './client';
 
 const DEFAULT_CLAUDE_BASE_URL = 'https://api.anthropic.com';
 const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
@@ -16,6 +13,36 @@ const GEMINI_MODELS_IN_FLIGHT = new Map<string, Promise<ReturnType<typeof normal
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const validModelId = (id: unknown): id is string =>
+  typeof id === 'string' && id.trim() !== '' && !id.trimStart().startsWith('<');
+
+// A successful HTTP status can also carry an error envelope or an HTML fallback.
+const isListEnvelope = (value: unknown): value is Record<string, unknown> =>
+  isRecord(value) &&
+  (value.object === undefined || value.object === 'list') &&
+  !value.error &&
+  value.success !== false &&
+  value.ok !== false &&
+  ![value.status, value.code].some((status) =>
+    /^(?:error|fail(?:ed|ure)?|[45]\d\d)$/i.test(String(status))
+  );
+
+function legacyModelList(response: unknown) {
+  let items = response;
+  for (let depth = 0; depth < 2 && isListEnvelope(items); depth++) {
+    items = items.data ?? items.models;
+  }
+  if (
+    !Array.isArray(items) ||
+    !items.every((item) =>
+      validModelId(isRecord(item) ? item.id || item.name || item.model || item.value : item)
+    )
+  ) {
+    throw new Error('Invalid model list');
+  }
+  return normalizeModelList(items, { dedupe: true });
+}
 
 const buildRequestSignature = (url: string, headers: Record<string, string>) => {
   const headerSignature = Object.entries(headers)
@@ -81,8 +108,21 @@ const resolveBearerTokenFromAuthorization = (headers: Record<string, string>): s
 };
 
 export const modelsApi = {
+  async fetchAvailableModels(signal?: AbortSignal) {
+    const response = await apiClient.get('/available-models', { signal });
+    if (!isListEnvelope(response) || response.object !== 'list' || !Array.isArray(response.data)) {
+      throw new Error('Invalid model directory');
+    }
+    const ids = new Set<string>();
+    for (const item of response.data) {
+      if (!isRecord(item) || !validModelId(item.id)) throw new Error('Invalid model ID');
+      ids.add(item.id.trim());
+    }
+    return Array.from(ids, (name) => ({ name }));
+  },
+
   /**
-   * Fetch available models from /v1/models endpoint (for system info page)
+   * Fetch the models visible to a single client on legacy servers.
    */
   async fetchModels(
     baseUrl: string,
@@ -105,8 +145,7 @@ export const modelsApi = {
       timeout: REQUEST_TIMEOUT_MS,
       headers: Object.keys(resolvedHeaders).length ? resolvedHeaders : undefined
     });
-    const payload = response.data?.data ?? response.data?.models ?? response.data;
-    return normalizeModelList(payload, { dedupe: true });
+    return legacyModelList(response.data);
   },
 
   /**

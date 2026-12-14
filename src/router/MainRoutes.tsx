@@ -1,4 +1,4 @@
-import { Navigate, useRoutes, type Location } from 'react-router-dom';
+import { Navigate, useRoutes, useSearchParams, type Location } from 'react-router-dom';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { AiProvidersPage } from '@/pages/AiProvidersPage';
 import { AiProvidersClaudeEditLayout } from '@/pages/AiProvidersClaudeEditLayout';
@@ -27,6 +27,11 @@ import { PprofPage } from '@/pages/PprofPage';
 import { SystemPage } from '@/pages/SystemPage';
 import { SentinelSolverPage } from '@/pages/SentinelSolverPage';
 import { useConfigStore } from '@/stores';
+
+function SystemRoute() {
+  const [params] = useSearchParams();
+  return <SystemPage showModels={params.get('section') === 'models'} />;
+}
 
 const mainRoutes = [
   { path: '/sentinel-solver', element: <SentinelSolverPage /> },
@@ -98,7 +103,7 @@ const mainRoutes = [
   { path: '/config', element: <ConfigPage /> },
   { path: '/logs', element: <LogsPage /> },
   { path: '/pprof', element: <PprofPage /> },
-  { path: '/system', element: <SystemPage /> },
+  { path: '/system', element: <SystemRoute /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ];
 

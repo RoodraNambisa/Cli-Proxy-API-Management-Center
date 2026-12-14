@@ -88,3 +88,24 @@ test('reads quoted credential names from console logs without losing legacy stat
     code: 'overloaded',
   });
 });
+
+test.each(['84f99a2a', '84f99a2a-fdf7-49ca-b359-009ec670f113'])(
+  'keeps the full CPA request ID %s in both file formats',
+  (id) => {
+    const log = parseLogLine('[2026-12-14 07:00:00] [' + id + '] [warn] upstream error status=503');
+    expect(log).toMatchObject({ requestId: id, level: 'warn', statusCode: 503 });
+    const pipe = parseLogLine(
+      '[2026-12-14 07:00:00] [info] | ' + id + ' | 200 | 10ms | POST "/v1/responses"'
+    );
+    expect(pipe).toMatchObject({ requestId: id, level: 'info', statusCode: 200 });
+  }
+);
+
+test.each([
+  '--------',
+  '84f99a2a-fdf7-49ca-b359-009ec670f11',
+  '12345678-abcdefg',
+  'sha256:12345678',
+])('does not treat %s as a local request ID', (id) => {
+  expect(parseLogLine('[2026-12-14 07:00:00] [' + id + '] [info] trace').requestId).toBeUndefined();
+});

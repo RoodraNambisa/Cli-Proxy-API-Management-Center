@@ -68,6 +68,18 @@ export interface UsageClearResponse {
   [key: string]: unknown;
 }
 
+function detailRequest(query: UsageDetailsQuery = {}) {
+  const { session_id, execution_filter, ...fields } = query;
+  const params = normalizeDetailsQuery(fields);
+  if (execution_filter && execution_filter !== 'all') params.execution_filter = execution_filter;
+  if (!session_id) return { params };
+  // Session IDs can be raw in opt-in mode. Keep them out of access-log URLs.
+  const bytes = new TextEncoder().encode(session_id);
+  if (bytes.length > 256) throw new RangeError('Invalid usage session length');
+  const encoded = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return { params, headers: { 'X-CPA-Usage-Session': encoded } };
+}
+
 const normalizeDetailsQuery = (query: UsageDetailsQuery = {}) => {
   const limitRaw = Number(query.limit ?? USAGE_DETAILS_DEFAULT_LIMIT);
   const limit =
@@ -194,7 +206,7 @@ export const usageApi = {
   getUsageDetails: (query?: UsageDetailsQuery, options: UsageRequestOptions = {}) =>
     apiClient.get<UsageDetailsResponse>('/usage/details', {
       timeout: USAGE_TIMEOUT_MS,
-      params: normalizeDetailsQuery(query),
+      ...detailRequest(query),
       signal: options.signal,
     }),
 

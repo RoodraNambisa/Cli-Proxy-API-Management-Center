@@ -1,4 +1,5 @@
-import { normalizeExecution, normalizeModalities } from '@/utils/usage/execution';
+import { assertNotAborted } from '@/services/api/requestSignal';
+import { normalizeEvidence, normalizeExecution, normalizeModalities } from '@/utils/usage/execution';
 import { create } from 'zustand';
 import { usageApi } from '@/services/api';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -51,15 +52,21 @@ export type LoadUsageAuthsOptions = {
 type UsageStatsSnapshot = Record<string, unknown>;
 
 export type UsageDetailsPage = {
+  attemptAuthLabels?: Record<string,string>;
+  executionFiltersSupported?: boolean;
   snapshot?: string;
   requestPathSupported?: boolean;
   details: UsageDetail[];
   offset: number;
   limit: number;
   nextOffset: number | null;
-  hasMore: boolean;
+  // Older servers may only provide a cursor or total.
+  hasMore?: boolean;
   totalMatched: number | null;
 };
+
+export const requiresExecutionFilters = (query: UsageDetailsQuery) =>
+  Boolean(query.session_id || (query.execution_filter && query.execution_filter !== 'all'));
 
 type UsageStatsState = {
   usage: UsageStatsSnapshot | null;
@@ -92,7 +99,7 @@ const createEmptyKeyStats = (): KeyStats => ({ bySource: {}, byAuthIndex: {} });
 let usageRequestToken = 0;
 let detailsRequestToken = 0;
 let authsRequestToken = 0;
-const unsupportedUsageCapabilities = new Set<string>();
+let unsupportedUsageCapabilities = new Set<string>();
 let inFlightUsageRequest: {
   id: number;
   scopeKey: string;
@@ -124,19 +131,21 @@ const requestUsageCapability = async <T>(
   request: () => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> => {
-  signal?.throwIfAborted();
+  assertNotAborted(signal);
   const key = `${scopeKey}::${capability}`;
-  if (unsupportedUsageCapabilities.has(key)) {
+  // A late response must only affect the login that issued the request.
+  const unsupported = unsupportedUsageCapabilities;
+  if (unsupported.has(key)) {
     throw createUnsupportedCapabilityError();
   }
   try {
     const response = await request();
-    signal?.throwIfAborted();
+    assertNotAborted(signal);
     return response;
   } catch (error: unknown) {
-    signal?.throwIfAborted();
+    assertNotAborted(signal);
     if (isNotFoundError(error)) {
-      unsupportedUsageCapabilities.add(key);
+      unsupported.add(key);
       throw createUnsupportedCapabilityError();
     }
     throw error;
@@ -217,9 +226,11 @@ const normalizeTokenNumber = (value: unknown): number => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
-export const normalizeUsageDetail = (detail: unknown, index: number): UsageDetail => {
+export const normalizeUsageDetail = (detail: unknown, _index: number): UsageDetail => {
   const record = isRecord(detail) ? detail : {};
   const tokensRecord = isRecord(record.tokens) ? record.tokens : {};
+  const total = tokensRecord.total_tokens;
+  const totalTokens = typeof total === 'string' && total.trim() ? Number(total) : total;
   const sourceFilterValue =
     typeof record.source === 'string'
       ? record.source.trim()
@@ -283,13 +294,16 @@ export const normalizeUsageDetail = (detail: unknown, index: number): UsageDetai
       cache_creation_tokens: normalizeTokenNumber(
         tokensRecord.cache_creation_tokens ?? tokensRecord.cacheCreationTokens
       ),
-      total_tokens: normalizeTokenNumber(tokensRecord.total_tokens),
+      ...(typeof totalTokens === 'number' && Number.isSafeInteger(totalTokens) && totalTokens >= 0
+        ? { total_tokens: totalTokens }
+        : {}),
     },
     failed,
     ...normalizeExecution(record),
+    ...normalizeEvidence(record),
     __sourceFilterValue: sourceFilterValue || undefined,
     __modelName: modelName || undefined,
-    __timestampMs: Number.isNaN(timestampMs) ? index : timestampMs,
+    __timestampMs: Number.isNaN(timestampMs) ? 0 : timestampMs,
     __endpoint: route.request_path ? [route.request_method, route.request_path].filter(Boolean).join(' ') : endpoint,
     __endpointMethod: route.request_method,
     __endpointPath: route.request_path,
@@ -298,19 +312,23 @@ export const normalizeUsageDetail = (detail: unknown, index: number): UsageDetai
 
 const buildDetailsPage = (
   response: UsageDetailsResponse,
-  details: UsageDetail[]
+  details: UsageDetail[],
+  requestedOffset = 0
 ): UsageDetailsPage => ({
   ...(typeof response.snapshot === 'string' && /^\d{1,20}\.\d{1,20}\.\d{1,20}$/.test(response.snapshot)
     ? { snapshot: response.snapshot } : {}),
+  ...(response.attempt_auth_labels && typeof response.attempt_auth_labels === 'object'
+    ? { attemptAuthLabels: response.attempt_auth_labels } : {}),
+  ...(response.execution_filters_supported === true ? { executionFiltersSupported: true } : {}),
   ...(response.request_path_supported === true ? { requestPathSupported: true } : {}),
   details,
-  offset: Math.max(toNumber(response.offset), 0),
+  offset: Math.max(toNumber(response.offset ?? requestedOffset), 0),
   limit: Math.max(toNumber(response.limit), details.length),
   nextOffset:
     response.next_offset === null || response.next_offset === undefined
       ? null
       : Math.max(toNumber(response.next_offset), 0),
-  hasMore: response.has_more === true,
+  hasMore: typeof response.has_more === 'boolean' ? response.has_more : undefined,
   totalMatched:
     (response.total ?? response.total_matched) === undefined ||
     (response.total ?? response.total_matched) === null
@@ -520,11 +538,30 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
         : Array.isArray(response.details)
           ? response.details
           : [];
-      const details = detailsRaw.map((detail, index) => normalizeUsageDetail(detail, index));
-      const page = buildDetailsPage(response, details);
-
+      // An older server may silently ignore both the session header and execution filter.
+      const verified =
+        (response.execution_filters_supported === true || !requiresExecutionFilters(query)) &&
+        (response.request_path_supported === true || !query.request_path);
+      const page = verified
+        ? buildDetailsPage(response, detailsRaw.map(normalizeUsageDetail), query.offset)
+        : buildDetailsPage(
+            {
+              request_path_supported: response.request_path_supported,
+              execution_filters_supported: response.execution_filters_supported,
+            },
+            [],
+            query.offset
+          );
       const nextPage =
-        previous && !scopeChanged ? { ...page, details: [...previous, ...details] } : page;
+        verified && previous && !scopeChanged
+          ? {
+              ...page,
+              ...(options.appendTo?.attemptAuthLabels
+                ? { attemptAuthLabels: { ...options.appendTo.attemptAuthLabels, ...page.attemptAuthLabels } }
+                : {}),
+              details: [...previous, ...page.details],
+            }
+          : page;
 
       if (requestId !== detailsRequestToken) return nextPage;
 
@@ -662,6 +699,7 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
   },
 
   clearUsageStats: () => {
+    unsupportedUsageCapabilities = new Set();
     usageRequestToken += 1;
     detailsRequestToken += 1;
     authsRequestToken += 1;

@@ -1,0 +1,373 @@
+import { render, screen, within, fireEvent, waitFor, act } from '@testing-library/react';
+import { beforeEach, afterEach, expect, test, vi } from 'vitest';
+import i18n from '@/i18n';
+import { usageApi } from '@/services/api/usage';
+import { normalizeUsageDetail, useUsageStatsStore } from '@/stores/useUsageStatsStore';
+import { useConfigStore } from '@/stores/useConfigStore';
+import { copyToClipboard } from '@/utils/clipboard';
+import { downloadBlob } from '@/utils/download';
+import { tierFields, normalizeEvidence } from '@/utils/usage/execution';
+import { RequestEventsDetailsCard } from './RequestHistory';
+import {
+  allColumns,
+  groups,
+  commonColumns,
+  compactColumns,
+  columnLabel,
+  visibleColumns,
+} from './columns';
+import type { RequestEventsDetailsCardProps } from './rows';
+
+vi.mock('@/utils/clipboard', () => ({ copyToClipboard: vi.fn().mockResolvedValue(true) }));
+vi.mock('@/utils/download', () => ({ downloadBlob: vi.fn() }));
+const props: RequestEventsDetailsCardProps = {
+  active: true,
+  loading: false,
+  range: {},
+  availabilityStatus: 'ready',
+  geminiKeys: [],
+  interactionsKeys: [],
+  claudeConfigs: [],
+  codexConfigs: [],
+  vertexConfigs: [],
+  openaiProviders: [],
+  authSummaries: [],
+  availableModels: [],
+  availableSources: [],
+};
+const localId = '84f99a2a-fdf7-49ca-b359-009ec670f113';
+const first = '123456789abcdef0',
+  last = 'fedcba0987654321';
+const masked = 'sha256:' + 'a'.repeat(32);
+const base = {
+  timestamp: '2026-12-14T00:00:00Z',
+  model: 'astra',
+  auth_index: last,
+  session_id: masked,
+  request_id: localId,
+  request_service_tier: 'default',
+  effective_service_tier: 'priority',
+  service_tier_source: 'priority',
+  response_service_tier: 'priority',
+  execution: {
+    client_effort: 'low',
+    client_update: 'high',
+    outbound_effort: 'low',
+    outbound_update: 'high',
+    effort_source: 'update',
+    response_effort: 'low',
+    attempts: 1,
+    status: 'completed',
+  },
+  tokens: { input_tokens: 10, cached_tokens: 7, output_tokens: 4, reasoning_tokens: 1 },
+};
+const paged = (items: unknown[]) => ({
+  items,
+  execution_filters_supported: true,
+  request_path_supported: true,
+  total: items.length,
+});
+const columns = (fields: string[]) =>
+  useConfigStore.setState({
+    config: {
+      raw: {
+        'usage-correlation-id-mode': 'masked',
+        'config-fields-supported': true,
+        'usage-detail-columns-supported': true,
+        'management-ui': { 'usage-detail-columns': fields },
+      },
+    },
+  });
+const body = () => within(screen.getByRole('table'));
+const open = async () => {
+  fireEvent.click(body().getAllByText('astra')[0]);
+  return within(await screen.findByRole('dialog'));
+};
+const fileContents = () =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = reject;
+    const calls = vi.mocked(downloadBlob).mock.calls;
+    reader.readAsText(calls[calls.length - 1][0].blob);
+  });
+beforeEach(async () => {
+  await i18n.changeLanguage('zh-CN');
+  useUsageStatsStore.getState().clearUsageStats();
+  columns([]);
+  vi.spyOn(usageApi, 'getUsageFacets').mockResolvedValue({ items: [] });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
+
+test('keeps a single ordered set of column IDs, four independent tier columns and seven compact columns', () => {
+  const ids = groups.flatMap<string>(([, fields]) => [...fields]);
+  expect(new Set(ids)).toEqual(new Set(allColumns));
+  expect(new Set(ids).size).toBe(allColumns.length);
+  expect(new Set(allColumns).size).toBe(allColumns.length);
+  expect(compactColumns).toHaveLength(7);
+  expect(commonColumns.filter((c) => tierFields.some((k) => k === c))).toEqual([...tierFields]);
+  expect(
+    visibleColumns(['future_id', 'response_service_tier', 'model', 'model'], commonColumns)
+  ).toEqual(['model', 'response_service_tier']);
+  expect(visibleColumns(['future_id'], commonColumns)).toEqual(commonColumns);
+  for (const lang of ['en', 'zh-CN', 'zh-TW', 'ru']) {
+    for (const field of allColumns) {
+      const k = columnLabel(field);
+      expect(i18n.t(k, { lng: lang }), k + ' ' + lang).not.toBe(k);
+    }
+  }
+});
+
+test('distinguishes the baseline, update and previous turn and copies the complete stored ID', async () => {
+  const load = vi
+    .spyOn(usageApi, 'getUsageDetails')
+    .mockResolvedValue(paged([{ ...base, previous_effort: 'medium' }]));
+  const { rerender } = render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByRole('table');
+  expect(body().getByText('medium → high')).toBeTruthy();
+  expect(body().getByText('本轮切换')).toBeTruthy();
+  for (const key of tierFields)
+    expect(body().getByRole('columnheader', { name: i18n.t(columnLabel(key)) })).toBeTruthy();
+  expect(body().getByText('14')).toBeTruthy();
+  const dialog = await open();
+  expect(dialog.getByText(/上游回报的是顶层强度/)).toBeTruthy();
+  expect(dialog.getByText('已脱敏')).toBeTruthy();
+  expect(dialog.getByText(masked)).toBeTruthy();
+  expect(dialog.getByText(localId)).toBeTruthy();
+  expect(dialog.getByRole('link', { name: '记录方式' }).getAttribute('href')).toContain(
+    'config-usage-correlation-id-mode'
+  );
+  fireEvent.click(dialog.getByRole('button', { name: '复制CPA 日志请求 ID' }));
+  await waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith(localId));
+  rerender(
+    <RequestEventsDetailsCard
+      {...props}
+      authSummaries={[{ auth_index: last, label: 'Studio', name: 'codex:apikey:fixture' }]}
+    />
+  );
+  expect(body().getByText('Studio')).toBeTruthy();
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(load).toHaveBeenCalledOnce();
+});
+
+test('does not mistake request history replay for a switch and never guesses from the same session', async () => {
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      base,
+      { ...base, previous_effort: 'high' },
+      {
+        ...base,
+        execution: { effort_source: 'previous_response', outbound_effort: 'low' },
+        reasoning_effort: 'high',
+      },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByRole('table');
+  expect(body().getAllByText('会话更新')).toHaveLength(2);
+  expect(body().queryByText('本轮切换')).toBeNull();
+  expect(body().getByText('沿用前次会话更新')).toBeTruthy();
+});
+
+test('shows only requested columns without leaking their suppressed secondary metrics', async () => {
+  columns(['model', 'latency', 'attempts', 'credential_switches']);
+  const load = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      {
+        ...base,
+        response_model: 'hidden-model',
+        latency_ms: 123,
+        ttft_ms: 80,
+        execution: { attempts: 0, credential_switches: 0 },
+      },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByRole('table');
+  expect(body().queryByText('hidden-model')).toBeNull();
+  expect(body().queryByText(/首字/)).toBeNull();
+  expect(body().getAllByText('0')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: '切换列' }));
+  const chooser = within(screen.getByRole('dialog'));
+  expect(chooser.getAllByRole('checkbox')).toHaveLength(allColumns.length);
+  fireEvent.click(chooser.getByRole('checkbox', { name: '响应 Service Tier' }));
+  expect(body().getByText('priority')).toBeTruthy();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(body().queryByText('priority')).toBeNull();
+  expect(load).toHaveBeenCalledOnce();
+});
+
+test('renders a retry path and round trips only bounded protocol fields on each export', async () => {
+  const steps = [
+    {
+      number: 1,
+      outcome: 'failed',
+      duration_ms: 0,
+      status_code: 503,
+      auth_index: first,
+      error_code: 'server_error',
+      headers: { Authorization: 'fixture-auth' },
+      message: 'private payload',
+    },
+    { number: 9, outcome: 'success', duration_ms: 84, status_code: 200, auth_index: last },
+  ];
+  const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({
+    ...paged([
+      {
+        ...base,
+        upstream_request_id: 'upstream-id',
+        error_message: '=formula',
+        failure_stage: 'delivery',
+        credential_selected: false,
+        execution: { ...base.execution, attempts: 9, credential_switches: 1 },
+        attempt_details: steps,
+      },
+    ]),
+    attempt_auth_labels: { [first]: 'Studio A', [last]: 'Studio B' },
+  });
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByRole('table');
+  expect(body().getByText('重试 8 次')).toBeTruthy();
+  for (const [label, type] of [
+    ['导出 CSV', 'csv'],
+    ['导出 JSON', 'json'],
+  ]) {
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    const file = await fileContents();
+    expect(file).not.toMatch(/private payload|fixture-auth|attempt_auth_labels/);
+    if (type === 'json') {
+      const [row] = JSON.parse(file);
+      expect(row.attempt_details).toHaveLength(2);
+      expect(row.credential_selected).toBe(false);
+      expect(row.attempt_details[0]).toMatchObject({
+        duration_ms: 0,
+        status_code: 503,
+        error_code: 'server_error',
+      });
+    } else {
+      expect(file).toContain("'=formula");
+      expect(file).toContain('upstream-id');
+      for (const key of [
+        'attempt_details',
+        'failure_stage',
+        'credential_selected',
+        'error_message',
+      ])
+        expect(file.split('\n')[0]).toContain(key);
+    }
+  }
+  const dialog = await open();
+  expect(dialog.getByText('Studio A')).toBeTruthy();
+  expect(dialog.getByText('Studio B')).toBeTruthy();
+  expect(dialog.getByText('中间省略 7 次尝试')).toBeTruthy();
+  expect(dialog.getByText('server_error')).toBeTruthy();
+  expect(dialog.getByText('重试 8 次 · 换凭证 1 次')).toBeTruthy();
+  expect(read).toHaveBeenCalledOnce();
+});
+
+test('never keeps an oversized, disordered, unrelated, or arbitrary trace', () => {
+  const execution = { attempts: 2 };
+  for (const steps of [
+    new Array(17).fill({}),
+    [{ number: 2 }, { number: 1 }],
+    [{ number: 1 }, { number: 3 }],
+    [{ number: 1 }],
+    [null, 1],
+    [{ number: 1 }, { number: 1 }],
+  ]) {
+    expect(
+      normalizeEvidence({ execution, attempt_details: steps }).attempt_details
+    ).toBeUndefined();
+  }
+  const out = normalizeEvidence({
+    execution,
+    attempt_details: [
+      {
+        number: 1,
+        auth_index: 'a@example.invalid',
+        duration_ms: -8,
+        headers: {},
+        outcome: 'injected',
+        status_code: 701,
+      },
+      { number: 2, outcome: 'failed', error_code: '<html/>' },
+    ],
+  });
+  expect(out.attempt_details).toEqual([
+    { number: 1, outcome: 'unknown' },
+    { number: 2, outcome: 'failed' },
+  ]);
+  expect(
+    normalizeEvidence({ execution: { deadline_at: 253402300800, effort_source: 'future' } })
+  ).toEqual({});
+  expect(
+    normalizeUsageDetail({ tokens: { input_tokens: 10, output_tokens: 4 } }, 0).tokens
+  ).not.toHaveProperty('total_tokens');
+});
+
+test('persistent mode preserves a separate update level without claiming upstream confirmation', async () => {
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      {
+        ...base,
+        work_mode: 'persistent',
+        execution: {
+          outbound_effort: 'persistent',
+          outbound_update: 'high',
+          effort_source: 'top_level',
+        },
+      },
+      { ...base, execution: { deadline_at: 1800000123, deadline_reason: 'inherited' } },
+      {
+        ...base,
+        execution: {
+          response_persistent: true,
+          deadline_at: 1800000123,
+          deadline_reason: 'activated',
+        },
+      },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByRole('table');
+  expect(body().getByText('持续工作 · high')).toBeTruthy();
+  expect(body().getByText('仅见请求')).toBeTruthy();
+  expect(body().getByText('沿用前次截止时间')).toBeTruthy();
+  expect(body().getByText('上游已确认')).toBeTruthy();
+});
+
+test('a changed filter cannot reopen a request with the same visible cells from another session', async () => {
+  const read = vi
+    .spyOn(usageApi, 'getUsageDetails')
+    .mockResolvedValueOnce(paged([{ ...base, request_id: '' }]))
+    .mockResolvedValueOnce(paged([{ ...base, request_id: '', session_id: 'another' }]));
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByRole('table');
+  await open();
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '已重试' }));
+  });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(read.mock.calls[1][0]?.execution_filter).toEqual('retried');
+});
+
+test('retains previous page on a shrinking legacy list with an empty tail', async () => {
+  const load = vi
+    .spyOn(usageApi, 'getUsageDetails')
+    .mockResolvedValueOnce({
+      items: Array.from({ length: 200 }, () => base),
+      total: 208,
+      next_offset: 200,
+    })
+    .mockResolvedValueOnce({ items: [], total: 38 })
+    .mockResolvedValueOnce(paged([base]));
+  render(<RequestEventsDetailsCard {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: '下一页' }));
+  await waitFor(() => expect(screen.queryByRole('table')).toBeNull());
+  fireEvent.click(await screen.findByRole('button', { name: '上一页' }));
+  await screen.findByRole('table');
+  expect(load.mock.calls.map(([q]) => q?.offset)).toEqual([0, 200, 0]);
+});
