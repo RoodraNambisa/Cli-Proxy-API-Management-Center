@@ -1,3 +1,7 @@
+import { systemConnectionKey } from '@/features/system/useSystemSession';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { useStartupStatusStore } from '@/stores/useStartupStatusStore';
+import { managementRestriction } from '@/services/api/managementAccess';
 import { apiKeysApi } from '@/services/api/apiKeys';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { captureModelConnection, useModelsStore } from '@/stores/useModelsStore';
@@ -19,8 +23,29 @@ export const modelVisibility = {
 export type ModelScope = keyof typeof modelVisibility;
 
 export interface ModelOverview {
-  scope: ModelScope;
+  scope?: ModelScope;
+  restriction?: string;
   models: ModelInfo[] | null;
+}
+
+// The management model registry is only complete after startup. Reuse the
+// existing status subscription instead of starting a second poller.
+export function useAwaitingModels() {
+  const key = useAuthStore(systemConnectionKey);
+  return useStartupStatusStore(
+    (state) => state.connectionKey === key && state.snapshot?.status === 'initializing'
+  );
+}
+
+// A missing endpoint may have a legacy alternative. An access decision is final.
+export function throwIfAccessDenied(error: unknown) {
+  const status = (error as { status?: number } | null)?.status;
+  if (status === 401 || status === 403) throw error;
+}
+
+export function overviewError(error: unknown): ModelOverview | null {
+  const restriction = managementRestriction(error);
+  return restriction ? { models: null, restriction } : null;
 }
 
 function firstApiKey(keys: unknown[]) {
@@ -51,15 +76,22 @@ export async function readModelOverview(
   if (signal.aborted || !current()) return null;
   const store = useModelsStore.getState();
   if (config.raw?.['available-models-supported'] === true) {
-    const models = await store.fetchAvailableModels(force, signal).catch(() => null);
+    const models = await store.fetchAvailableModels(force, signal).catch((error: unknown) => {
+      throwIfAccessDenied(error);
+      return null;
+    });
     return { scope: 'global', models };
   }
 
   // Some legacy deployments expose a public model list without a key-list endpoint.
+  const missingKeys = (error: unknown) => {
+    throwIfAccessDenied(error);
+    return [];
+  };
   const key = dashboardKeys
-    ? firstApiKey(await dashboardKeys.catch(() => []))
+    ? firstApiKey(await dashboardKeys.catch(missingKeys))
     : (firstApiKey(config.apiKeys ?? []) ??
-      firstApiKey(await apiKeysApi.list(signal).catch(() => [])));
+      firstApiKey(await apiKeysApi.list(signal).catch(missingKeys)));
   if (signal.aborted || !current()) return null;
   const models = await store.fetchModels(apiBase, key, force, signal).catch(() => null);
   return { scope: key ? 'firstKey' : 'anonymous', models };

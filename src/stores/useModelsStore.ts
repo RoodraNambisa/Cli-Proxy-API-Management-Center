@@ -111,7 +111,9 @@ export const useModelsStore = create<ModelsState>((set, get) => {
         set({
           models: list,
           loading: false,
-          cache: { data: list, timestamp: Date.now(), apiBase },
+          // In-flight readers may share an empty answer. The next visit
+          // should see newly enabled credentials immediately.
+          cache: list.length ? { data: list, timestamp: Date.now(), apiBase } : null,
         });
         return list;
       } catch (error) {

@@ -32,9 +32,24 @@ test('shares the active directory request but lets each reader cancel independen
   expect(read).toHaveBeenCalledOnce();
 });
 
+test('re-reads an empty directory on a new visit and reuses the populated list', async () => {
+  const read = vi
+    .spyOn(modelsApi, 'fetchAvailableModels')
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([{ name: 'newly-enabled' }]);
+  await expect(store.fetchAvailableModels()).resolves.toEqual([]);
+  expect(useModelsStore.getState().cache).toBeNull();
+  for (let i = 0; i < 2; i++) {
+    await expect(store.fetchAvailableModels()).resolves.toEqual([{ name: 'newly-enabled' }]);
+  }
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
 test('never reuses cached models across management, public, key or connection boundaries', async () => {
   const time = vi.spyOn(Date, 'now').mockReturnValue(1000);
-  const directory = vi.spyOn(modelsApi, 'fetchAvailableModels').mockResolvedValue([]);
+  const directory = vi
+    .spyOn(modelsApi, 'fetchAvailableModels')
+    .mockResolvedValue([{ name: 'catalog' }]);
   const legacy = vi.spyOn(modelsApi, 'fetchModels').mockResolvedValue([{ name: 'one' }]);
   await store.fetchAvailableModels();
   await store.fetchAvailableModels();
@@ -47,7 +62,7 @@ test('never reuses cached models across management, public, key or connection bo
   await store.fetchModels(base, 'other');
   expect(legacy).toHaveBeenCalledTimes(3);
   expect(JSON.stringify(useModelsStore.getState())).not.toContain('other');
-  await expect(store.fetchAvailableModels()).resolves.toEqual([]);
+  await expect(store.fetchAvailableModels()).resolves.toEqual([{ name: 'catalog' }]);
   useAuthStore.setState({ managementAccessPath: '/next' });
   await store.fetchAvailableModels();
   useAuthStore.setState({ connectionGeneration: 2 });

@@ -197,7 +197,7 @@ export function DashboardPage() {
         </nav>
       </header>
 
-      {connected && (failed.length > 0 || stats?.attention || globalEmpty) ? (
+      {connected && (stats?.restriction || failed.length > 0 || stats?.attention || globalEmpty) ? (
         <div className={styles.issues} role="status">
           {Boolean(stats?.attention) && (
             <Link to={AUTH_FILE_PATH}>
@@ -211,12 +211,16 @@ export function DashboardPage() {
               <IconChevronRight size={16} />
             </Link>
           )}
-          {failed.length > 0 && (
-            <span>
-              {t('console_overview.unavailable', {
-                sections: failed.join(i18n.language?.startsWith('zh') ? '、' : ', '),
-              })}
-            </span>
+          {stats?.restriction ? (
+            <span>{stats.restriction}</span>
+          ) : (
+            failed.length > 0 && (
+              <span>
+                {t('console_overview.unavailable', {
+                  sections: failed.join(i18n.language?.startsWith('zh') ? '、' : ', '),
+                })}
+              </span>
+            )
           )}
         </div>
       ) : null}

@@ -1,7 +1,15 @@
 import { assertNotAborted } from '@/services/api/requestSignal';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
-import { readModelOverview, readOverviewConfig, type ModelScope } from '@/features/models/overview';
+import { managementRestriction } from '@/services/api/managementAccess';
+import {
+  readModelOverview,
+  readOverviewConfig,
+  useAwaitingModels,
+  overviewError,
+  throwIfAccessDenied,
+  type ModelScope,
+} from '@/features/models/overview';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { apiKeysApi, authFilesApi, providersApi } from '@/services/api';
 import { useAuthStore } from '@/stores';
@@ -30,6 +38,7 @@ interface DashboardStats {
   apiKeys: number | null;
   authFiles: number | null;
   attention: number;
+  restriction?: string;
   models?: number | null;
   modelScope?: ModelScope;
   providers: Record<string, number | null>;
@@ -43,25 +52,34 @@ export function useDashboardStats() {
   const managementKey = useAuthStore((state) => state.managementKey);
   const generation = useAuthStore((state) => state.connectionGeneration);
   const connected = useAuthStore((state) => state.connectionStatus === 'connected');
+  const starting = useAwaitingModels();
   const [stats, setStats] = useState<DashboardStats>();
   const [refreshing, setRefreshing] = useState(false);
   const pending = useRef<AbortController | null>(null);
 
   const load = useCallback(
     async (force = false, refreshingConfig?: Promise<Config>) => {
-      if (!connected || !current || !apiBase) return;
+      if (!connected || !current || !apiBase || starting) {
+        void refreshingConfig?.catch(() => undefined);
+        return;
+      }
       pending.current?.abort();
       const controller = new AbortController();
       pending.current = controller;
       const { signal } = controller;
       setStats((previous) =>
-        force && previous ? { ...previous, models: undefined, modelScope: undefined } : undefined
+        force && previous
+          ? { ...previous, models: undefined, modelScope: undefined, restriction: undefined }
+          : undefined
       );
       setRefreshing(true);
 
       // Older servers can omit individual lists.
       const configRead = refreshingConfig ?? readOverviewConfig();
-      const config = configRead.catch(() => null);
+      const config = configRead.catch((error: unknown) => {
+        throwIfAccessDenied(error);
+        return null;
+      });
       const fromConfig = async (
         pick: (value: Config) => unknown[] | undefined,
         fallback: (signal?: AbortSignal) => Promise<unknown[]>,
@@ -77,8 +95,8 @@ export function useDashboardStats() {
         return fallback(signal);
       };
       const keys = fromConfig((data) => data.apiKeys, apiKeysApi.list, 'api-keys');
-      const models = readModelOverview(configRead, force, signal, keys).catch(() => null);
-      const [keysResult, filesResult, gemini, codex, claude, openai] = await Promise.allSettled([
+      const models = readModelOverview(configRead, force, signal, keys).catch(overviewError);
+      const results = await Promise.allSettled([
         keys,
         authFilesApi.list(undefined, signal),
         fromConfig((data) => data.geminiApiKeys, providersApi.getGeminiKeys, 'gemini-api-key'),
@@ -91,8 +109,13 @@ export function useDashboardStats() {
         ),
       ]);
       if (signal.aborted) return;
+      const [keysResult, filesResult, gemini, codex, claude, openai] = results;
+      const restriction = results
+        .map((r) => (r.status === 'rejected' ? managementRestriction(r.reason) : undefined))
+        .find(Boolean);
       const files = filesResult.status === 'fulfilled' ? filesResult.value.files : null;
       const snapshot: DashboardStats = {
+        restriction,
         apiKeys: count(keysResult),
         authFiles: files?.length ?? null,
         attention: files?.filter(needsAttention).length ?? 0,
@@ -111,10 +134,11 @@ export function useDashboardStats() {
         ...snapshot,
         models: overview?.models?.length ?? null,
         modelScope: overview?.scope,
+        restriction: overview?.restriction ?? restriction,
       });
       setRefreshing(false);
     },
-    [apiBase, connected, current]
+    [apiBase, connected, current, starting]
   );
 
   useEffect(() => {
@@ -130,5 +154,9 @@ export function useDashboardStats() {
 
   const refresh = useCallback((configRead?: Promise<Config>) => load(true, configRead), [load]);
   useHeaderRefresh(refresh, current);
-  return { stats: connected ? stats : undefined, refreshing: connected && refreshing, refresh };
+  return {
+    stats: connected && !starting ? stats : undefined,
+    refreshing: connected && (starting || refreshing),
+    refresh,
+  };
 }

@@ -8,10 +8,14 @@ import { useAuthStore, useConfigStore, useModelsStore } from '@/stores';
 import { apiClient } from '@/services/api/client';
 import { modelsApi } from '@/services/api/models';
 import { DashboardPage } from './DashboardPage';
+import { systemConnectionKey } from '@/features/system/useSystemSession';
+import { normalizeStartupStatus } from '@/services/api/historyStorage';
+import { useStartupStatusStore } from '@/stores/useStartupStatusStore';
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   useModelsStore.getState().clearCache();
+  useStartupStatusStore.getState().reset();
   useAuthStore.setState({
     connectionStatus: 'connected',
     apiBase: 'http://fixture.test',
@@ -319,4 +323,75 @@ test('fails closed on an invalid directory and on a failed config refresh', asyn
   expect(screen.queryByText(i18n.t('console_overview.no_models'))).toBeNull();
   expect(read).toHaveBeenCalledOnce();
   expect(useModelsStore.getState().fetchModels).not.toHaveBeenCalled();
+});
+
+test('waits for startup and reads the completed directory as soon as the server is ready', async () => {
+  useConfigStore.setState({ config: supported });
+  useStartupStatusStore.setState({
+    connectionKey: systemConnectionKey(useAuthStore.getState()),
+    snapshot: normalizeStartupStatus({
+      status: 'initializing',
+      phase: 'auth_loading',
+      ready: false,
+    }),
+  });
+  const read = vi
+    .spyOn(apiClient, 'get')
+    .mockResolvedValue({ object: 'list', data: [{ id: 'model' }] });
+  mount();
+  await act(async () => {});
+  expect(read).not.toHaveBeenCalled();
+  expect(authFilesApi.list).not.toHaveBeenCalled();
+  act(() =>
+    useStartupStatusStore.setState({
+      snapshot: normalizeStartupStatus({ status: 'ready', phase: 'ready', ready: true }),
+    })
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole('link', { name: /Available Models/i }).querySelector('strong')?.textContent
+    ).toBe('1')
+  );
+  expect(read).toHaveBeenCalledOnce();
+  expect(authFilesApi.list).toHaveBeenCalledOnce();
+});
+
+test('keeps the management restriction visible and skips legacy fallbacks after a denied refresh', async () => {
+  useConfigStore.setState({
+    config: {
+      ...supported,
+      geminiApiKeys: [],
+      codexApiKeys: [],
+      claudeApiKeys: [],
+      openaiCompatibility: [],
+    },
+  });
+  const read = vi
+    .spyOn(apiClient, 'get')
+    .mockResolvedValue({ object: 'list', data: [{ id: 'model' }] });
+  mount();
+  await waitFor(() =>
+    expect(
+      screen.getByRole('link', { name: /Available Models/i }).querySelector('strong')?.textContent
+    ).toBe('1')
+  );
+  vi.mocked(useConfigStore.getState().fetchConfig).mockRejectedValueOnce(
+    Object.assign(new Error('Try again after 13:47:51.'), {
+      code: 'management_ip_banned',
+      status: 403,
+    })
+  );
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('common.refresh') }));
+  expect(await screen.findByText('Try again after 13:47:51.')).toBeTruthy();
+  expect(read).toHaveBeenCalledOnce();
+  expect(apiKeysApi.list).not.toHaveBeenCalled();
+  for (const fallback of [
+    providersApi.getCodexConfigs,
+    providersApi.getGeminiKeys,
+    providersApi.getClaudeConfigs,
+    providersApi.getOpenAIProviders,
+  ]) {
+    expect(fallback).not.toHaveBeenCalled();
+  }
+  expect(screen.queryByText(i18n.t('console_overview.no_models'))).toBeNull();
 });

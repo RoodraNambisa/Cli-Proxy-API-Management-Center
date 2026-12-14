@@ -5,6 +5,8 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import {
   modelVisibility,
+  useAwaitingModels,
+  overviewError,
   readModelOverview,
   readOverviewConfig,
   type ModelOverview,
@@ -65,11 +67,12 @@ export function ModelsPanel({
   }, [locate]);
   const pending = useRef<AbortController | null>(null);
   const [snapshot, setSnapshot] = useState<ModelOverview | null>();
-  const overview = connected ? snapshot : undefined;
+  const starting = useAwaitingModels();
+  const overview = connected && !starting ? snapshot : undefined;
   const models = overview?.models;
   const loading = connected && overview === undefined;
   const error = connected && !loading && !models;
-  const visibility = overview && modelVisibility[overview.scope];
+  const visibility = overview?.scope && modelVisibility[overview.scope];
   const otherLabel = t('system_workspace.other_models');
   const groupedModels = useMemo(
     () => classifyModels(models ?? [], { otherLabel }),
@@ -83,17 +86,18 @@ export function ModelsPanel({
   };
   const load = useCallback(
     async (force = false) => {
-      if (!active || !connected || !current() || !useAuthStore.getState().apiBase) return;
+      if (starting || !active || !connected || !current() || !useAuthStore.getState().apiBase)
+        return;
       pending.current?.abort();
       const controller = new AbortController();
       pending.current = controller;
       setSnapshot(undefined);
       const result = await readModelOverview(readOverviewConfig(), force, controller.signal).catch(
-        () => null
+        overviewError
       );
       if (!controller.signal.aborted && current()) setSnapshot(result);
     },
-    [active, connected, current]
+    [active, connected, current, starting]
   );
   useEffect(() => {
     let cancelled = false;
@@ -113,7 +117,7 @@ export function ModelsPanel({
     : loading
       ? t('system_info.models_loading')
       : !models || !visibility
-        ? t('system_info.models_error')
+        ? overview?.restriction || t('system_info.models_error')
         : models.length
           ? t('system_info.models_count', { count: models.length })
           : t(visibility.empty);
@@ -136,7 +140,7 @@ export function ModelsPanel({
           variant="secondary"
           size="sm"
           onClick={refresh}
-          disabled={!connected}
+          disabled={!connected || starting}
           loading={loading}
         >
           {t('common.refresh')}
@@ -152,7 +156,7 @@ export function ModelsPanel({
           )}
         </p>
       )}
-      {error && (
+      {error && !overview?.restriction && (
         <div role="alert" className="error-box">
           {t('system_info.models_error')}
         </div>

@@ -170,3 +170,16 @@ test('does not send a key if the server identity changed while waiting for the k
   expect(axios.get).not.toHaveBeenCalled();
   expect(apiClient.get).not.toHaveBeenCalled();
 });
+
+test('shows the time from a denied directory read without attempting a client query', async () => {
+  vi.mocked(apiClient.get).mockRejectedValueOnce(
+    Object.assign(new Error('Blocked until 13:48:00.'), {
+      status: 403,
+      code: 'management_ip_banned',
+    })
+  );
+  render(<ModelsPanel connected />);
+  expect(await screen.findByText('Blocked until 13:48:00.')).toBeTruthy();
+  expect(axios.get).not.toHaveBeenCalled();
+  expect(apiKeysApi.list).not.toHaveBeenCalled();
+});
