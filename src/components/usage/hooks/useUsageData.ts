@@ -1,3 +1,4 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import {
   useCallback,
   useEffect,
@@ -356,16 +357,16 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
       isEmpty: (value: T) => boolean,
       signal?: AbortSignal
     ): Promise<UsageResource<T>> => {
-      signal?.throwIfAborted();
+      assertNotAborted(signal);
       if (unsupportedCapabilitiesRef.current.has(capability)) {
         return terminalResource('unsupported');
       }
       try {
         const data = await request();
-        signal?.throwIfAborted();
+        assertNotAborted(signal);
         return resourceStatusForData(data, isEmpty);
       } catch (error: unknown) {
-        signal?.throwIfAborted();
+        assertNotAborted(signal);
         if (isAbortError(error)) throw error;
         if (errorStatus(error) === 404) {
           unsupportedCapabilitiesRef.current.add(capability);

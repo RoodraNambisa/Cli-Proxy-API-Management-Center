@@ -125,7 +125,14 @@ export interface UsageSummaryQuery extends UsageRangeQuery {
   include_sources?: boolean;
 }
 
+export type UsageExecutionFilter =
+  | 'all' | 'persistent' | 'updates' | 'switched' | 'issues' | 'changed' | 'retried'
+  | 'echoed' | 'unreported' | 'compatibility';
+
 export interface UsageDetailsQuery extends UsageRangeQuery {
+  execution_filter?: UsageExecutionFilter;
+  /** Sent only in the usage session header, never in query parameters. */
+  session_id?: string;
   snapshot?: string;
   image_aggregation_role?: 'delivery' | 'attempt' | 'all';
   image_aggregation_batch?: string;
@@ -144,6 +151,8 @@ export interface UsageDetailsQuery extends UsageRangeQuery {
 }
 
 export interface UsageDetailsResponse {
+  attempt_auth_labels?: Record<string,string>;
+  execution_filters_supported?: boolean;
   snapshot?: string;
   request_path_supported?: boolean;
   items?: unknown[];

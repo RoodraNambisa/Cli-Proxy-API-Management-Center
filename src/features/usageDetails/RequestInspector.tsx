@@ -1,0 +1,479 @@
+import { memo, useEffect, useRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Modal } from '@/components/ui/Modal';
+import { IconChevronDown, IconChevronUp, IconX, IconCheck } from '@/components/ui/icons';
+import { formatDurationMs } from '@/utils/usage';
+import { mediaRows, formatExecutionValue, tierFields } from '@/utils/usage/execution';
+import type { RequestEventRow } from './rows';
+import { Correlation } from './Correlation';
+import { AttemptHistory } from './AttemptHistory';
+import { columnLabel } from './columns';
+import {
+  formatDateTime,
+  formatEffort,
+  proof,
+  problem,
+  retryCounts,
+  shown,
+  summary,
+  transportName,
+  completedStatus,
+  outcomeTone,
+} from './presentation';
+import styles from './Inspector.module.scss';
+
+interface Props {
+  row: RequestEventRow;
+  position: number;
+  count: number;
+  onClose: () => void;
+  onMove: (by: number) => void;
+  inline: boolean;
+  onSession?: (id: string) => void;
+  session?: string;
+  onDiagnostics: () => void;
+}
+const available = (value: ReactNode) =>
+  value !== undefined && value !== null && value !== '' && value !== false;
+function Pairs({ values }: { values: [string, ReactNode][] }) {
+  const visible = values.filter(([, v]) => available(v));
+  if (!visible.length) return null;
+  return (
+    <dl className={styles.pairs}>
+      {visible.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+function Step({ label, value, sub }: { label: string; value?: string; sub?: string }) {
+  return (
+    <div className={styles.step}>
+      <dt>{label}</dt>
+      <dd>
+        <b>{value || '—'}</b>
+        {sub && <small>{sub}</small>}
+      </dd>
+    </div>
+  );
+}
+
+function Reasoning({ row: r }: { row: RequestEventRow }) {
+  const { t, i18n } = useTranslation();
+  const e = r.evidence,
+    x = r.execution;
+  const evidence = proof(r);
+  const display = summary(r, t);
+  const hint =
+    e?.effort_source === 'previous_response'
+      ? 'continued_hint'
+      : e?.outbound_update &&
+          e.response_effort &&
+          e.response_effort === e.outbound_effort &&
+          e.outbound_effort !== e.outbound_update
+        ? 'echo_hint'
+        : e?.transform === 'compatibility' && e.client_update && !e.outbound_update
+          ? 'folded_hint'
+          : null;
+  const recorded =
+    e &&
+    (e.client_effort ||
+      e.client_update ||
+      e.outbound_effort ||
+      e.outbound_update ||
+      e.response_effort ||
+      e.effort_source ||
+      e.response_persistent ||
+      e.deadline_at ||
+      e.renewal_requested);
+  if (!recorded && !x.reasoning_effort && !x.work_mode && !evidence && !r.previousEffort)
+    return null;
+  const explain = (base?: string, update?: string) => {
+    if (!update) return undefined;
+    return base
+      ? t('detail_desk.update_from_base', { base: formatEffort(base, t) })
+      : t('detail_desk.origin_update');
+  };
+  const report = e?.response_persistent || (e?.deadline_at && e?.deadline_reason !== 'inherited');
+  const level = (value?: string) => formatEffort(value, t);
+  const infer = display.title !== '—' ? display.title : undefined;
+  return (
+    <section>
+      <h4>
+        {t('detail_desk.reasoning')}
+        {infer && <b>{infer}</b>}
+      </h4>
+      {recorded && (
+        <dl className={styles.steps}>
+          <Step
+            label={t('detail_desk.client')}
+            value={level(e.client_update || e.client_effort)}
+            sub={explain(e.client_effort, e.client_update)}
+          />
+          <Step
+            label={t('detail_desk.outbound')}
+            value={level(e.outbound_update || e.outbound_effort)}
+            sub={explain(e.outbound_effort, e.outbound_update)}
+          />
+          <Step
+            label={t('detail_desk.reply')}
+            value={
+              report
+                ? t('usage_stats.persistent')
+                : e.response_effort
+                  ? level(e.response_effort)
+                  : t('detail_desk.not_reported')
+            }
+            sub={
+              report
+                ? e.response_effort && e.response_effort !== 'persistent'
+                  ? level(e.response_effort)
+                  : undefined
+                : e.response_effort && e.response_effort !== 'persistent'
+                  ? t('detail_desk.base_value')
+                  : undefined
+            }
+          />
+        </dl>
+      )}
+      <Pairs
+        values={[
+          [
+            t(columnLabel('work_mode')),
+            x.work_mode && level(x.work_mode) !== infer && level(x.work_mode),
+          ],
+          [
+            t(columnLabel('reasoning_effort')),
+            x.reasoning_effort && level(x.reasoning_effort) !== infer && level(x.reasoning_effort),
+          ],
+          [t(columnLabel('previous_effort')), r.previousEffort && level(r.previousEffort)],
+          [
+            t(columnLabel('effort_source')),
+            e?.effort_source && t('detail_desk.origin_' + e.effort_source),
+          ],
+          [t(columnLabel('transform')), e?.transform && t('detail_desk.transform_' + e.transform)],
+          [
+            t(columnLabel('confirmation')),
+            evidence && (
+              <span className={styles.proof} data-proof={evidence}>
+                {report && evidence !== 'exceeded' && <IconCheck size={14} />}
+                {t('detail_desk.proof_' + evidence)}
+              </span>
+            ),
+          ],
+          [t('detail_desk.renewal'), e?.renewal_requested && t('common.yes')],
+          [
+            t(columnLabel('deadline_at')),
+            e?.deadline_at ? (
+              <time dateTime={new Date(e.deadline_at * 1000).toISOString()}>
+                {formatDateTime(e.deadline_at, i18n.language)}
+              </time>
+            ) : null,
+          ],
+        ]}
+      />
+      {hint && <p className={styles.note}>{t('detail_desk.' + hint)}</p>}
+    </section>
+  );
+}
+
+const TokenUsage = memo(function TokenUsage({ row: r }: { row: RequestEventRow }) {
+  const { t } = useTranslation();
+  const values = [
+    [t('detail_desk.uncached'), r.inputTokens - r.cachedTokens],
+    [t('detail_desk.cached'), r.cachedTokens],
+    [t('detail_desk.output'), r.outputTokens],
+  ] as const;
+  const eligible = r.cachedTokens <= r.inputTokens && r.inputTokens + r.outputTokens > 0;
+  const media = mediaRows.filter(([, a, b, c]) => [a, b, c].some((k) => r.media[k] !== undefined));
+  if (
+    !r.totalTokens &&
+    !media.length &&
+    !r.inputTokens &&
+    !r.outputTokens &&
+    !r.cachedTokens &&
+    !r.cacheCreationTokens &&
+    !r.reasoningTokens
+  )
+    return null;
+  return (
+    <section>
+      <h4>
+        {t('detail_desk.tokens')}
+        <b>{r.totalTokens ? shown(r.totalTokens) : null}</b>
+      </h4>
+      {eligible && (
+        <div className={styles.meter} aria-hidden="true">
+          {values.map(([label, n], i) => (
+            <i key={label} data-part={i} hidden={!n} style={{ flex: n }} />
+          ))}
+        </div>
+      )}
+      {eligible && (
+        <div className={styles.legend}>
+          {values.map(([label, n], i) =>
+            n > 0 ? (
+              <span key={label}>
+                <i data-part={i} />
+                {label} {shown(n)}
+              </span>
+            ) : null
+          )}
+        </div>
+      )}
+      <Pairs
+        values={[
+          [t(columnLabel('input_tokens')), r.inputTokens > 0 && shown(r.inputTokens)],
+          [
+            t(columnLabel('output_tokens')),
+            !eligible && r.outputTokens > 0 && shown(r.outputTokens),
+          ],
+          [
+            t(columnLabel('cached_tokens')),
+            !eligible && r.cachedTokens > 0 && shown(r.cachedTokens),
+          ],
+          [t(columnLabel('reasoning_tokens')), r.reasoningTokens > 0 && shown(r.reasoningTokens)],
+          [
+            t(columnLabel('cache_creation_tokens')),
+            r.cacheCreationTokens > 0 && shown(r.cacheCreationTokens),
+          ],
+        ]}
+      />
+      {!!media.length && (
+        <div className={styles.media}>
+          <table>
+            <caption>{t('usage_stats.modality_tokens')}</caption>
+            <thead>
+              <tr>
+                {['media_type', 'input_tokens', 'cached_tokens', 'output_tokens'].map((key) => (
+                  <th scope="col" key={key}>
+                    {t('usage_stats.' + key)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {media.map(([type, ...keys]) => (
+                <tr key={type}>
+                  <th scope="row">{t('usage_stats.media_' + type)}</th>
+                  {keys.map((key) => (
+                    <td key={key}>{r.media[key]?.toLocaleString() ?? '—'}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className={styles.note}>{t('usage_stats.modality_hint')}</p>
+        </div>
+      )}
+    </section>
+  );
+});
+function Body({ row: r, onSession, session, onDiagnostics }: Props) {
+  const { t } = useTranslation();
+  const x = r.execution,
+    e = r.evidence,
+    d = r.diagnostics;
+  const counts = r.attempts?.length ? undefined : retryCounts(r);
+  const problemText = problem(r, t);
+  const canGroup =
+    x.session_id &&
+    onSession &&
+    !/\p{Cc}/u.test(x.session_id) &&
+    new TextEncoder().encode(x.session_id).length <= 256;
+  return (
+    <>
+      <section>
+        <div className={styles.head}>
+          <b>{r.model}</b>
+          <span data-tone={outcomeTone(r)}>{completedStatus(r, t)}</span>
+        </div>
+        {x.response_model && x.response_model !== r.model && (
+          <div className={styles.responded}>
+            {t('usage_stats.response_model')} {x.response_model}
+          </div>
+        )}
+        <div className={styles.byline}>
+          <span>{[r.source, r.timestampLabel].filter(Boolean).join(' · ')}</span>
+          {canGroup && (
+            <button type="button" onClick={() => onSession?.(session ? '' : x.session_id!)}>
+              {t(session ? 'detail_desk.stop_session' : 'detail_desk.show_session')}
+            </button>
+          )}
+        </div>
+        {(problemText || d.image_aggregation || r.failed) && (
+          <div className={styles.problem}>
+            <span>{problemText}</span>
+            {(d.image_aggregation || r.failed) && (
+              <button type="button" onClick={onDiagnostics}>
+                {t(
+                  d.image_aggregation
+                    ? 'usage_stats.image_aggregation.title'
+                    : 'usage_stats.error_details.view'
+                )}
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+      <AttemptHistory row={r} />
+      <Reasoning row={r} />
+      {tierFields.some((key) => !!x[key]) && (
+        <section>
+          <h4>{t('detail_desk.group_tiers')}</h4>
+          <Pairs
+            values={tierFields.map((key) => [
+              t(columnLabel(key)),
+              x[key] && formatExecutionValue(key, x[key], t),
+            ])}
+          />
+        </section>
+      )}
+      <section>
+        <h4>
+          {t('detail_desk.execution')}
+          <b>{transportName(r.transport)}</b>
+        </h4>
+        <Pairs
+          values={[
+            [
+              t(columnLabel('request_path')),
+              [r.requestMethod, r.requestPath].filter(Boolean).join(' '),
+            ],
+            [t(columnLabel('auth_index')), r.authIndex !== '-' && r.authIndex],
+            [t(columnLabel('status')), e?.status && t('detail_desk.status_' + e.status)],
+            [t(columnLabel('status_code')), d.status_code],
+            [t('usage_stats.error_details.upstream_status'), d.upstream_status_code],
+            [
+              t(columnLabel('stream')),
+              r.stream === undefined
+                ? undefined
+                : t(
+                    r.stream
+                      ? 'usage_stats.response_streaming'
+                      : 'usage_stats.response_non_streaming'
+                  ),
+            ],
+            [
+              t(columnLabel('generate')),
+              r.generate === undefined
+                ? undefined
+                : t(
+                    r.generate
+                      ? 'usage_stats.generation_requested'
+                      : 'usage_stats.generation_not_requested'
+                  ),
+            ],
+            [t(columnLabel('attempts')), counts?.attempts],
+            [t(columnLabel('retries')), counts?.retries],
+            [t(columnLabel('credential_switches')), counts?.switches],
+            [t(columnLabel('latency')), r.latencyMs !== null && formatDurationMs(r.latencyMs)],
+            [t(columnLabel('ttft_ms')), r.ttftMs !== null && formatDurationMs(r.ttftMs)],
+            [
+              t(columnLabel('first_packet_ms')),
+              r.firstPacketMs !== null && formatDurationMs(r.firstPacketMs),
+            ],
+          ]}
+        />
+      </section>
+      <TokenUsage row={r} />
+      <Correlation row={r} />
+    </>
+  );
+}
+
+export function RequestInspector(props: Props) {
+  const { t } = useTranslation();
+  const { onClose, onMove, position, count, inline } = props;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const panel = ref.current;
+    if (panel?.parentElement) panel.parentElement.scrollTop = 0;
+  }, [inline, props.row.id]);
+  useEffect(() => {
+    const panel = ref.current;
+    const key = (ev: KeyboardEvent) => {
+      if (ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+      if (ev.target instanceof Element) {
+        const target = ev.target;
+        const dialog = target.closest('[role="dialog"]');
+        if (dialog && !dialog.contains(panel)) return;
+        if (
+          target.closest(
+            'input,textarea,select,[role="listbox"],[role="combobox"],[role="menu"],[contenteditable=true]'
+          )
+        )
+          return;
+        if (
+          inline &&
+          ev.key !== 'Escape' &&
+          !panel?.closest('[data-split]')?.contains(target) &&
+          target !== document.body
+        )
+          return;
+      }
+      if (inline && ev.key === 'Escape') {
+        if (document.querySelector('[role="listbox"],[role="menu"],[role="dialog"]')) return;
+        ev.preventDefault();
+        onClose();
+        return;
+      }
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        onMove(ev.key === 'ArrowDown' ? 1 : -1);
+      }
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [inline, onClose, onMove, position]);
+  const title = t('usage_stats.execution_details');
+  const header = (
+    <div className={styles.heading}>
+      <b>{title}</b>
+      <small>
+        {position + 1} / {count}
+      </small>
+      <button
+        type="button"
+        onClick={() => onMove(-1)}
+        aria-label={t('detail_desk.previous_row')}
+        disabled={position === 0}
+      >
+        <IconChevronUp size={16} />
+      </button>
+      <button
+        type="button"
+        onClick={() => onMove(1)}
+        aria-label={t('detail_desk.next_row')}
+        disabled={position === count - 1}
+      >
+        <IconChevronDown size={16} />
+      </button>
+      {inline && (
+        <button type="button" onClick={onClose} aria-label={t('common.close')}>
+          <IconX size={16} />
+        </button>
+      )}
+    </div>
+  );
+  const body = (
+    <div ref={ref} className={styles.body}>
+      <Body {...props} />
+    </div>
+  );
+  if (!inline)
+    return (
+      <Modal open className={styles.drawer} title={header} width={485} onClose={onClose}>
+        {body}
+      </Modal>
+    );
+  return (
+    <aside className={styles.inline} role="region" aria-label={title}>
+      {header}
+      <div className={styles.inside}>{body}</div>
+    </aside>
+  );
+}

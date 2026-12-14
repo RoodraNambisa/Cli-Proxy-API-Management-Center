@@ -1,0 +1,139 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiClient } from '@/services/api/client';
+import { usageApi } from '@/services/api/usage';
+import { useUsageStatsStore } from '@/stores/useUsageStatsStore';
+import { RequestEventsDetailsCard } from './RequestHistory';
+import type { RequestEventsDetailsCardProps } from './rows';
+
+vi.mock('react-i18next', async (original) => ({
+  ...(await original<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+}));
+
+const props: RequestEventsDetailsCardProps = {
+  active: true,
+  availabilityStatus: 'ready',
+  loading: false,
+  range: {},
+  availableModels: [],
+  availableSources: [],
+  authSummaries: [],
+  geminiKeys: [],
+  interactionsKeys: [],
+  claudeConfigs: [],
+  codexConfigs: [],
+  vertexConfigs: [],
+  openaiProviders: [],
+};
+const supported = {
+  execution_filters_supported: true,
+  items: [{ model: 'verified', session_id: '合成会话', execution: { attempts: 2 } }],
+};
+const unverified = { items: [{ model: 'unverified', session_id: 'unrelated' }] };
+const restored = { items: [{ model: 'restored' }] };
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const click = (name: string) => fireEvent.click(button(name));
+const flush = () => act(async () => {});
+
+beforeEach(() => {
+  useUsageStatsStore.getState().clearUsageStats();
+  vi.spyOn(usageApi, 'getUsageFacets').mockResolvedValue({ items: [] });
+});
+
+it('keeps oversized IDs from imported snapshots readable without offering an invalid filter', async () => {
+  const historic = '測'.repeat(86);
+  const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({
+    ...supported,
+    items: [{ model: 'import', session_id: historic }],
+  });
+  render(<RequestEventsDetailsCard {...props} />);
+  await flush();
+  click('usage_stats.execution_details');
+  expect(screen.getByText(historic)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'detail_desk.show_session' })).toBeNull();
+  expect(read).toHaveBeenCalledOnce();
+});
+
+describe('request filters after a capability downgrade', () => {
+  it('hides an unverified session, blocks retries, and reloads once without a session header', async () => {
+    const get = vi
+      .spyOn(apiClient, 'get')
+      .mockRejectedValue(new Error('unexpected read'))
+      .mockResolvedValueOnce(supported)
+      .mockResolvedValueOnce(unverified)
+      .mockResolvedValueOnce(restored);
+    const onRefresh = vi.fn();
+    const { rerender } = render(<RequestEventsDetailsCard {...props} onRefresh={onRefresh} />, {
+      wrapper: StrictMode,
+    });
+    await flush();
+    click('usage_stats.execution_details');
+    click('detail_desk.show_session');
+    await flush();
+    expect(get.mock.calls[1][1]?.headers?.['X-CPA-Usage-Session']).toBe('5ZCI5oiQ5Lya6K-d');
+    expect(get.mock.calls[1][1]?.params).not.toHaveProperty('session_id');
+    expect(screen.getByRole('alert').textContent).toBe('detail_desk.filters_unavailable');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByText('unverified')).toBeNull();
+    expect(button('usage_stats.export_json').disabled).toBe(true);
+    expect(button('usage_stats.export_csv').disabled).toBe(true);
+    expect(screen.getByText('detail_desk.this_session')).toBeTruthy();
+    click('usage_stats.refresh');
+    rerender(<RequestEventsDetailsCard {...props} active={false} />);
+    rerender(<RequestEventsDetailsCard {...props} range={{}} />);
+    await flush();
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(get).toHaveBeenCalledTimes(2);
+    click('detail_desk.stop_session');
+    await flush();
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(get.mock.calls[2][1]?.headers).toBeUndefined();
+    expect(screen.getByText('restored')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'detail_desk.quick' })).toBeNull();
+  });
+
+  it.each(['session', 'execution'])(
+    'can remove %s first without replaying the other filter',
+    async (first) => {
+      const read = vi
+        .spyOn(usageApi, 'getUsageDetails')
+        .mockRejectedValue(new Error('unexpected read'))
+        .mockResolvedValueOnce(supported)
+        .mockResolvedValueOnce(supported)
+        .mockResolvedValueOnce({ ...unverified, execution_filters_supported: false })
+        .mockResolvedValueOnce(restored);
+      render(<RequestEventsDetailsCard {...props} />, { wrapper: StrictMode });
+      await flush();
+      click('detail_desk.filter_retried');
+      await flush();
+      click('usage_stats.execution_details');
+      click('detail_desk.show_session');
+      await flush();
+      expect(read.mock.calls[2][0]).toMatchObject({
+        session_id: '合成会话',
+        execution_filter: 'retried',
+      });
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(button('detail_desk.filter_retried').getAttribute('aria-pressed')).toBe('true');
+      expect(screen.queryByText('detail_desk.filter_issues')).toBeNull();
+      const session = 'detail_desk.stop_session';
+      const execution = 'detail_desk.filter_all';
+      click(first === 'session' ? session : execution);
+      await flush();
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(screen.getByRole('alert').textContent).toBe('detail_desk.filters_unavailable');
+      expect(screen.queryByRole('table')).toBeNull();
+      click(first === 'session' ? execution : session);
+      await flush();
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(read.mock.calls[3][0]).not.toHaveProperty('session_id');
+      expect(read.mock.calls[3][0]).not.toHaveProperty('execution_filter');
+      expect(read.mock.calls[3][0]?.offset).toBe(0);
+      expect(screen.getByText('restored')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+    }
+  );
+});

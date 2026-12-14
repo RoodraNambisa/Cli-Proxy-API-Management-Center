@@ -1,4 +1,4 @@
-import { normalizeExecution, type UsageExecution, type UsageModalities } from './usage/execution';
+import { normalizeEvidence, normalizeExecution, type UsageExecution, type RequestEvidence, type UsageModalities } from './usage/execution';
 /**
  * 使用统计相关工具
  * 迁移自基线 modules/usage.js 的纯逻辑部分
@@ -59,7 +59,7 @@ export interface ModelPrice {
   cache: number;
 }
 
-export interface UsageDetail extends UsageResponseMetrics, UsageFailureDetails, UsageRequestRoute, UsageExecution {
+export interface UsageDetail extends UsageResponseMetrics, UsageFailureDetails, UsageRequestRoute, UsageExecution, RequestEvidence {
   timestamp: string;
   source: string;
   auth_index: string | number | null;
@@ -71,7 +71,7 @@ export interface UsageDetail extends UsageResponseMetrics, UsageFailureDetails, 
     cached_tokens: number;
     cache_tokens?: number;
     cache_creation_tokens: number;
-    total_tokens: number;
+    total_tokens?: number;
   };
   failed: boolean;
   __sourceFilterValue?: string;
@@ -619,6 +619,7 @@ export function collectUsageDetails(usageData: unknown): UsageDetail[] {
           latency_ms: latencyMs ?? undefined,
           ...normalizeUsageResponseMetrics(detailRaw),
           ...normalizeExecution(detailRaw),
+          ...normalizeEvidence(detailRaw),
           ...normalizeUsageFailureDetails(detailRaw),
           tokens: tokensRaw as unknown as UsageDetail['tokens'],
           failed: detailRaw.failed === true,
@@ -695,6 +696,7 @@ export function collectUsageDetailsWithEndpoint(usageData: unknown): UsageDetail
           latency_ms: latencyMs ?? undefined,
           ...normalizeUsageResponseMetrics(detailRaw),
           ...normalizeExecution(detailRaw),
+          ...normalizeEvidence(detailRaw),
           ...normalizeUsageFailureDetails(detailRaw),
           ...route,
           tokens: tokensRaw as unknown as UsageDetail['tokens'],
