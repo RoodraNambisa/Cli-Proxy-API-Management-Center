@@ -328,9 +328,7 @@ describe('routing diagnostics', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(input.getAttribute('aria-expanded')).toBe('false');
     await waitFor(() => expectDiagnostic({ ...query, model: 'demo-beta' }));
-    expect(
-      screen.getByRole('heading', { name: t('first_priority', { priority: 10 }) })
-    ).toBeTruthy();
+    await screen.findByRole('heading', { name: t('first_priority', { priority: 10 }) });
 
     post.mockResolvedValueOnce({ snapshot: 'model-snapshot', page: page([atlas, ocean]) });
     click(t('candidates', { count: 2 }));
