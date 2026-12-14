@@ -24,6 +24,7 @@ import {
   IconTrash2,
 } from '@/components/ui/icons';
 import { ChannelAccountDetails } from './ChannelAccountDetails';
+import { CredentialCaptureLink } from './CredentialCaptureLink';
 import { ProviderStatusBar } from '@/components/providers/ProviderStatusBar';
 import type { XaiAuthFileField } from '@/services/api';
 import type { AuthFileItem, CodexAuthMode } from '@/types';
@@ -526,6 +527,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
                 <span className={`${styles.stateBadge} ${stateBadgeClass}`}>
                   {renewalIssue && !file.disabled ? t('codex_renewal.' + renewalIssue) : stateLabel}
                 </span>
+                <CredentialCaptureLink authIndex={authIndexKey} />
               </div>
               <span className={styles.fileName} title={file.name}>
                 {file.name}

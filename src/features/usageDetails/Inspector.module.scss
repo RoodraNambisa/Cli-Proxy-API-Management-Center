@@ -398,6 +398,12 @@
 .link:hover {
   color: var(--text-primary);
 }
+.logLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 10px;
+}
 .identifiers {
   margin: 12px 0 0;
   display: grid;

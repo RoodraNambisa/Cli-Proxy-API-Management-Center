@@ -405,6 +405,47 @@ describe('credential desk', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
+  it('offers capture in expanded details only for a public index', async ({ onTestFinished }) => {
+    const { isAuthenticated, serverIdMismatch } = useAuthStore.getState();
+    onTestFinished(() => {
+      useAuthStore.setState({ isAuthenticated, serverIdMismatch });
+    });
+    const supported = { ...raw, 'request-capture-supported': true };
+    useAuthStore.setState({ isAuthenticated: true, serverIdMismatch: false });
+    useConfigStore.setState({ config: { raw: supported } });
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [
+        { ...oauth, email: 'private@example.invalid' },
+        { ...api, auth_index: undefined, authIndex: '0098', api_key_mask: 'masked' },
+        { ...web, id: 'internal-id', credential_uid: 'private-reference' },
+        {
+          ...api,
+          name: 'api:config-3',
+          display_name: 'Unindexed channel',
+          config_ref: { id: 'config-3', kind: 'claude', revision: 'v1' },
+          auth_index: undefined,
+          api_key_mask: 'masked',
+        },
+      ],
+    });
+    const capture = () => screen.queryByRole('link', { name: t('request_log_links.capture') });
+    mount();
+    const file = await screen.findByRole('button', { name: /desk\.json/ });
+    expect(capture()).toBeNull();
+    fireEvent.click(file);
+    expect(capture()?.getAttribute('href')).toBe('/logs?tab=capture&auth_index=idx-a');
+    fireEvent.click(button(/Build API/));
+    expect(capture()?.getAttribute('href')).toBe('/logs?tab=capture&auth_index=0098');
+    act(() => useConfigStore.setState({ config: { raw } }));
+    expect(capture()).toBeNull();
+    act(() => useConfigStore.setState({ config: { raw: supported } }));
+    fireEvent.click(button(/web\.json/));
+    expect(capture()).toBeNull();
+    fireEvent.click(button(/Unindexed channel/));
+    expect(screen.getByRole('region', { name: 'Unindexed channel' })).toBeTruthy();
+    expect(capture()).toBeNull();
+  });
+
   it('opens only one full card at a time, independently from selection', async () => {
     mount();
     const row = await screen.findByRole('button', { name: /desk\.json/ });

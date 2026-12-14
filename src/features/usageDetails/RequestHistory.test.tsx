@@ -1,6 +1,8 @@
 import { render, screen, within, fireEvent, waitFor, act } from '@testing-library/react';
 import { beforeEach, afterEach, expect, test, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import i18n from '@/i18n';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { usageApi } from '@/services/api/usage';
 import { normalizeUsageDetail, useUsageStatsStore } from '@/stores/useUsageStatsStore';
 import { useConfigStore } from '@/stores/useConfigStore';
@@ -151,6 +153,68 @@ test('distinguishes the baseline, update and previous turn and copies the comple
   expect(body().getByText('Studio')).toBeTruthy();
   expect(screen.getByRole('dialog')).toBeTruthy();
   expect(load).toHaveBeenCalledOnce();
+});
+
+test('links only the selected local request and leaves existing identifiers intact', async ({
+  onTestFinished,
+}) => {
+  const { isAuthenticated, connectionStatus, serverIdMismatch } = useAuthStore.getState();
+  onTestFinished(() => {
+    useAuthStore.setState({ isAuthenticated, connectionStatus, serverIdMismatch });
+  });
+  const raw = { 'usage-correlation-id-mode': 'masked', 'request-capture-supported': true };
+  useConfigStore.setState({ config: { raw } });
+  useAuthStore.setState({
+    isAuthenticated: true,
+    connectionStatus: 'connected',
+    serverIdMismatch: false,
+  });
+  const load = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      { ...base, source: 'private@example.invalid', upstream_request_id: 'remote' },
+      {
+        ...base,
+        request_id: undefined,
+        client_request_id: 'client',
+        upstream_request_id: 'remote',
+      },
+      { ...base, request_id: 'beef1234', auth_index: 'private@example.invalid', model: 'a/b+v2' },
+    ])
+  );
+  render(
+    <MemoryRouter>
+      <RequestEventsDetailsCard {...props} />
+    </MemoryRouter>
+  );
+  await screen.findByRole('table');
+  const dialog = await open();
+  const link = (name: string) => dialog.queryByRole('link', { name })?.getAttribute('href');
+  const next = () => fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(link('请求抓取')).toBe(
+    '/logs?tab=capture&request_id=' + localId + '&auth_index=' + last + '&model=astra'
+  );
+  expect(link('请求日志')).toBe('/logs?tab=files&request_id=' + localId);
+  next();
+  expect(dialog.getByText('remote')).toBeTruthy();
+  expect(link('请求抓取')).toBeUndefined();
+  expect(link('请求日志')).toBeUndefined();
+  next();
+  expect(link('请求抓取')).toBe('/logs?tab=capture&request_id=beef1234&model=a%2Fb%2Bv2');
+  expect(link('请求日志')).toBe('/logs?tab=files&request_id=beef1234');
+  act(() => useConfigStore.setState({ config: { raw: {} } }));
+  expect(link('请求抓取')).toBeUndefined();
+  expect(link('请求日志')).toBe('/logs?tab=files&request_id=beef1234');
+  act(() => useAuthStore.setState({ serverIdMismatch: true }));
+  expect(link('请求日志')).toBeUndefined();
+  act(() => useAuthStore.setState({ serverIdMismatch: false, isAuthenticated: false }));
+  expect(link('请求日志')).toBeUndefined();
+  act(() => useAuthStore.setState({ isAuthenticated: true }));
+  act(() => useConfigStore.setState({ config: { raw, runtimeRole: 'sentinel-solver' } }));
+  expect(link('请求抓取')).toBeUndefined();
+  expect(link('请求日志')).toBeUndefined();
+  expect(link('记录方式')).toContain('config-usage-correlation-id-mode');
+  expect(load).toHaveBeenCalledOnce();
+  expect(downloadBlob).not.toHaveBeenCalled();
 });
 
 test('does not mistake request history replay for a switch and never guesses from the same session', async () => {
