@@ -106,6 +106,12 @@
     "title": "Compare · Server (−) and draft (+)"
   },
   "console_overview": {
+    "models_first_key": "First key",
+    "models_anonymous": "Anonymous access",
+    "models_first_key_empty": "No models returned for the first key",
+    "models_anonymous_empty": "No models returned without a key",
+    "models_global_desc": "Server catalog. Each API key may have access to a subset.",
+    "models_legacy_desc": "Models returned by this /v1/models request.",
     "download_buffer": "Download all cached logs ({{count}} lines, including hidden lines)",
     "download_all": "Download all",
     "log_poll_failed": "Auto-refresh failed. Last updated at {{time}}. {{reason}}",

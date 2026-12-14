@@ -106,6 +106,12 @@
     "title": "Сравнение · Сервер (−) и черновик (+)"
   },
   "console_overview": {
+    "models_first_key": "Первый ключ",
+    "models_anonymous": "Без ключа",
+    "models_first_key_empty": "Для первого ключа модели не найдены",
+    "models_anonymous_empty": "Без ключа модели не найдены",
+    "models_global_desc": "Каталог сервера. У отдельных ключей доступ может быть ограничен.",
+    "models_legacy_desc": "Модели, которые вернул текущий запрос /v1/models.",
     "download_buffer": "Скачать весь буфер (строк: {{count}}, включая скрытые)",
     "download_all": "Скачать всё",
     "log_poll_failed": "Не удалось обновить. Последнее обновление в {{time}}. {{reason}}",

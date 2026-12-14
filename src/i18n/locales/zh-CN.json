@@ -106,6 +106,12 @@
     "title": "配置差异 · 服务器 (−) 与本地草稿 (+)"
   },
   "console_overview": {
+    "models_first_key": "首个密钥可见",
+    "models_anonymous": "匿名可见",
+    "models_first_key_empty": "首个密钥未返回模型",
+    "models_anonymous_empty": "匿名请求未返回模型",
+    "models_global_desc": "全局模型目录。各密钥可见的模型取决于其访问范围。",
+    "models_legacy_desc": "仅显示本次 /v1/models 请求返回的模型。",
     "download_buffer": "下载全部缓存日志（{{count}} 行，含隐藏行）",
     "download_all": "下载全部",
     "log_poll_failed": "自动刷新失败，上次更新于 {{time}}。{{reason}}",

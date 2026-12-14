@@ -106,6 +106,12 @@
     "title": "設定差異 · 伺服器 (−) 與本機草稿 (+)"
   },
   "console_overview": {
+    "models_first_key": "首把金鑰可見",
+    "models_anonymous": "匿名可見",
+    "models_first_key_empty": "首把金鑰未回傳模型",
+    "models_anonymous_empty": "匿名請求未回傳模型",
+    "models_global_desc": "全域模型目錄。各金鑰可見的模型取決於其存取範圍。",
+    "models_legacy_desc": "僅顯示本次 /v1/models 請求回傳的模型。",
     "download_buffer": "下載所有快取日誌（{{count}} 行，含隱藏行）",
     "download_all": "下載全部",
     "log_poll_failed": "自動更新失敗，上次更新於 {{time}}。{{reason}}",

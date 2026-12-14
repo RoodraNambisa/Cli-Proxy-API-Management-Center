@@ -14,7 +14,7 @@ import { LocalMaintenance, PanelUpdate } from '@/features/system/Maintenance';
 import { systemConnectionKey } from '@/features/system/useSystemSession';
 import styles from './SystemPage.module.scss';
 
-export function SystemPage() {
+export function SystemPage({ showModels = false }: { showModels?: boolean }) {
   const { t } = useTranslation();
   const key = useAuthStore(systemConnectionKey);
   const status = useAuthStore((state) => state.connectionStatus);
@@ -35,7 +35,7 @@ export function SystemPage() {
       <VersionPanel canWrite={canWrite} />
       <StartupHistoryPanel connected={connected} connectionKey={key}>
         <SystemMetricsPanel connected={connected} canWrite={canWrite} />
-        <ModelsPanel connected={connected} />
+        <ModelsPanel connected={connected} reveal={showModels} />
       </StartupHistoryPanel>
       <section className={styles.section}>
         <h2>{t('system_workspace.maintenance')}</h2>

@@ -1,3 +1,8 @@
+// Some environments expose AbortController without AbortSignal.throwIfAborted.
+export function assertNotAborted(signal?: AbortSignal) {
+  if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+}
+
 // A request belongs both to its caller and to the active login. Keep the
 // listeners scoped to the operation on browsers without AbortSignal.any.
 export async function withRequestSignal<T>(

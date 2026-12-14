@@ -9,11 +9,13 @@ import {
   IconSidebarQuota,
 } from '@/components/ui/icons';
 import { useDashboardStats } from '@/features/dashboard/useDashboardStats';
+import { modelVisibility } from '@/features/models/overview';
 import { useAuthStore, useConfigStore } from '@/stores';
 import type { Config } from '@/types';
 import styles from './DashboardPage.module.scss';
 
 const AUTH_FILE_PATH = '/auth-files?source=file';
+const MODEL_LIST_PATH = '/system?section=models';
 
 const strategyKeys = new Map([
   [
@@ -135,9 +137,16 @@ export function DashboardPage() {
     : counts.includes(null)
       ? null
       : counts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  const visibility = stats?.modelScope && modelVisibility[stats.modelScope];
+  const globalEmpty = stats?.modelScope === 'global' && stats.models === 0;
+  const modelLabel = t('dashboard.available_models');
   const metrics = [
     { label: t('nav.auth_files'), value: stats?.authFiles, path: AUTH_FILE_PATH },
-    { label: t('dashboard.available_models'), value: stats?.models, path: '/system' },
+    {
+      label: visibility?.label ? `${modelLabel} · ${t(visibility.label)}` : modelLabel,
+      value: stats?.models,
+      path: MODEL_LIST_PATH,
+    },
     { label: t('console_overview.provider_configs'), value: total, path: '/ai-providers' },
     { label: t('nav.api_keys'), value: stats?.apiKeys, path: '/config?section=config-api-keys' },
   ];
@@ -188,7 +197,7 @@ export function DashboardPage() {
         </nav>
       </header>
 
-      {connected && (failed.length > 0 || stats?.attention || stats?.models === 0) ? (
+      {connected && (failed.length > 0 || stats?.attention || globalEmpty) ? (
         <div className={styles.issues} role="status">
           {Boolean(stats?.attention) && (
             <Link to={AUTH_FILE_PATH}>
@@ -196,9 +205,9 @@ export function DashboardPage() {
               <IconChevronRight size={16} />
             </Link>
           )}
-          {stats?.models === 0 && (
-            <Link to="/system">
-              {t('console_overview.no_models')}
+          {globalEmpty && (
+            <Link to={MODEL_LIST_PATH}>
+              {t(modelVisibility.global.empty)}
               <IconChevronRight size={16} />
             </Link>
           )}

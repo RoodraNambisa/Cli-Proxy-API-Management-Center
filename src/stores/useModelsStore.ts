@@ -1,17 +1,14 @@
-/**
- * 模型列表状态管理（带缓存）
- */
-
+import { assertNotAborted } from '@/services/api/requestSignal';
 import { create } from 'zustand';
 import { modelsApi } from '@/services/api/models';
 import { CACHE_EXPIRY_MS } from '@/utils/constants';
 import type { ModelInfo } from '@/utils/models';
+import { useAuthStore } from './useAuthStore';
 
 interface ModelsCache {
   data: ModelInfo[];
   timestamp: number;
   apiBase: string;
-  apiKey: string;
 }
 
 interface ModelsState {
@@ -20,85 +17,124 @@ interface ModelsState {
   error: string | null;
   cache: ModelsCache | null;
 
-  fetchModels: (apiBase: string, apiKey?: string, forceRefresh?: boolean, signal?: AbortSignal) => Promise<ModelInfo[]>;
+  fetchAvailableModels: (forceRefresh?: boolean, signal?: AbortSignal) => Promise<ModelInfo[]>;
+  fetchModels: (
+    apiBase: string,
+    apiKey?: string,
+    forceRefresh?: boolean,
+    signal?: AbortSignal
+  ) => Promise<ModelInfo[]>;
   clearCache: () => void;
   isCacheValid: (apiBase: string, apiKey?: string) => boolean;
 }
 
-// A response may arrive after the transport was canceled or the active server changed.
-let pending: AbortController | undefined;
+// A public /v1/models read must never match the management directory, even with no key.
+const directory = Symbol('available-models');
+type Access = string | typeof directory;
 
-export const useModelsStore = create<ModelsState>((set, get) => ({
-  models: [],
-  loading: false,
-  error: null,
-  cache: null,
+export function captureModelConnection() {
+  const { apiBase, managementAccessPath, connectionGeneration, managementKey, connectionStatus } =
+    useAuthStore.getState();
+  const current = () => {
+    const auth = useAuthStore.getState();
+    return (
+      !auth.serverIdMismatch &&
+      apiBase === auth.apiBase &&
+      connectionStatus === auth.connectionStatus &&
+      managementAccessPath === auth.managementAccessPath &&
+      connectionGeneration === auth.connectionGeneration &&
+      managementKey === auth.managementKey
+    );
+  };
+  return { apiBase, current };
+}
 
-  fetchModels: async (apiBase, apiKey, forceRefresh = false, signal) => {
-    signal?.throwIfAborted();
-    pending?.abort();
+interface PendingRead {
+  controller: AbortController;
+  promise: Promise<ModelInfo[]>;
+  readers: number;
+}
+
+export const useModelsStore = create<ModelsState>((set, get) => {
+  // Keep the credentials used for comparison out of observable state and error messages.
+  let matches: ((base: string, access: Access) => boolean) | undefined;
+  let pending: PendingRead | undefined;
+
+  const clearCache = () => {
+    pending?.controller.abort();
     pending = undefined;
-    const { cache, isCacheValid } = get();
-    const apiKeyScope = apiKey?.trim() || '';
+    matches = undefined;
+    set({ cache: null, models: [], error: null, loading: false });
+  };
 
-    // 检查缓存
-    if (!forceRefresh && isCacheValid(apiBase, apiKeyScope) && cache) {
-      set({ models: cache.data, error: null, loading: false });
-      return cache.data;
+  const join = (read: PendingRead, signal?: AbortSignal) => {
+    read.readers++;
+    if (!signal) return read.promise;
+    return new Promise<ModelInfo[]>((resolve, reject) => {
+      const cancel = () => {
+        reject(signal.reason);
+        if (--read.readers === 0 && pending === read) clearCache();
+      };
+      signal.addEventListener('abort', cancel, { once: true });
+      read.promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel));
+    });
+  };
+
+  const valid = (apiBase: string, access: Access) => {
+    const { cache } = get();
+    return Boolean(
+      cache && matches?.(apiBase, access) && Date.now() - cache.timestamp < CACHE_EXPIRY_MS
+    );
+  };
+
+  const load = async (apiBase: string, access: Access, force = false, signal?: AbortSignal) => {
+    assertNotAborted(signal);
+    if (!force) {
+      if (pending && matches?.(apiBase, access)) return join(pending, signal);
+      const { cache } = get();
+      if (cache && valid(apiBase, access)) return cache.data;
     }
 
+    pending?.controller.abort();
     const controller = new AbortController();
-    pending = controller;
-    const cancel = () => {
-      controller.abort();
-      if (pending === controller) {
-        pending = undefined;
-        set({ loading: false });
+    const { current } = captureModelConnection();
+    matches = (base, next) => apiBase === base && access === next && current();
+    set({ loading: true, error: null, models: [], cache: null });
+
+    const request = async () => {
+      try {
+        const list = await (access === directory
+          ? modelsApi.fetchAvailableModels(controller.signal)
+          : modelsApi.fetchModels(apiBase, access || undefined, {}, controller.signal));
+        assertNotAborted(controller.signal);
+        if (!current()) throw new Error('Connection changed');
+        set({
+          models: list,
+          loading: false,
+          cache: { data: list, timestamp: Date.now(), apiBase },
+        });
+        return list;
+      } catch (error) {
+        if (!controller.signal.aborted) set({ error: 'Failed to fetch models', loading: false });
+        throw error;
+      } finally {
+        if (pending?.controller === controller) pending = undefined;
       }
     };
-    signal?.addEventListener('abort', cancel, { once: true });
-    set({ loading: true, error: null });
+    pending = { controller, promise: request(), readers: 0 };
+    return join(pending, signal);
+  };
 
-    try {
-      const list = await modelsApi.fetchModels(apiBase, apiKeyScope || undefined, {}, controller.signal);
-      controller.signal.throwIfAborted();
-      const now = Date.now();
-
-      set({
-        models: list,
-        loading: false,
-        cache: { data: list, timestamp: now, apiBase, apiKey: apiKeyScope }
-      });
-
-      return list;
-    } catch (error: unknown) {
-      if (pending !== controller || controller.signal.aborted) throw error;
-      const message =
-        error instanceof Error ? error.message : typeof error === 'string' ? error : 'Failed to fetch models';
-      set({
-        error: message,
-        loading: false,
-        models: []
-      });
-      throw error;
-    } finally {
-      signal?.removeEventListener('abort', cancel);
-      if (pending === controller) pending = undefined;
-    }
-  },
-
-  clearCache: () => {
-    pending?.abort();
-    pending = undefined;
-    set({ cache: null, models: [], error: null, loading: false });
-  },
-
-  isCacheValid: (apiBase, apiKey) => {
-    const { cache } = get();
-    if (!cache) return false;
-    if (cache.apiBase !== apiBase) return false;
-    const apiKeyScope = apiKey?.trim() || '';
-    if ((cache.apiKey || '') !== apiKeyScope) return false;
-    return Date.now() - cache.timestamp < CACHE_EXPIRY_MS;
-  }
-}));
+  return {
+    models: [],
+    loading: false,
+    error: null,
+    cache: null,
+    fetchAvailableModels: (force, signal) =>
+      load(useAuthStore.getState().apiBase, directory, force, signal),
+    fetchModels: (apiBase, apiKey, force, signal) =>
+      load(apiBase, apiKey?.trim() || '', force, signal),
+    isCacheValid: (apiBase, apiKey) => valid(apiBase, apiKey?.trim() || ''),
+    clearCache,
+  };
+});

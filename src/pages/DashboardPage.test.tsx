@@ -5,11 +5,13 @@ import i18n from '@/i18n';
 import { triggerHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { apiKeysApi, authFilesApi, configApi, providersApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useModelsStore } from '@/stores';
+import { apiClient } from '@/services/api/client';
 import { modelsApi } from '@/services/api/models';
 import { DashboardPage } from './DashboardPage';
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
+  useModelsStore.getState().clearCache();
   useAuthStore.setState({
     connectionStatus: 'connected',
     apiBase: 'http://fixture.test',
@@ -94,7 +96,7 @@ test('distinguishes partial failures from zero and hides unavailable log navigat
   expect(screen.queryByRole('link', { name: /Logs Viewer/i })).toBeNull();
 });
 
-test('discards old responses on a server change and shows the current empty model list', async () => {
+test('discards old responses on a server change and scopes a legacy empty list to the first key', async () => {
   let resolve!: (keys: string[]) => void;
   vi.mocked(apiKeysApi.list).mockImplementationOnce(
     () =>
@@ -106,8 +108,18 @@ test('discards old responses on a server change and shows the current empty mode
   mount();
   await waitFor(() => expect(apiKeysApi.list).toHaveBeenCalledOnce());
   act(() => useAuthStore.setState({ apiBase: 'http://next-fixture.test' }));
-  await screen.findByText(i18n.t('console_overview.no_models'));
+  await waitFor(() =>
+    expect(
+      screen.getByRole('link', { name: /available models/i }).querySelector('strong')?.textContent
+    ).toBe('0')
+  );
+  expect(screen.queryByText(i18n.t('console_overview.models_first_key_empty'))).toBeNull();
   await act(async () => resolve(['old', 'old2']));
+  const metric = screen.getByRole('link', { name: /available models/i });
+  expect(metric.getAttribute('href')).toBe('/system?section=models');
+  expect(metric.textContent).toContain(i18n.t('console_overview.models_first_key'));
+  expect(metric.querySelector('strong')?.textContent).toBe('0');
+  expect(screen.queryByText(i18n.t('console_overview.no_models'))).toBeNull();
   expect(useModelsStore.getState().fetchModels).toHaveBeenCalledOnce();
   expect(screen.getByRole('link', { name: /API keys/i }).textContent).toContain('1');
 });
@@ -265,6 +277,46 @@ test('tries public models without a stale key when the old server cannot list ke
     false,
     expect.any(AbortSignal)
   );
-  expect(screen.getByRole('link', { name: /available models/i }).textContent).toContain('1');
+  const metric = screen.getByRole('link', { name: /available models/i });
+  expect(metric.textContent).toContain('1');
+  expect(metric.textContent).toContain(i18n.t('console_overview.models_anonymous'));
   expect(screen.getByRole('link', { name: /API Keys/i }).textContent).toContain('—');
+});
+
+const supported = {
+  raw: { 'available-models-supported': true },
+  apiKeys: ['limited-fixture', 'other-fixture'],
+};
+
+test('counts the management directory, reporting global zero only after an explicit empty list', async () => {
+  useConfigStore.setState({ config: supported });
+  const read = vi
+    .spyOn(apiClient, 'get')
+    .mockResolvedValueOnce({ object: 'list', data: [{ id: 'first' }, { id: 'second' }] })
+    .mockResolvedValueOnce({ object: 'list', data: [] });
+  mount();
+  const metric = screen.getByRole('link', { name: /available models/i });
+  await waitFor(() => expect(metric.querySelector('strong')?.textContent).toBe('2'));
+  expect(metric.textContent).not.toContain(i18n.t('console_overview.models_first_key'));
+  expect(read).toHaveBeenCalledWith('/available-models', { signal: expect.any(AbortSignal) });
+  await act(() => triggerHeaderRefresh());
+  expect(metric.querySelector('strong')?.textContent).toBe('0');
+  expect(screen.getByText(i18n.t('console_overview.no_models'))).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(apiKeysApi.list).not.toHaveBeenCalled();
+  expect(useModelsStore.getState().fetchModels).not.toHaveBeenCalled();
+});
+
+test('fails closed on an invalid directory and on a failed config refresh', async () => {
+  useConfigStore.setState({ config: supported });
+  const read = vi.spyOn(apiClient, 'get').mockResolvedValue('<html>fallback</html>');
+  vi.mocked(useConfigStore.getState().fetchConfig).mockRejectedValue(new Error('offline'));
+  mount();
+  await screen.findByText(/Could not load .*Available Models/i);
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('common.refresh') }));
+  await waitFor(() => expect(apiKeysApi.list).toHaveBeenCalledOnce());
+  expect(screen.getByRole('link', { name: /available models/i }).textContent).toContain('—');
+  expect(screen.queryByText(i18n.t('console_overview.no_models'))).toBeNull();
+  expect(read).toHaveBeenCalledOnce();
+  expect(useModelsStore.getState().fetchModels).not.toHaveBeenCalled();
 });

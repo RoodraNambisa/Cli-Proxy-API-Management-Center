@@ -1,8 +1,10 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
+import { readModelOverview, readOverviewConfig, type ModelScope } from '@/features/models/overview';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { apiKeysApi, authFilesApi, providersApi } from '@/services/api';
-import { useAuthStore, useConfigStore, useModelsStore } from '@/stores';
+import { useAuthStore } from '@/stores';
 import type { AuthFileItem, Config } from '@/types';
 import { isDisabledAuthFile } from '@/utils/quota';
 
@@ -21,17 +23,6 @@ function needsAttention(file: AuthFileItem) {
   );
 }
 
-function firstApiKey(keys: unknown[]) {
-  for (const item of keys) {
-    const record = item && typeof item === 'object' ? (item as Record<string, unknown>) : null;
-    const value =
-      typeof item === 'string'
-        ? item
-        : (record?.['api-key'] ?? record?.apiKey ?? record?.key ?? record?.Key);
-    if (typeof value === 'string' && value.trim()) return value.trim();
-  }
-}
-
 const count = (result: PromiseSettledResult<unknown[]>) =>
   result.status === 'fulfilled' ? result.value.length : null;
 
@@ -40,6 +31,7 @@ interface DashboardStats {
   authFiles: number | null;
   attention: number;
   models?: number | null;
+  modelScope?: ModelScope;
   providers: Record<string, number | null>;
   updatedAt: Date;
 }
@@ -51,7 +43,6 @@ export function useDashboardStats() {
   const managementKey = useAuthStore((state) => state.managementKey);
   const generation = useAuthStore((state) => state.connectionGeneration);
   const connected = useAuthStore((state) => state.connectionStatus === 'connected');
-  const fetchModels = useModelsStore((state) => state.fetchModels);
   const [stats, setStats] = useState<DashboardStats>();
   const [refreshing, setRefreshing] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -63,14 +54,13 @@ export function useDashboardStats() {
       const controller = new AbortController();
       pending.current = controller;
       const { signal } = controller;
-      if (!force) setStats(undefined);
+      setStats((previous) =>
+        force && previous ? { ...previous, models: undefined, modelScope: undefined } : undefined
+      );
       setRefreshing(true);
 
-      // Join the layout's in-flight config refresh. Older servers can omit individual lists.
-      const store = useConfigStore.getState();
-      const configRead =
-        refreshingConfig ??
-        (store.loading ? store.fetchConfig(undefined, true) : Promise.resolve(store.config));
+      // Older servers can omit individual lists.
+      const configRead = refreshingConfig ?? readOverviewConfig();
       const config = configRead.catch(() => null);
       const fromConfig = async (
         pick: (value: Config) => unknown[] | undefined,
@@ -78,7 +68,7 @@ export function useDashboardStats() {
         rawName: string
       ) => {
         const snapshot = await config;
-        signal.throwIfAborted();
+        assertNotAborted(signal);
         if (snapshot) {
           const items = pick(snapshot);
           if (Array.isArray(items)) return items;
@@ -87,14 +77,7 @@ export function useDashboardStats() {
         return fallback(signal);
       };
       const keys = fromConfig((data) => data.apiKeys, apiKeysApi.list, 'api-keys');
-      const models = keys
-        // Some legacy deployments expose a public model list without a key-list endpoint.
-        .catch(() => [])
-        .then(async (list) => {
-          signal.throwIfAborted();
-          return (await fetchModels(apiBase, firstApiKey(list), force, signal)).length;
-        })
-        .catch(() => null);
+      const models = readModelOverview(configRead, force, signal, keys).catch(() => null);
       const [keysResult, filesResult, gemini, codex, claude, openai] = await Promise.allSettled([
         keys,
         authFilesApi.list(undefined, signal),
@@ -122,12 +105,16 @@ export function useDashboardStats() {
         updatedAt: new Date(),
       };
       setStats(snapshot);
-      const modelCount = await models;
+      const overview = await models;
       if (signal.aborted) return;
-      setStats({ ...snapshot, models: modelCount });
+      setStats({
+        ...snapshot,
+        models: overview?.models?.length ?? null,
+        modelScope: overview?.scope,
+      });
       setRefreshing(false);
     },
-    [apiBase, connected, current, fetchModels]
+    [apiBase, connected, current]
   );
 
   useEffect(() => {
