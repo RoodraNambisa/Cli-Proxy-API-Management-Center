@@ -75,19 +75,23 @@ test('remote aliases change only with their field, retaining custom live log opt
   const yaml = `remote-management:
   panel-repo: old
   accessPath: original
+  # live options
   liveLogs:
-    enabled: true
+    enabled: true # toggle
     future: 42 # custom
   diagnostics:
-    detailLevel: full
+    detailLevel: full # detail
+    extra: 0 # future
 `;
   const result = edit(yaml, () => ({ rmLiveLogs: false }));
   expect(result).toContain('future: 42 # custom');
+  expect(result).toContain('# live options\n  live-logs:');
+  expect(result).toContain('enabled: false # toggle');
   expect(parse(result)['remote-management']).toEqual({
     'panel-repo': 'old',
     accessPath: 'original',
     'live-logs': { enabled: false, future: 42 },
-    diagnostics: { detailLevel: 'full' },
+    diagnostics: { detailLevel: 'full', extra: 0 },
   });
   const changed = edit(yaml, () => ({
     rmPanelRepo: 'new',
@@ -100,6 +104,8 @@ test('remote aliases change only with their field, retaining custom live log opt
     rmDiagnosticsDetailLevel: 'safe',
   });
   expect(changed).not.toContain('panel-repo:');
+  expect(changed).toContain('detail-level: safe # detail');
+  expect(changed).toContain('extra: 0 # future');
 });
 
 test('storage alias migration preserves unedited scalar nodes and clearing removes the old value', () => {

@@ -135,6 +135,7 @@ vi.mock('react-i18next', async (importOriginal) => {
   return {
     ...actual,
     useTranslation: () => ({
+      i18n: { language: 'en' },
       t: (key: string) => translations[key] ?? key,
     }),
   };
@@ -345,7 +346,11 @@ describe('configuration settings center', () => {
 
   test.each([
     ['logs-retention-days', 'logs-retention-days', 'config-logging'],
-    ['scan-interval-seconds', 'auth-maintenance.scan-interval-seconds', 'config-auth-maintenance'],
+    [
+      'scan-interval-seconds',
+      'auth-maintenance.scan-interval-seconds',
+      'config-auth-maintenance-scan-interval-seconds',
+    ],
     ['keepalive-seconds:', 'streaming.keepalive-seconds', 'config-streaming'],
     ['allow-remote', 'remote-management.allow-remote', 'config-remote-management'],
   ])('shows the matching YAML field %s for grouped settings', (query, path, target) => {
@@ -416,12 +421,47 @@ describe('configuration settings center', () => {
   )('restores a searchable field from its URL: %s', (target) => {
     const previous = useConfigStore.getState().config;
     useConfigStore.setState({
-      config: { raw: { 'admission-supported': true, 'cooldown-policy-supported': true } },
+      config: {
+        raw: {
+          'admission-supported': true,
+          'cooldown-policy-supported': true,
+          'request-capture-supported': true,
+        },
+      },
     });
     const view = renderEditor(`/config?section=${target}`);
     try {
       expect(document.getElementById(target)).not.toBeNull();
       expect(screen.getByTestId('location').textContent).toBe(`/config?section=${target}`);
+    } finally {
+      view.unmount();
+      useConfigStore.setState({ config: previous });
+    }
+  });
+
+  test('defers a capture deep link until the server advertises support', async () => {
+    const previous = useConfigStore.getState().config;
+    const target = 'config-request-capture-max-memory-mib';
+    const url = `/config?section=${target}`;
+    useConfigStore.setState({ config: { raw: {} } });
+    const view = renderEditor(url);
+    try {
+      expect(document.getElementById('config-request-capture')).toBeNull();
+      expect(screen.getByTestId('location').textContent).toBe(url);
+      act(() => {
+        useConfigStore.setState({ config: { raw: { 'request-capture-supported': true } } });
+      });
+      await waitFor(() => expect(document.activeElement?.id).toBe(target));
+      expect(document.getElementById(target)).toHaveProperty('value', '1024');
+      expect(document.getElementById('config-request-capture-max-record-kib')).toHaveProperty(
+        'value',
+        '0'
+      );
+      expect(document.getElementById('config-request-capture-max-in-flight')).toHaveProperty(
+        'value',
+        '0'
+      );
+      expect(screen.getByTestId('location').textContent).toBe(url);
     } finally {
       view.unmount();
       useConfigStore.setState({ config: previous });
@@ -478,7 +518,7 @@ describe('configuration settings center', () => {
     fireEvent.click(screen.getByText('config_management.visual.sections.maintenance.title'));
 
     expect(screen.getByTestId('location').textContent).toBe(
-      '/config?section=config-auth-maintenance'
+      '/config?section=config-auth-maintenance-scan-interval-seconds'
     );
   });
 

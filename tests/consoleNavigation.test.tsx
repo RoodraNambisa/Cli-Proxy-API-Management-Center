@@ -48,7 +48,7 @@ it('keeps direct links and the quick finder inside the advertised console role',
   expect(navigationItems({ runtimeRole: 'sentinel-solver' }, t).map((r) => r.path)).toEqual([
     '/sentinel-solver',
   ]);
-  expect(routes.some((r) => r.path === '/logs')).toBe(false);
+  expect(routes.some((r) => r.path === '/logs')).toBe(true);
   expect(navigationItems({ loggingToFile: true }, t).some((r) => r.path === '/logs')).toBe(true);
   expect(JSON.stringify(searchRouting(routing))).not.toContain('private-fixture');
   const search = queryForSetting(
@@ -114,6 +114,7 @@ it('finds saved rules outside the editor with keyboard navigation and no network
 it.each([
   ['认证文件', '/auth-files'],
   ['中心信息', '/system'],
+  ['日志查看', '/logs'],
 ])('routes older names like %s', async (term, target) => {
   const router = showSearch();
   const box = screen.getByRole('combobox');
@@ -121,6 +122,15 @@ it.each([
   fireEvent.keyDown(box, { key: 'Enter' });
   await waitFor(() => expect(router.state.location.pathname).toBe(target));
 });
+it('finds request files without a logging source and routes to the files tab', async () => {
+  const router = showSearch(true);
+  const box = screen.getByRole('combobox');
+  fireEvent.change(box, { target: { value: t('observability_workspace.request_files') } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await waitFor(() => expect(router.state.location.pathname).toBe('/logs'));
+  expect(router.state.location.search).toBe('?tab=files');
+});
+
 it('caches the probed limit controls for the current config only', async () => {
   const get = vi
     .spyOn(apiClient, 'getAtConnection')

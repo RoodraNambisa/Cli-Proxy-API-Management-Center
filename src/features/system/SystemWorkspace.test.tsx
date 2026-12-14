@@ -12,6 +12,7 @@ import {
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { apiKeysApi } from '@/services/api/apiKeys';
 import { apiClient } from '@/services/api/client';
+import { logsApi } from '@/services/api/logs';
 import { normalizeImageTaskListSnapshot } from '@/services/api/chatgptWeb';
 import { normalizeSystemMetricsSnapshot } from '@/services/api/systemMetrics';
 import {
@@ -79,6 +80,7 @@ const updateStatus = {
   error: '',
 };
 const labels = cn.system_info;
+const logV2 = { raw: { 'log-management-v2-supported': true } };
 const imageTask = normalizeImageTaskListSnapshot({
   active: 1,
   tasks: [{ id: 'image-a', status: 'running', stage: 'polling', canceling: false }],
@@ -100,13 +102,14 @@ beforeEach(async () => {
   await i18n.changeLanguage('zh-CN');
   vi.stubGlobal('__APP_VERSION__', 'test-ui');
   useAuthStore.setState({
+    isAuthenticated: true,
     connectionStatus: 'connected',
     apiBase: 'http://system.test',
     serverVersion: 'v2.4.2',
     serverCommit: 'abc',
     connectionGeneration: 3,
   });
-  useConfigStore.setState({ config: { raw: {}, requestLog: false } });
+  useConfigStore.setState({ config: { raw: {} } });
   useStartupStatusStore.getState().reset();
   useNotificationStore.setState({ showNotification: vi.fn() });
   useNotificationStore.getState().hideConfirmation();
@@ -342,6 +345,17 @@ describe('system workspace', () => {
     expect(screen.queryByText('8,000 ms')).toBeNull();
   });
 
+  it('links the directory summary to log settings and request files', async () => {
+    render(<StartupHistoryPanel connected connectionKey="one" />);
+    const panel = within(await screen.findByTestId('history-storage'));
+    expect(panel.getByText(labels.history_storage.logs_title).getAttribute('href')).toBe(
+      '#/config?section=config-logging'
+    );
+    expect(panel.getByText(cn.observability_workspace.request_files).getAttribute('href')).toBe(
+      '#/logs?tab=files'
+    );
+  });
+
   it('shows supported usage memory limits separately from the cleanup policy', async () => {
     render(<StartupHistoryPanel connected connectionKey="one" />);
     const panel = within(await screen.findByTestId('history-storage'));
@@ -523,6 +537,113 @@ describe('system workspace', () => {
     expect(prune).not.toHaveBeenCalled();
   });
 
+  it('requires a versioned directory preview and refreshes the summary after partial removal', async () => {
+    useConfigStore.setState({ config: logV2 });
+    const legacy = vi.spyOn(historyStorageApi, 'pruneLogs').mockRejectedValue(new Error());
+    const preview = { matched_files: 3, matched_bytes: 480, protected_files: 1, version: 'v3' };
+    vi.spyOn(logsApi, 'previewPrune').mockResolvedValue(preview);
+    const prune = vi.spyOn(logsApi, 'prune').mockResolvedValue({
+      ...preview,
+      removed_files: 2,
+      removed_bytes: 400,
+      failed_files: 1,
+    });
+    const storage = vi.mocked(historyStorageApi.getStorageHistory);
+    render(<StartupHistoryPanel connected connectionKey="one" />);
+    const panel = within(await screen.findByTestId('history-storage'));
+    fireEvent.click(screen.getByText(labels.history_storage.title));
+    expect(panel.queryByText(labels.history_storage.cleanup_logs)).toBeNull();
+    expect(panel.getByText(labels.history_storage.cleanup_usage)).toBeTruthy();
+    fireEvent.click(panel.getByText(cn.system_workspace.logs_cleanup));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('早于多少天'), { target: { value: '5' } });
+    fireEvent.click(dialog.getByText('预览清理范围'));
+    expect(await dialog.findByText('将删除 · 3 · 480 B')).toBeTruthy();
+    expect(dialog.getByText('受保护文件 · 1')).toBeTruthy();
+    const rules = { kind: 'all', older_than_days: 5, max_storage_megabytes: 0 };
+    expect(logsApi.previewPrune).toHaveBeenCalledWith(rules, expect.any(AbortSignal));
+    expect(prune).not.toHaveBeenCalled();
+    const next = history();
+    next.logs.storage.total_bytes = 200;
+    storage.mockResolvedValueOnce(next);
+    fireEvent.click(dialog.getByText('确认永久删除'));
+    expect(await panel.findByText('200 B')).toBeTruthy();
+    expect(dialog.getByText('删除失败 · 1')).toBeTruthy();
+    expect(prune).toHaveBeenCalledWith({ ...rules, version: 'v3' }, expect.any(AbortSignal));
+    expect(legacy).not.toHaveBeenCalled();
+    expect(storage).toHaveBeenCalledTimes(2);
+    expect(storage.mock.calls[1][0]).toBe(storage.mock.calls[0][0]);
+    expect(historyStorageApi.getStartupStatus).toHaveBeenCalledOnce();
+  });
+
+  it('invalidates legacy confirmation when preview becomes required and never falls back on denial', async () => {
+    const legacy = vi.spyOn(historyStorageApi, 'pruneLogs').mockRejectedValue(new Error());
+    vi.spyOn(logsApi, 'previewPrune').mockRejectedValue({ status: 403 });
+    render(<StartupHistoryPanel connected connectionKey="one" />);
+    const panel = within(await screen.findByTestId('history-storage'));
+    fireEvent.click(screen.getByText(labels.history_storage.title));
+    fireEvent.click(panel.getByText(cn.system_workspace.logs_cleanup));
+    fireEvent.click(panel.getByText(labels.history_storage.cleanup_logs));
+    const stale = useNotificationStore.getState().confirmation.options!.onConfirm;
+    act(() => useConfigStore.setState({ config: logV2 }));
+    await act(async () => stale());
+    expect(legacy).not.toHaveBeenCalled();
+    fireEvent.click(panel.getByText(cn.system_workspace.logs_cleanup));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByRole('checkbox'));
+    fireEvent.click(dialog.getByText('预览清理范围'));
+    expect(await dialog.findByText('无权访问此日志')).toBeTruthy();
+    expect(dialog.queryByText('确认永久删除')).toBeNull();
+    expect(panel.queryByText(labels.history_storage.cleanup_logs)).toBeNull();
+    expect(legacy).not.toHaveBeenCalled();
+  });
+
+  it('retires log cleanup on read-only startup, role or instance changes', async () => {
+    useConfigStore.setState({ config: logV2 });
+    const preview = vi.spyOn(logsApi, 'previewPrune').mockReturnValue(new Promise(() => {}));
+    render(<StartupHistoryPanel connected connectionKey="one" />);
+    const panel = within(await screen.findByTestId('history-storage'));
+    fireEvent.click(screen.getByText(labels.history_storage.title));
+    const open = () => {
+      fireEvent.click(panel.getByText(cn.system_workspace.logs_cleanup));
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    };
+    open();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByText('预览清理范围'));
+    act(() => useStartupStatusStore.setState({ snapshot: { ...ready, ready: false } }));
+    expect(preview.mock.calls[0][1]?.aborted).toBe(true);
+    act(() => useStartupStatusStore.setState({ snapshot: ready }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    open();
+    act(() => useConfigStore.setState({ config: { ...logV2, runtimeRole: 'sentinel-solver' } }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => useConfigStore.setState({ config: logV2 }));
+    open();
+    act(() => useAuthStore.setState({ serverIdMismatch: true }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(panel.getAllByLabelText(labels.history_storage.older_than_days)).toHaveLength(1);
+    act(() => useAuthStore.setState({ serverIdMismatch: false }));
+    open();
+    act(() => useAuthStore.setState({ connectionGeneration: 4 }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(panel.queryByText(cn.system_workspace.logs_cleanup)).toBeNull();
+  });
+
+  it('waits for the logging capability and rejects a client replacement before opening', async () => {
+    useConfigStore.setState({ config: null, loading: true });
+    const first = { ...apiClient.captureConnection(), generation: 1 };
+    const capture = vi.spyOn(apiClient, 'captureConnection').mockReturnValue(first);
+    render(<StartupHistoryPanel connected connectionKey="one" />);
+    const panel = within(await screen.findByTestId('history-storage'));
+    fireEvent.click(screen.getByText(labels.history_storage.title));
+    expect(panel.getAllByLabelText(labels.history_storage.older_than_days)).toHaveLength(1);
+    act(() => useConfigStore.setState({ config: logV2, loading: false }));
+    capture.mockReturnValue({ ...first, generation: 2 });
+    fireEvent.click(panel.getByText(cn.system_workspace.logs_cleanup));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('discards an old log cleanup prompt and binds cleanup and reload to the displayed server', async () => {
     const first = { apiBase: 'https://first.invalid', managementKey: '', timeout: 2500 };
     const second = { ...first, apiBase: 'https://second.invalid' };
@@ -582,14 +703,13 @@ describe('system workspace', () => {
     );
   });
 
-  it('keeps separate API and panel checks and preserves the request-log shortcut', async () => {
+  it('keeps separate API and panel checks and shows the panel version as text', async () => {
     const server = vi
       .spyOn(versionApi, 'checkLatest')
       .mockResolvedValue({ latest_version: 'v2.4.3' });
     const install = vi
       .spyOn(configApi, 'updateControlPanel')
       .mockResolvedValue({ ...updateStatus, updated: true, updateAvailable: false });
-    const updateLog = vi.spyOn(configApi, 'updateRequestLog').mockResolvedValue({});
     render(<SystemPage />);
     await screen.findByText(labels.control_panel_update_available);
     expect(server).not.toHaveBeenCalled();
@@ -600,14 +720,7 @@ describe('system workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: labels.control_panel_update_button }));
     await screen.findByText(labels.control_panel_update_success_refresh);
     expect(install).toHaveBeenCalledOnce();
-    const version = screen.getByRole('button', { name: /test-ui/ });
-    for (let i = 0; i < 6; i++) fireEvent.click(version);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    fireEvent.click(version);
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('checkbox'));
-    fireEvent.click(within(dialog).getByRole('button', { name: cn.common.save }));
-    await waitFor(() => expect(updateLog).toHaveBeenCalledWith(true));
+    expect(screen.getByText('test-ui').closest('button')).toBeNull();
   });
 
   it('resumes a concurrent cleanup from its conflict snapshot without a second submission or history read', async () => {

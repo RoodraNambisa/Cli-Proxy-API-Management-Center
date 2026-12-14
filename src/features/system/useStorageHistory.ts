@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { shouldShowLogsNavigation } from '@/components/layout/navigation';
 import { historyStorageApi } from '@/services/api';
 import { apiClient } from '@/services/api/client';
+import { supportsLogManagementV2 } from '@/services/api/configLogging';
 import { normalizeUsagePruneTask } from '@/services/api/historyStorage';
 import {
   ManagementTaskError,
@@ -10,7 +12,12 @@ import {
   type ManagementTaskSummary,
   type TaskSnapshot,
 } from '@/services/api/taskAdapter';
-import { useNotificationStore, useStartupStatusStore } from '@/stores';
+import {
+  useAuthStore,
+  useConfigStore,
+  useNotificationStore,
+  useStartupStatusStore,
+} from '@/stores';
 import type {
   ApiError,
   HistoryPruneRequest,
@@ -18,12 +25,18 @@ import type {
   UsagePruneTask,
 } from '@/types';
 import { errorText, getErrorStatus } from './format';
-import { useSystemSession, writesBlocked } from './useSystemSession';
+import { systemConnectionKey, useSystemSession, writesBlocked } from './useSystemSession';
 
 export type PruneTask = ManagementTaskSummary & { pruned: number; policy?: HistoryPruneRequest };
 export type StorageKind = 'usage' | 'logs';
 
 const usageTarget = { kind: 'usage_prune' } as const;
+
+function logCleanupMode({ config, loading, error }: ReturnType<typeof useConfigStore.getState>) {
+  // An unresolved configuration must never authorize a legacy deletion.
+  if (!config?.raw || loading || error || !shouldShowLogsNavigation(config)) return null;
+  return supportsLogManagementV2(config.raw) ? 'preview' : 'legacy';
+}
 
 export function pruneTask(snapshot: TaskSnapshot<UsagePruneTask>): PruneTask {
   const summary = snapshot.task_summary ?? normalizeManagementTask(usageTarget, snapshot);
@@ -42,6 +55,18 @@ export function useStorageHistory(connectionKey: string) {
   const { t } = useTranslation();
   const current = useSystemSession();
   const [connection] = useState(() => apiClient.captureConnection());
+  const [logScope] = useState(() => {
+    const auth = useAuthStore.getState();
+    return { key: systemConnectionKey(auth), serverId: connection.serverId ?? auth.serverId };
+  });
+  const hasLogAccess = (state: ReturnType<typeof useAuthStore.getState>) =>
+    state.isAuthenticated &&
+    state.connectionStatus === 'connected' &&
+    !state.serverIdMismatch &&
+    systemConnectionKey(state) === logScope.key &&
+    (!logScope.serverId || state.serverId === logScope.serverId);
+  const allowed = useAuthStore(hasLogAccess);
+  const mode = useConfigStore(logCleanupMode);
   const [history, setHistory] = useState<StorageHistorySnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [unsupported, setUnsupported] = useState(false);
@@ -188,8 +213,20 @@ export function useStorageHistory(connectionKey: string) {
     };
   }, [activeId, connection, current, pollStopped]);
 
+  const canClean = (target: 'usage' | 'preview' | 'legacy') => {
+    if (!current() || writesBlocked() || busy.current) return false;
+    if (target === 'usage') return true;
+    // A confirmation may outlive its capability or the connection that loaded the summary.
+    return (
+      hasLogAccess(useAuthStore.getState()) &&
+      logCleanupMode(useConfigStore.getState()) === target &&
+      connection.generation === apiClient.captureConnection().generation
+    );
+  };
+
   const confirmCleanup = (kind: StorageKind, request: HistoryPruneRequest) => {
-    if (!current() || writesBlocked() || busy.current || (kind === 'usage' && activeId)) return;
+    const target = kind === 'usage' ? 'usage' : 'legacy';
+    if (!canClean(target) || (kind === 'usage' && activeId)) return;
     const revision = sequence.current;
     let confirmed = false;
     showConfirmation({
@@ -201,7 +238,7 @@ export function useStorageHistory(connectionKey: string) {
       variant: 'danger',
       confirmText: t('system_info.history_storage.cleanup_action'),
       onConfirm: async () => {
-        if (confirmed || !current() || busy.current || writesBlocked()) return;
+        if (confirmed || !canClean(target)) return;
         confirmed = true;
         if (revision !== sequence.current) {
           showNotification(t('system_workspace.history_changed'), 'warning');
@@ -289,6 +326,9 @@ export function useStorageHistory(connectionKey: string) {
     cleanupError,
     cleaning,
     confirmCleanup,
+    logCleanup: allowed ? mode : null,
+    canPreviewLogs: () => canClean('preview'),
+    onLogsPruned: () => void load('cleanup'),
     refresh: () => void load(),
   };
 }

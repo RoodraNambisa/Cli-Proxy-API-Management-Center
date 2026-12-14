@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconCopy } from '@/components/ui/icons';
@@ -6,13 +6,11 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { apiClient } from '@/services/api/client';
 import { useInlineServerMismatch } from '@/stores/useAuthStore';
 import identityStyles from './ServerIdentity.module.scss';
-import { Modal } from '@/components/ui/Modal';
-import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
-import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
-import { configApi, versionApi } from '@/services/api';
+import { useAuthStore, useNotificationStore } from '@/stores';
+import { versionApi } from '@/services/api';
 import { INLINE_LOGO_JPEG } from '@/assets/logoInline';
 import { errorText, formatDate } from './format';
-import { useSystemSession, writesBlocked } from './useSystemSession';
+import { useSystemSession } from './useSystemSession';
 import styles from '@/pages/SystemPage.module.scss';
 
 const parseVersionSegments = (version?: string | null) => {
@@ -40,110 +38,6 @@ const compareVersions = (latest?: string | null, current?: string | null) => {
   }
   return 0;
 };
-
-function CenterVersion({ canWrite }: { canWrite: boolean }) {
-  const { t } = useTranslation();
-  const current = useSystemSession();
-  const config = useConfigStore((state) => state.config);
-  const requestLogEnabled = config?.requestLog ?? false;
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<{ initial: boolean; value: boolean } | null>(null);
-  const [saving, setSaving] = useState(false);
-  const count = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const changed = draft !== null && draft.initial !== requestLogEnabled;
-  const value = draft?.value ?? requestLogEnabled;
-  const canEdit = canWrite && Boolean(config) && !changed && !saving;
-  const close = () => {
-    setOpen(false);
-    setDraft(null);
-  };
-
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    []
-  );
-
-  const tapVersion = () => {
-    if (timer.current) clearTimeout(timer.current);
-    count.current += 1;
-    if (count.current === 7) {
-      count.current = 0;
-      timer.current = null;
-      setOpen(true);
-    } else {
-      timer.current = setTimeout(() => {
-        count.current = 0;
-      }, 1500);
-    }
-  };
-
-  const save = async () => {
-    if (!canEdit || value === requestLogEnabled || !current() || writesBlocked()) return;
-    const { showNotification } = useNotificationStore.getState();
-    const { updateConfigValue, clearCache } = useConfigStore.getState();
-    setSaving(true);
-    try {
-      await configApi.updateRequestLog(value);
-      if (!current()) return;
-      updateConfigValue('request-log', value);
-      clearCache('request-log');
-      showNotification(t('notification.request_log_updated'), 'success');
-      close();
-    } catch (error) {
-      if (current())
-        showNotification(
-          [t('notification.update_failed'), errorText(error)].filter(Boolean).join(' · '),
-          'error'
-        );
-    } finally {
-      if (current()) setSaving(false);
-    }
-  };
-
-  return (
-    <>
-      <button type="button" className={styles.tapVersion} onClick={tapVersion}>
-        <span>{t('footer.version')}</span>
-        <strong>{__APP_VERSION__ || t('system_info.version_unknown')}</strong>
-      </button>
-      <Modal
-        open={open}
-        onClose={close}
-        closeDisabled={saving}
-        title={t('basic_settings.request_log_title')}
-        footer={
-          <>
-            <Button variant="secondary" onClick={close} disabled={saving}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              onClick={save}
-              loading={saving}
-              disabled={!canEdit || value === requestLogEnabled}
-            >
-              {t('common.save')}
-            </Button>
-          </>
-        }
-      >
-        <div className="request-log-modal">
-          <div className="status-badge warning">{t('basic_settings.request_log_warning')}</div>
-          {changed && <p role="alert">{t('system_workspace.setting_changed')}</p>}
-          <ToggleSwitch
-            label={t('basic_settings.request_log_enable')}
-            labelPosition="left"
-            checked={value}
-            disabled={!canEdit}
-            onChange={(next) => setDraft({ initial: requestLogEnabled, value: next })}
-          />
-        </div>
-      </Modal>
-    </>
-  );
-}
 
 function ApiVersion({ version, connected }: { version: string | null; connected: boolean }) {
   const { t } = useTranslation();
@@ -285,7 +179,7 @@ function hasBuildInfo(value: string | null | undefined): value is string {
   return !!value?.trim() && !/^(none|unknown)$/i.test(value.trim());
 }
 
-export function VersionPanel({ canWrite }: { canWrite: boolean }) {
+export function VersionPanel() {
   const { t, i18n } = useTranslation();
   const apiBase = useAuthStore((s) => s.apiBase);
   const status = useAuthStore((s) => (s.serverIdMismatch ? 'error' : s.connectionStatus));
@@ -310,7 +204,10 @@ export function VersionPanel({ canWrite }: { canWrite: boolean }) {
           version={serverVersion}
           connected={status === 'connected'}
         />
-        <CenterVersion canWrite={canWrite && status === 'connected'} />
+        <div>
+          <span>{t('footer.version')}</span>
+          <strong>{__APP_VERSION__ || t('system_info.version_unknown')}</strong>
+        </div>
         {hasBuildInfo(commit) && (
           <div>
             <span>{t('footer.api_commit')}</span>

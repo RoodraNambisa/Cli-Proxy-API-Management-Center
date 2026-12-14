@@ -88,7 +88,14 @@ test('counts only active issues, reuses the key list and links to the matching s
   );
 });
 
-test('distinguishes partial failures from zero and hides unavailable log navigation', async () => {
+test('hides the log shortcut for a restricted role even when logs are enabled', async () => {
+  useConfigStore.setState({ config: { runtimeRole: 'sentinel-solver', loggingToFile: true } });
+  mount();
+  await screen.findByRole('link', { name: i18n.t('console_overview.auth_issues', { count: 1 }) });
+  expect(screen.queryByRole('link', { name: /Logs Viewer/i })).toBeNull();
+});
+
+test('keeps log navigation available without log sources during partial failures', async () => {
   vi.mocked(providersApi.getGeminiKeys).mockRejectedValue(new Error('unavailable'));
   vi.mocked(useModelsStore.getState().fetchModels).mockRejectedValue(new Error('unavailable'));
   useConfigStore.setState({ config: { loggingToFile: false } });
@@ -97,7 +104,7 @@ test('distinguishes partial failures from zero and hides unavailable log navigat
   expect(screen.getByRole('link', { name: /provider entries/i }).textContent).toContain('—');
   expect(screen.getByRole('link', { name: /available models/i }).textContent).toContain('—');
   expect(screen.queryByText(i18n.t('console_overview.no_models'))).toBeNull();
-  expect(screen.queryByRole('link', { name: /Logs Viewer/i })).toBeNull();
+  expect(screen.getByRole('link', { name: /Logs Viewer/i }).getAttribute('href')).toBe('/logs');
 });
 
 test('discards old responses on a server change and scopes a legacy empty list to the first key', async () => {

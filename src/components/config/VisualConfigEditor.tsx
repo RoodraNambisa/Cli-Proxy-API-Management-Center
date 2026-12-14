@@ -469,7 +469,10 @@ export function VisualConfigEditor({
                 </SectionStack>
               </ConfigSection>
               {activePageId === 'global-observability' && (
-                <ObservabilitySettings {...sectionProps} />
+                <ObservabilitySettings
+                  {...sectionProps}
+                  storageActive={currentLayer && visualActive}
+                />
               )}
               <ConfigSection
                 id="network"

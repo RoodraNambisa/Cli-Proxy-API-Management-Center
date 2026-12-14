@@ -1,3 +1,4 @@
+import { captureLimits } from '@/features/config/document/requestCapture';
 import { usageMemoryMaxDetails, usageMemoryRetentionDays } from '@/features/config/usageMemory';
 
 export type ConfigPageGroupId = 'global' | 'providers' | 'advanced';
@@ -36,6 +37,17 @@ export type ConfigSearchDefinition = {
 
 export const DEFAULT_CONFIG_PAGE_ID: ConfigPageId = 'global-basics';
 
+export const maintenanceTargets = {
+  'auth-maintenance.enable': 'config-auth-maintenance-enable',
+  'auth-maintenance.scan-interval-seconds': 'config-auth-maintenance-scan-interval-seconds',
+  'auth-maintenance.delete-interval-seconds': 'config-auth-maintenance-delete-interval-seconds',
+  'auth-maintenance.delete-status-codes': 'config-auth-maintenance-delete-status-codes',
+  'auth-maintenance.delete-quota-exceeded': 'config-auth-maintenance-delete-quota-exceeded',
+  'auth-maintenance.quota-strike-threshold': 'config-auth-maintenance-quota-strike-threshold',
+  'auth-maintenance.disable-quota-exceeded': 'config-auth-maintenance-disable-quota-exceeded',
+  'auth-maintenance.disable-quota-strike-threshold': 'config-auth-maintenance-disable-quota-strike-threshold',
+};
+
 export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
   {
     id: 'global-basics',
@@ -49,8 +61,6 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
       'rmAllowRemote',
       'rmDisableControlPanel',
       'rmAuthFilesPagination',
-      'rmLiveLogs',
-      'rmDiagnosticsDetailLevel',
       'rmAccessPath',
       'rmPanelRepo',
     ],
@@ -109,6 +119,12 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
       'debug',
       'commercialMode',
       'loggingToFile',
+      'rmLiveLogs',
+      'rmDiagnosticsDetailLevel',
+      'requestLog',
+      'requestCapture',
+      'requestErrorLog',
+      'errorLogsMaxFiles',
       'logsMaxTotalSizeMb',
       'logsRetentionDays',
       'usageStatistics',
@@ -299,12 +315,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
       'remote-management.panel-github-repository',
       'remote-management.panel-repo',
       'remote-management.auth-files-pagination.enabled',
-      'remote-management.live-logs.enabled',
-      'remote-management.diagnostics.detail-level',
     ],
-    fieldTargets: {
-      'remote-management.diagnostics.detail-level': 'config-management-diagnostics-detail-level',
-    },
   },
   {
     id: 'config-management-key',
@@ -678,38 +689,104 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     id: 'config-auth-maintenance',
     pageId: 'global-observability',
     labelKey: 'config_management.visual.sections.maintenance.title',
-    yamlKeys: [
-      'auth-maintenance',
-      'auth-maintenance.enable',
-      'auth-maintenance.scan-interval-seconds',
-      'auth-maintenance.delete-interval-seconds',
-      'auth-maintenance.delete-status-codes',
-      'auth-maintenance.delete-quota-exceeded',
-      'auth-maintenance.quota-strike-threshold',
-      'auth-maintenance.disable-quota-exceeded',
-      'auth-maintenance.disable-quota-strike-threshold',
-    ],
+    yamlKeys: ['auth-maintenance', ...Object.keys(maintenanceTargets)],
+    fieldTargets: maintenanceTargets,
   },
   {
     id: 'config-logging',
     pageId: 'global-observability',
     labelKey: 'config_management.visual.sections.system.logs_retention_days',
     yamlKeys: ['logs-retention-days'],
-    aliases: ['log retention', '日志保留', '日志清理', '記錄保留', 'хранение журналов'],
+    aliases: [
+      'log retention', '日志保留', '日志清理', '記錄保留', 'хранение журналов',
+      '日志与诊断', '記錄與診斷', 'logs and diagnostics', 'журналы и диагностика',
+      '日志历史保留天数', '記錄歷史保留天數', 'log history retention',
+    ],
   },
   {
     id: 'config-logging-to-file',
     pageId: 'global-observability',
     labelKey: 'config_management.visual.sections.system.logging_to_file',
     yamlKeys: ['logging-to-file'],
-    aliases: ['文件日志', '日誌檔', 'log to file'],
+    aliases: [
+      '文件日志', '日誌檔', 'log to file', '写入日志文件', '寫入記錄檔', 'журналировать в файл',
+    ],
+  },
+  {
+    id: 'config-management-live-logs',
+    pageId: 'global-observability',
+    labelKey: 'config_management.visual.sections.remote.live_logs',
+    yamlKeys: ['remote-management.live-logs.enabled', 'remote-management.liveLogs.enabled'],
+    aliases: ['实时日志', '即時記錄', 'live logs', 'SSE'],
+  },
+  {
+    id: 'config-management-diagnostics-detail-level',
+    pageId: 'global-observability',
+    labelKey: 'config_management.visual.sections.remote.diagnostics_detail_level',
+    yamlKeys: ['remote-management.diagnostics.detail-level', 'remote-management.diagnostics.detailLevel'],
+    aliases: ['safe', 'full', '诊断详情', '診斷詳細資料'],
+  },
+  {
+    id: 'config-request-capture',
+    pageId: 'global-observability',
+    labelKey: 'request_log_links.capture',
+    capability: 'requestCaptureSupported',
+    aliases: ['抓取上限', '擷取上限', 'capture limits', 'лимиты захвата'],
+    yamlKeys: [
+      'remote-management.request-capture',
+      'remote-management.request-capture.allowed',
+      ...captureLimits.map(({ key }) => 'remote-management.request-capture.' + key),
+    ],
+    fieldTargets: Object.fromEntries(
+      ['allowed', ...captureLimits.map(({ key }) => key)].map((key) => [
+        'remote-management.request-capture.' + key,
+        'config-request-capture-' + key,
+      ])
+    ),
+  },
+  {
+    id: 'config-request-log',
+    pageId: 'global-observability',
+    labelKey: 'observability_workspace.request_policy',
+    yamlKeys: ['request-log'],
+    aliases: ['请求日志', '請求記錄', 'request logging', 'журналирование запросов'],
+  },
+  {
+    id: 'config-request-error-log',
+    pageId: 'global-observability',
+    labelKey: 'observability_workspace.errors_only',
+    yamlKeys: ['request-error-log'],
+    capability: 'logManagementV2Supported',
+  },
+  {
+    id: 'config-error-logs-max-files',
+    pageId: 'global-observability',
+    labelKey: 'observability_workspace.error_count',
+    yamlKeys: ['error-logs-max-files'],
+  },
+  {
+    id: 'config-request-log-retention-max-total-size-mb',
+    pageId: 'global-observability',
+    labelKey: 'observability_workspace.request_size',
+    yamlKeys: ['request-log-retention.max-total-size-mb', 'request-log-retention'],
+    capability: 'logManagementV2Supported',
+  },
+  {
+    id: 'config-request-log-retention-days',
+    pageId: 'global-observability',
+    labelKey: 'observability_workspace.request_days',
+    yamlKeys: ['request-log-retention.days'],
+    capability: 'logManagementV2Supported',
   },
   {
     id: 'config-logs-max-total-size-mb',
     pageId: 'global-observability',
     labelKey: 'config_management.visual.sections.system.logs_max_size',
     yamlKeys: ['logs-max-total-size-mb'],
-    aliases: ['日志容量', '日志大小', '記錄容量', 'log size', 'размер журналов'],
+    aliases: [
+      '日志容量', '日志大小', '記錄容量', 'log size', 'размер журналов',
+      '日志历史最大总量', '記錄歷史最大總量', 'maximum log history size', 'максимальный объём истории журналов',
+    ],
   },
   {
     id: 'config-usage-statistics',

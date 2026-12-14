@@ -1,3 +1,4 @@
+import { isMap, isScalar } from 'yaml';
 import {
   docHas,
   ensureMapInDoc,
@@ -9,6 +10,14 @@ import {
 import { writeApiKeysInDoc } from '@/features/config/document/apiKeys';
 import { serializeCodexCustomModelsForYaml } from '@/features/config/document/modelCatalog';
 import { type WriteContext } from '@/features/config/document/writeContext';
+
+// Keep the key position, comments and any unrecognized options on legacy log settings.
+function renameLogKey(doc: WriteContext['doc'], path: string[], previous: string, key: string) {
+  const map = doc.getIn(path, true);
+  if (!isMap(map) || map.has(key)) return;
+  const oldKey = map.items.find((item) => isScalar(item.key) && item.key.value === previous)?.key;
+  if (isScalar(oldKey)) oldKey.value = key;
+}
 
 export function writeAccess(context: WriteContext) {
   const { doc, values, dirtyFields } = context;
@@ -48,16 +57,13 @@ export function writeAccess(context: WriteContext) {
       doc.setIn([root, 'auth-files-pagination', 'enabled'], values.rmAuthFilesPagination);
     }
     if (dirtyFields.has('rmLiveLogs')) {
-      // Move the existing map with its options when editing legacy liveLogs.
-      if (!docHas(doc, [root, 'live-logs']) && docHas(doc, [root, 'liveLogs'])) {
-        doc.setIn([root, 'live-logs'], doc.getIn([root, 'liveLogs'], true));
-        doc.deleteIn([root, 'liveLogs']);
-      }
+      renameLogKey(doc, [root], 'liveLogs', 'live-logs');
       ensureMapInDoc(doc, [root, 'live-logs']);
       doc.setIn([root, 'live-logs', 'enabled'], values.rmLiveLogs);
     }
     if (dirtyFields.has('rmDiagnosticsDetailLevel')) {
       ensureMapInDoc(doc, [root, 'diagnostics']);
+      renameLogKey(doc, [root, 'diagnostics'], 'detailLevel', 'detail-level');
       setStringInDoc(doc, [root, 'diagnostics', 'detail-level'], values.rmDiagnosticsDetailLevel);
       doc.deleteIn([root, 'diagnostics', 'detailLevel']);
     }

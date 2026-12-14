@@ -1,3 +1,6 @@
+import { validateLogPolicyYaml } from '@/features/config/document/logPolicyYaml';
+import { supportsRequestCapture } from '@/features/config/document/requestCapture';
+import { supportsLogManagementV2 } from './configLogging';
 import {
   readUsageMemoryYaml,
   supportsUsageMemoryRetention,
@@ -189,6 +192,8 @@ export const configFileApi = {
       version?: ConfigWriteVersion;
       connection?: ApiClientConnectionSnapshot;
       signal?: AbortSignal;
+      // Distinguish a lost PUT response from a failed preflight on the same connection.
+      onWriteStart?: () => void;
     } = {}
   ): Promise<ConfigYamlSaveResult | void> {
     const {
@@ -232,6 +237,7 @@ export const configFileApi = {
     const needsWindows = merged?.['oauth-settings'] !== undefined;
     const mappingChanged = (value: unknown, before: unknown) =>
       previous === undefined ? value !== undefined : JSON.stringify(value) !== JSON.stringify(before);
+    const { needsCapture, needsLogPolicy } = validateLogPolicyYaml(current.doc, previous?.doc);
     // Compare just this preference, including inherited values and explicit false overrides.
     const costKey = 'credential-usage-cost';
     const needsCredentialCost =
@@ -256,6 +262,8 @@ export const configFileApi = {
       needsUsageMemory = true;
     }
     const needsSettings =
+      needsCapture ||
+      needsLogPolicy ||
       idMode !== undefined ||
       needsWindows ||
       needsDocuments ||
@@ -266,6 +274,12 @@ export const configFileApi = {
       config = needsDocuments
         ? await requireYamlDocumentSupport(snapshot, signal)
         : await apiClient.getAtConnection<Record<string, unknown>>(snapshot, '/config', { signal });
+      if (
+        (needsCapture && !supportsRequestCapture(config)) ||
+        (needsLogPolicy && !supportsLogManagementV2(config))
+      ) {
+        throw new Error(i18n.t('logs.upgrade_required_title'));
+      }
       if (needsUsageMemory && !supportsUsageMemoryRetention(config)) {
         throw new Error(i18n.t('config_management.visual.sections.system.usage_memory_upgrade'));
       }
@@ -325,7 +339,7 @@ export const configFileApi = {
     }
     // Keep the first applicable connection warning and check the snapshot once before writing.
     let connectionError =
-      needsDocuments || needsUsageMemory || needsCredentialCost
+      needsDocuments || needsUsageMemory || needsCredentialCost || needsCapture || needsLogPolicy
         ? 'chatgpt_web.tls_trust_anchors.connection_changed'
         : undefined;
     async function requireWebCapability<T>(
@@ -611,6 +625,7 @@ export const configFileApi = {
       },
     };
     const body = encodeYaml(content, encoding);
+    options.onWriteStart?.();
     const response = version
       ? await version.write('PUT', '/config.yaml', body, request)
       : connection

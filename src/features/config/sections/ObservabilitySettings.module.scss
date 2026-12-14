@@ -77,3 +77,30 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.storage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+
+  > div {
+    display: grid;
+    min-width: 0;
+  }
+
+  span:first-child:not(:only-child) {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  a {
+    color: var(--primary-color);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}

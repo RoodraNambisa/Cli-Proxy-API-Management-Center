@@ -347,7 +347,13 @@ export interface Config {
   usageStatisticsPersistIntervalSeconds?: number;
   usageStatisticsDetailRetentionDays?: number;
   usageStatisticsMaxStorageMegabytes?: number;
+  commercialMode?: boolean;
+  commercialModeActive?: boolean;
+  logManagementV2Supported?: boolean;
   requestLog?: boolean;
+  requestErrorLog?: boolean;
+  errorLogsMaxFiles?: number;
+  requestLogRetention?: { maxTotalSizeMb: number; days: number };
   requestBodyRelease?: RequestBodyReleaseConfig;
   requestBodyAudit?: RequestBodyAuditConfig;
   loggingToFile?: boolean;

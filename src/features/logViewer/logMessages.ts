@@ -1,0 +1,251 @@
+import { useTranslation } from 'react-i18next';
+
+// Keep each label together in zh-CN, zh-TW, en and ru order.
+const messages = {
+  run: ['运行日志', '執行日誌', 'Runtime logs', 'Журнал работы'],
+  capture: ['请求抓取', '請求擷取', 'Request capture', 'Захват запросов'],
+  files: ['请求日志', '請求日誌', 'Request logs', 'Журнал запросов'],
+  settings: ['日志设置', '日誌設定', 'Log settings', 'Настройки журналов'],
+  source: ['日志来源', '日誌來源', 'Log source', 'Источник'],
+  live: ['实时', '即時', 'Live', 'Поток'],
+  file: ['文件', '檔案', 'File', 'Файл'],
+  follow: ['跟随实时日志', '跟隨即時日誌', 'Follow live logs', 'Следить за потоком'],
+  issues: ['仅异常', '僅異常', 'Issues only', 'Только проблемы'],
+  noSource: [
+    '运行日志来源已关闭。可查看已保存的请求或调整日志设置。',
+    '執行日誌來源已關閉。可查看已儲存的請求或調整日誌設定。',
+    'Runtime logging is off. Browse saved requests or change log settings.',
+    'Журнал работы отключён. Откройте сохранённые запросы или настройки.',
+  ],
+  clipped: [
+    '缓存已达上限，部分内容已省略',
+    '快取已達上限，部分內容已省略',
+    'Cache limit reached. Some content was omitted.',
+    'Достигнут лимит кеша. Часть данных пропущена.',
+  ],
+  fileSkipped: [
+    '部分日志行已跳过',
+    '部分日誌行已略過',
+    'Some log lines were skipped.',
+    'Некоторые строки журнала пропущены.',
+  ],
+  fileGap: [
+    '文件游标已失效，日志可能不连续。',
+    '檔案游標已失效，日誌可能不連續。',
+    'File cursor expired. Some lines may be missing.',
+    'Курсор устарел. Возможны пропуски строк.',
+  ],
+  legacyPoll: [
+    '旧版按秒更新，同一秒内可能漏行。',
+    '舊版按秒更新，同一秒內可能漏行。',
+    'Legacy polling may miss lines within the same second.',
+    'Старый сервер может пропускать строки за ту же секунду.',
+  ],
+  filtered: [
+    '下载筛选结果',
+    '下載篩選結果',
+    'Download matching lines',
+    'Скачать отобранные строки',
+  ],
+  clearFile: [
+    '清除运行日志文件',
+    '清除執行日誌檔案',
+    'Clear runtime log files',
+    'Очистить файлы журнала работы',
+  ],
+  clearWarning: [
+    '旧版不支持预览。将清空主日志并删除轮转文件，无法撤销。',
+    '舊版不支援預覽。將清空主日誌並刪除輪替檔案，無法復原。',
+    'Preview unavailable. This permanently clears the main log and deletes rotated logs.',
+    'Нет предпросмотра. Основной журнал будет очищен, архивы удалены безвозвратно.',
+  ],
+  trace: ['请求追踪', '請求追蹤', 'Request trace', 'Трассировка запроса'],
+  exact: ['请求 ID 一致', '請求 ID 相符', 'Exact request ID', 'Точное совпадение ID'],
+  estimate: [
+    '缺少请求 ID，仅按路径和时间估算。',
+    '缺少請求 ID，僅依路徑和時間估算。',
+    'No request ID. Possible matches by path and time.',
+    'Нет ID запроса. Похожие записи по пути и времени.',
+  ],
+  limitedTrace: [
+    '服务端未声明支持按 ID 查询。仅核对了本次返回的记录。',
+    '伺服器未宣告支援依 ID 查詢。僅核對本次傳回的記錄。',
+    'ID filtering is unconfirmed. Only this page of results was checked.',
+    'Фильтр по ID не подтверждён. Проверена только полученная страница.',
+  ],
+  noExact: [
+    '未找到相同请求 ID 的用量明细。',
+    '找不到相同請求 ID 的用量明細。',
+    'No usage records with this request ID.',
+    'Нет записей статистики с таким ID запроса.',
+  ],
+  viewFiles: ['查找请求日志', '尋找請求日誌', 'Find request logs', 'Найти файлы запроса'],
+  attempts: ['尝试', '嘗試', 'Attempts', 'Попытки'],
+  failed: [
+    '日志请求失败，请重试。',
+    '日誌請求失敗，請重試。',
+    'Could not load log data. Try again.',
+    'Не удалось получить данные журнала. Повторите попытку.',
+  ],
+  denied: ['无权访问此日志', '無權存取此日誌', 'Log access denied', 'Нет доступа к журналу'],
+  missing: [
+    '文件不存在或已清理',
+    '檔案不存在或已清理',
+    'File missing or already removed',
+    'Файл не найден или уже удалён',
+  ],
+  expired: [
+    '记录已过期，请刷新列表。',
+    '記錄已過期，請重新整理清單。',
+    'Record expired. Refresh the list.',
+    'Запись устарела. Обновите список.',
+  ],
+  limited: [
+    '请求过于频繁，请稍后重试。',
+    '請求過於頻繁，請稍後再試。',
+    'Too many requests. Try again later.',
+    'Слишком много запросов. Повторите позже.',
+  ],
+  retry: ['重试', '重試', 'Retry', 'Повторить'],
+  legacy: [
+    '旧版服务仅支持按 ID 下载和列出独立错误文件。',
+    '舊版服務僅支援依 ID 下載及列出獨立錯誤檔案。',
+    'Legacy server. Download by ID or browse separate error files.',
+    'Старый сервер. Доступны загрузка по ID и отдельные файлы ошибок.',
+  ],
+  original: ['下载原文件', '下載原始檔', 'Download original', 'Скачать оригинал'],
+  risk: [
+    '原文件可能含有敏感的请求和响应内容，未经可靠脱敏。请勿直接分享。',
+    '原始檔可能包含敏感的請求與回應內容，未經可靠遮蔽。請勿直接分享。',
+    'The original file may contain sensitive requests and responses without redaction. Keep it private.',
+    'Исходный файл может содержать конфиденциальные данные запросов и ответов без маскировки. Не передавайте его другим.',
+  ],
+  directory: ['日志目录', '日誌目錄', 'Log directory', 'Каталог журналов'],
+  free: ['磁盘可用', '磁碟可用', 'Free disk space', 'Свободно на диске'],
+  main: ['运行文件', '執行檔案', 'Runtime files', 'Файлы журнала работы'],
+  request: ['普通请求', '一般請求', 'Request files', 'Файлы запросов'],
+  error: ['错误文件', '錯誤檔案', 'Error files', 'Файлы ошибок'],
+  temporary: ['临时文件', '暫存檔', 'Temporary', 'Временные'],
+  other: ['其他', '其他', 'Other', 'Прочие'],
+  all: ['全部', '全部', 'All', 'Все'],
+  writing: ['当前写入', '目前寫入', 'Writing now', 'Запись запросов'],
+  off: ['已关闭', '已關閉', 'Off', 'Отключена'],
+  errors: ['仅 HTTP 错误', '僅 HTTP 錯誤', 'HTTP errors only', 'Только ошибки HTTP'],
+  allRequests: ['全部请求', '全部請求', 'All requests', 'Все запросы'],
+  commercial: [
+    '商业模式已停用请求写盘',
+    '商業模式已停用請求寫入磁碟',
+    'Commercial mode disables request files',
+    'Коммерческий режим отключил запись запросов',
+  ],
+  unavailable: [
+    '日志目录不可用',
+    '日誌目錄無法使用',
+    'Log directory unavailable',
+    'Каталог журналов недоступен',
+  ],
+  retention: ['保留规则', '保留規則', 'Retention', 'Хранение'],
+  days: ['天', '天', 'days', 'дн.'],
+  unlimited: ['不限', '不限', 'Unlimited', 'Без ограничений'],
+  inherits: ['沿用目录规则', '沿用目錄規則', 'Directory limits', 'Лимиты каталога'],
+  recent: ['最近文件', '最近檔案', 'Recent files', 'Недавние файлы'],
+  find: ['查询', '查詢', 'Search', 'Найти'],
+  keyword: ['关键字', '關鍵字', 'Keyword', 'Ключевое слово'],
+  from: ['开始时间', '開始時間', 'From', 'С'],
+  to: ['结束时间', '結束時間', 'To', 'По'],
+  dateError: ['请检查起止时间', '請檢查起訖時間', 'Check the time range', 'Проверьте интервал'],
+  kind: ['文件类型', '檔案類型', 'File type', 'Тип файлов'],
+  indexing: [
+    '正在建立索引，结果可能不完整。',
+    '正在建立索引，結果可能不完整。',
+    'Indexing in progress. Results may be incomplete.',
+    'Идёт индексация. Результаты могут быть неполными.',
+  ],
+  partial: [
+    '部分历史文件缺少索引，筛选可能遗漏记录。',
+    '部分歷史檔案缺少索引，篩選可能遺漏記錄。',
+    'Filters may miss older files without an index.',
+    'Фильтры могут пропустить старые файлы без индекса.',
+  ],
+  unindexed: ['缺少索引', '缺少索引', 'Unindexed', 'Без индекса'],
+  noFiles: [
+    '没有匹配的请求文件',
+    '沒有相符的請求檔案',
+    'No matching request files',
+    'Подходящих файлов нет',
+  ],
+  noBody: [
+    '当前没有可用的历史正文。可抓取下一条请求。',
+    '目前沒有可用的歷史內容。可擷取下一個請求。',
+    'No saved body is available. You can capture the next request.',
+    'Сохранённых данных нет. Можно захватить следующий запрос.',
+  ],
+  previous: ['上一页', '上一頁', 'Previous', 'Назад'],
+  next: ['下一页', '下一頁', 'Next', 'Далее'],
+  details: ['请求文件详情', '請求檔案詳情', 'Request file details', 'Сведения о файле'],
+  selectPart: [
+    '选择片段预览脱敏内容',
+    '選擇片段預覽遮蔽後的內容',
+    'Select a section for a redacted preview',
+    'Выберите раздел для просмотра с маскировкой',
+  ],
+  summary: [
+    '仅有摘要，正文无法安全展示。',
+    '僅有摘要，內容無法安全顯示。',
+    'Summary only. The body cannot be displayed safely.',
+    'Доступна только сводка. Содержимое скрыто.',
+  ],
+  truncated: ['内容已截断', '內容已截斷', 'Content truncated', 'Содержимое усечено'],
+  export: ['下载脱敏副本', '下載遮蔽副本', 'Download redacted copy', 'Скачать с маскировкой'],
+  first: ['开头', '開頭', 'Start', 'Начало'],
+  last: ['结尾', '結尾', 'End', 'Конец'],
+  prune: ['清理历史', '清理歷史', 'Clean up history', 'Очистить историю'],
+  allKinds: ['全部日志类型', '所有日誌類型', 'All log types', 'Все типы журналов'],
+  older: ['早于多少天', '早於幾天', 'Older than (days)', 'Старше (дней)'],
+  maxSize: ['保留容量上限 (MiB)', '保留容量上限 (MiB)', 'Keep up to (MiB)', 'Оставить до (МиБ)'],
+  allHistory: [
+    '清理所选类型的全部历史',
+    '清理所選類型的全部歷史',
+    'Remove all history of this type',
+    'Удалить всю историю выбранного типа',
+  ],
+  rulesHint: [
+    '0 表示不启用该条件。至少填写一个正整数。',
+    '0 表示停用該條件。請至少填一個正整數。',
+    '0 disables a rule. Enter at least one positive integer.',
+    '0 отключает условие. Укажите хотя бы одно положительное целое число.',
+  ],
+  preview: ['预览清理范围', '預覽清理範圍', 'Preview cleanup', 'Предпросмотр'],
+  matched: ['将删除', '即將刪除', 'To delete', 'Будет удалено'],
+  protected: ['受保护文件', '受保護檔案', 'Protected files', 'Защищённые файлы'],
+  confirm: ['确认永久删除', '確認永久刪除', 'Permanently delete', 'Удалить навсегда'],
+  scopeTooLarge: [
+    '本次范围超过 131,072 个文件。请选择一种文件类型，或配置自动清理。',
+    '本次範圍超過 131,072 個檔案。請選擇一種檔案類型，或設定自動清理。',
+    'More than 131,072 files. Select a single file type or configure automatic cleanup.',
+    'Более 131 072 файлов. Выберите один тип файлов или настройте автоматическую очистку.',
+  ],
+  conflict: [
+    '文件已变化，请重新预览。',
+    '檔案已變更，請重新預覽。',
+    'Files changed. Preview again.',
+    'Файлы изменились. Повторите предпросмотр.',
+  ],
+  removed: ['已删除', '已刪除', 'Deleted', 'Удалено'],
+  failedFiles: ['删除失败', '刪除失敗', 'Failed to delete', 'Ошибок удаления'],
+} satisfies Record<string, [string, string, string, string]>;
+
+export type LogMessage = keyof typeof messages;
+
+export function useLogMessages() {
+  const { i18n } = useTranslation();
+  const lang = i18n.language.toLowerCase();
+  const index = lang.startsWith('zh')
+    ? /tw|hant|hk/.test(lang)
+      ? 1
+      : 0
+    : lang.startsWith('ru')
+      ? 3
+      : 2;
+  return (key: LogMessage) => messages[key][index];
+}

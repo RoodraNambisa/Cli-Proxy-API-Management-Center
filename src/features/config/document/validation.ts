@@ -1,3 +1,4 @@
+import { captureValidationErrors } from './requestCapture';
 import { parseUsageMemoryInput, usageMemoryFields } from '../usageMemory';
 import { validOAuthWindow } from '@/utils/oauthSettings';
 import { imageUsageProfilesInvalid } from '@/features/chatgptWeb/imageUsageProfiles';
@@ -527,6 +528,15 @@ export function getVisualConfigValidationErrors(
     port: getPortError(values.port),
     oauthSettings: values.oauthSettings.every(validOAuthWindow) ? undefined : 'oauth_settings',
     rmAccessPath: getManagementAccessPathError(values.rmAccessPath),
+    ...captureValidationErrors(values),
+    errorLogsMaxFiles: getCapacityIntegerError(values.errorLogsMaxFiles, 0),
+    requestLogRetentionMaxTotalSizeMb: getCapacityIntegerError(
+      values.requestLogRetentionMaxTotalSizeMb,
+      0
+    ),
+    requestLogRetentionDays:
+      getCapacityIntegerError(values.requestLogRetentionDays, 0) ??
+      (Number(values.requestLogRetentionDays) > 36_500 ? 'integer_range_0_36500' : undefined),
     logsMaxTotalSizeMb: getNonNegativeIntegerError(values.logsMaxTotalSizeMb),
     logsRetentionDays: getNonNegativeIntegerError(values.logsRetentionDays),
     ...usageMemoryErrors,

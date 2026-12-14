@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { parse } from 'yaml';
@@ -28,6 +29,10 @@ const paths = {
   debug: 'config-system-mode',
   'commercial-mode': 'config-commercial-mode',
   'logging-to-file': 'config-logging-to-file',
+  'remote-management.live-logs.enabled': 'config-management-live-logs',
+  'remote-management.diagnostics.detail-level': 'config-management-diagnostics-detail-level',
+  'request-log': 'config-request-log',
+  'error-logs-max-files': 'config-error-logs-max-files',
   'logs-retention-days': 'config-logging',
   'logs-max-total-size-mb': 'config-logs-max-total-size-mb',
   'usage-statistics-enabled': 'config-usage-statistics',
@@ -43,11 +48,17 @@ const paths = {
 function Editor({
   disabled,
   change,
+  source,
 }: {
+  source: string;
   disabled: boolean;
   change: (patch: Partial<VisualConfigValues>) => void;
 }) {
   const state = useVisualConfig();
+  const { loadVisualValuesFromYaml } = state;
+  useEffect(() => {
+    if (source) loadVisualValuesFromYaml(source);
+  }, [source, loadVisualValuesFromYaml]);
   const location = useLocation();
   return (
     <>
@@ -63,15 +74,15 @@ function Editor({
         }}
       />
       <output data-testid="route">{location.search}</output>
-      <pre data-testid="doc">{state.applyVisualChangesToYaml('')}</pre>
+      <pre data-testid="doc">{state.applyVisualChangesToYaml(source)}</pre>
     </>
   );
 }
-function mount(section = group, disabled = false) {
+function mount(section = group, disabled = false, source = '') {
   const change = vi.fn();
   render(
     <MemoryRouter initialEntries={['/config?section=' + section]}>
-      <Editor change={change} disabled={disabled} />
+      <Editor change={change} disabled={disabled} source={source} />
     </MemoryRouter>
   );
   return change;
@@ -110,11 +121,32 @@ test('all original groups and individual YAML keys resolve to rendered targets w
   }
   const owner = pages.find((page) => page.id === group)!;
   expect(configPageHasDirtyFields(owner, ['usageCorrelationIdMode'])).toBe(true);
+  for (const field of [
+    'rmLiveLogs',
+    'rmDiagnosticsDetailLevel',
+    'requestLog',
+    'requestErrorLog',
+    'errorLogsMaxFiles',
+    'requestLogRetentionDays',
+    'requestLogRetentionMaxTotalSizeMb',
+  ]) {
+    expect(configPageHasDirtyFields(owner, [field]), field).toBe(true);
+    expect(
+      configPageHasDirtyFields(pages.find((page) => page.id === 'global-basics')!, [field])
+    ).toBe(false);
+  }
   expect(find('日志保留')?.targetId).toBe('config-logging');
   expect(find('性能诊断')?.targetId).toBe('config-pprof');
   expect(find('统计关联 ID')?.targetId).toBe('config-usage-correlation-id-mode');
   expect(find('pprof 监听地址')?.targetId).toBe('config-pprof-addr');
   expect(find('落盘间隔')?.targetId).toBe('config-usage-persist-interval');
+  expect(change).not.toHaveBeenCalled();
+});
+
+test('the logging deep link opens the group and preserves the original retention input focus', async () => {
+  const change = mount('config-logging');
+  expect(document.getElementById('config-logging')?.contains(control('debug'))).toBe(true);
+  await waitFor(() => expect(document.activeElement).toBe(control('logs_retention_days')));
   expect(change).not.toHaveBeenCalled();
 });
 
@@ -181,12 +213,12 @@ test('memory limits have separate bounds and remain editable without snapshots',
     expect(input.getAttribute('aria-describedby')).toContain('config-usage-memory-policy');
     expect(document.getElementById(id + '-details')?.textContent).toBe(text(label + '_desc'));
     for (const invalid of ['-1', '0.1', '1e2', String(Number(max) + 1), '']) {
-      set(label, invalid);
+      fireEvent.change(input, { target: { value: invalid } });
       expect(input.getAttribute('aria-invalid'), invalid).toBe('true');
       expect(input.getAttribute('aria-describedby')).toContain(id + '-error');
     }
     for (const valid of ['0', '1', max]) {
-      set(label, valid);
+      fireEvent.change(input, { target: { value: valid } });
       expect(input.getAttribute('aria-invalid'), valid).not.toBe('true');
     }
   }
@@ -283,12 +315,12 @@ test('zero is accepted and the compact numeric controls expose their hints and v
     'usage_statistics_max_storage',
   ]) {
     const input = control(name);
-    set(name, '-1');
+    fireEvent.change(input, { target: { value: '-1' } });
     expect(input.getAttribute('aria-invalid')).toBe('true');
     const ids = input.getAttribute('aria-describedby')?.split(' ') ?? [];
     expect(ids).toEqual(expect.arrayContaining([input.id + '-error', input.id + '-details']));
     for (const id of ids) expect(document.getElementById(id)?.textContent).toBeTruthy();
-    set(name, '0');
+    fireEvent.change(input, { target: { value: '0' } });
     expect(input.getAttribute('aria-invalid')).not.toBe('true');
   }
 });
@@ -322,4 +354,210 @@ test('read-only mode disables all data controls while leaving details available'
   );
   const dialog = await screen.findByRole('dialog', { name: title });
   expect(dialog.textContent).toContain(text('usage_statistics_max_storage_desc'));
+});
+
+const label = (key: string) => i18n.t('observability_workspace.' + key);
+const remoteLabel = (key: string) => i18n.t('config_management.visual.sections.remote.' + key);
+const documentText = () => screen.getByTestId('doc').textContent!;
+const selectPolicy = (key: string) => {
+  fireEvent.click(screen.getByLabelText(label('request_policy')));
+  fireEvent.click(screen.getByRole('option', { name: label(key) }));
+};
+const supported = { 'log-management-v2-supported': true };
+
+test.each(['en', 'ru', 'zh-CN', 'zh-TW'])(
+  'groups diagnostics and both storage policies in %s',
+  async (language) => {
+    await i18n.changeLanguage(language);
+    useConfigStore.setState({ config: { raw: supported } });
+    mount('config-logging');
+    const section = within(document.getElementById('config-logging')!);
+    expect(section.getByRole('heading', { name: label('runtime') })).toBeTruthy();
+    expect(section.getByRole('link', { name: label('request_files') }).getAttribute('href')).toBe(
+      '/logs?tab=files'
+    );
+    fireEvent.click(section.getByLabelText(remoteLabel('live_logs')));
+    const detail = section.getByLabelText(remoteLabel('diagnostics_detail_level'));
+    fireEvent.click(detail);
+    fireEvent.click(screen.getByRole('option', { name: remoteLabel('diagnostics_detail_full') }));
+    expect(section.getByText(remoteLabel('diagnostics_detail_full_warning')).id).toBeTruthy();
+    const selector = section.getByLabelText(label('request_policy'));
+    expect(selector.textContent).toBe(label('errors_only'));
+    fireEvent.click(selector);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(
+      ['off', 'errors_only', 'all_requests'].map(label)
+    );
+    fireEvent.click(screen.getByRole('option', { name: label('off') }));
+    expect(parse(documentText())['request-error-log']).toBe(false);
+    selectPolicy('all_requests');
+    expect(parse(documentText())).toMatchObject({
+      'request-log': true,
+      'request-error-log': false,
+    });
+    selectPolicy('errors_only');
+    const counts = ['error_count', 'request_size', 'request_days'];
+    for (const [i, name] of counts.entries()) {
+      const input = section.getByLabelText(label(name)) as HTMLInputElement;
+      expect(input.value).toBe(i === 0 ? '10' : '0');
+      fireEvent.change(input, { target: { value: '-1' } });
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      fireEvent.change(input, { target: { value: ['0', '250', '5'][i] } });
+      expect(input.getAttribute('aria-invalid')).not.toBe('true');
+    }
+    expect(parse(documentText())).toEqual({
+      'remote-management': {
+        'live-logs': { enabled: true },
+        diagnostics: { 'detail-level': 'full' },
+      },
+      'error-logs-max-files': 0,
+      'request-log-retention': { 'max-total-size-mb': 250, days: 5 },
+    });
+  }
+);
+
+test('prevents legacy servers from exposing or editing unsupported fields and preserves unknown YAML', () => {
+  const source = 'request-error-log: false # future\nrequest-log-retention: { days: 2 }\n';
+  useConfigStore.setState({ config: { raw: { 'log-management-v2-supported': 'true' } } });
+  mount('config-logging', false, source);
+  const policy = screen.getByLabelText(label('request_policy'));
+  expect(policy.textContent).toBe(label('errors_only'));
+  expect(screen.queryByLabelText(label('request_days'))).toBeNull();
+  expect(screen.queryByLabelText(label('request_size'))).toBeNull();
+  fireEvent.click(policy);
+  expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(
+    ['errors_only', 'all_requests'].map(label)
+  );
+  fireEvent.click(screen.getByRole('option', { name: label('all_requests') }));
+  expect(documentText()).toBe(source + 'request-log: true\n');
+  selectPolicy('errors_only');
+  expect(documentText()).toBe(source);
+  const search = screen.getByRole('combobox');
+  for (const key of ['request-error-log', 'request-log-retention.days']) {
+    fireEvent.change(search, { target: { value: key } });
+    expect(screen.queryByRole('option')).toBeNull();
+  }
+});
+
+test('reports active commercial mode independently of a saved restart and the editable preference', () => {
+  const source = 'commercial-mode: false\nrequest-log: true\nrequest-error-log: false # off\n';
+  useConfigStore.setState({ config: { raw: { ...supported, 'commercial-mode-active': true } } });
+  mount('config-logging', false, source);
+  expect(document.getElementById('config-request-log-state')?.textContent).toContain(
+    label('commercial_blocked')
+  );
+  expect(screen.getByLabelText(label('request_policy')).textContent).toBe(label('all_requests'));
+  const state = i18n.t('observability_workspace.commercial_state', {
+    current: i18n.t('common.enabled'),
+    next: i18n.t('common.disabled'),
+  });
+  expect(screen.getByText(state)).toBeTruthy();
+  fireEvent.click(control('commercial_mode'));
+  expect(screen.queryByText(state)).toBeNull();
+  expect(documentText()).toBe(source.replace('commercial-mode: false', 'commercial-mode: true'));
+  act(() =>
+    useConfigStore.setState({ config: { raw: { ...supported, 'commercial-mode-active': false } } })
+  );
+  expect(document.getElementById('config-request-log-state')?.textContent).toContain(
+    i18n.t('observability_workspace.active_policy', { policy: label('all_requests') })
+  );
+});
+
+test('retains saved policies when commercial mode is configured on a legacy server', () => {
+  const source = 'commercial-mode: true\nrequest-log: true\n';
+  mount('config-logging', true, source);
+  expect(document.getElementById('config-request-log-state')?.textContent).toContain(
+    label('commercial_blocked')
+  );
+  for (const title of [
+    remoteLabel('live_logs'),
+    remoteLabel('diagnostics_detail_level'),
+    label('request_policy'),
+    label('error_count'),
+  ]) {
+    expect((screen.getByLabelText(title) as HTMLInputElement).disabled).toBe(true);
+  }
+  expect(documentText()).toBe(source);
+});
+
+test('keeps the original diagnostic anchor searchable after moving the controls out of access settings', async () => {
+  const change = mount('global-basics');
+  const title = remoteLabel('diagnostics_detail_level');
+  expect(screen.queryByLabelText(title)).toBeNull();
+  expect(screen.queryByLabelText(remoteLabel('live_logs'))).toBeNull();
+  const search = screen.getByRole('combobox');
+  fireEvent.change(search, { target: { value: 'remote-management.diagnostics.detail-level' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(title)));
+  expect(screen.getByTestId('route').textContent).toBe(
+    '?section=config-management-diagnostics-detail-level'
+  );
+  expect(change).not.toHaveBeenCalled();
+});
+
+test('folds maintenance by default and remembers a manual choice without modifying rules', async () => {
+  const source =
+    'auth-maintenance:\n  enable: true # keep\n  delete-status-codes: [ 403 ] # codes\n  future: 1\n';
+  const change = mount(group, false, source);
+  const node = document.getElementById('config-auth-maintenance')!;
+  const toggle = within(node).getByRole('button');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(node.textContent).toContain(i18n.t('common.enabled'));
+  expect(node.textContent).toContain(label('delete_rules'));
+  fireEvent.click(toggle);
+  expect(localStorage.getItem('config-management:config-auth-maintenance-expanded')).toBe('true');
+  fireEvent.click(toggle);
+  expect(localStorage.getItem('config-management:config-auth-maintenance-expanded')).toBe('false');
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.click(control('debug'));
+  expect(documentText()).toBe(source + 'debug: true\n');
+  const search = screen.getByRole('combobox');
+  fireEvent.change(search, { target: { value: 'auth-maintenance.delete-status-codes' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  const codes = document.getElementById('config-auth-maintenance-delete-status-codes')!;
+  await waitFor(() => expect(document.activeElement).toBe(codes));
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.change(codes, { target: { value: 'invalid' } });
+  expect(codes.getAttribute('aria-invalid')).toBe('true');
+  expect(within(toggle).getByLabelText('modified')).toBeTruthy();
+  expect(within(toggle).getByText('1')).toBeTruthy();
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(within(toggle).getByText('1')).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'auth-maintenance.delete-status-codes' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(toggle.getAttribute('aria-expanded')).toBe('true'));
+});
+
+test('auto-expands maintenance on invalid values and shows the number of errors', () => {
+  mount(
+    group,
+    false,
+    'auth-maintenance: { scan-interval-seconds: -1, delete-interval-seconds: -2 }'
+  );
+  const toggle = document.querySelector('#config-auth-maintenance button[aria-expanded]')!;
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(toggle.textContent).toContain('2');
+});
+
+test('an anchor opens maintenance and a pending edit reopens it on return despite a saved collapse', () => {
+  const edit = mount(
+    'config-auth-maintenance',
+    false,
+    'auth-maintenance: { delete-status-codes: [] }'
+  );
+  const toggle = () => document.querySelector('#config-auth-maintenance button[aria-expanded]')!;
+  expect(toggle().getAttribute('aria-expanded')).toBe('true');
+  expect(screen.queryByText(new RegExp(label('delete_rules')))).toBeNull();
+  fireEvent.click(
+    document.getElementById('config-auth-maintenance-enable')!.querySelector('input')!
+  );
+  fireEvent.click(toggle());
+  const pageTitle = (page: string) =>
+    i18n.t('config_management.settings_center.pages.' + page + '.title');
+  fireEvent.click(screen.getByRole('button', { name: pageTitle('global_basics') }));
+  fireEvent.click(
+    screen.getByRole('button', { name: new RegExp(pageTitle('global_observability')) })
+  );
+  expect(toggle().getAttribute('aria-expanded')).toBe('true');
+  expect(edit).toHaveBeenCalledOnce();
 });

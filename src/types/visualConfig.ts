@@ -1,3 +1,8 @@
+import {
+  readCaptureValues,
+  type CaptureField,
+  type CaptureValues,
+} from '@/features/config/document/requestCapture';
 import { usageMemoryMaxDetails, usageMemoryRetentionDays } from '@/features/config/usageMemory';
 import type { ReplacementRule } from '@/utils/payloadReplace';
 import { defaultClientTools, type CodexClientTools } from '@/utils/codexClientTools';
@@ -32,6 +37,7 @@ export type PayloadParamValidationErrorCode =
   | 'payload_invalid_json';
 
 export type VisualConfigFieldPath =
+  | CaptureField
   | 'videoBindingTTL'
   | 'network'
   | 'codexBaseUrl'
@@ -41,6 +47,9 @@ export type VisualConfigFieldPath =
   | 'codexServiceTierRules'
   | 'port'
   | 'rmAccessPath'
+  | 'errorLogsMaxFiles'
+  | 'requestLogRetentionMaxTotalSizeMb'
+  | 'requestLogRetentionDays'
   | 'logsMaxTotalSizeMb'
   | 'logsRetentionDays'
   | 'usageStatisticsMemoryMaxDetails'
@@ -122,6 +131,7 @@ export type VisualConfigFieldPath =
   | 'streaming.nonstreamKeepaliveInterval';
 
 export type VisualConfigValidationErrorCode =
+  | 'request_capture_range'
   | 'video_binding_ttl'
   | 'network_settings_invalid'
   | 'image_output_formats'
@@ -374,7 +384,7 @@ export type CodexCustomModelValidationErrors = Record<
   }
 >;
 
-export type VisualConfigValues = {
+export type VisualConfigValues = CaptureValues & {
   videoBindingTTL: string;
   network:NetworkSettings;
   grok: GrokVisualConfig;
@@ -398,6 +408,11 @@ export type VisualConfigValues = {
   debug: boolean;
   commercialMode: boolean;
   loggingToFile: boolean;
+  requestLog: boolean;
+  requestErrorLog: boolean;
+  errorLogsMaxFiles: string;
+  requestLogRetentionMaxTotalSizeMb: string;
+  requestLogRetentionDays: string;
   logsMaxTotalSizeMb: string;
   logsRetentionDays: string;
   usageStatisticsEnabled: boolean;
@@ -567,6 +582,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   rmDisableControlPanel: false,
   rmAuthFilesPagination: false,
   rmLiveLogs: false,
+  ...readCaptureValues(),
   rmDiagnosticsDetailLevel: 'safe',
   rmAccessPath: '',
   rmPanelRepo: '',
@@ -577,6 +593,11 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   debug: false,
   commercialMode: false,
   loggingToFile: false,
+  requestLog: false,
+  requestErrorLog: true,
+  errorLogsMaxFiles: '10',
+  requestLogRetentionMaxTotalSizeMb: '0',
+  requestLogRetentionDays: '0',
   logsMaxTotalSizeMb: '',
   logsRetentionDays: '',
   usageStatisticsEnabled: false,
