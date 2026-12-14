@@ -9,6 +9,7 @@ import {
   systemMetricsApi,
   versionApi,
 } from '@/services/api';
+import { normalizeConfigResponse } from '@/services/api/transformers';
 import { apiKeysApi } from '@/services/api/apiKeys';
 import { apiClient } from '@/services/api/client';
 import { normalizeImageTaskListSnapshot } from '@/services/api/chatgptWeb';
@@ -339,6 +340,38 @@ describe('system workspace', () => {
     await tick(2000);
     expect(screen.getByText('4,200 ms')).toBeTruthy();
     expect(screen.queryByText('8,000 ms')).toBeNull();
+  });
+
+  it('shows supported usage memory limits separately from the cleanup policy', async () => {
+    render(<StartupHistoryPanel connected connectionKey="one" />);
+    const panel = within(await screen.findByTestId('history-storage'));
+    const system = cn.config_management.visual.sections.system;
+    expect(panel.queryByText(system.usage_statistics_memory_max_details)).toBeNull();
+    const load = (max: number, days: number) =>
+      act(() => {
+        useConfigStore.setState({
+          config: normalizeConfigResponse({
+            'usage-memory-retention-supported': true,
+            'usage-statistics-memory-max-details': max,
+            'usage-statistics-memory-retention-days': days,
+            'usage-statistics-persistence-enabled': false,
+          }),
+        });
+      });
+    load(0, 0);
+    const limit = panel.getByText(system.usage_statistics_memory_max_details);
+    const days = panel.getByText(system.usage_statistics_memory_retention_days);
+    expect(limit.getAttribute('href')).toBe('#/config?section=config-usage-memory-max-details');
+    expect(days.getAttribute('href')).toBe('#/config?section=config-usage-memory-retention-days');
+    expect(limit.closest('dt')?.nextElementSibling?.textContent).toBe('1,000,000');
+    expect(days.closest('dt')?.nextElementSibling?.textContent).toBe(
+      labels.history_storage.no_expiry
+    );
+    load(12345, 2);
+    expect(limit.closest('dt')?.nextElementSibling?.textContent).toBe('12,345');
+    expect(days.closest('dt')?.nextElementSibling?.textContent).toBe('2');
+    const cleanup = panel.getAllByLabelText(labels.history_storage.older_than_days);
+    expect(cleanup.map((input) => (input as HTMLInputElement).value)).toEqual(['14', '5']);
   });
 
   it('keeps progress, failures and boot issues visible while maintenance is folded', async () => {

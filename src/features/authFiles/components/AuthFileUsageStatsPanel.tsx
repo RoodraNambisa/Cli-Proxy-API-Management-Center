@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import {
   credentialSuccessRate,
+  hasCredentialUsage,
   type AuthFileUsageSummary,
 } from '@/features/authFiles/hooks/useAuthFilesUsageSummary';
+import { CredentialUsageCost } from './CredentialUsageCost';
 import { formatCompactNumber } from '@/utils/usage';
 import styles from '@/pages/AuthFilesPage.module.scss';
 
@@ -21,7 +23,7 @@ export function AuthFileUsageStatsPanel({
   compact,
 }: AuthFileUsageStatsPanelProps) {
   const { i18n, t } = useTranslation();
-  const hasStats = Boolean(summary && summary.requestCount > 0);
+  const hasStats = hasCredentialUsage(summary);
   const latestLabel = summary?.latestTimestampMs
     ? new Intl.DateTimeFormat(i18n.language, {
         month: '2-digit',
@@ -36,12 +38,12 @@ export function AuthFileUsageStatsPanel({
         {
           key: 'requests',
           label: t('auth_files.usage_stats_requests'),
-          value: formatMetricNumber(summary?.requestCount ?? 0),
+          value: formatMetricNumber(summary.requestCount),
         },
         {
           key: 'tokens',
           label: t('auth_files.usage_stats_tokens'),
-          value: formatMetricNumber(summary?.totalTokens ?? 0),
+          value: formatMetricNumber(summary.totalTokens),
         },
         {
           key: 'success-rate',
@@ -65,6 +67,7 @@ export function AuthFileUsageStatsPanel({
 
       {hasStats ? (
         <div className={styles.usageStatsGrid}>
+          {summary.cost && <CredentialUsageCost cost={summary.cost} />}
           {metricItems.map((item) => (
             <div key={item.key} className={styles.usageStatsItem}>
               <span className={styles.usageStatsLabel}>{item.label}</span>

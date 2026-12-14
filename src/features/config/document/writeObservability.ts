@@ -1,4 +1,6 @@
-import { isMap, isScalar } from 'yaml';
+import i18n from 'i18next';
+import { isAlias, isMap, isScalar } from 'yaml';
+import { parseUsageMemoryInput, usageMemoryFields } from '../usageMemory';
 import {
   deleteIfMapEmpty,
   ensureMapInDoc,
@@ -21,6 +23,26 @@ export function writeObservability({ doc, values, dirtyFields }: WriteContext) {
   }
   if (dirtyFields.has('usageCorrelationIdMode')) {
     doc.setIn(['usage-correlation-id-mode'], values.usageCorrelationIdMode);
+  }
+
+  // Memory limits are independent of the disk policy and its legacy key migration.
+  for (const { field, key, max, error } of usageMemoryFields) {
+    if (!dirtyFields.has(field)) continue;
+    const value = parseUsageMemoryInput(values[field], max);
+    if (value === undefined) {
+      throw new Error(`${key} · ${i18n.t('config_management.visual.validation.' + error)}`);
+    }
+    const current = doc.get(key, true);
+    // A repaired scalar must not retain its former float tag or quoted spelling.
+    if (isAlias(current) || isScalar(current)) {
+      const replacement = doc.createNode(value);
+      replacement.comment = current.comment;
+      replacement.commentBefore = current.commentBefore;
+      replacement.spaceBefore = current.spaceBefore;
+      doc.set(key, replacement);
+    } else {
+      doc.set(key, value);
+    }
   }
 
   const logSize = dirtyFields.has('logsMaxTotalSizeMb');

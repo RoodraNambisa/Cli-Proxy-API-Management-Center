@@ -755,6 +755,62 @@ describe('usage workspace', () => {
     expect(screen.queryByText(cn.usage_workspace.cost_truncated)).toBeNull();
   });
 
+  it('plots calculated zero costs and excludes missing, unpriced or invalid buckets', async () => {
+    const { costs } = mockUsage();
+    const zero = { amount_micros: 0 };
+    const bucket = new Date(Math.floor((Date.now() - 1) / hour) * hour).toISOString();
+    const coverage = { calculated_requests: 8 };
+    costs
+      .mockResolvedValueOnce({ total: zero, coverage, series: [{ bucket, cost: zero }] })
+      .mockResolvedValueOnce({
+        total: zero,
+        coverage: { calculated_requests: 0 },
+        series: [{ bucket, cost: zero }],
+        unpriced_models: [{ model: 'unknown' }],
+      })
+      .mockResolvedValueOnce({
+        total: zero,
+        coverage,
+        series: [
+          { bucket, cost: {} },
+          { bucket: 'invalid', cost: zero },
+        ],
+      });
+    render(<UsagePage />);
+    await screen.findByRole('slider', { name: cn.usage_stats.requests_trend });
+    fireEvent.click(button(/预估费用/));
+    const chart = { name: cn.usage_stats.cost_trend };
+    expect(screen.getByRole('slider', chart).getAttribute('aria-valuetext')).toContain(
+      formatCost(0, 'zh-CN')
+    );
+    await act(async () => triggerHeaderRefresh());
+    expect(screen.queryByRole('slider', chart)).toBeNull();
+    expect(history().getByText(cn.usage_stats.cost_need_price)).toBeTruthy();
+    await act(async () => triggerHeaderRefresh());
+    expect(screen.queryByRole('slider', chart)).toBeNull();
+    expect(history().getByText(cn.usage_stats.cost_no_data)).toBeTruthy();
+  });
+
+  it('uses billable token coverage for zero-price totals even without primary requests', async () => {
+    const { costs } = mockUsage();
+    const total = { amount_micros: 0 };
+    costs
+      .mockResolvedValueOnce({
+        total,
+        coverage: { calculated_requests: 0, total_tokens: 48, calculated_tokens: 48 },
+      })
+      .mockResolvedValueOnce({
+        total,
+        coverage: { calculated_requests: 1, total_tokens: 48, calculated_tokens: 0 },
+        uncalculated_models: [{ model: 'legacy', total_tokens: 48 }],
+      });
+    render(<UsagePage />);
+    await screen.findByRole('slider', { name: cn.usage_stats.requests_trend });
+    expect(button(/预估费用/).textContent).toContain(formatCost(0, 'zh-CN'));
+    await act(async () => triggerHeaderRefresh());
+    expect(button(/预估费用/).textContent).toContain('—');
+  });
+
   it('keeps the exact total available when the cost headline rounds to cents', async () => {
     const { costs } = mockUsage();
     costs.mockResolvedValue({ total: { amount_micros: 14007260 } });
@@ -801,6 +857,7 @@ describe('usage workspace', () => {
 
   it('gates all-history actions behind management and confirms clearing separately', async () => {
     mockUsage();
+    useUsageStatsStore.setState({ authsRefreshedAt: 1 });
     const clear = vi.spyOn(usageApi, 'clearUsage').mockResolvedValue({ cleared: true });
     const backup = vi.spyOn(usageApi, 'exportUsage').mockResolvedValue({ exported_at: timestamp });
     const merge = vi.spyOn(usageApi, 'importUsage').mockResolvedValue({ added: 2 });
@@ -811,11 +868,14 @@ describe('usage workspace', () => {
     fireEvent.click(button(cn.usage_stats.export));
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
     expect(backup).toHaveBeenCalledOnce();
+    expect(useUsageStatsStore.getState().authsRefreshedAt).toBe(1);
     expect(vi.mocked(downloadBlob).mock.calls[0][0].filename).toMatch(/^usage-export-.*\.json$/);
     const input = container.querySelector('input[type=file]')!;
     const payload = { version: 1, usage: {} };
     fireEvent.change(input, { target: { files: [{ text: async () => JSON.stringify(payload) }] } });
     await waitFor(() => expect(merge).toHaveBeenCalledWith(payload, scopedRequest));
+    expect(useUsageStatsStore.getState().authsRefreshedAt).toBeNull();
+    useUsageStatsStore.setState({ authsRefreshedAt: 2 });
     fireEvent.click(button(cn.usage_stats.clear_usage));
     const { confirmation } = useNotificationStore.getState();
     expect(confirmation.isOpen).toBe(true);
@@ -827,6 +887,7 @@ describe('usage workspace', () => {
     });
     expect(clear).toHaveBeenCalledOnce();
     expect(clear).toHaveBeenCalledWith(scopedRequest);
+    expect(useUsageStatsStore.getState().authsRefreshedAt).toBeNull();
   });
 
   it('invalidates both pending confirmations on reconnect and on unmount', async () => {
@@ -902,6 +963,40 @@ describe('usage workspace', () => {
     expect(signal.aborted).toBe(true);
     await act(async () => response.resolve({ exported_at: timestamp }));
     expect(downloadBlob).not.toHaveBeenCalled();
+  });
+
+  it('shows server costs after restoring an official price and keeps missing breakdowns distinct from zero', async () => {
+    const { costs } = mockUsage();
+    const defaults = { alpha: { ...zeroPrice, 'input-per-million': 2.5 } };
+    vi.mocked(usageApi.getUsagePrices)
+      .mockResolvedValueOnce({ models: { alpha: zeroPrice }, defaults })
+      .mockResolvedValue({ models: {}, defaults });
+    vi.spyOn(usageApi, 'deleteUsagePrice').mockResolvedValue({});
+    const amount = { amount_micros: 123456 };
+    costs
+      .mockResolvedValueOnce({ total: { amount_micros: 0 }, coverage: { calculated_requests: 8 } })
+      .mockResolvedValueOnce({
+        total: amount,
+        by_model: [{ model: 'alpha', priced: true, cost: amount }],
+        by_api: [{ api: 'endpoint', cost: amount }],
+      })
+      .mockResolvedValue({ total: amount });
+    render(<UsagePage />);
+    await screen.findByRole('slider', { name: cn.usage_stats.requests_trend });
+    expect(button(/预估费用/).textContent).toContain(formatCost(0, 'zh-CN'));
+    fireEvent.click(button(cn.usage_stats.model_price_title));
+    fireEvent.click(button(cn.usage_stats.price_restore));
+    const cost = formatCost(0.123456, 'zh-CN');
+    await screen.findByTitle(cost);
+    fireEvent.click(tab('模型与 API'));
+    expect(within(history().getByRole('table')).getByText(cost)).toBeTruthy();
+    expect(button(/endpoint/).textContent).toContain(cost);
+    fireEvent.click(button(cn.usage_stats.range_7d));
+    await history().findByText('alpha');
+    const table = within(history().getByRole('table'));
+    expect(table.getByRole('button', { name: cn.usage_stats.total_cost })).toBeTruthy();
+    expect(table.getByText('—')).toBeTruthy();
+    expect(button(/endpoint/).textContent).toContain('—');
   });
 
   it('refreshes the latest range when a price write finishes after a switch', async () => {

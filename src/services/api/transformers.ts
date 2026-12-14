@@ -1,3 +1,8 @@
+import {
+  supportsUsageMemoryRetention,
+  usageMemoryFields,
+  validUsageMemoryValue,
+} from '@/features/config/usageMemory';
 import { readTierFields, readTierPolicy } from '@/utils/serviceTierPolicy';
 import { CODEX_IMAGE_FIELD, normalizeCodexImageMode } from '@/utils/codexImageGeneration';
 import { readModelOutputFormats } from '@/features/chatgptWeb/imageOutputFormats';
@@ -939,6 +944,12 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
   config.usageStatisticsEnabled = normalizeBoolean(
     raw['usage-statistics-enabled'] ?? raw.usageStatisticsEnabled
   );
+  if (supportsUsageMemoryRetention(raw)) {
+    for (const { field, key, max, defaultValue } of usageMemoryFields) {
+      const value = normalizeNumber(raw[key] ?? raw[field]);
+      config[field] = validUsageMemoryValue(value, max) && value > 0 ? value : defaultValue;
+    }
+  }
   const usageStatisticsPersistenceEnabled =
     raw['usage-statistics-persistence-enabled'] ?? raw.usageStatisticsPersistenceEnabled;
   config.usageStatisticsPersistenceEnabled =

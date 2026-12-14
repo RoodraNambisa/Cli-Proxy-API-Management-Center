@@ -5,12 +5,14 @@ import { IconChartLine, IconDiamond, IconTimer } from '@/components/ui/icons';
 import { FieldShell, SettingInput, ToggleRow } from '@/features/config/SettingsLayout';
 import { getValidationMessage } from '@/features/config/settingsFields';
 import type { SettingsSectionProps } from '@/features/config/settingsTypes';
+import { usageMemoryFields } from '@/features/config/usageMemory';
 import { useConfigStore } from '@/stores/useConfigStore';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import styles from './ObservabilitySettings.module.scss';
 
 const system = 'config_management.visual.sections.system';
 const usageId = 'config-usage-correlation-id-mode';
+const memoryPolicyId = 'config-usage-memory-policy';
 
 export function ObservabilitySettings({
   values,
@@ -20,6 +22,7 @@ export function ObservabilitySettings({
   onChange,
   activePageId,
   focusTarget,
+  usageMemoryRetentionSupported,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
   const usageIdsSupported = useConfigStore(
@@ -37,26 +40,31 @@ export function ObservabilitySettings({
     field:
       | 'logsRetentionDays'
       | 'logsMaxTotalSizeMb'
+      | (typeof usageMemoryFields)[number]['field']
       | 'usageStatisticsPersistIntervalSeconds'
       | 'usageStatisticsDetailRetentionDays'
       | 'usageStatisticsMaxStorageMegabytes',
     label: string,
-    hint: string
+    hint: string,
+    limit?: (typeof usageMemoryFields)[number]
   ) {
     const error = getValidationMessage(t, validationErrors?.[field]);
     return (
       <SettingInput
+        key={id}
         id={id}
         label={label}
         hint={hint}
         type="number"
         min={0}
-        placeholder="0"
+        max={limit?.max}
+        step={limit ? 1 : undefined}
+        placeholder={String(limit?.defaultValue ?? 0)}
         value={values[field]}
         disabled={disabled}
         onChange={(event) => onChange({ [field]: event.target.value })}
         error={error}
-        aria-describedby={error ? id + '-error' : undefined}
+        aria-describedby={limit ? memoryPolicyId : undefined}
       />
     );
   }
@@ -205,6 +213,24 @@ export function ObservabilitySettings({
             t(`${system}.usage_statistics_max_storage_desc`)
           )}
         </div>
+        {usageMemoryRetentionSupported && (
+          <>
+            <div className={`${styles.fields} ${styles.memoryFields}`}>
+              {usageMemoryFields.map((limit) =>
+                numberField(
+                  limit.id,
+                  limit.field,
+                  t(limit.labelKey),
+                  t(limit.labelKey + '_desc'),
+                  limit
+                )
+              )}
+            </div>
+            <p className={styles.notice} id={memoryPolicyId}>
+              {t('observability_workspace.memory_policy')}
+            </p>
+          </>
+        )}
         {showUpgrade && (
           <p id={usageId} className={styles.notice} role="status">
             {t(`${system}.usage_id_upgrade`)}

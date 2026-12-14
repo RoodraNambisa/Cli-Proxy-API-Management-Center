@@ -18,6 +18,7 @@ import type { CodexRenewalActions } from './CodexRenewal';
 import renewalStyles from './CodexRenewal.module.scss';
 import styles from '@/pages/AuthFilesPage.module.scss';
 import summaryStyles from './CredentialSummary.module.scss';
+import { CredentialUsageCost } from './CredentialUsageCost';
 import { CredentialQuota } from './CredentialQuota';
 import { CredentialSummaryCard } from './CredentialSummaryCard';
 import type { CredentialView } from '../uiState';
@@ -26,6 +27,7 @@ import type { AuthFileUsageSummary } from '../hooks/useAuthFilesUsageSummary';
 type Props = {
   view: CredentialView;
   summaries: ReadonlyMap<string, AuthFileUsageSummary>;
+  showCost: boolean;
   onReorder?: (file: AuthFileItem) => void;
   getStatusAction: (
     file: AuthFileItem
@@ -51,6 +53,7 @@ type Props = {
 export function CredentialList({
   view,
   summaries,
+  showCost,
   onReorder,
   getStatusAction,
   files,
@@ -116,7 +119,12 @@ export function CredentialList({
         : 'traffic.unavailable'
       : null;
   return (
-    <div className={styles.list} data-live={traffic.visible} data-sign-in={showSignIn}>
+    <div
+      className={styles.list}
+      data-live={traffic.visible}
+      data-cost={showCost}
+      data-sign-in={showSignIn}
+    >
       {traffic.visible && trafficNotice && (
         <p className={styles.trafficNotice} role="status">
           {t(trafficNotice)}
@@ -139,6 +147,7 @@ export function CredentialList({
             <span className={styles.rowSource}>{t('auth_files.credential_source_label')}</span>
             <span className={styles.rowStatus}>{t('common.status')}</span>
             <span className={styles.rowQuota}>{t('credential_desk.remaining')}</span>
+            {showCost && <span className={styles.rowCost}>{t('credential_desk.cost')}</span>}
             <span className={styles.rowPriority}>{t('common.priority')}</span>
             {traffic.visible && (
               <>
@@ -172,6 +181,7 @@ export function CredentialList({
             source,
           } = row;
           const open = expanded === rowKey;
+          const summary = authIndex ? summaries.get(authIndex) : undefined;
           const point = traffic.visible && authIndex ? traffic.items[authIndex] : undefined;
           const checked = selected.has(file.name);
           const edit = getEditAction(file);
@@ -296,7 +306,8 @@ export function CredentialList({
                     compact={view === 'compact'}
                     live={traffic.visible}
                     point={point}
-                    summary={authIndex ? summaries.get(authIndex) : undefined}
+                    summary={summary}
+                    showCost={showCost}
                     selection={selection}
                     toggle={toggle}
                     actions={actions}
@@ -379,6 +390,7 @@ export function CredentialList({
                     <span className={styles.metricLabel}>{t('credential_desk.remaining')} </span>
                     <CredentialQuota file={file} asOf={quotaAsOf} inline />
                   </span>
+                  {showCost && <CredentialUsageCost cost={summary?.cost} column />}
                   <span className={styles.rowPriority}>
                     <span className={styles.metricLabel}>{t('common.priority')} </span>
                     {priority}

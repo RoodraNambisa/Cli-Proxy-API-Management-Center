@@ -45,6 +45,8 @@ const SECTION_KEYS: RawConfigSection[] = [
   'oauth-request-scoped-errors',
   'quota-exceeded',
   'usage-statistics-enabled',
+  'usage-statistics-memory-max-details',
+  'usage-statistics-memory-retention-days',
   'usage-statistics-persistence-enabled',
   'usage-statistics-persist-interval-seconds',
   'usage-statistics-detail-retention-days',
@@ -114,6 +116,10 @@ const extractSectionValue = (config: Config | null, section?: RawConfigSection) 
       return config.quotaExceeded;
     case 'usage-statistics-enabled':
       return config.usageStatisticsEnabled;
+    case 'usage-statistics-memory-max-details':
+      return config.usageStatisticsMemoryMaxDetails;
+    case 'usage-statistics-memory-retention-days':
+      return config.usageStatisticsMemoryRetentionDays;
     case 'usage-statistics-persistence-enabled':
       return config.usageStatisticsPersistenceEnabled;
     case 'usage-statistics-persist-interval-seconds':
@@ -328,6 +334,14 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
           break;
         case 'usage-statistics-enabled':
           nextConfig.usageStatisticsEnabled = value as Config['usageStatisticsEnabled'];
+          break;
+        case 'usage-statistics-memory-max-details':
+          nextConfig.usageStatisticsMemoryMaxDetails =
+            value as Config['usageStatisticsMemoryMaxDetails'];
+          break;
+        case 'usage-statistics-memory-retention-days':
+          nextConfig.usageStatisticsMemoryRetentionDays =
+            value as Config['usageStatisticsMemoryRetentionDays'];
           break;
         case 'usage-statistics-persistence-enabled':
           nextConfig.usageStatisticsPersistenceEnabled =

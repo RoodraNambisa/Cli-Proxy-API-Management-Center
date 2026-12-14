@@ -281,33 +281,29 @@ export const usageApi = {
       signal: options.signal,
     }),
 
-  getUsagePrices: (options: UsageRequestOptions = {}) =>
-    apiClient.get<UsagePricesResponse>('/usage/prices', {
-      timeout: USAGE_TIMEOUT_MS,
-      signal: options.signal,
-    }),
+  getUsagePrices: (options: UsageRequestOptions | UsageActionRequest = {}) =>
+    'connection' in options
+      ? apiClient.getAtConnection<UsagePricesResponse>(actionConnection(options), '/usage/prices', {
+          signal: options.signal,
+        })
+      : apiClient.get<UsagePricesResponse>('/usage/prices', {
+          timeout: USAGE_TIMEOUT_MS,
+          signal: options.signal,
+        }),
 
-  replaceUsagePrices: (models: UsageModelPrices, request?: UsageActionRequest) =>
-    request
-      ? apiClient.putAtConnection<{ status?: string }>(
-          actionConnection(request),
-          '/usage/prices',
-          { models },
-          { signal: request.signal }
-        )
-      : apiClient.put<{ status?: string }>(
-          '/usage/prices',
-          { models },
-          { timeout: USAGE_TIMEOUT_MS }
-        ),
-
-  patchUsagePrices: (models: Partial<UsageModelPrices>, request?: UsageActionRequest) =>
+  patchUsagePrices: (
+    models: Partial<UsageModelPrices>,
+    request?: UsageActionRequest & { ifEmpty?: boolean }
+  ) =>
     request
       ? apiClient.patchAtConnection<{ status?: string }>(
           actionConnection(request),
           '/usage/prices',
           { models },
-          { signal: request.signal }
+          {
+            signal: request.signal,
+            ...(request.ifEmpty ? { headers: { 'If-None-Match': '*' } } : {}),
+          }
         )
       : apiClient.patch<{ status?: string }>(
           '/usage/prices',

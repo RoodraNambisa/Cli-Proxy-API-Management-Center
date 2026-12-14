@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { parse } from 'yaml';
@@ -81,7 +81,10 @@ beforeEach(async () => {
   localStorage.clear();
   await i18n.changeLanguage('zh-CN');
   useConfigStore.setState({
-    config: { raw: { 'usage-correlation-id-mode': 'masked' }, pprof: { enable: false } },
+    config: {
+      raw: { 'usage-correlation-id-mode': 'masked', 'usage-memory-retention-supported': true },
+      pprof: { enable: false },
+    },
   });
 });
 
@@ -125,6 +128,77 @@ test('keyboard search selects the actual storage input and keeps settings unchan
   await waitFor(() => expect(document.activeElement).toBe(control('usage_statistics_max_storage')));
   expect(screen.getByTestId('route').textContent).toBe('?section=config-usage-max-storage');
   expect(change).not.toHaveBeenCalled();
+});
+
+const memoryControls = [
+  ['usage_statistics_memory_max_details', 'config-usage-memory-max-details', '2147483647'],
+  ['usage_statistics_memory_retention_days', 'config-usage-memory-retention-days', '36500'],
+] as const;
+
+test.each(['zh-CN', 'zh-TW', 'en', 'ru'])(
+  'only advertised memory controls are searchable and focusable by key or label in %s',
+  async (language) => {
+    await i18n.changeLanguage(language);
+    useConfigStore.setState({ config: { raw: { 'usage-memory-retention-supported': 'true' } } });
+    const change = mount(memoryControls[0][1]);
+    const search = screen.getByRole('combobox', {
+      name: i18n.t('config_management.settings_center.search_placeholder'),
+    });
+    for (const [label, id] of memoryControls) {
+      expect(document.getElementById(id)).toBeNull();
+      fireEvent.change(search, { target: { value: label.replace(/_/g, '-') } });
+      expect(screen.queryByRole('option')).toBeNull();
+    }
+    set('usage_statistics_retention_days', '3');
+    expect(screen.getByTestId('doc').textContent).not.toContain('usage-statistics-memory-');
+    act(() =>
+      useConfigStore.setState({ config: { raw: { 'usage-memory-retention-supported': true } } })
+    );
+    await waitFor(() => expect(document.activeElement).toBe(control(memoryControls[0][0])));
+    for (const [label, id] of memoryControls) {
+      for (const query of [label.replace(/_/g, '-'), text(label)]) {
+        fireEvent.change(search, { target: { value: query } });
+        expect(screen.getByRole('option').textContent).toContain(text(label));
+        fireEvent.keyDown(search, { key: 'Enter' });
+        await waitFor(() => expect(document.activeElement).toBe(control(label)));
+        expect(screen.getByTestId('route').textContent).toBe('?section=' + id);
+      }
+    }
+    expect(change).toHaveBeenCalledExactlyOnceWith({ usageStatisticsDetailRetentionDays: '3' });
+  }
+);
+
+test('memory limits have separate bounds and remain editable without snapshots', () => {
+  mount();
+  expect(control(memoryControls[0][0]).value).toBe('1000000');
+  expect(control(memoryControls[1][0]).value).toBe('0');
+  fireEvent.click(control('usage_statistics'));
+  fireEvent.click(control('usage_statistics_persistence'));
+  for (const [label, id, max] of memoryControls) {
+    const input = control(label);
+    expect(input.disabled).toBe(false);
+    expect([input.min, input.max, input.step]).toEqual(['0', max, '1']);
+    expect(input.getAttribute('aria-describedby')).toContain('config-usage-memory-policy');
+    expect(document.getElementById(id + '-details')?.textContent).toBe(text(label + '_desc'));
+    for (const invalid of ['-1', '0.1', '1e2', String(Number(max) + 1), '']) {
+      set(label, invalid);
+      expect(input.getAttribute('aria-invalid'), invalid).toBe('true');
+      expect(input.getAttribute('aria-describedby')).toContain(id + '-error');
+    }
+    for (const valid of ['0', '1', max]) {
+      set(label, valid);
+      expect(input.getAttribute('aria-invalid'), valid).not.toBe('true');
+    }
+  }
+  expect(parse(screen.getByTestId('doc').textContent!)).toEqual({
+    'usage-statistics-enabled': true,
+    'usage-statistics-persistence-enabled': false,
+    'usage-statistics-memory-max-details': 2147483647,
+    'usage-statistics-memory-retention-days': 36500,
+  });
+  fireEvent.click(control('usage_statistics_persistence'));
+  expect(control(memoryControls[0][0]).value).toBe('2147483647');
+  expect(control(memoryControls[1][0]).value).toBe('36500');
 });
 
 test('toggles, retention, persistence and profiler edits reach the YAML and keep dependent values', () => {
@@ -228,6 +302,8 @@ test('read-only mode disables all data controls while leaving details available'
     'usage_statistics',
     'usage_statistics_persistence',
     'usage_id_mode',
+    'usage_statistics_memory_max_details',
+    'usage_statistics_memory_retention_days',
     'usage_statistics_persist',
     'usage_statistics_retention_days',
     'usage_statistics_max_storage',

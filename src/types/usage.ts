@@ -167,6 +167,7 @@ export interface UsageDetailsResponse {
 }
 
 export interface UsageAuthsQuery extends UsageRangeQuery {
+  include_cost?: boolean;
   auth_index?: string | number | Array<string | number>;
   paged?: boolean;
   page?: number;
@@ -186,7 +187,15 @@ export interface UsageAuthsQuery extends UsageRangeQuery {
   sort_order?: 'asc' | 'desc' | string;
 }
 
+export interface UsageAuthCost {
+  currency: 'USD';
+  amount_micros: number;
+  amount: number;
+  status: 'complete' | 'partial' | 'unavailable';
+}
+
 export interface UsageAuthSummary {
+  cost?: UsageAuthCost;
   auth_index?: string | number | null;
   authIndex?: string | number | null;
   id?: string;
@@ -449,4 +458,6 @@ export type UsageModelPrices = Record<string, UsageModelPriceConfig>;
 
 export interface UsagePricesResponse {
   models?: UsageModelPrices;
+  defaults?: UsageModelPrices;
+  defaults_as_of?: string;
 }

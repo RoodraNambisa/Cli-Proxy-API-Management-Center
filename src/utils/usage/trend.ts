@@ -1,9 +1,9 @@
 import type { UsageAggregateBucket, UsageMoney, UsageRangeQuery } from '@/types';
 import { parseTimestampMs } from '@/utils/timestamp';
 
-export type TrendData = {
+export type TrendData<Value extends number | null = number> = {
   timestamps: number[];
-  datasets: { label: string; data: number[] }[];
+  datasets: { label: string; data: Value[] }[];
 };
 
 export const sameLocalDay = (start: Date, end: Date) =>

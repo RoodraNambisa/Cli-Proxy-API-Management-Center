@@ -56,7 +56,6 @@ const source = () => screen.getByRole('textbox', { name: 'YAML' }) as HTMLTextAr
 const button = (key: string) =>
   screen.getByRole('button', {
     name: i18n.t('config_management.' + key),
-    exact: true,
   }) as HTMLButtonElement;
 const edit = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
 const proxy = () => document.getElementById('config-proxy-url') as HTMLInputElement;
@@ -141,6 +140,42 @@ async function jump(query: string) {
   edit(input, query);
   fireEvent.keyDown(input, { key: 'Enter' });
 }
+test('usage memory limits preserve untouched YAML in source preview, diff and save', async () => {
+  useConfigStore.setState({ config: { raw: { 'usage-memory-retention-supported': true } } });
+  yaml =
+    '# policy\nusage-statistics-memory-max-details: 24 # keep this note\n' +
+    'usageStatisticsPersistenceEnabled: false # disk\nlogsRetentionDays: 7 # logs\n' +
+    extra;
+  const original = yaml;
+  await mount('visual', 'config-usage-memory-max-details');
+  const limit = () =>
+    document.getElementById('config-usage-memory-max-details') as HTMLInputElement;
+  expect(limit().value).toBe('24');
+  edit(limit(), '2147483648');
+  expect(button('save').disabled).toBe(true);
+  edit(limit(), '27');
+  fireEvent.click(button('tabs.source'));
+  await waitFor(() => expect(source().value).toBe(original.replace('24 #', '27 #')));
+  fireEvent.click(button('tabs.visual'));
+  edit(limit(), '24');
+  expect(button('save').disabled).toBe(true);
+  edit(limit(), '0');
+  await jump('usage-statistics-memory-retention-days');
+  const days = document.getElementById('config-usage-memory-retention-days')!;
+  edit(days, '6');
+  fireEvent.click(button('save'));
+  const next = original.replace('24 #', '0 #') + 'usage-statistics-memory-retention-days: 6\n';
+  expect(await pending()).toBe(next);
+  fireEvent.click(screen.getByText('Confirm YAML'));
+  await waitFor(() =>
+    expect(configFileApi.saveConfigYaml).toHaveBeenCalledWith(
+      next,
+      expect.objectContaining({ previousContent: original })
+    )
+  );
+  await waitFor(() => expect(button('save').disabled).toBe(true));
+});
+
 test('jumping from source and saving retains a comment-only change and unknown YAML byte for byte', async () => {
   await mount();
   edit(source(), initial + extra);

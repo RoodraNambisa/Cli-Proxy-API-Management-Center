@@ -1,3 +1,8 @@
+import {
+  readUsageMemoryInput,
+  usageMemoryMaxDetails,
+  usageMemoryRetentionDays,
+} from '../usageMemory';
 import { requireSettingsRoot } from './yaml';
 import { parseEditableStream } from './stream';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
@@ -12,7 +17,7 @@ import { readGIFRatioException, readGIFRatioTolerance } from '@/features/chatgpt
 import { readModelOutputFormats } from '@/features/chatgptWeb/imageOutputFormats';
 import { readNetwork } from '@/features/network/settings';
 import { emptyQueue, type QueueSettings } from '@/features/traffic/types';
-import { readTrafficVisibility } from '@/features/traffic/visibility';
+import { readCredentialUsageCost, readTrafficVisibility } from '@/features/traffic/visibility';
 import { readReplacementRules } from '@/utils/payloadReplace';
 import { readClientTools } from '@/utils/codexClientTools';
 import { readCodexServiceTiers } from '@/utils/codexServiceTiers';
@@ -349,6 +354,8 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
     logsMaxTotalSizeMb: String(parsed['logs-max-total-size-mb'] ?? parsed.logsMaxTotalSizeMb ?? ''),
     logsRetentionDays: String(parsed['logs-retention-days'] ?? parsed.logsRetentionDays ?? ''),
     usageStatisticsEnabled: Boolean(parsed['usage-statistics-enabled']),
+    usageStatisticsMemoryMaxDetails: readUsageMemoryInput(document, usageMemoryMaxDetails),
+    usageStatisticsMemoryRetentionDays: readUsageMemoryInput(document, usageMemoryRetentionDays),
     usageCorrelationIdMode: (() => {
       const mode = String(readMergedYamlField(document, ['usage-correlation-id-mode']) ?? '')
         .trim()
@@ -789,6 +796,7 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
       maxQueuedBytes: Number(asRecord(parsed.admission)?.['max-queued-bytes'] ?? 268435456),
     },
     trafficVisibility: readTrafficVisibility(parsed['management-ui']),
+    credentialUsageCost: readCredentialUsageCost(parsed['management-ui']),
     routingPerAuthRequestLimit: String(
       routing?.['per-auth-request-limit'] ??
         routing?.perAuthRequestLimit ??

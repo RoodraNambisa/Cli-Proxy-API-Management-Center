@@ -1,3 +1,4 @@
+import { parseUsageMemoryInput, usageMemoryFields } from '../usageMemory';
 import { clientToolsEqual } from '@/utils/codexClientTools';
 import { codexServiceTiersEqual } from '@/utils/codexServiceTiers';
 import { responseGuardEqual } from '@/utils/codexResponseGuard';
@@ -133,6 +134,7 @@ const scalarFields = new Set<keyof VisualConfigValues>([
   'routingStrategy',
   'routingFillFirstRange',
   'routingFillFirstPerAuthRpm',
+  'credentialUsageCost',
   'routingPerAuthRequestLimit',
   'routingPerAuthRequestWindowMinutes',
   'routingSessionAffinity',
@@ -162,6 +164,16 @@ export function getNextDirtyFields(
 
   for (const name of Object.keys(patch) as (keyof VisualConfigValues)[]) {
     if (scalarFields.has(name)) updateDirty(name, nextValues[name] === baselineValues[name]);
+  }
+  // An explicit zero and the corresponding default have the same effect.
+  // Returning to that limit must not add a key to a legacy document.
+  for (const { field, max, defaultValue } of usageMemoryFields) {
+    if (patch[field] === undefined) continue;
+    const effective = (input: string) => {
+      const value = parseUsageMemoryInput(input, max);
+      return value === 0 ? defaultValue : (value ?? input);
+    };
+    updateDirty(field, effective(nextValues[field]) === effective(baselineValues[field]));
   }
   if (patch.videoBindingTTL !== undefined) {
     updateDirty('videoBindingTTL', nextValues.videoBindingTTL === baselineValues.videoBindingTTL);

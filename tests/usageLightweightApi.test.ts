@@ -15,6 +15,21 @@ import zhCNLocale from '@/i18n/locales/zh-CN.json';
 import zhTWLocale from '@/i18n/locales/zh-TW.json';
 
 describe('lightweight usage management API', () => {
+  const emptyFailures = {
+    failures: {
+      as_of: '2026-07-15T00:00:00Z',
+      total: 0,
+      main: 0,
+      auxiliary: 0,
+      boundaries: { credential_selected: 0, upstream_committed: 0, auth_request_slot_consumed: 0 },
+      by_error_code: [],
+      by_failure_stage: [],
+      by_model: [],
+      by_source: [],
+      by_hour: [],
+    },
+  };
+
   beforeEach(() => {
     vi.restoreAllMocks();
   });
@@ -295,7 +310,7 @@ describe('lightweight usage management API', () => {
     let rejectOld!: (error: unknown) => void;
     const failures = vi.spyOn(usageApi, 'getUsageFailureSummary')
       .mockReturnValueOnce(new Promise((_resolve, reject) => { rejectOld = reject; }))
-      .mockResolvedValue({});
+      .mockResolvedValue(emptyFailures);
     const { result, rerender, unmount } = renderHook(({ timeRange }: { timeRange: '24h' | '7d' }) => useUsageData({ timeRange }), { initialProps: { timeRange: '24h' } });
     await waitFor(() => expect(failures).toHaveBeenCalledTimes(1));
     const oldSignal = failures.mock.calls[0][1]?.signal;
@@ -307,7 +322,7 @@ describe('lightweight usage management API', () => {
     await act(async () => { await result.current.loadUsage(); });
     expect(failures).toHaveBeenCalledTimes(3);
     expect(result.current.summaryResource.status).toBe('ready');
-    const currentSignal = failures.mock.calls.at(-1)?.[1]?.signal;
+    const currentSignal = failures.mock.lastCall?.[1]?.signal;
     unmount();
     expect(currentSignal?.aborted).toBe(true);
   });
@@ -324,24 +339,7 @@ describe('lightweight usage management API', () => {
       ],
     });
     vi.spyOn(usageApi, 'getUsageHealth').mockResolvedValue({ items: [] });
-    vi.spyOn(usageApi, 'getUsageFailureSummary').mockResolvedValue({
-      failures: {
-        as_of: '2026-07-15T00:00:00Z',
-        total: 0,
-        main: 0,
-        auxiliary: 0,
-        boundaries: {
-          credential_selected: 0,
-          upstream_committed: 0,
-          auth_request_slot_consumed: 0,
-        },
-        by_error_code: [],
-        by_failure_stage: [],
-        by_model: [],
-        by_source: [],
-        by_hour: [],
-      },
-    });
+    vi.spyOn(usageApi, 'getUsageFailureSummary').mockResolvedValue(emptyFailures);
     vi.spyOn(usageApi, 'getUsageRates').mockResolvedValue({ request_count: 0, token_count: 0 });
     vi.spyOn(usageApi, 'getUsageTokens').mockResolvedValue({ total_tokens: 0 });
     vi.spyOn(usageApi, 'getUsageCosts').mockResolvedValue({
@@ -358,7 +356,7 @@ describe('lightweight usage management API', () => {
     act(() => result.current.setAuthSearch(' beta '));
     await waitFor(() => expect(result.current.authUsage).toHaveLength(1));
     expect(result.current.authUsage[0]?.auth_index).toBe('auth-beta');
-    expect(getAuths.mock.calls.at(-1)?.[0]).toEqual(
+    expect(getAuths.mock.lastCall?.[0]).toEqual(
       expect.objectContaining({ paged: true, q: 'beta', page: 1, page_size: 50 })
     );
   });
@@ -414,6 +412,31 @@ describe('lightweight usage management API', () => {
     }
   });
 
+  test('a late 404 after cost invalidation cannot disable the next credential page', async () => {
+    const { clearUsageStats, loadUsageAuths, invalidateUsageAuths } = useUsageStatsStore.getState();
+    clearUsageStats();
+    const options = { authIndexes: ['a'], includeCost: true };
+    let fail!: (error: unknown) => void;
+    const read = vi
+      .spyOn(usageApi, 'getUsageAuths')
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            fail = reject;
+          })
+      )
+      .mockResolvedValue({ auths: [{ auth_index: 'a', total_requests: 3 }] });
+    const old = loadUsageAuths(options);
+    invalidateUsageAuths();
+    fail({ status: 404 });
+    await old;
+    await expect(loadUsageAuths(options)).resolves.toEqual([
+      { auth_index: 'a', total_requests: 3 },
+    ]);
+    expect(read).toHaveBeenCalledTimes(2);
+    clearUsageStats();
+  });
+
   test('sends shared prices using the server field names', async () => {
     const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue({ status: 'ok' });
     const prices = {
@@ -431,7 +454,6 @@ describe('lightweight usage management API', () => {
   test('pins usage actions to their original connection and forwards the lifetime signal', async () => {
     const get = vi.spyOn(apiClient, 'getAtConnection').mockResolvedValue({});
     const post = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({});
-    const put = vi.spyOn(apiClient, 'putAtConnection').mockResolvedValue({});
     const patch = vi.spyOn(apiClient, 'patchAtConnection').mockResolvedValue({});
     const remove = vi.spyOn(apiClient, 'deleteAtConnection').mockResolvedValue({});
     const connection = Object.freeze({ apiBase: 'fixture', managementKey: '', timeout: 500 });
@@ -443,7 +465,8 @@ describe('lightweight usage management API', () => {
     };
     await usageApi.exportUsage(request);
     await usageApi.importUsage(payload, request);
-    await usageApi.replaceUsagePrices(models, request);
+    await usageApi.getUsagePrices(request);
+    await usageApi.patchUsagePrices(models, { ...request, ifEmpty: true });
     await usageApi.patchUsagePrices(models, request);
     await usageApi.deleteUsagePrice('alpha/beta', request);
     await usageApi.clearUsagePrices(request);
@@ -453,8 +476,18 @@ describe('lightweight usage management API', () => {
     const options = { signal: controller.signal };
     expect(get).toHaveBeenCalledWith(target, '/usage/export', options);
     expect(post).toHaveBeenCalledWith(target, '/usage/import', payload, options);
-    expect(put).toHaveBeenCalledWith(target, '/usage/prices', { models }, options);
-    expect(patch).toHaveBeenCalledWith(target, '/usage/prices', { models }, options);
+    expect(get).toHaveBeenCalledWith(target, '/usage/prices', options);
+    expect(patch).toHaveBeenNthCalledWith(
+      1,
+      target,
+      '/usage/prices',
+      { models },
+      {
+        ...options,
+        headers: { 'If-None-Match': '*' },
+      }
+    );
+    expect(patch).toHaveBeenNthCalledWith(2, target, '/usage/prices', { models }, options);
     expect(remove).toHaveBeenNthCalledWith(1, target, '/usage/prices/alpha%2Fbeta', options);
     expect(remove).toHaveBeenNthCalledWith(2, target, '/usage/prices', options);
     expect(remove).toHaveBeenNthCalledWith(3, target, '/usage', options);
@@ -503,8 +536,6 @@ describe('lightweight usage management API', () => {
     const { result } = renderHook(() =>
       useChartData({
         chartLines: ['all'],
-        isDark: false,
-        isMobile: false,
         range,
         availabilityStatus: 'ready',
       })
@@ -532,8 +563,6 @@ describe('lightweight usage management API', () => {
     const { result } = renderHook(() =>
       useChartData({
         chartLines: ['all'],
-        isDark: false,
-        isMobile: false,
         range: { from: '2026-07-14T00:00:00Z', to: '2026-07-15T00:00:00Z' },
         availabilityStatus: 'disabled',
       })

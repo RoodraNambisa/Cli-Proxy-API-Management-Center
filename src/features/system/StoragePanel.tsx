@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { supportsUsageMemoryRetention, usageMemoryFields } from '@/features/config/usageMemory';
+import { useConfigStore } from '@/stores/useConfigStore';
 import type { HistoryPruneRequest } from '@/types';
 import { formatBytes, formatDate } from './format';
 import {
@@ -151,6 +153,7 @@ export function StoragePanel({ storage, blocked }: { storage: StorageState; bloc
   const { t, i18n } = useTranslation();
   const { history, loading, cleaning, task, unsupported, error, taskError, cleanupError, refresh } =
     storage;
+  const config = useConfigStore((state) => state.config);
   const usage = history?.usage;
   const logs = history?.logs;
   const date = (value: string | null) => formatDate(value, i18n.language);
@@ -282,6 +285,23 @@ export function StoragePanel({ storage, blocked }: { storage: StorageState; bloc
                     <dt>{t('system_info.history_storage.total_requests')}</dt>
                     <dd>{usage.total_requests.toLocaleString(i18n.language)}</dd>
                   </div>
+                  {config &&
+                    supportsUsageMemoryRetention(config.raw) &&
+                    usageMemoryFields.map(({ field, id, labelKey, defaultValue }) => {
+                      const value = config[field] || defaultValue;
+                      return (
+                        <div key={id}>
+                          <dt>
+                            <a href={`#/config?section=${id}`}>{t(labelKey)}</a>
+                          </dt>
+                          <dd>
+                            {value === 0
+                              ? t('system_info.history_storage.no_expiry')
+                              : value.toLocaleString(i18n.language)}
+                          </dd>
+                        </div>
+                      );
+                    })}
                   <div>
                     <dt>{t('system_info.history_storage.restore_status')}</dt>
                     <dd>{restoreLabel}</dd>

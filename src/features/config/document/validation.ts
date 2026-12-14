@@ -1,3 +1,4 @@
+import { parseUsageMemoryInput, usageMemoryFields } from '../usageMemory';
 import { validOAuthWindow } from '@/utils/oauthSettings';
 import { imageUsageProfilesInvalid } from '@/features/chatgptWeb/imageUsageProfiles';
 import { imageFormatsInvalid } from '@/features/chatgptWeb/imageOutputFormats';
@@ -513,6 +514,10 @@ export function getVisualConfigValidationErrors(
     },
     {}
   );
+  const usageMemoryErrors: VisualConfigValidationErrors = {};
+  for (const { field, max, error } of usageMemoryFields) {
+    if (parseUsageMemoryInput(values[field], max) === undefined) usageMemoryErrors[field] = error;
+  }
   const disabledImageGenerationToolStatusCodeError =
     values.disabledImageGenerationToolAction === 'error'
       ? getOptionalHttpStatusCodeError(values.disabledImageGenerationToolError.statusCode)
@@ -524,6 +529,7 @@ export function getVisualConfigValidationErrors(
     rmAccessPath: getManagementAccessPathError(values.rmAccessPath),
     logsMaxTotalSizeMb: getNonNegativeIntegerError(values.logsMaxTotalSizeMb),
     logsRetentionDays: getNonNegativeIntegerError(values.logsRetentionDays),
+    ...usageMemoryErrors,
     usageStatisticsPersistIntervalSeconds: getNonNegativeIntegerError(
       values.usageStatisticsPersistIntervalSeconds
     ),

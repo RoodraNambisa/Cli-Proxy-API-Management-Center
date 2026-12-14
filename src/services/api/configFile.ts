@@ -1,3 +1,10 @@
+import {
+  readUsageMemoryYaml,
+  supportsUsageMemoryRetention,
+  usageMemoryFields,
+  validUsageMemoryValue,
+} from '@/features/config/usageMemory';
+import { supportsCredentialUsageCost } from '@/features/traffic/visibility';
 import { hasTierSettings, tierCapability } from '@/utils/serviceTierPolicy';
 import { strongConfigETag, type ConfigWriteVersion } from './configVersion';
 import { CODEX_IMAGE_FIELD, hasCodexImageCapability, normalizeCodexImageMode } from '@/utils/codexImageGeneration';
@@ -60,10 +67,10 @@ function encodeYaml(content: string, encoding: ConfigYamlEncoding) {
 function readSaveYaml({ doc, first, multiple }: ReturnType<typeof parseConfigStream>) {
   requirePersistedConfig(doc);
   const root = doc.toJS();
-  if (!first.includes('<<')) return { root, merged: root, multiple };
+  if (!first.includes('<<')) return { doc, root, merged: root, multiple };
   // Only the capability checks that already support merge keys should see inherited fields.
   doc.setSchema('1.2', { merge: true });
-  return { root, merged: doc.toJS(), multiple };
+  return { doc, root, merged: doc.toJS(), multiple };
 }
 
 function readPreviousYaml(content: string) {
@@ -72,7 +79,12 @@ function readPreviousYaml(content: string) {
     // pass full validation, and only the old head can affect feature checks.
     return readSaveYaml(parseConfigHead(content));
   } catch {
-    return { root: undefined, merged: undefined, multiple: splitConfigStream(content).multiple };
+    return {
+      doc: undefined,
+      root: undefined,
+      merged: undefined,
+      multiple: splitConfigStream(content).multiple,
+    };
   }
 }
 
@@ -218,12 +230,48 @@ export const configFileApi = {
     const imageScopeRules = merged?.['auth-model-exclusions'];
     const idMode = merged?.['usage-correlation-id-mode'];
     const needsWindows = merged?.['oauth-settings'] !== undefined;
-    const needsSettings = idMode !== undefined || needsWindows || needsDocuments;
+    const mappingChanged = (value: unknown, before: unknown) =>
+      previous === undefined ? value !== undefined : JSON.stringify(value) !== JSON.stringify(before);
+    // Compare just this preference, including inherited values and explicit false overrides.
+    const costKey = 'credential-usage-cost';
+    const needsCredentialCost =
+      mappingChanged(
+        merged?.['management-ui']?.[costKey],
+        previous?.merged?.['management-ui']?.[costKey]
+      ) ||
+      mappingChanged(root?.['management-ui']?.[costKey], previous?.root?.['management-ui']?.[costKey]);
+    let needsUsageMemory = false;
+    for (const { key, max, error } of usageMemoryFields) {
+      const value = readUsageMemoryYaml(current.doc, key);
+      if (
+        Object.is(value, previous?.doc && readUsageMemoryYaml(previous.doc, key)) &&
+        Object.is(merged?.[key], previous?.merged?.[key]) &&
+        Object.is(root?.[key], previous?.root?.[key])
+      ) {
+        continue;
+      }
+      if (value !== undefined && !validUsageMemoryValue(value, max)) {
+        throw new Error(`${key} · ${i18n.t('config_management.visual.validation.' + error)}`);
+      }
+      needsUsageMemory = true;
+    }
+    const needsSettings =
+      idMode !== undefined ||
+      needsWindows ||
+      needsDocuments ||
+      needsUsageMemory ||
+      needsCredentialCost;
     let config: Record<string, unknown> | undefined;
     if (needsSettings) {
       config = needsDocuments
         ? await requireYamlDocumentSupport(snapshot, signal)
         : await apiClient.getAtConnection<Record<string, unknown>>(snapshot, '/config', { signal });
+      if (needsUsageMemory && !supportsUsageMemoryRetention(config)) {
+        throw new Error(i18n.t('config_management.visual.sections.system.usage_memory_upgrade'));
+      }
+      if (needsCredentialCost && !supportsCredentialUsageCost(config)) {
+        throw new Error(i18n.t('traffic.credential_cost_upgrade'));
+      }
       if (needsWindows && config['oauth-settings-supported'] !== true) {
         throw new Error(i18n.t('oauth_model_alias.windows_upgrade'));
       }
@@ -276,9 +324,10 @@ export const configFileApi = {
         throw new Error(i18n.t('fill_order.unsupported'));
     }
     // Keep the first applicable connection warning and check the snapshot once before writing.
-    let connectionError = needsDocuments
-      ? 'chatgpt_web.tls_trust_anchors.connection_changed'
-      : undefined;
+    let connectionError =
+      needsDocuments || needsUsageMemory || needsCredentialCost
+        ? 'chatgpt_web.tls_trust_anchors.connection_changed'
+        : undefined;
     async function requireWebCapability<T>(
       probe: (connection: ApiClientConnectionSnapshot, signal?: AbortSignal) => Promise<T>,
       unsupported: string,
@@ -296,8 +345,6 @@ export const configFileApi = {
       throw new Error(i18n.t(unsupported));
     }
 
-    const mappingChanged = (value: unknown, before: unknown) =>
-      previous === undefined ? value !== undefined : JSON.stringify(value) !== JSON.stringify(before);
     const imageUsage = merged?.['chatgpt-web']?.['image-usage'];
     const previousImageUsage = previous?.merged?.['chatgpt-web']?.['image-usage'];
     const imageSettings = merged?.images?.['chatgpt-web'];

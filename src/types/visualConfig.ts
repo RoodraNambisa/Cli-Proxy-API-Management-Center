@@ -1,3 +1,4 @@
+import { usageMemoryMaxDetails, usageMemoryRetentionDays } from '@/features/config/usageMemory';
 import type { ReplacementRule } from '@/utils/payloadReplace';
 import { defaultClientTools, type CodexClientTools } from '@/utils/codexClientTools';
 import { defaultNetwork, type NetworkSettings } from '@/features/network/settings';
@@ -42,6 +43,8 @@ export type VisualConfigFieldPath =
   | 'rmAccessPath'
   | 'logsMaxTotalSizeMb'
   | 'logsRetentionDays'
+  | 'usageStatisticsMemoryMaxDetails'
+  | 'usageStatisticsMemoryRetentionDays'
   | 'usageStatisticsPersistIntervalSeconds'
   | 'usageStatisticsDetailRetentionDays'
   | 'usageStatisticsMaxStorageMegabytes'
@@ -84,6 +87,7 @@ export type VisualConfigFieldPath =
   | 'routingFillFirstPerAuthRpm'
   | 'routingAdmission'
   | 'trafficVisibility'
+  | 'credentialUsageCost'
   | 'routingPerAuthRequestLimit'
   | 'routingPerAuthRequestWindowMinutes'
   | 'fixedErrorCooldowns'
@@ -178,6 +182,8 @@ export type VisualConfigValidationErrorCode =
   | 'integer_range_1_10'
   | 'integer_range_0_512'
   | 'integer_range_30_3600'
+  | 'integer_range_0_2147483647'
+  | 'integer_range_0_36500'
   | 'integer_range_0_86400'
   | 'integer_range_0_3600'
   | 'integer_range_0_5'
@@ -395,6 +401,8 @@ export type VisualConfigValues = {
   logsMaxTotalSizeMb: string;
   logsRetentionDays: string;
   usageStatisticsEnabled: boolean;
+  usageStatisticsMemoryMaxDetails: string;
+  usageStatisticsMemoryRetentionDays: string;
   usageCorrelationIdMode: 'masked' | 'raw' | 'off';
   usageStatisticsPersistenceEnabled: boolean;
   usageStatisticsPersistIntervalSeconds: string;
@@ -519,6 +527,7 @@ export type VisualConfigValues = {
   routingFillFirstPerAuthRpm: string;
   routingAdmission?: RoutingAdmission;
   trafficVisibility?: import('@/features/traffic/visibility').TrafficVisibility;
+  credentialUsageCost: boolean;
   routingPerAuthRequestLimit: string;
   routingPerAuthRequestWindowMinutes: string;
   routingPriorityOverrides: RoutingPriorityOverrideVisualEntry[];
@@ -571,6 +580,8 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   logsMaxTotalSizeMb: '',
   logsRetentionDays: '',
   usageStatisticsEnabled: false,
+  usageStatisticsMemoryMaxDetails: String(usageMemoryMaxDetails.defaultValue),
+  usageStatisticsMemoryRetentionDays: String(usageMemoryRetentionDays.defaultValue),
   usageCorrelationIdMode: 'masked',
   usageStatisticsPersistenceEnabled: true,
   usageStatisticsPersistIntervalSeconds: '',
@@ -767,6 +778,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   routingStrategy: 'round-robin',
   routingFillFirstRange: '1',
   routingFillFirstPerAuthRpm: '0',
+  credentialUsageCost: false,
   routingPerAuthRequestLimit: '0',
   routingPerAuthRequestWindowMinutes: '1',
   routingPriorityOverrides: [],

@@ -13,7 +13,10 @@ import {
   getTypeColor,
   type ResolvedTheme,
 } from '@/features/authFiles/constants';
-import type { AuthFileUsageSummary } from '@/features/authFiles/hooks/useAuthFilesUsageSummary';
+import {
+  hasCredentialUsage,
+  type AuthFileUsageSummary,
+} from '@/features/authFiles/hooks/useAuthFilesUsageSummary';
 import { normalizeAuthIndex } from '@/utils/usage';
 import type { AuthFileItem } from '@/types/authFile';
 import { Button } from '@/components/ui/Button';
@@ -75,7 +78,7 @@ export function ProviderCredentialCard({
   const lastErrorStatus = Number(
     file.lastErrorStatusCode ?? file.last_error_status_code ?? file.last_error?.http_status
   );
-  const hasUsage = usageSummary !== undefined && usageSummary.requestCount > 0;
+  const hasUsage = hasCredentialUsage(usageSummary);
   return (
     <div
       className={`${styles.fileCard} ${styles.apiCredentialCard} ${compact ? styles.fileCardCompact : ''} ${selected ? styles.fileCardSelected : ''} ${file.disabled ? styles.fileCardDisabled : ''}`}
