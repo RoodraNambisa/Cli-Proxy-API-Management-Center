@@ -89,6 +89,7 @@ export function LoginPage() {
   const restoreSession = useAuthStore((state) => state.restoreSession);
   const storedBase = useAuthStore((state) => state.apiBase);
   const storedManagementAccessPath = useAuthStore((state) => state.managementAccessPath);
+  const restoreRestriction = useAuthStore((state) => state.restoreRestriction);
   const storedKey = useAuthStore((state) => state.managementKey);
   const storedRememberPassword = useAuthStore((state) => state.rememberPassword);
 
@@ -100,7 +101,13 @@ export function LoginPage() {
   const [rememberPassword, setRememberPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [autoLoading, setAutoLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [loginError, setError] = useState('');
+  const error =
+    loginError ||
+    (restoreRestriction && !loading && (!showCustomBase ||
+      (apiBase === storedBase && managementAccessPath === storedManagementAccessPath))
+      ? restoreRestriction
+      : '');
   const [retryProgress, setRetryProgress] = useState<StartupLoginRetryProgress | null>(null);
   const loginAbortRef = useRef<AbortController | null>(null);
 
@@ -143,8 +150,6 @@ export function LoginPage() {
         if (autoLoggedIn) {
           navigate(loginDestination(location.state), { replace: true });
         } else {
-          const restriction = useAuthStore.getState().restoreRestriction;
-          if (restriction) setError(restriction);
           const parsedStoredTarget = parseConnectionTarget(
             storedBase || detectedBase,
             storedManagementAccessPath || detectedManagementAccessPath
