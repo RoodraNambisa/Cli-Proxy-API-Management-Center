@@ -1,163 +1,122 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import type { Dispatch, RefObject, SetStateAction, UIEvent } from 'react';
-import type { LogState } from './logTypes';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import type { BufferedLine } from './useLogBuffer';
 
-const LOAD_MORE_LINES = 200;
-const LOAD_MORE_THRESHOLD_PX = 72;
+const WINDOW_LINES = 120;
+const OVERSCAN = 32;
 
-export const isNearBottom = (node: HTMLDivElement | null) => {
-  if (!node) return true;
-  const threshold = 24;
-  return node.scrollHeight - node.scrollTop - node.clientHeight <= threshold;
-};
+export const isNearBottom = (node: HTMLDivElement | null) =>
+  !node || node.scrollHeight - node.scrollTop - node.clientHeight <= 24;
 
-interface UseLogScrollerOptions {
-  logState: LogState;
-  setLogState: Dispatch<SetStateAction<LogState>>;
-  loading: boolean;
-  canLoadMore: boolean;
-  filteredLineCount: number;
-  hasStructuredFilters: boolean;
-  showRawLogs: boolean;
+function rowAt(offsets: number[], top: number) {
+  let lo = 0;
+  let hi = offsets.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (offsets[mid] <= top) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
 }
 
-interface UseLogScrollerReturn {
-  logViewerRef: RefObject<HTMLDivElement | null>;
-  canLoadMore: boolean;
-  handleLogScroll: (e: UIEvent<HTMLDivElement>) => void;
-  scrollToBottom: () => void;
-  requestScrollToBottom: () => void;
-}
-
-export function useLogScroller(options: UseLogScrollerOptions): UseLogScrollerReturn {
-  const {
-    logState,
-    setLogState,
-    loading,
-    canLoadMore,
-    filteredLineCount,
-    hasStructuredFilters,
-    showRawLogs,
-  } = options;
-
+// Measure only mounted rows. Unknown heights are estimated until they enter the
+// window. Keep the first visible row anchored when a preceding height changes.
+export function useLogScroller(lines: BufferedLine[], raw: boolean, active: boolean) {
   const logViewerRef = useRef<HTMLDivElement | null>(null);
-  const pendingScrollToBottomRef = useRef(false);
-  const pendingPrependScrollRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
+  const measured = useRef(new WeakMap<BufferedLine, number>());
+  const metrics = useRef({ offsets: [0], width: 0, raw, lines });
+  const anchor = useRef<{ line: BufferedLine; within: number } | null>(null);
+  const [view, setView] = useState({ first: -1, above: 0, below: 0 });
+  const lastWindow = Math.max(0, lines.length - WINDOW_LINES);
+  const first = view.first < 0 ? lastWindow : Math.min(lastWindow, view.first);
+  const end = Math.min(lines.length, first + WINDOW_LINES);
 
-  const scrollToBottom = useCallback(() => {
-    const node = logViewerRef.current;
-    if (!node) return;
-    node.scrollTop = node.scrollHeight;
-  }, []);
-
-  const requestScrollToBottom = useCallback(() => {
-    pendingScrollToBottomRef.current = true;
-  }, []);
-
-  const prependVisibleLines = useCallback(() => {
-    const node = logViewerRef.current;
-    if (!node) return;
-    if (pendingPrependScrollRef.current) return;
-
-    setLogState((prev) => {
-      if (prev.visibleFrom <= 0) {
-        return prev;
-      }
-
-      pendingPrependScrollRef.current = {
-        scrollHeight: node.scrollHeight,
-        scrollTop: node.scrollTop,
-      };
-
-      return {
-        ...prev,
-        visibleFrom: Math.max(prev.visibleFrom - LOAD_MORE_LINES, 0),
-      };
-    });
-  }, [setLogState]);
-
-  const handleLogScroll = useCallback(
-    (_e: UIEvent<HTMLDivElement>) => {
+  const update = useCallback(
+    (measure: boolean) => {
       const node = logViewerRef.current;
-      if (!node) return;
-      if (!canLoadMore) return;
-      if (pendingPrependScrollRef.current) return;
-      if (node.scrollTop > LOAD_MORE_THRESHOLD_PX) return;
-
-      prependVisibleLines();
+      if (!active || !node || !lines.length) return;
+      const previous = metrics.current;
+      const resized = previous.width !== node.clientWidth;
+      if (resized) measured.current = new WeakMap();
+      let dirty =
+        resized ||
+        previous.lines !== lines ||
+        previous.raw !== raw ||
+        previous.offsets.length !== lines.length + 1;
+      if (measure && !raw) {
+        node.querySelectorAll<HTMLElement>('[data-log-index]').forEach((row) => {
+          const line = lines[Number(row.dataset.logIndex)];
+          const height = row.offsetHeight;
+          if (line && height && measured.current.get(line) !== height) {
+            measured.current.set(line, height);
+            dirty = true;
+          }
+        });
+      }
+      if (dirty) {
+        const offsets = new Array<number>(lines.length + 1);
+        offsets[0] = 0;
+        const estimate = node.clientWidth < 650 ? 74 : 42;
+        for (let i = 0; i < lines.length; i++) {
+          offsets[i + 1] =
+            offsets[i] + (raw ? 18.75 : (measured.current.get(lines[i]) ?? estimate));
+        }
+        metrics.current = { lines, offsets, width: node.clientWidth, raw };
+      }
+      const { offsets } = metrics.current;
+      let index = rowAt(offsets, node.scrollTop);
+      if (!measure) {
+        anchor.current =
+          isNearBottom(node) || !lines[index]
+            ? null
+            : { line: lines[index], within: node.scrollTop - offsets[index] };
+      } else if (anchor.current && dirty) {
+        const found = lines.indexOf(anchor.current.line);
+        if (found >= 0) {
+          index = found;
+          node.scrollTop = offsets[found] + anchor.current.within;
+        } else {
+          anchor.current = null;
+        }
+      }
+      const start = anchor.current
+        ? Math.min(lastWindow, Math.max(0, index - OVERSCAN))
+        : lastWindow;
+      const above = offsets[start];
+      const below = offsets[lines.length] - offsets[Math.min(lines.length, start + WINDOW_LINES)];
+      const nextFirst = anchor.current ? start : -1;
+      setView((prev) =>
+        prev.first === nextFirst && prev.above === above && prev.below === below
+          ? prev
+          : { first: nextFirst, above, below }
+      );
+      if (measure && !anchor.current) node.scrollTop = node.scrollHeight;
     },
-    [canLoadMore, prependVisibleLines]
+    [lines, raw, active, lastWindow]
   );
 
   useLayoutEffect(() => {
     const node = logViewerRef.current;
-    const pending = pendingPrependScrollRef.current;
-    if (!node || !pending) return;
-
-    const delta = node.scrollHeight - pending.scrollHeight;
-    node.scrollTop = pending.scrollTop + delta;
-    pendingPrependScrollRef.current = null;
-  }, [logState.visibleFrom]);
-
-  const tryAutoLoadMoreUntilScrollable = useCallback(() => {
-    const node = logViewerRef.current;
-    if (!node) return;
-    if (!canLoadMore) return;
-    if (pendingPrependScrollRef.current) return;
-
-    const hasVerticalOverflow = node.scrollHeight > node.clientHeight + 1;
-    if (hasVerticalOverflow) return;
-
-    prependVisibleLines();
-  }, [canLoadMore, prependVisibleLines]);
-
-  useEffect(() => {
-    if (loading) return;
-    const node = logViewerRef.current;
-    if (!node) return;
-
-    const raf = window.requestAnimationFrame(() => {
-      tryAutoLoadMoreUntilScrollable();
-    });
-    return () => {
-      window.cancelAnimationFrame(raf);
-    };
-  }, [
-    filteredLineCount,
-    hasStructuredFilters,
-    loading,
-    logState.visibleFrom,
-    showRawLogs,
-    tryAutoLoadMoreUntilScrollable,
-  ]);
-
-  useEffect(() => {
-    const onResize = () => {
-      window.requestAnimationFrame(() => {
-        tryAutoLoadMoreUntilScrollable();
-      });
-    };
-
-    window.addEventListener('resize', onResize);
-    return () => {
-      window.removeEventListener('resize', onResize);
-    };
-  }, [tryAutoLoadMoreUntilScrollable]);
-
-  useEffect(() => {
-    if (!pendingScrollToBottomRef.current) return;
-    if (loading) return;
-    if (!logViewerRef.current) return;
-
-    scrollToBottom();
-    pendingScrollToBottomRef.current = false;
-  }, [loading, logState.buffer, logState.visibleFrom, scrollToBottom]);
+    if (!node) {
+      // Clearing the display must also release the previous search results.
+      metrics.current = { lines: [], offsets: [0], width: 0, raw: false };
+      anchor.current = null;
+      return;
+    }
+    if (!active) return;
+    update(true);
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => update(true));
+    observer.observe(node);
+    const rows = node.firstElementChild;
+    if (rows) observer.observe(rows);
+    return () => observer.disconnect();
+  }, [active, update, first, end, view]);
 
   return {
     logViewerRef,
-    canLoadMore,
-    handleLogScroll,
-    scrollToBottom,
-    requestScrollToBottom,
+    first,
+    visibleLines: lines.slice(first, end),
+    padding: { paddingTop: view.above, paddingBottom: view.below },
+    handleLogScroll: () => update(false),
   };
 }

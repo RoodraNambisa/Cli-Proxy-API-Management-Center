@@ -10,7 +10,8 @@ import styles from '@/pages/LogsPage.module.scss';
 
 interface LogFilterPanelProps {
   filters: ReturnType<typeof useLogFilters>;
-  liveFilters?: typeof emptyLiveFilters;
+  liveFilters: typeof emptyLiveFilters;
+  live: boolean;
   onLiveChange: (value: typeof emptyLiveFilters) => void;
   hideManagement: boolean;
   setHideManagement: (value: boolean) => void;
@@ -21,6 +22,7 @@ interface LogFilterPanelProps {
 export function LogFilterPanel({
   filters,
   liveFilters,
+  live,
   onLiveChange,
   hideManagement,
   setHideManagement,
@@ -28,7 +30,7 @@ export function LogFilterPanel({
   canClear,
 }: LogFilterPanelProps) {
   const { t } = useTranslation();
-  const errors = liveFilters && liveFilterErrors(liveFilters);
+  const errors = liveFilterErrors(liveFilters);
   return (
     <div className={styles.structuredFilters}>
       <div className={styles.filterOptions}>
@@ -110,37 +112,38 @@ export function LogFilterPanel({
         </div>
       </div>
 
-      {liveFilters && (
-        <fieldset className={styles.liveFilterGrid}>
-          <legend>{t('console_overview.live_filters')}</legend>
-          {liveFields.map((field) => {
-            const label = t(`logs.live_filter_${field === 'authIndex' ? 'auth' : field}`);
-            const error = field === 'status' || field === 'level' ? errors?.[field] : undefined;
-            return (
-              <Input
-                key={field}
-                label={label}
-                error={error && t(error)}
-                inputMode={field === 'status' ? 'numeric' : 'text'}
-                autoComplete="off"
-                value={liveFilters[field]}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  onLiveChange({
-                    ...liveFilters,
-                    [field]:
-                      field === 'status'
-                        ? value.replace(/\D/g, '').slice(0, 3)
-                        : field === 'method'
-                          ? value.toUpperCase()
-                          : value,
-                  });
-                }}
-              />
-            );
-          })}
-        </fieldset>
-      )}
+      <fieldset className={styles.liveFilterGrid}>
+        <legend>{t(live ? 'console_overview.live_filters' : 'logs.filter_panel_title')}</legend>
+        {liveFields.map((field) => {
+          const label =
+            field === 'requestId'
+              ? t('logs.request_id_label')
+              : t(`logs.live_filter_${field === 'authIndex' ? 'auth' : field}`);
+          const error = field === 'status' || field === 'level' ? errors[field] : undefined;
+          return (
+            <Input
+              key={field}
+              label={label}
+              error={error && t(error)}
+              inputMode={field === 'status' ? 'numeric' : 'text'}
+              autoComplete="off"
+              value={liveFilters[field]}
+              onChange={(event) => {
+                const value = event.target.value;
+                onLiveChange({
+                  ...liveFilters,
+                  [field]:
+                    field === 'status'
+                      ? value.replace(/\D/g, '').slice(0, 3)
+                      : field === 'method'
+                        ? value.toUpperCase()
+                        : value,
+                });
+              }}
+            />
+          );
+        })}
+      </fieldset>
     </div>
   );
 }

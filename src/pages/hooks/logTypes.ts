@@ -6,11 +6,6 @@ export type StatusGroup = (typeof STATUS_GROUPS)[number];
 
 export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal' | 'panic';
 
-export type LogState = {
-  buffer: ParsedLogLine[];
-  visibleFrom: number;
-};
-
 export type ParsedLogLine = {
   raw: string;
   timestamp?: string;
@@ -24,6 +19,8 @@ export type ParsedLogLine = {
   code?: string;
   stage?: string;
   responseBody?: string;
+  responseTruncated?: boolean;
+  attempts?: number;
   statusCode?: number;
   latency?: string;
   ip?: string;
@@ -40,3 +37,10 @@ export const resolveStatusGroup = (statusCode?: number): StatusGroup | undefined
   if (statusCode >= 500 && statusCode < 600) return '5xx';
   return undefined;
 };
+
+export const isIssue = (line: ParsedLogLine) =>
+  line.level === 'warn' ||
+  line.level === 'error' ||
+  line.level === 'fatal' ||
+  line.level === 'panic' ||
+  (line.statusCode ?? 0) >= 400;

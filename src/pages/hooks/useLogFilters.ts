@@ -4,6 +4,7 @@ import { resolveStatusGroup } from './logTypes';
 
 export const emptyLiveFilters = {
   level: '',
+  requestId: '',
   provider: '',
   authIndex: '',
   stage: '',

@@ -34,6 +34,7 @@ export function useLiveQuery(fields: Fields, search: string, hideManagement: boo
       query: {
         level: normalizeLevel(fields.level).join(','),
         provider: fields.provider.trim(),
+        requestId: fields.requestId.trim(),
         authIndex: fields.authIndex.trim(),
         stage: fields.stage.trim(),
         code: fields.code.trim(),
@@ -65,6 +66,7 @@ export function useLiveQuery(fields: Fields, search: string, hideManagement: boo
 // Paused streams retain parsed events. Match the server's exact fields and path substring.
 export function matchesLiveFilters(line: ParsedLogLine, query: LiveLogQuery): boolean {
   if (query.level && (!line.level || !query.level.split(',').includes(line.level))) return false;
+  if (query.requestId && line.requestId !== query.requestId) return false;
   if (query.status && Number(query.status) !== line.statusCode) return false;
   if (query.path && !line.path?.includes(query.path)) return false;
   for (const key of ['provider', 'authIndex', 'stage', 'code', 'method'] as const) {

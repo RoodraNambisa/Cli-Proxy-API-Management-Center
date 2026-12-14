@@ -1,0 +1,50 @@
+.drawer:global(.modal) {
+  background: var(--bg-primary);
+  margin-left: auto;
+  height: calc(100dvh - 48px);
+  max-height: calc(100dvh - 48px);
+
+  :global(.modal-body) {
+    flex: 1;
+    max-height: none;
+    min-height: 0;
+    padding-block: 8px;
+    overscroll-behavior: contain;
+  }
+
+  :global(.modal-footer) {
+    align-items: center;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .full {
+    margin-right: auto;
+  }
+
+  @media (max-width: 540px) {
+    height: calc(100dvh - 32px);
+    max-height: calc(100dvh - 32px);
+
+    :global(.modal-footer .btn) {
+      width: auto;
+      flex: 1;
+    }
+
+    :global(.modal-footer) .full {
+      flex-basis: 100%;
+    }
+  }
+}
+
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+}
