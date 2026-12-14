@@ -1,3 +1,8 @@
+import {
+  supportsUsageMemoryRetention,
+  usageMemoryFields,
+  validUsageMemoryValue,
+} from '@/features/config/usageMemory';
 import { hasTierSettings, tierCapability } from '@/utils/serviceTierPolicy';
 import { strongConfigETag, type ConfigWriteVersion } from './configVersion';
 import { CODEX_IMAGE_FIELD, hasCodexImageCapability, normalizeCodexImageMode } from '@/utils/codexImageGeneration';
@@ -218,12 +223,30 @@ export const configFileApi = {
     const imageScopeRules = merged?.['auth-model-exclusions'];
     const idMode = merged?.['usage-correlation-id-mode'];
     const needsWindows = merged?.['oauth-settings'] !== undefined;
-    const needsSettings = idMode !== undefined || needsWindows || needsDocuments;
+    let needsUsageMemory = false;
+    for (const { key, max, error } of usageMemoryFields) {
+      const value = merged?.[key];
+      if (
+        Object.is(value, previous?.merged?.[key]) &&
+        Object.is(root?.[key], previous?.root?.[key])
+      ) {
+        continue;
+      }
+      if (value !== undefined && !validUsageMemoryValue(value, max)) {
+        throw new Error(`${key} · ${i18n.t('config_management.visual.validation.' + error)}`);
+      }
+      needsUsageMemory = true;
+    }
+    const needsSettings =
+      idMode !== undefined || needsWindows || needsDocuments || needsUsageMemory;
     let config: Record<string, unknown> | undefined;
     if (needsSettings) {
       config = needsDocuments
         ? await requireYamlDocumentSupport(snapshot, signal)
         : await apiClient.getAtConnection<Record<string, unknown>>(snapshot, '/config', { signal });
+      if (needsUsageMemory && !supportsUsageMemoryRetention(config)) {
+        throw new Error(i18n.t('config_management.visual.sections.system.usage_memory_upgrade'));
+      }
       if (needsWindows && config['oauth-settings-supported'] !== true) {
         throw new Error(i18n.t('oauth_model_alias.windows_upgrade'));
       }
@@ -276,9 +299,10 @@ export const configFileApi = {
         throw new Error(i18n.t('fill_order.unsupported'));
     }
     // Keep the first applicable connection warning and check the snapshot once before writing.
-    let connectionError = needsDocuments
-      ? 'chatgpt_web.tls_trust_anchors.connection_changed'
-      : undefined;
+    let connectionError =
+      needsDocuments || needsUsageMemory
+        ? 'chatgpt_web.tls_trust_anchors.connection_changed'
+        : undefined;
     async function requireWebCapability<T>(
       probe: (connection: ApiClientConnectionSnapshot, signal?: AbortSignal) => Promise<T>,
       unsupported: string,

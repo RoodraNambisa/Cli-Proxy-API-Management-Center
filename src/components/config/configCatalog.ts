@@ -1,3 +1,5 @@
+import { usageMemoryMaxDetails, usageMemoryRetentionDays } from '@/features/config/usageMemory';
+
 export type ConfigPageGroupId = 'global' | 'providers' | 'advanced';
 
 export type ConfigPageId =
@@ -720,6 +722,28 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
       'usage persistence', 'usage retention', '历史落盘', '歷史落盤',
       '统计落盘', '统计保留', '历史清理', '使用统计与存储', '使用統計與儲存', '快照容量',
       '明细保留', '明細保留', 'usage and storage', 'статистика и хранение',
+    ],
+  },
+  {
+    id: usageMemoryMaxDetails.id,
+    pageId: 'global-observability',
+    capability: 'usageMemoryRetentionSupported',
+    labelKey: usageMemoryMaxDetails.labelKey,
+    yamlKeys: [usageMemoryMaxDetails.key],
+    aliases: [
+      'usage memory limit', 'usage memory details', 'Usage 内存明细上限', '内存明细条数', '内存上限',
+      '記憶體明細筆數', '記憶體上限', 'лимит записей в памяти',
+    ],
+  },
+  {
+    id: usageMemoryRetentionDays.id,
+    pageId: 'global-observability',
+    capability: 'usageMemoryRetentionSupported',
+    labelKey: usageMemoryRetentionDays.labelKey,
+    yamlKeys: [usageMemoryRetentionDays.key],
+    aliases: [
+      'usage memory retention', 'Usage 内存明细保留天数', '内存保留天数', '内存过期', '滚动 24 小时',
+      '記憶體保留天數', '記憶體過期', 'срок хранения в памяти',
     ],
   },
   {

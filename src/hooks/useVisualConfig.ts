@@ -1,3 +1,5 @@
+import { supportsUsageMemoryRetention, usageMemoryFields } from '@/features/config/usageMemory';
+import { useConfigStore } from '@/stores/useConfigStore';
 import { invalidReplacement } from '@/utils/payloadReplace';
 import { useCallback, useMemo, useReducer } from 'react';
 import type { PayloadParamValueType, VisualConfigValues } from '@/types/visualConfig';
@@ -18,12 +20,22 @@ export function useVisualConfig() {
     createInitialVisualConfigState
   );
   const { visualValues, baselineValues, visualParseError } = state;
-  const visualDirty = state.dirtyFields.size > 0;
-  const visualDirtyFields = useMemo(() => Array.from(state.dirtyFields), [state.dirtyFields]);
-  const visualValidationErrors = useMemo(
-    () => getVisualConfigValidationErrors(visualValues, baselineValues),
-    [visualValues, baselineValues]
-  );
+  const memorySupported = useConfigStore((s) => supportsUsageMemoryRetention(s.config?.raw));
+  const dirtyFields = useMemo(() => {
+    if (memorySupported) return state.dirtyFields;
+    const fields = new Set(state.dirtyFields);
+    for (const { field } of usageMemoryFields) fields.delete(field);
+    return fields;
+  }, [state.dirtyFields, memorySupported]);
+  const visualDirty = dirtyFields.size > 0;
+  const visualDirtyFields = useMemo(() => Array.from(dirtyFields), [dirtyFields]);
+  const visualValidationErrors = useMemo(() => {
+    const errors = getVisualConfigValidationErrors(visualValues, baselineValues);
+    if (!memorySupported) {
+      for (const { field } of usageMemoryFields) delete errors[field];
+    }
+    return errors;
+  }, [visualValues, baselineValues, memorySupported]);
   const visualCodexCustomModelValidationErrors = useMemo(
     () => getCodexCustomModelValidationErrors(visualValues.codexCustomModels),
     [visualValues.codexCustomModels]
@@ -75,7 +87,7 @@ export function useVisualConfig() {
           currentYaml,
           visualValues,
           baselineValues,
-          state.dirtyFields,
+          dirtyFields,
           state.apiKeyOrigins
         );
       } catch (error) {
@@ -85,7 +97,7 @@ export function useVisualConfig() {
         return currentYaml;
       }
     },
-    [state.dirtyFields, state.apiKeyOrigins, baselineValues, visualValues]
+    [dirtyFields, state.apiKeyOrigins, baselineValues, visualValues]
   );
 
   const setVisualValues = useCallback((newValues: Partial<VisualConfigValues>) => {

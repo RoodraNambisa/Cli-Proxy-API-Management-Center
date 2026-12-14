@@ -108,6 +108,8 @@ export function useSettingsIssues({
       'global-observability': countErrors([
         'logsMaxTotalSizeMb',
         'logsRetentionDays',
+        'usageStatisticsMemoryMaxDetails',
+        'usageStatisticsMemoryRetentionDays',
         'usageStatisticsPersistIntervalSeconds',
         'usageStatisticsDetailRetentionDays',
         'usageStatisticsMaxStorageMegabytes',

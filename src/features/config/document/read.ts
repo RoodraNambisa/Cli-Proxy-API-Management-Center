@@ -1,3 +1,8 @@
+import {
+  readUsageMemoryInput,
+  usageMemoryMaxDetails,
+  usageMemoryRetentionDays,
+} from '../usageMemory';
 import { requireSettingsRoot } from './yaml';
 import { parseEditableStream } from './stream';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
@@ -349,6 +354,14 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
     logsMaxTotalSizeMb: String(parsed['logs-max-total-size-mb'] ?? parsed.logsMaxTotalSizeMb ?? ''),
     logsRetentionDays: String(parsed['logs-retention-days'] ?? parsed.logsRetentionDays ?? ''),
     usageStatisticsEnabled: Boolean(parsed['usage-statistics-enabled']),
+    usageStatisticsMemoryMaxDetails: readUsageMemoryInput(
+      parsed[usageMemoryMaxDetails.key],
+      usageMemoryMaxDetails.defaultValue
+    ),
+    usageStatisticsMemoryRetentionDays: readUsageMemoryInput(
+      parsed[usageMemoryRetentionDays.key],
+      usageMemoryRetentionDays.defaultValue
+    ),
     usageCorrelationIdMode: (() => {
       const mode = String(readMergedYamlField(document, ['usage-correlation-id-mode']) ?? '')
         .trim()

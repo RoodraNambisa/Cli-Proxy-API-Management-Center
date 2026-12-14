@@ -24,6 +24,11 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.memoryFields {
+  border-top: 1px solid var(--border-color);
+  padding-top: 10px;
+}
+
 .switchTarget {
   min-width: 0;
 

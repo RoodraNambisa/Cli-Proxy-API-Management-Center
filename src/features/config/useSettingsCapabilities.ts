@@ -6,6 +6,7 @@ import { useNetworkSupport, useOpenAIVideoSupport } from '@/features/network/use
 import { useCodexIdentitySupport } from '@/features/codexIdentity/useCodexIdentitySupport';
 import { useAdmissionOptions } from '@/features/traffic/useTraffic';
 import { clientToolSupported } from '@/utils/codexClientTools';
+import { supportsUsageMemoryRetention } from './usageMemory';
 import { useConfigStore } from '@/stores/useConfigStore';
 
 // Older servers only expose admission through /admission/options. Keep that
@@ -82,5 +83,6 @@ export function useCachedSettingsCapabilities(admission?: boolean) {
     rebindSupported,
     cooldownSupported,
     credentialImagesSupported,
+    usageMemoryRetentionSupported: supportsUsageMemoryRetention(clientRaw),
   };
 }

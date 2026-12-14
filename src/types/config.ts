@@ -341,6 +341,8 @@ export interface Config {
   disabledImageGenerationToolError?: DisabledImageGenerationToolErrorConfig;
   quotaExceeded?: QuotaExceededConfig;
   usageStatisticsEnabled?: boolean;
+  usageStatisticsMemoryMaxDetails?: number;
+  usageStatisticsMemoryRetentionDays?: number;
   usageStatisticsPersistenceEnabled?: boolean;
   usageStatisticsPersistIntervalSeconds?: number;
   usageStatisticsDetailRetentionDays?: number;
@@ -401,6 +403,8 @@ export type RawConfigSection =
   | 'oauth-request-scoped-errors'
   | 'quota-exceeded'
   | 'usage-statistics-enabled'
+  | 'usage-statistics-memory-max-details'
+  | 'usage-statistics-memory-retention-days'
   | 'usage-statistics-persistence-enabled'
   | 'usage-statistics-persist-interval-seconds'
   | 'usage-statistics-detail-retention-days'
