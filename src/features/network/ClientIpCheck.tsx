@@ -13,6 +13,7 @@ interface Observation {
   has_forwarded_for: boolean;
   has_real_ip: boolean;
   restart_required: boolean;
+  zeabur_auto?: boolean;
 }
 
 function isObservation(data: Observation) {
@@ -21,10 +22,20 @@ function isObservation(data: Observation) {
     [data.client_ip, data.peer_ip].every(
       (v) => typeof v === 'string' && /^[.:\da-f]{1,45}$/i.test(v)
     ) &&
+    (data.zeabur_auto === undefined || typeof data.zeabur_auto === 'boolean') &&
     [data.peer_listed, data.has_forwarded_for, data.has_real_ip, data.restart_required].every(
       (v) => typeof v === 'boolean'
     )
   );
+}
+
+function directAddressHint(sample: Observation) {
+  if (sample.client_ip !== sample.peer_ip) return;
+  if (!sample.has_forwarded_for && !sample.has_real_ip) return 'network_settings.no_forwarding';
+  if (!sample.peer_listed) return 'network_settings.unlisted_peer';
+  if (sample.zeabur_auto && !sample.has_forwarded_for)
+    return 'network_settings.zeabur_real_ip_only';
+  return 'network_settings.same_peer';
 }
 
 function CurrentRequest() {
@@ -60,6 +71,7 @@ function CurrentRequest() {
     sample?.has_forwarded_for && 'X-Forwarded-For',
     sample?.has_real_ip && 'X-Real-IP',
   ].filter(Boolean);
+  const hint = sample && directAddressHint(sample);
   return (
     <div className={styles.check}>
       <div className={styles.controls}>
@@ -89,30 +101,23 @@ function CurrentRequest() {
         <div role="status" className={styles.result}>
           <dl>
             <div>
-              <dt>{t('network_settings.peer_ip')}</dt>
-              <dd>{sample.peer_ip}</dd>
+              <dt>{t('network_settings.client_ip')}</dt>
+              <dd>
+                <strong>{sample.client_ip}</strong>
+              </dd>
             </div>
             <div>
-              <dt>{t('network_settings.client_ip')}</dt>
-              <dd>{sample.client_ip}</dd>
+              <dt>{t('network_settings.peer_ip')}</dt>
+              <dd>{sample.peer_ip}</dd>
             </div>
             <div>
               <dt>{t('network_settings.forwarded')}</dt>
               <dd>{headers.join(' · ') || '—'}</dd>
             </div>
           </dl>
+          {sample.zeabur_auto && <span>{t('network_settings.zeabur_auto')}</span>}
+          {hint && <span>{t(hint)}</span>}
           {sample.restart_required && <strong>{t('network_settings.restart_needed')}</strong>}
-          {sample.client_ip === sample.peer_ip && (
-            <span>
-              {t(
-                !headers.length
-                  ? 'network_settings.no_forwarding'
-                  : sample.peer_listed
-                    ? 'network_settings.same_peer'
-                    : 'network_settings.unlisted_peer'
-              )}
-            </span>
-          )}
         </div>
       )}
     </div>
