@@ -149,6 +149,9 @@
     "polling_stopped": "已停止檔案輪詢"
   },
   "credential_desk": {
+    "cost": "累計消耗",
+    "cost_partial": "部分估算",
+    "cost_unavailable": "未知",
     "parent_disabled": "上層渠道已停用",
     "check_parent": "請先在渠道設定中確認上層渠道狀態。",
     "status_skipped": "已跳過 {{count}} 項無法變更狀態的憑證。",
@@ -6938,7 +6941,10 @@
     "waiting_credentials": "等待憑證空位",
     "source_fill_first": "填充優先",
     "visibility_title": "即時資料顯示",
-    "visibility_server": "儲存後寫入伺服器設定，所有瀏覽器共用。重新開啟頁面或重新整理設定後同步；預設顯示。"
+    "show_credential_cost": "顯示憑證累計消耗",
+    "credential_cost_upgrade": "目前伺服器不支援憑證累計消耗設定，請升級伺服器後再儲存。",
+    "credential_cost_hint": "依模型價格估算各憑證與 API 渠道的累計費用（美元）。預設關閉。",
+    "visibility_server": "儲存後寫入伺服器設定，所有瀏覽器共用。重新開啟頁面或重新整理設定後同步。預設顯示並發與 RPM。"
   },
   "codex_image_policy": {
     "label": "憑證生圖策略",

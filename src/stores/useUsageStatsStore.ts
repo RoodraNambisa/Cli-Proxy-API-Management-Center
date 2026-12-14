@@ -43,6 +43,7 @@ export type LoadUsageDetailsOptions = {
 
 export type LoadUsageAuthsOptions = {
   force?: boolean;
+  includeCost?: boolean;
   staleTimeMs?: number;
   authIndexes?: Array<string | number>;
   range?: UsageRangeQuery;
@@ -88,9 +89,11 @@ type UsageStatsState = {
   usageRangeKey: string;
   authsRangeKey: string;
   authsIndexKey: string;
+  authsIncludeCost: boolean;
   loadUsageStats: (options?: LoadUsageStatsOptions) => Promise<void>;
   loadUsageDetails: (options?: LoadUsageDetailsOptions) => Promise<UsageDetailsPage>;
   loadUsageAuths: (options?: LoadUsageAuthsOptions) => Promise<UsageAuthSummary[]>;
+  invalidateUsageAuths: () => void;
   clearUsageStats: () => void;
 };
 
@@ -135,6 +138,7 @@ const requestUsageCapability = async <T>(
   const key = `${scopeKey}::${capability}`;
   // A late response must only affect the login that issued the request.
   const unsupported = unsupportedUsageCapabilities;
+  const authsToken = authsRequestToken;
   if (unsupported.has(key)) {
     throw createUnsupportedCapabilityError();
   }
@@ -145,7 +149,7 @@ const requestUsageCapability = async <T>(
   } catch (error: unknown) {
     assertNotAborted(signal);
     if (isNotFoundError(error)) {
-      unsupported.add(key);
+      if (capability !== 'auths' || authsToken === authsRequestToken) unsupported.add(key);
       throw createUnsupportedCapabilityError();
     }
     throw error;
@@ -356,6 +360,7 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
   usageRangeKey: '',
   authsRangeKey: '',
   authsIndexKey: '',
+  authsIncludeCost: false,
 
   loadUsageStats: async (options = {}) => {
     const force = options.force === true;
@@ -409,6 +414,7 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
         usageRangeKey: '',
         authsRangeKey: '',
         authsIndexKey: '',
+        authsIncludeCost: false,
       });
     }
 
@@ -604,6 +610,8 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
     const indexKey = buildAuthsIndexKey(options.authIndexes);
     const hasAuthIndexFilter = options.authIndexes !== undefined;
     const normalizedAuthIndexes = normalizeAuthIndexes(options.authIndexes);
+    const includeCost =
+      options.includeCost === true && normalizedAuthIndexes.length > 0 && !range?.from && !range?.to;
     const { apiBase = '', managementAccessPath = '', managementKey = '' } = useAuthStore.getState();
     const scopeKey = `${apiBase}::${managementAccessPath}::${managementKey}`;
     const state = get();
@@ -613,6 +621,7 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
       !scopeChanged &&
       state.authsRangeKey === rangeKey &&
       state.authsIndexKey === indexKey &&
+      (!includeCost || state.authsIncludeCost) &&
       state.authsRefreshedAt !== null &&
       Date.now() - state.authsRefreshedAt < staleTimeMs;
 
@@ -628,6 +637,7 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
         authsRefreshedAt: null,
         authsRangeKey: '',
         authsIndexKey: '',
+        authsIncludeCost: false,
         scopeKey,
       });
     }
@@ -636,9 +646,9 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
     set({
       authsLoading: true,
       authsError: null,
+      // Only a successful response can make a new page or cost mode fresh.
+      authsRefreshedAt: null,
       scopeKey,
-      authsRangeKey: rangeKey,
-      authsIndexKey: indexKey,
     });
 
     if (hasAuthIndexFilter && normalizedAuthIndexes.length === 0) {
@@ -651,19 +661,25 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
         scopeKey,
         authsRangeKey: rangeKey,
         authsIndexKey: indexKey,
+        authsIncludeCost: false,
       });
       return [];
     }
 
     try {
-      const response = await requestUsageCapability(scopeKey, 'auths', () =>
-        usageApi.getUsageAuths(
-          {
-            ...range,
-            auth_index: hasAuthIndexFilter ? normalizedAuthIndexes : undefined,
-          },
-          { signal: options.signal }
-        )
+      const response = await requestUsageCapability(
+        scopeKey,
+        'auths',
+        () =>
+          usageApi.getUsageAuths(
+            {
+              ...range,
+              ...(includeCost ? { include_cost: true } : {}),
+              auth_index: hasAuthIndexFilter ? normalizedAuthIndexes : undefined,
+            },
+            { signal: options.signal }
+          ),
+        options.signal
       );
       const usageAuths: UsageAuthSummary[] = Array.isArray(response.auths) ? response.auths : [];
 
@@ -680,22 +696,36 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
         scopeKey,
         authsRangeKey: rangeKey,
         authsIndexKey: indexKey,
+        authsIncludeCost: includeCost,
       });
       return usageAuths;
     } catch (error: unknown) {
       if (requestId !== authsRequestToken) {
         return get().usageAuths;
       }
+      if (options.signal?.aborted) {
+        set({ authsLoading: false, authsError: null });
+        return get().usageAuths;
+      }
       const message = getErrorMessage(error);
-      set({
-        authsLoading: false,
-        authsError: message,
-        scopeKey,
-        authsRangeKey: rangeKey,
-        authsIndexKey: indexKey,
-      });
+      set({ authsLoading: false, authsError: message, scopeKey });
       throw new Error(message);
     }
+  },
+
+  invalidateUsageAuths: () => {
+    // A price change can revalue the same page without changing the usage version.
+    authsRequestToken += 1;
+    set({
+      usageAuths: [],
+      keyStats: createEmptyKeyStats(),
+      authsLoading: false,
+      authsError: null,
+      authsRefreshedAt: null,
+      authsRangeKey: '',
+      authsIndexKey: '',
+      authsIncludeCost: false,
+    });
   },
 
   clearUsageStats: () => {
@@ -724,6 +754,7 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
       usageRangeKey: '',
       authsRangeKey: '',
       authsIndexKey: '',
+      authsIncludeCost: false,
     });
   },
 }));

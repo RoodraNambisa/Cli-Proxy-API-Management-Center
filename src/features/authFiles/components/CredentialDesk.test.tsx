@@ -1716,3 +1716,257 @@ describe('targeted Codex renewal in the credential desk', () => {
     expect(authFilesApi.listPaged).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('credential usage cost', () => {
+  const setCost = (supported: unknown, enabled?: unknown, live = false) =>
+    useConfigStore.setState({
+      config: {
+        raw: {
+          ...raw,
+          'credential-usage-cost-supported': supported,
+          'management-ui': { 'credential-usage-cost': enabled, 'credential-traffic': live },
+        },
+      },
+    });
+
+  const summary = (auth_index: string, amount_micros: number, status = 'complete') => ({
+    auth_index,
+    total_requests: 3,
+    success_count: 2,
+    failure_count: 1,
+    cost: { currency: 'USD', amount_micros, amount: amount_micros / 1_000_000, status },
+  });
+
+  const requests = () =>
+    vi.mocked(apiClient.get).mock.calls.filter(([path]) => path.startsWith('/usage'));
+  const row = (name: string) =>
+    within(
+      screen.getByRole('switch', { name: t('credential_desk.enable', { name }) }).closest('li')!
+    );
+
+  beforeEach(() => {
+    vi.mocked(useUsageStatsStore.getState().loadUsageAuths).mockRestore();
+    useUsageStatsStore.getState().clearUsageStats();
+    setCost(true, true);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.mocked(apiClient.get).mockReset();
+    act(() => useUsageStatsStore.getState().clearUsageStats());
+  });
+
+  it('shares a single cumulative batch across list, both cards and both inspectors, independently of live traffic', async () => {
+    const unknown = { ...oauth, name: 'unknown.json', auth_index: 'idx-c' };
+    const unused = { ...oauth, name: 'unused.json', auth_index: 'idx-d' };
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [oauth, api, unknown, unused] });
+    vi.mocked(apiClient.get).mockResolvedValue({
+      auths: [
+        summary('idx-b', 1, 'partial'),
+        summary('idx-c', 0, 'unavailable'),
+        { auth_index: 'idx-d', total_requests: 0 },
+        summary('idx-a', 0),
+      ],
+    });
+    mount();
+    await screen.findByText('$0.000001');
+    for (const view of ['list', 'regular', 'compact']) {
+      fireEvent.click(button(t('credential_desk.' + view)));
+      expect(row(oauth.name).getByText('$0.00')).toBeTruthy();
+      expect(row(oauth.name).queryByText('部分估算')).toBeNull();
+      expect(row(api.display_name!).getByText('$0.000001')).toBeTruthy();
+      expect(row(api.display_name!).getByText('部分估算')).toBeTruthy();
+      expect(row(unknown.name).getByText('未知')).toBeTruthy();
+      expect(row(unused.name).queryByText(/\$/)).toBeNull();
+      expect(screen.queryByText(/RPM/)).toBeNull();
+    }
+    for (const [name, amount] of [
+      [oauth.name, '$0.00'],
+      [api.display_name!, '$0.000001'],
+    ]) {
+      fireEvent.click(button(t('credential_desk.details_for', { name })));
+      const details = within(screen.getByRole('region', { name }));
+      expect(details.getByText('累计消耗')).toBeTruthy();
+      expect(details.getByText(amount)).toBeTruthy();
+    }
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0][0]).toBe('/usage/auths');
+    expect(requests()[0][1]?.params).toEqual({
+      auth_index: 'idx-a,idx-b,idx-c,idx-d',
+      include_cost: true,
+    });
+    act(() => setCost(true, false, true));
+    expect(screen.queryByText('累计消耗')).toBeNull();
+    expect(screen.queryByText(/\$0\.00/)).toBeNull();
+    expect(await screen.findAllByText('RPM · 60s')).not.toHaveLength(0);
+    expect(requests()).toHaveLength(1);
+  });
+
+  it('shows cumulative costs in both inspectors with tokens and no primary requests', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [oauth, api] });
+    vi.mocked(apiClient.get).mockResolvedValue({
+      auths: [summary('idx-a', 123456), summary('idx-b', 0, 'partial')].map((item) => ({
+        ...item,
+        total_requests: 0,
+        success_count: 0,
+        failure_count: 0,
+        total_tokens: 75,
+      })),
+    });
+    mount();
+    await screen.findByText('$0.123456');
+    fireEvent.click(button(t('credential_desk.compact')));
+    for (const [name, amount] of [
+      [oauth.name, '$0.123456'],
+      [api.display_name!, '$0.00'],
+    ]) {
+      expect(row(name).getByText(amount)).toBeTruthy();
+      fireEvent.click(button(t('credential_desk.details_for', { name })));
+      const details = within(screen.getByRole('region', { name }));
+      expect(details.getByText(amount)).toBeTruthy();
+      expect(details.getByText('75')).toBeTruthy();
+      expect(details.queryByText(t('auth_files.usage_stats_empty'))).toBeNull();
+    }
+  });
+
+  it('requires two boolean flags and upgrades the cache when the same page opts in', async () => {
+    setCost(true);
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [oauth, { ...oauth, name: 'copy.json' }, web],
+    });
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({ auths: [{ auth_index: 'idx-a', total_requests: 4 }] })
+      .mockResolvedValueOnce({ auths: [summary('idx-a', 1234567)] });
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    expect(screen.queryByText('累计消耗')).toBeNull();
+    act(() => setCost('true', true));
+    act(() => setCost(true, 'true'));
+    expect(screen.queryByText('累计消耗')).toBeNull();
+    expect(requests().map(([, options]) => options?.params)).toEqual([{ auth_index: 'idx-a' }]);
+    act(() => setCost(true, true));
+    expect(await screen.findAllByText('$1.234567')).toHaveLength(2);
+    expect(requests().map(([, options]) => options?.params)).toEqual([
+      { auth_index: 'idx-a' },
+      { auth_index: 'idx-a', include_cost: true },
+    ]);
+    act(() => setCost(false, true));
+    expect(screen.queryByText('$1.234567')).toBeNull();
+  });
+
+  it('cancels old pages, ignores late replies and never expands an empty index set to all credentials', async () => {
+    vi.mocked(authFilesApi.listPaged).mockImplementation(async ({ page }) => ({
+      files: [page === 1 ? oauth : page === 2 ? api : web],
+      pagination: { enabled: true, page, total_pages: 3 },
+      total: 3,
+    }));
+    let finish!: (value: unknown) => void;
+    vi.mocked(apiClient.get)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          })
+      )
+      .mockResolvedValueOnce({ auths: [summary('idx-b', 2000000)] });
+    mount();
+    await screen.findByRole('button', { name: /desk\.json/ });
+    fireEvent.click(button(t('auth_files.pagination_next')));
+    await screen.findByText('$2.00');
+    expect(requests()[0][1]?.signal?.aborted).toBe(true);
+    await act(async () => finish({ auths: [summary('idx-a', 9000000)] }));
+    expect(row(api.display_name!).getByText('$2.00')).toBeTruthy();
+    fireEvent.click(button(t('auth_files.pagination_next')));
+    await screen.findByRole('button', { name: /web\.json/ });
+    expect(requests().map(([, options]) => options?.params)).toEqual([
+      { auth_index: 'idx-a', include_cost: true },
+      { auth_index: 'idx-b', include_cost: true },
+    ]);
+  });
+
+  it('keeps live traffic independent and discards a cancelled cost refresh without poisoning later reads', async () => {
+    setCost(true, true, true);
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [api] });
+    let fail!: (reason: unknown) => void;
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({ auths: [summary('idx-b', 1234567890)] })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            fail = reject;
+          })
+      )
+      .mockResolvedValueOnce({ auths: [{ auth_index: 'idx-b', total_requests: 2 }] })
+      .mockResolvedValueOnce({ auths: [summary('idx-b', 10000)] });
+    mount();
+    const amount = await screen.findByText('$1,234.57');
+    expect(amount.title).toBe('$1,234.56789');
+    expect(screen.getAllByText('RPM').length).toBeGreaterThan(0);
+    act(() => setCost(true, true, false));
+    expect(screen.queryByText('RPM')).toBeNull();
+    expect(requests()).toHaveLength(1);
+    openMenu(t('common.refresh'));
+    fireEvent.click(menuItem(t('auth_files.refresh_page_usage_stats')));
+    await waitFor(() => expect(requests()).toHaveLength(2));
+    expect(requests()[1][1]?.params).toEqual({ auth_index: 'idx-b', include_cost: true });
+    await act(async () => setCost(true, false));
+    expect(requests()[1][1]?.signal?.aborted).toBe(true);
+    expect(screen.queryByText('累计消耗')).toBeNull();
+    await act(async () => fail({ status: 404 }));
+    expect(useUsageStatsStore.getState().authsError).toBeNull();
+    act(() => setCost(true, true));
+    await screen.findByText('$0.01');
+    expect(requests().map(([, options]) => options?.params.include_cost)).toEqual([
+      true,
+      true,
+      undefined,
+      true,
+    ]);
+  });
+
+  it('uses the existing interval only for visible pages and joins overlapping refreshes', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const visibility = (value: boolean) => {
+      hidden.mockReturnValue(value);
+      fireEvent(document, new Event('visibilitychange'));
+    };
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files: [api] });
+    let finish!: (value: unknown) => void;
+    vi.mocked(apiClient.get)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          })
+      )
+      .mockResolvedValue({ auths: [summary('idx-b', 0, 'partial')] });
+    const view = mount();
+    await screen.findByRole('button', { name: /Build API/ });
+    await act(async () => vi.advanceTimersByTimeAsync(240_000));
+    expect(requests()).toHaveLength(0);
+    visibility(false);
+    await act(async () => vi.advanceTimersByTimeAsync(240_000));
+    expect(requests()).toHaveLength(1);
+    visibility(true);
+    expect(requests()[0][1]?.signal?.aborted).toBe(true);
+    await act(async () => finish({ auths: [summary('idx-b', 8000000)] }));
+    expect(screen.queryByText('$8.00')).toBeNull();
+    visibility(false);
+    await screen.findByText('$0.00');
+    expect(screen.getByText('部分估算')).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(29_999));
+    expect(requests()).toHaveLength(2);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(requests()).toHaveLength(3);
+    expect(requests().every(([, options]) => options?.params.include_cost === true)).toBe(true);
+    act(() => setCost(true, false));
+    await act(async () => vi.advanceTimersByTimeAsync(240_000));
+    expect(requests().filter(([, options]) => options?.params.include_cost)).toHaveLength(3);
+    expect(screen.queryByText('$0.00')).toBeNull();
+    view.unmount();
+    const count = requests().length;
+    await act(async () => vi.advanceTimersByTimeAsync(240_000));
+    expect(requests()).toHaveLength(count);
+  });
+});

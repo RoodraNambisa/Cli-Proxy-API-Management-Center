@@ -9,6 +9,7 @@ import { CredentialBatchBar } from '@/features/authFiles/components/CredentialBa
 import { useCredentialDesk } from '@/features/authFiles/hooks/useCredentialDesk';
 import { useCredentialResults } from '@/features/authFiles/hooks/useCredentialResults';
 import { FillOrderModal } from '@/features/authFiles/components/FillOrderModal';
+import { readCredentialUsageCost, supportsCredentialUsageCost } from '@/features/traffic/visibility';
 import { useTrafficBatch } from '@/features/traffic/useTraffic';
 import { hasCredentialConcurrencySummary } from '@/features/traffic/credentialSummary';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -57,7 +58,7 @@ import { useAuthFilesModels } from '@/features/authFiles/hooks/useAuthFilesModel
 import { useAuthFilesOauth } from '@/features/authFiles/hooks/useAuthFilesOauth';
 import { useAuthFilesPrefixProxyEditor } from '@/features/authFiles/hooks/useAuthFilesPrefixProxyEditor';
 import { useAuthFilesServerPageSync } from '@/features/authFiles/hooks/useAuthFilesServerPageSync';
-import { useAuthFilesStats } from '@/features/authFiles/hooks/useAuthFilesStats';
+import { CREDENTIAL_COST_REFRESH_MS, useAuthFilesStats } from '@/features/authFiles/hooks/useAuthFilesStats';
 import { useAuthFilesStatusBarCache } from '@/features/authFiles/hooks/useAuthFilesStatusBarCache';
 import { useAuthFilesUsageSummary } from '@/features/authFiles/hooks/useAuthFilesUsageSummary';
 import { useChatGptWebAccountInfoRefresh } from '@/features/authFiles/hooks/useChatGptWebAccountInfoRefresh';
@@ -276,7 +277,6 @@ export function AuthFilesPage() {
     connection: string;
     params: AuthFilesListParams;
   } | null>(null);
-  const pageAuthIndexesRef = useRef<string[]>([]);
   const serverPaginationRef = useRef(false);
   const legacyFilesRef = useRef<AuthFileItem[]>([]);
   const connectionGenerationRef = useRef(connectionGenerationKey);
@@ -304,11 +304,17 @@ export function AuthFilesPage() {
     : listParams;
   const queryPending = !legacy && desk.filters.search.trim() !== listParams.search;
 
-  const { keyStats, usageAuths, usageDetails, usageLoading, loadKeyStats, refreshKeyStats } =
-    useAuthFilesStats();
-  const refreshVisibleKeyStats = useCallback(async () => {
-    await refreshKeyStats(pageAuthIndexesRef.current);
-  }, [refreshKeyStats]);
+  const showCost =
+    supportsCredentialUsageCost(fillOrderCapability) &&
+    readCredentialUsageCost(fillOrderCapability?.['management-ui']);
+  const {
+    keyStats,
+    usageAuths,
+    usageDetails,
+    usageLoading,
+    watchPage,
+    refreshKeyStats: refreshVisibleKeyStats,
+  } = useAuthFilesStats();
   const data = useAuthFilesData({
     refreshKeyStats: refreshVisibleKeyStats,
     active: isCurrentLayer,
@@ -374,7 +380,7 @@ export function AuthFilesPage() {
   const refreshFilesInBackground = useCallback(() => loadFiles({ background: true }), [loadFiles]);
 
   const disableControls = connectionStatus !== 'connected' || serverIdMismatch;
-  const usageSummaryCache = useAuthFilesUsageSummary(usageAuths);
+  const usageSummaryCache = useAuthFilesUsageSummary(usageAuths, showCost);
 
   const {
     excluded,
@@ -538,7 +544,7 @@ export function AuthFilesPage() {
     () => {
       void refreshVisibleKeyStats().catch(() => {});
     },
-    isCurrentLayer ? 240_000 : null
+    isCurrentLayer ? (showCost ? CREDENTIAL_COST_REFRESH_MS : 240_000) : null
   );
 
   const currentPageAuthIndexes = useMemo(
@@ -552,7 +558,10 @@ export function AuthFilesPage() {
       ),
     [pageItems]
   );
-  const lastStatsKey = useRef('');
+  const pageIndexesKey = useMemo(
+    () => JSON.stringify([...currentPageAuthIndexes].sort()),
+    [currentPageAuthIndexes]
+  );
   const concurrencyFallbackIds = useMemo(
     () =>
       Array.from(
@@ -570,23 +579,10 @@ export function AuthFilesPage() {
     revision: pageItems,
   });
 
-  useLayoutEffect(() => {
-    pageAuthIndexesRef.current = currentPageAuthIndexes;
-  }, [currentPageAuthIndexes]);
-
   useEffect(() => {
-    if (!isCurrentLayer) {
-      lastStatsKey.current = '';
-      return;
-    }
-    if (!currentPageAuthIndexes.length) return;
-    const key = JSON.stringify([connectionGenerationKey, [...currentPageAuthIndexes].sort()]);
-    if (lastStatsKey.current === key) return;
-    lastStatsKey.current = key;
-    void loadKeyStats(currentPageAuthIndexes).catch(() => {
-      if (lastStatsKey.current === key) lastStatsKey.current = '';
-    });
-  }, [connectionGenerationKey, currentPageAuthIndexes, isCurrentLayer, loadKeyStats]);
+    if (!isCurrentLayer) return;
+    return watchPage(JSON.parse(pageIndexesKey) as string[], showCost);
+  }, [connectionGenerationKey, isCurrentLayer, pageIndexesKey, showCost, watchPage]);
 
   // Every manual selection change supersedes an in-flight cross-page selection.
   useLayoutEffect(() => {
@@ -1310,6 +1306,7 @@ export function AuthFilesPage() {
                 key={connectionGenerationKey + ':' + desk.view}
                 view={desk.view}
                 summaries={usageSummaryCache}
+                showCost={showCost}
                 onReorder={fillOrderSupported && !disableControls ? setReorderFile : undefined}
                 getStatusAction={getStatusAction}
                 files={pageItems}

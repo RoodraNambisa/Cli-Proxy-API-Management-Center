@@ -10,6 +10,7 @@ import {
   type AuthFileUsageSummary,
 } from '../hooks/useAuthFilesUsageSummary';
 import { credentialProxyRoute } from '../proxyRoute';
+import { CredentialUsageCost } from './CredentialUsageCost';
 import { CredentialQuota } from './CredentialQuota';
 import styles from './CredentialSummary.module.scss';
 
@@ -19,6 +20,7 @@ type Props = {
   compact: boolean;
   asOf: number;
   summary?: AuthFileUsageSummary;
+  showCost: boolean;
   live: boolean;
   point?: TrafficSnapshot;
   selection: ReactNode;
@@ -37,6 +39,7 @@ export function CredentialSummaryCard({
   compact,
   asOf,
   summary,
+  showCost,
   live,
   point,
   selection,
@@ -128,6 +131,7 @@ export function CredentialSummaryCard({
           )}
         </dl>
       )}
+      {showCost && <CredentialUsageCost cost={summary?.cost} />}
       <div className={styles.quotaLine}>
         <span>{t('credential_desk.remaining')}</span>
         <CredentialQuota file={file} asOf={asOf} inline={compact} />

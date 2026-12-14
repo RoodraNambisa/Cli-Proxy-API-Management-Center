@@ -134,6 +134,7 @@ const scalarFields = new Set<keyof VisualConfigValues>([
   'routingStrategy',
   'routingFillFirstRange',
   'routingFillFirstPerAuthRpm',
+  'credentialUsageCost',
   'routingPerAuthRequestLimit',
   'routingPerAuthRequestWindowMinutes',
   'routingSessionAffinity',

@@ -109,9 +109,14 @@ const affinityFields = [
 
 export function writeRouting(context: WriteContext) {
   const { doc, values, baselineValues, dirtyFields } = context;
+  if (dirtyFields.has('trafficVisibility') || dirtyFields.has('credentialUsageCost')) {
+    prepareSection(context, 'management-ui');
+  }
+  if (dirtyFields.has('credentialUsageCost')) {
+    doc.setIn(['management-ui', 'credential-usage-cost'], values.credentialUsageCost);
+  }
   if (dirtyFields.has('trafficVisibility') && values.trafficVisibility) {
     const previous = baselineValues.trafficVisibility ?? readTrafficVisibility(undefined);
-    prepareSection(context, 'management-ui');
     if (values.trafficVisibility.apiKeyTraffic !== previous.apiKeyTraffic)
       doc.setIn(['management-ui', 'api-key-traffic'], values.trafficVisibility.apiKeyTraffic);
     if (values.trafficVisibility.credentialTraffic !== previous.credentialTraffic)

@@ -1,4 +1,5 @@
 import { supportsUsageMemoryRetention, usageMemoryFields } from '@/features/config/usageMemory';
+import { supportsCredentialUsageCost } from '@/features/traffic/visibility';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { invalidReplacement } from '@/utils/payloadReplace';
 import { useCallback, useMemo, useReducer } from 'react';
@@ -21,12 +22,19 @@ export function useVisualConfig() {
   );
   const { visualValues, baselineValues, visualParseError } = state;
   const memorySupported = useConfigStore((s) => supportsUsageMemoryRetention(s.config?.raw));
-  const dirtyFields = useMemo(() => {
+  const baseDirtyFields = useMemo(() => {
     if (memorySupported) return state.dirtyFields;
     const fields = new Set(state.dirtyFields);
     for (const { field } of usageMemoryFields) fields.delete(field);
     return fields;
   }, [state.dirtyFields, memorySupported]);
+  const costSupported = useConfigStore((s) => supportsCredentialUsageCost(s.config?.raw));
+  const dirtyFields = useMemo(() => {
+    if (costSupported || !baseDirtyFields.has('credentialUsageCost')) return baseDirtyFields;
+    const fields = new Set(baseDirtyFields);
+    fields.delete('credentialUsageCost');
+    return fields;
+  }, [baseDirtyFields, costSupported]);
   const visualDirty = dirtyFields.size > 0;
   const visualDirtyFields = useMemo(() => Array.from(dirtyFields), [dirtyFields]);
   const visualValidationErrors = useMemo(() => {

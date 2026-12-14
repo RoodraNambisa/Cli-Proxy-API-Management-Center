@@ -149,6 +149,9 @@
     "polling_stopped": "已停止文件轮询"
   },
   "credential_desk": {
+    "cost": "累计消耗",
+    "cost_partial": "部分估算",
+    "cost_unavailable": "未知",
     "parent_disabled": "父渠道已停用",
     "check_parent": "请先在渠道设置中确认父渠道状态。",
     "status_skipped": "跳过 {{count}} 项无法更改状态的凭证。",
@@ -6890,7 +6893,10 @@
     "waiting_credentials": "等待凭证位置",
     "source_fill_first": "填充优先",
     "visibility_title": "实时数据显示",
-    "visibility_server": "保存后写入服务器配置，所有浏览器共用。重新打开页面或刷新配置后同步；默认显示。"
+    "show_credential_cost": "显示凭证累计消耗",
+    "credential_cost_upgrade": "当前服务端不支持凭证累计消耗设置，请升级服务端后再保存。",
+    "credential_cost_hint": "按模型价格估算每个凭证和 API 渠道的累计费用（美元）。默认关闭。",
+    "visibility_server": "保存后写入服务器配置，所有浏览器共用。重新打开页面或刷新配置后同步。并发与 RPM 默认显示。"
   },
   "codex_image_policy": {
     "label": "凭证生图策略",

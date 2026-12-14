@@ -87,6 +87,7 @@ export type VisualConfigFieldPath =
   | 'routingFillFirstPerAuthRpm'
   | 'routingAdmission'
   | 'trafficVisibility'
+  | 'credentialUsageCost'
   | 'routingPerAuthRequestLimit'
   | 'routingPerAuthRequestWindowMinutes'
   | 'fixedErrorCooldowns'
@@ -526,6 +527,7 @@ export type VisualConfigValues = {
   routingFillFirstPerAuthRpm: string;
   routingAdmission?: RoutingAdmission;
   trafficVisibility?: import('@/features/traffic/visibility').TrafficVisibility;
+  credentialUsageCost: boolean;
   routingPerAuthRequestLimit: string;
   routingPerAuthRequestWindowMinutes: string;
   routingPriorityOverrides: RoutingPriorityOverrideVisualEntry[];
@@ -776,6 +778,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   routingStrategy: 'round-robin',
   routingFillFirstRange: '1',
   routingFillFirstPerAuthRpm: '0',
+  credentialUsageCost: false,
   routingPerAuthRequestLimit: '0',
   routingPerAuthRequestWindowMinutes: '1',
   routingPriorityOverrides: [],

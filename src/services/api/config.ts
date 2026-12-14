@@ -1,3 +1,4 @@
+import { readCredentialUsageCost, supportsCredentialUsageCost } from '@/features/traffic/visibility';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import type { ConfigWriteVersion } from './configVersion';
 import { readCodexIdentityOverride } from '@/types/codexIdentity';
@@ -501,6 +502,9 @@ export const configApi = {
           new Set(columns).size === columns.length;
         config.raw = { ...config.raw, 'management-ui': {
           ...(hasColumns ? { 'usage-detail-columns': columns } : {}),
+          ...(supportsCredentialUsageCost(config.raw)
+            ? { 'credential-usage-cost': readCredentialUsageCost(preferences) }
+            : {}),
           'api-key-traffic': preferences['api-key-traffic'] !== false,
           'credential-traffic': preferences['credential-traffic'] !== false,
         } };

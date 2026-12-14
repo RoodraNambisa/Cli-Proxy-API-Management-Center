@@ -75,3 +75,39 @@ describe('shared traffic visibility configuration', () => {
     expect(useConfigStore.getState().config).toBeNull();
   });
 });
+
+describe('credential cost preferences', () => {
+  it('uses the structured setting without another read', async () => {
+    const raw = {
+      'credential-usage-cost-supported': true,
+      'management-ui': { 'credential-usage-cost': true, 'credential-traffic': false },
+    };
+    const get = vi.spyOn(apiClient, 'getAtConnection').mockResolvedValue(raw);
+    expect((await configApi.getConfig()).raw).toEqual(raw);
+    expect(get.mock.calls.map((call) => call[1])).toEqual(['/config']);
+  });
+
+  it.each([
+    [true, 'true', true],
+    [true, '"true"', false],
+    [true, 'false', false],
+    ['true', 'true', undefined],
+    [false, 'true', undefined],
+  ])(
+    'reads only boolean opt-ins from YAML with support %s and value %s',
+    async (flag, value, expected) => {
+      const yaml =
+        'management-ui: {credential-traffic: false, credential-usage-cost: ' + value + '}';
+      vi.spyOn(apiClient, 'getAtConnection').mockImplementation(
+        async (_, path) =>
+          (path === '/config' ? { 'credential-usage-cost-supported': flag } : yaml) as never
+      );
+      const preferences = (await configApi.getConfig()).raw?.['management-ui'] as Record<
+        string,
+        unknown
+      >;
+      expect(preferences['credential-usage-cost']).toBe(expected);
+      expect(preferences['credential-traffic']).toBe(false);
+    }
+  );
+});

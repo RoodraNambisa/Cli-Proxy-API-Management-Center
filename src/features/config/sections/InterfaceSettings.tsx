@@ -12,6 +12,7 @@ export function InterfaceSettings({
   disabled,
   onChange,
   activePageId,
+  credentialUsageCostSupported,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
 
@@ -50,6 +51,16 @@ export function InterfaceSettings({
               onChange({ trafficVisibility: { ...trafficVisibility, credentialTraffic: visible } })
             }
           />
+          {credentialUsageCostSupported && (
+            <ToggleRow
+              id="config-credential-usage-cost"
+              title={t('traffic.show_credential_cost')}
+              description={t('traffic.credential_cost_hint')}
+              checked={values.credentialUsageCost}
+              disabled={disabled}
+              onChange={(credentialUsageCost) => onChange({ credentialUsageCost })}
+            />
+          )}
         </SectionStack>
       </ConfigSection>
       <ConfigSection

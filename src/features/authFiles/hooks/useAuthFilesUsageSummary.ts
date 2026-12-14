@@ -4,12 +4,18 @@ import { normalizeAuthIndex } from '@/utils/usage';
 import { parseTimestampMs } from '@/utils/timestamp';
 
 export interface AuthFileUsageSummary {
+  cost?: UsageAuthSummary['cost'];
   requestCount: number;
   successCount: number;
   failureCount: number;
   totalTokens: number;
   modelCount: number;
   latestTimestampMs: number | null;
+}
+
+// Auxiliary usage may incur a charge without adding a primary request.
+export function hasCredentialUsage(summary?: AuthFileUsageSummary): summary is AuthFileUsageSummary {
+  return !!summary && (summary.requestCount > 0 || summary.totalTokens > 0 || !!summary.cost);
 }
 
 export function credentialSuccessRate(summary?: AuthFileUsageSummary) {
@@ -46,7 +52,7 @@ const getLatestTimestampMs = (auth: UsageAuthSummary): number | null => {
   return Number.isNaN(parsed) ? null : parsed;
 };
 
-export function useAuthFilesUsageSummary(usageAuths: UsageAuthSummary[]) {
+export function useAuthFilesUsageSummary(usageAuths: UsageAuthSummary[], showCost: boolean) {
   return useMemo(() => {
     const cache = new Map<string, AuthFileUsageSummary>();
 
@@ -55,6 +61,7 @@ export function useAuthFilesUsageSummary(usageAuths: UsageAuthSummary[]) {
       if (!authIndexKey) return;
 
       const summary = createSummary();
+      if (showCost && auth.cost) summary.cost = auth.cost;
       summary.requestCount = Math.max(toNumber(auth.total_requests), 0);
       summary.successCount = Math.max(toNumber(auth.success_count), 0);
       summary.failureCount = Math.max(toNumber(auth.failure_count), 0);
@@ -70,5 +77,5 @@ export function useAuthFilesUsageSummary(usageAuths: UsageAuthSummary[]) {
     });
 
     return cache;
-  }, [usageAuths]);
+  }, [usageAuths, showCost]);
 }

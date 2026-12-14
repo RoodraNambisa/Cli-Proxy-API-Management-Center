@@ -4,6 +4,7 @@ import { useTierSupport } from '@/hooks/useTierSupport';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { useNetworkSupport, useOpenAIVideoSupport } from '@/features/network/useNetworkSupport';
 import { useCodexIdentitySupport } from '@/features/codexIdentity/useCodexIdentitySupport';
+import { supportsCredentialUsageCost } from '@/features/traffic/visibility';
 import { useAdmissionOptions } from '@/features/traffic/useTraffic';
 import { clientToolSupported } from '@/utils/codexClientTools';
 import { supportsUsageMemoryRetention } from './usageMemory';
@@ -83,6 +84,7 @@ export function useCachedSettingsCapabilities(admission?: boolean) {
     rebindSupported,
     cooldownSupported,
     credentialImagesSupported,
+    credentialUsageCostSupported: supportsCredentialUsageCost(clientRaw),
     usageMemoryRetentionSupported: supportsUsageMemoryRetention(clientRaw),
   };
 }

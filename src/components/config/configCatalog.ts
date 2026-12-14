@@ -60,7 +60,7 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
     group: 'global',
     titleKey: 'config_management.settings_center.pages.global_interface.title',
     descriptionKey: 'config_management.settings_center.pages.global_interface.description',
-    dirtyPrefixes: ['trafficVisibility'],
+    dirtyPrefixes: ['trafficVisibility', 'credentialUsageCost'],
   },
   {
     id: 'global-credentials',
@@ -260,6 +260,14 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     labelKey: 'traffic.visibility_title',
     yamlKeys: ['management-ui', 'management-ui.api-key-traffic', 'management-ui.credential-traffic'],
     aliases: ['实时并发', '即時並發', 'RPM', 'live traffic'],
+  },
+  {
+    id: 'config-credential-usage-cost',
+    pageId: 'global-interface',
+    labelKey: 'traffic.show_credential_cost',
+    yamlKeys: ['management-ui.credential-usage-cost'],
+    aliases: ['凭证费用', '憑證費用', 'credential cost', 'расходы'],
+    capability: 'credentialUsageCostSupported',
   },
   {
     id: 'config-host',
