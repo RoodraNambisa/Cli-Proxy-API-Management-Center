@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -11,7 +12,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { usageApi } from '@/services/api/usage';
 import { useUsageAction } from './useUsageAction';
-import { useNotificationStore } from '@/stores';
+import { useNotificationStore, useUsageStatsStore } from '@/stores';
 import type {
   UsageAuthsQuery,
   UsageAuthSummary,
@@ -26,7 +27,12 @@ import type {
   UsageTokensResponse,
 } from '@/types';
 import { downloadBlob } from '@/utils/download';
-import { buildUsageRangeForTimeRange, loadModelPrices, type UsageTimeRange } from '@/utils/usage';
+import {
+  buildUsageRangeForTimeRange,
+  loadModelPrices,
+  normalizeUsagePrices,
+  type UsageTimeRange,
+} from '@/utils/usage';
 
 export interface UsagePayload {
   version?: string | number;
@@ -266,7 +272,7 @@ export interface UseUsageDataReturn {
   lastRefreshedAt: Date | null;
   modelPrices: UsageModelPrices;
   legacyPriceImportAvailable: boolean;
-  loadUsage: () => Promise<void>;
+  loadUsage: (verifiedPrices?: UsagePricesResponse) => Promise<void>;
   handleExport: () => Promise<void>;
   handleImport: () => void;
   handleImportChange: (event: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
@@ -492,7 +498,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
   );
 
   const refresh = useCallback(
-    async (force: boolean) => {
+    async (force: boolean, verifiedPrices?: UsagePricesResponse) => {
       requestControllerRef.current?.abort();
       authRequestControllerRef.current?.abort();
       const controller = new AbortController();
@@ -523,14 +529,26 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
 
       const pricesTask = requestResource(
         'prices',
-        () => usageApi.getUsagePrices({ signal: controller.signal }),
-        (response) => Object.keys(response.models ?? {}).length === 0,
+        async () => {
+          const prices = normalizeUsagePrices(
+            verifiedPrices ?? (await usageApi.getUsagePrices({ signal: controller.signal }))
+          );
+          if (!prices) throw new Error(t('usage_stats.price_invalid_response'));
+          return prices;
+        },
+        (response) =>
+          Object.keys(response.models).length === 0 &&
+          Object.keys(response.defaults ?? {}).length === 0,
         controller.signal
       )
         .then((pricesResult) => {
           if (controller.signal.aborted) return;
           setPricesResource(pricesResult);
-          setLegacyPriceImportAvailable(pricesResult.status === 'empty' && hasLegacyPrices());
+          setLegacyPriceImportAvailable(
+            pricesResult.data !== null &&
+              Object.keys(pricesResult.data.models).length === 0 &&
+              hasLegacyPrices()
+          );
         })
         .catch((error: unknown) => {
           if (!isAbortError(error) && !controller.signal.aborted) {
@@ -716,6 +734,17 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
               ),
             (response) =>
               Number(response.total?.amount_micros) === 0 &&
+              (response.coverage?.calculated_requests ??
+                response.coverage?.priced_requests ??
+                0) === 0 &&
+              (response.coverage?.calculated_tokens ?? response.coverage?.priced_tokens ?? 0) ===
+                0 &&
+              (response.coverage?.total_tokens ??
+                response.total_tokens ??
+                response.tokens?.total_tokens ??
+                0) === 0 &&
+              (response.coverage?.total_requests ?? 0) === 0 &&
+              (response.uncalculated_models ?? []).length === 0 &&
               (response.by_model ?? []).length === 0 &&
               (response.by_api ?? []).length === 0 &&
               (response.unpriced_models ?? []).length === 0,
@@ -737,9 +766,9 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
   useLayoutEffect(() => {
     latestRefresh.current = refresh;
   }, [refresh]);
-  const loadUsage = useCallback(async () => {
+  const loadUsage = useCallback(async (verifiedPrices?: UsagePricesResponse) => {
     try {
-      await latestRefresh.current(true);
+      await latestRefresh.current(true, verifiedPrices);
     } catch (error) {
       if (!isAbortError(error)) throw error;
     }
@@ -810,6 +839,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
       if (!action.current()) return;
       const result = await usageApi.importUsage(payload, action.request);
       if (!action.current()) return;
+      useUsageStatsStore.getState().invalidateUsageAuths();
       showNotification(
         t('usage_stats.import_success', {
           added: result?.added ?? 0,
@@ -846,6 +876,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
         try {
           const result = await usageApi.clearUsage(action.request);
           if (!action.current()) return;
+          useUsageStatsStore.getState().invalidateUsageAuths();
           summaryCacheRef.current = null;
           await loadUsage();
           if (!action.current()) return;
@@ -873,7 +904,11 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
 
   const usage = summaryResource.data;
   const authUsage = authResource.data ?? [];
-  const modelPrices = pricesResource.data?.models ?? {};
+  // Keep the response separate so edits and imports only touch custom prices.
+  const modelPrices = useMemo(
+    () => ({ ...pricesResource.data?.defaults, ...pricesResource.data?.models }),
+    [pricesResource.data]
+  );
   const loading = summaryResource.status === 'loading';
   const authUsageLoading = authResource.status === 'loading';
 

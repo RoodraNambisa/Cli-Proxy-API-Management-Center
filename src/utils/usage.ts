@@ -5,6 +5,7 @@ import { normalizeEvidence, normalizeExecution, type UsageExecution, type Reques
  */
 
 import type { ScriptableContext } from 'chart.js';
+import type { UsageModelPrices, UsagePricesResponse } from '@/types/usage';
 import type { LatencyAccumulator, LatencyStats } from './usage/latency';
 import { normalizeUsageResponseMetrics, type UsageResponseMetrics } from './usage/responseMetrics';
 import { normalizeUsageFailureDetails, type UsageFailureDetails } from './usage/failureDetails';
@@ -888,15 +889,50 @@ export function calculateTotalCost(
   return details.reduce((sum, detail) => sum + calculateCost(detail, modelPrices), 0);
 }
 
-/**
- * 从 localStorage 加载模型价格
- */
-export function loadModelPrices(): Record<string, ModelPrice> {
+// The server uses the same key for price writes, lookups and deletes.
+export const usagePriceKey = (model: string) => model.trim().toLowerCase();
+
+export function normalizeUsageModelPrices(value: unknown): UsageModelPrices | null {
+  if (!isRecord(value)) return null;
+  const models: UsageModelPrices = Object.create(null);
+  const valid = (rate: unknown): rate is number =>
+    typeof rate === 'number' && Number.isFinite(rate) && rate >= 0;
+  for (const [name, price] of Object.entries(value)) {
+    const key = usagePriceKey(name);
+    if (!key || models[key] || !isRecord(price)) return null;
+    const input = price['input-per-million'];
+    const output = price['output-per-million'];
+    const cached = price['cached-input-per-million'];
+    if (!valid(input) || !valid(output) || !valid(cached)) return null;
+    models[key] = {
+      'input-per-million': input,
+      'output-per-million': output,
+      'cached-input-per-million': cached,
+    };
+  }
+  return models;
+}
+
+// Only an explicit, valid empty custom table permits an import.
+export function normalizeUsagePrices(
+  value: unknown
+): (UsagePricesResponse & { models: UsageModelPrices }) | null {
+  if (!isRecord(value)) return null;
+  const models = normalizeUsageModelPrices(value.models);
+  if (!models) return null;
+  if (value.defaults === undefined) return { models };
+  const defaults = normalizeUsageModelPrices(value.defaults);
+  if (!defaults) return null;
+  const asOf = value.defaults_as_of;
+  return { models, defaults, defaults_as_of: typeof asOf === 'string' ? asOf : undefined };
+}
+
+export function loadModelPrices(snapshot?: string): Record<string, ModelPrice> {
   try {
     if (typeof localStorage === 'undefined') {
       return {};
     }
-    const raw = localStorage.getItem(MODEL_PRICE_STORAGE_KEY);
+    const raw = snapshot ?? localStorage.getItem(MODEL_PRICE_STORAGE_KEY);
     if (!raw) {
       return {};
     }
@@ -904,7 +940,7 @@ export function loadModelPrices(): Record<string, ModelPrice> {
     if (!isRecord(parsed)) {
       return {};
     }
-    const normalized: Record<string, ModelPrice> = {};
+    const normalized: Record<string, ModelPrice> = Object.create(null);
     Object.entries(parsed).forEach(([model, price]: [string, unknown]) => {
       if (!model) return;
       const priceRecord = isRecord(price) ? price : null;
@@ -935,20 +971,17 @@ export function loadModelPrices(): Record<string, ModelPrice> {
         cache,
       };
     });
+    // When importing a snapshot, never delete the local copy after a partial decode.
+    if (snapshot !== undefined && Object.keys(normalized).length !== Object.keys(parsed).length) {
+      return {};
+    }
     return normalized;
   } catch {
     return {};
   }
 }
 
-export function buildSharedModelPricesFromLegacy(prices: Record<string, ModelPrice>): Record<
-  string,
-  {
-    'input-per-million': number;
-    'output-per-million': number;
-    'cached-input-per-million': number;
-  }
-> {
+export function buildSharedModelPricesFromLegacy(prices: Record<string, ModelPrice>): UsageModelPrices {
   return Object.fromEntries(
     Object.entries(prices).map(([name, price]) => [
       name,

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UsageCostsResponse, UsageRangeQuery } from '@/types';
-import { bucketTimeline, formatCoverage, usdAmount } from '@/utils/usage/trend';
+import { bucketCost, formatDetailCost, type DetailCost } from '@/utils/usage/costs';
+import { bucketTimeline, formatCoverage } from '@/utils/usage/trend';
 import { parseTimestampMs } from '@/utils/timestamp';
 import { Button } from '@/components/ui/Button';
 import type { UsageResource } from './hooks/useUsageData';
@@ -16,7 +17,7 @@ export interface CostTrendChartProps {
 }
 
 export function CostTrendChart({ resource, range, onPrices }: CostTrendChartProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const costs = resource.data;
   const period = costs?.bucket ?? 'hour';
   const unpriced = costs?.unpriced_models ?? [];
@@ -25,17 +26,29 @@ export function CostTrendChart({ resource, range, onPrices }: CostTrendChartProp
     ? { from: costs.from ?? range.from, to: costs.to ?? range.to }
     : range;
   const data = useMemo(() => {
-    const values = new Map(
-      (costs?.series ?? []).map((item) => [parseTimestampMs(item.bucket), usdAmount(item.cost)])
-    );
+    const values = new Map<number, DetailCost | undefined>();
+    const series = costs?.series ?? [];
+    // A report-wide subtotal cannot establish coverage for individual buckets.
+    const fallback = series.length === 1 && !costs?.truncated ? costs?.coverage : undefined;
+    for (const item of series) {
+      const time = parseTimestampMs(item.bucket);
+      if (Number.isFinite(time)) values.set(time, bucketCost(item, fallback));
+    }
     const timestamps = bucketTimeline(values.keys(), period, range, costs?.truncated);
+    const points = timestamps.map((time) => values.get(time));
+    if (!points.some((point) => point?.amount != null)) return null;
     return {
       timestamps,
       datasets: [
-        { label: t('usage_workspace.cost'), data: timestamps.map((time) => values.get(time) ?? 0) },
+        {
+          label: t('usage_workspace.cost'),
+          data: points.map((point) => (point ? point.amount : 0)),
+        },
       ],
+      formatPoint: (amount: number | null, index: number) =>
+        formatDetailCost(amount, points[index]?.status, i18n.language, t),
     };
-  }, [costs, period, range, t]);
+  }, [costs, period, range, i18n.language, t]);
 
   return (
     <>
@@ -61,12 +74,13 @@ export function CostTrendChart({ resource, range, onPrices }: CostTrendChartProp
           {t('usage_stats.uncalculated_models')} {uncalculated.map((item) => item.model).join(', ')}
         </p>
       )}
-      {data.datasets[0].data.some((value) => value > 0) ? (
+      {data ? (
         <UsageChart
           title={t('usage_stats.cost_trend')}
           data={data}
           period={period}
           range={chartRange}
+          formatPoint={data.formatPoint}
           currency
         />
       ) : (

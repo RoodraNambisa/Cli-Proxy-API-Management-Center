@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { UsageCostsResponse, UsageTokensResponse } from '@/types';
 import { formatCompactNumber } from '@/utils/usage';
-import { formatCost, formatCoverage, readUsdAmount } from '@/utils/usage/trend';
+import { totalCost } from '@/utils/usage/costs';
+import { formatCost, formatCoverage } from '@/utils/usage/trend';
 import type { UsagePayload, UsageResource } from './hooks/useUsageData';
 import styles from '@/pages/UsagePage.module.scss';
 
@@ -26,12 +27,8 @@ export function StatCards({
   const tokens = tokensResource.status === 'ready' ? tokensResource.data?.tokens : null;
   const costs = costsResource.status === 'ready' ? costsResource.data : null;
   const unpriced = costs?.unpriced_models?.length ?? 0;
-  const amount = readUsdAmount(costs?.total);
-  const calculated = costs?.coverage?.calculated_requests;
-  const hasCost =
-    amount != null &&
-    (amount > 0 ||
-      (calculated != null ? calculated > 0 : !unpriced && !costs?.uncalculated_models?.length));
+  const { amount } = totalCost(costs);
+  const hasCost = amount != null;
   const count = (value?: number) => value?.toLocaleString(i18n.language) ?? '—';
   const compact = (value: number) => (value < 1000 ? count(value) : formatCompactNumber(value));
   const totalTokens =
@@ -92,7 +89,10 @@ export function StatCards({
                     : costs
                       ? t('usage_stats.token_coverage') +
                         ' ' +
-                        formatCoverage(costs.coverage?.token_coverage)
+                        formatCoverage(
+                          costs.coverage?.calculation_token_coverage ??
+                            costs.coverage?.token_coverage
+                        )
                       : t('usage_stats.cost_no_data')}
           {costs?.truncated && <span>{t('usage_stats.result_truncated')}</span>}
         </span>

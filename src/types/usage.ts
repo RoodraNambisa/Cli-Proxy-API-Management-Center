@@ -458,4 +458,6 @@ export type UsageModelPrices = Record<string, UsageModelPriceConfig>;
 
 export interface UsagePricesResponse {
   models?: UsageModelPrices;
+  defaults?: UsageModelPrices;
+  defaults_as_of?: string;
 }

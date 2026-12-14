@@ -1087,6 +1087,7 @@
 }
 
 .pricingSection {
+  container: usage-pricing / inline-size;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1111,68 +1112,47 @@
 }
 
 .priceForm {
-  padding: 10px;
-  background-color: var(--bg-secondary);
+  padding: 12px;
+  background: var(--bg-secondary);
   border-radius: $radius-sm;
   border: 1px solid var(--border-color);
 }
 
 .formRow {
-  > button {
-    margin-top: 37px;
-  }
-  @include mobile {
-    > button {
-      margin-top: 0;
-    }
-  }
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
   gap: 10px;
-  align-items: flex-start;
-  flex-wrap: wrap;
-
-  @include mobile {
-    flex-direction: column;
-    align-items: stretch;
-  }
-}
-
-.formField {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  flex: 1;
-  min-width: 120px;
-
-  label {
-    font-size: 12px;
-    color: var(--text-secondary);
-    font-weight: 500;
-  }
+  margin-bottom: 8px;
 
   :global(.form-group) {
     margin: 0;
+    min-width: 0;
 
-    > label {
+    label {
       font-size: 12px;
-      font-weight: 500;
-      min-height: 2.8em;
-      display: flex;
-      align-items: flex-end;
       color: var(--text-secondary);
+      font-weight: 500;
     }
   }
 
-  :global(.input) {
+  :global(.input),
+  > button {
     height: 40px;
-    box-sizing: border-box;
   }
 }
 
-.formHint {
+.formHint,
+.priceHeader {
   color: var(--text-secondary);
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.5;
+}
+
+.formHint strong {
+  color: var(--text-primary);
+  font-weight: 600;
+  margin-inline-end: 10px;
 }
 
 .costNotice {
@@ -1189,70 +1169,171 @@
 .pricesList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
+  gap: 8px;
 
-.pricesTitle {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.pricesGrid {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.priceItem {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px;
-  background-color: var(--bg-secondary);
-  border-radius: $radius-sm;
-  border: 1px solid var(--border-color);
-  gap: 10px;
-
-  @include mobile {
-    flex-direction: column;
-    align-items: flex-start;
+  :global(.form-group) {
+    margin: 0 0 8px;
+    max-width: 360px;
   }
 }
 
-.priceInfo {
+.priceHeader {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
-}
-
-.priceModel {
-  font-weight: 600;
-  color: var(--text-primary);
-  font-size: 11px;
-  word-break: break-all;
-}
-
-.priceMeta {
   flex-wrap: wrap;
-  display: flex;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--text-secondary);
+  align-items: center;
+  gap: 4px 12px;
 
-  @include mobile {
-    flex-direction: column;
-    gap: 3px;
+  h4,
+  .subAction {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
   }
+
+  h4 {
+    margin-right: auto;
+  }
+
+  .subAction {
+    margin-inline-start: -9px;
+
+    &[aria-expanded='true'] svg {
+      transform: rotate(180deg);
+    }
+  }
+}
+
+.priceScroll {
+  max-height: min(19rem, 50vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.priceTable {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
+  }
+
+  th {
+    font-weight: 500;
+    text-align: inherit;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-secondary);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  th:first-child {
+    width: 30%;
+    text-align: left;
+  }
+
+  th:last-child {
+    width: 28%;
+  }
+
+  tbody tr:hover {
+    background: var(--bg-tertiary);
+  }
+}
+
+.priceOverride {
+  display: inline-block;
+  margin-inline-start: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .priceActions {
   display: flex;
-  gap: 3px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+@container usage-pricing (width < 760px) {
+  .formRow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    > :first-child,
+    > button {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .priceTable,
+  .priceTable tbody {
+    display: block;
+  }
+
+  .priceTable {
+    text-align: left;
+
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      align-items: end;
+      padding: 10px 4px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    tbody th:first-child,
+    td:last-child {
+      grid-column: 1 / -1;
+      width: auto;
+    }
+
+    tbody th,
+    td {
+      padding: 0;
+      border: 0;
+    }
+
+    td[data-label]::before {
+      display: block;
+      content: attr(data-label);
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+  }
+}
+
+@container usage-pricing (width < 460px) {
+  .formRow {
+    grid-template-columns: minmax(0, 1fr);
+
+    :global(.form-group) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      align-items: center;
+      gap: 8px;
+    }
+  }
 }
 
 .healthCard {
@@ -1452,9 +1533,6 @@
     max-height: clamp(460px, 70vh, 600px);
   }
   .credentialPagination {
-    flex-wrap: wrap;
-  }
-  .priceMeta {
     flex-wrap: wrap;
   }
 }

@@ -11,7 +11,8 @@ import styles from '@/pages/UsagePage.module.scss';
 
 export interface UsageChartProps {
   title: string;
-  data: TrendData;
+  data: TrendData<number | null>;
+  formatPoint?: (value: number | null, index: number) => string;
   period: UsageAggregateBucket;
   range?: UsageRangeQuery;
   currency?: boolean;
@@ -45,6 +46,17 @@ const palette = {
 
 const cursor: Plugin<'line'> = {
   id: 'usage-cursor',
+  afterEvent(chart, args) {
+    // The index interaction skips null points. Keep the tooltip on the gap
+    // under the pointer instead of reporting a neighboring bucket's amount.
+    const { x, y, type } = args.event;
+    if (!args.inChartArea || type === 'mouseout' || x == null || y == null) return;
+    if (chart.data.datasets.length !== 1 || !chart.tooltip) return;
+    const index = chart.scales.x.getValueForPixel(x);
+    if (index == null || chart.data.datasets[0].data[index] !== null) return;
+    chart.tooltip.setActiveElements([{ datasetIndex: 0, index }], { x, y });
+    args.changed = true;
+  },
   beforeDatasetsDraw(chart) {
     const active = chart.tooltip?.getActiveElements()[0];
     if (!active) return;
@@ -61,6 +73,15 @@ const cursor: Plugin<'line'> = {
   },
 };
 
+// A lone value between gaps has no line segment to make it visible.
+function pointRadius(values: (number | null)[]) {
+  if (values.length <= 2) return 3;
+  if (!values.includes(null)) return 0;
+  return values.map((value, i) =>
+    value !== null && values[i - 1] == null && values[i + 1] == null ? 3 : 0
+  );
+}
+
 function areaFill(color: string) {
   return ({ chart }: ScriptableContext<'line'>) => {
     const area = chart.chartArea;
@@ -75,6 +96,7 @@ function areaFill(color: string) {
 export function UsageChart({
   title,
   data,
+  formatPoint,
   period,
   range,
   currency,
@@ -153,9 +175,13 @@ export function UsageChart({
       return `${full.format(a)} – ${sameDay ? end.format(b) : full.format(b)}`;
     };
     const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-    const value = (v: number) => (currency ? formatCost(v, locale) : numbers.format(v));
+    const value = (v: number | null, i?: number) => {
+      if (formatPoint && i !== undefined) return formatPoint(v, i);
+      if (v === null) return '—';
+      return currency ? formatCost(v, locale) : numbers.format(v);
+    };
     return { short, interval, value };
-  }, [compactLabels, currency, from, locale, period, timestamps, to]);
+  }, [compactLabels, currency, formatPoint, from, locale, period, timestamps, to]);
 
   const chartData = useMemo<ChartData<'line'>>(
     () => ({
@@ -168,14 +194,14 @@ export function UsageChart({
         fill: datasets.length === 1,
         cubicInterpolationMode: 'monotone',
         borderWidth: compact ? 1.7 : 2.2,
-        pointRadius: last < 2 ? 3 : 0,
+        pointRadius: pointRadius(values),
         pointBackgroundColor: colors[i],
         pointHoverBackgroundColor: colors[i],
         pointHoverRadius: compact ? 2 : 4,
         pointHitRadius: 8,
       })),
     }),
-    [colors, compact, datasets, formatting, last, timestamps]
+    [colors, compact, datasets, formatting, timestamps]
   );
 
   const options = useMemo<ChartOptions<'line'>>(() => {
@@ -218,7 +244,7 @@ export function UsageChart({
             label: (item) => {
               const name = item.dataset.label ?? '';
               const shortName = name.length > 32 ? name.slice(0, 30) + '…' : name;
-              return shortName + '  ' + formatting.value(item.parsed.y ?? 0);
+              return shortName + '  ' + formatting.value(item.parsed.y ?? null, item.dataIndex);
             },
           },
         },
@@ -256,7 +282,11 @@ export function UsageChart({
     };
   }, [compact, currency, datasets.length, formatting, isDark, isMobile, locale]);
 
-  if (last < 0 || !datasets.some((dataset) => dataset.data.some((value) => value > 0))) {
+  // The cost chart verifies coverage before rendering. A free rate is valid data.
+  const hasValues = datasets.some(({ data }) =>
+    data.some((value) => value !== null && (currency ? value >= 0 : value > 0))
+  );
+  if (last < 0 || !hasValues) {
     return compact ? null : (
       <div role="status" className={styles.hint}>
         {t('usage_stats.no_data')}
@@ -298,7 +328,7 @@ export function UsageChart({
         aria-valuetext={[
           formatting.interval(index),
           ...datasets.map(
-            ({ label, data: values }) => label + ' ' + formatting.value(values[index])
+            ({ label, data: values }) => label + ' ' + formatting.value(values[index], index)
           ),
         ].join(', ')}
         onFocus={() => inspect(index)}
