@@ -5,6 +5,9 @@ import { Chunk } from '@codemirror/merge';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { IconEye, IconEyeOff } from '@/components/ui/icons';
+import { needsRequestLogConfirmation } from '@/features/config/document/requestLogConfirmation';
+import { supportsLogManagementV2 } from '@/services/api/configLogging';
+import { useConfigStore } from '@/stores/useConfigStore';
 import { configDiffPrivacy } from './configDiffPrivacy';
 import styles from './DiffModal.module.scss';
 
@@ -214,6 +217,8 @@ export function DiffModal({
 
   const bodyId = useId();
   const [revealedFor, setRevealedFor] = useState<symbol>();
+  const [confirmedFor, setConfirmedFor] = useState<symbol>();
+  const logV2 = useConfigStore((state) => supportsLogManagementV2(state.config?.raw));
   const diff = useMemo(() => {
     if (!open) return null;
     const result = computeUnifiedDiff(original, modified);
@@ -234,6 +239,12 @@ export function DiffModal({
 
   // A reveal applies only to the current pair of documents in this opening.
   const revealed = diff !== null && revealedFor === diff.id;
+  const canSave = Boolean(onConfirm && diff?.hunks.length);
+  const confirmRequestLogs = useMemo(
+    () => canSave && needsRequestLogConfirmation(original, modified, logV2),
+    [canSave, original, modified, logV2]
+  );
+  const confirmed = diff !== null && confirmedFor === diff.id;
 
   return (
     <Modal
@@ -249,7 +260,11 @@ export function DiffModal({
             {t(onConfirm ? 'common.cancel' : 'common.close')}
           </Button>
           {onConfirm && (
-            <Button onClick={onConfirm} loading={loading} disabled={loading}>
+            <Button
+              onClick={onConfirm}
+              loading={loading}
+              disabled={loading || (confirmRequestLogs && !confirmed)}
+            >
               {t('config_management.diff.confirm')}
             </Button>
           )}
@@ -261,6 +276,21 @@ export function DiffModal({
           <div className={styles.emptyState}>{t('config_management.diff.no_changes')}</div>
         ) : (
           <div className={styles.diffContainer}>
+            {confirmRequestLogs && (
+              <div className={styles.logWarning}>
+                <p id={bodyId + '-log-warning'}>{t('observability_workspace.unlimited_estimate')}</p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    disabled={loading}
+                    aria-describedby={bodyId + '-log-warning'}
+                    onChange={(event) => setConfirmedFor(event.target.checked ? diff.id : undefined)}
+                  />
+                  {t('observability_workspace.confirm_unlimited')}
+                </label>
+              </div>
+            )}
             <div className={styles.fileHeader}>
               <svg className={styles.fileIcon} viewBox="0 0 16 16" width="16" height="16">
                 <path

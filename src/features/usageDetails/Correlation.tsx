@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { IconCheck, IconCopy } from '@/components/ui/icons';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { copyToClipboard } from '@/utils/clipboard';
 import { columnLabel } from './columns';
+import { requestLogPaths, useLogLinkPermissions } from './logLinks';
 import type { RequestEventRow } from './rows';
 import styles from './Inspector.module.scss';
 
@@ -49,6 +51,8 @@ export function Correlation({ row }: { row: RequestEventRow }) {
   const canConfigure = useConfigStore(
     (s) => typeof s.config?.raw?.['usage-correlation-id-mode'] === 'string'
   );
+  const { files, capture } = useLogLinkPermissions();
+  const logs = files && requestLogPaths(row.record);
   const pairs = [
     ['session_id', row.execution.session_id],
     ['parent_session_id', row.execution.parent_session_id],
@@ -79,6 +83,18 @@ export function Correlation({ row }: { row: RequestEventRow }) {
           ) : null
         )}
       </dl>
+      {logs && (
+        <div className={styles.logLinks}>
+          {capture && (
+            <Link className={styles.link} to={logs.capture}>
+              {t('request_log_links.capture')}
+            </Link>
+          )}
+          <Link className={styles.link} to={logs.files}>
+            {t('request_log_links.files')}
+          </Link>
+        </div>
+      )}
     </section>
   );
 }

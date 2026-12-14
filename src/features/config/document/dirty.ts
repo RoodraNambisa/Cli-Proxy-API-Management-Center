@@ -1,3 +1,4 @@
+import { captureFields } from './requestCapture';
 import { parseUsageMemoryInput, usageMemoryFields } from '../usageMemory';
 import { clientToolsEqual } from '@/utils/codexClientTools';
 import { codexServiceTiersEqual } from '@/utils/codexServiceTiers';
@@ -40,6 +41,7 @@ const scalarFields = new Set<keyof VisualConfigValues>([
   'rmDisableControlPanel',
   'rmAuthFilesPagination',
   'rmLiveLogs',
+  ...captureFields,
   'rmDiagnosticsDetailLevel',
   'rmAccessPath',
   'rmPanelRepo',
@@ -48,6 +50,11 @@ const scalarFields = new Set<keyof VisualConfigValues>([
   'debug',
   'commercialMode',
   'loggingToFile',
+  'requestLog',
+  'requestErrorLog',
+  'errorLogsMaxFiles',
+  'requestLogRetentionMaxTotalSizeMb',
+  'requestLogRetentionDays',
   'logsMaxTotalSizeMb',
   'logsRetentionDays',
   'usageStatisticsEnabled',

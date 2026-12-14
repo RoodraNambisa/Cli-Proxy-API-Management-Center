@@ -109,3 +109,9 @@ test.each([
 ])('does not treat %s as a local request ID', (id) => {
   expect(parseLogLine('[2026-12-14 07:00:00] [' + id + '] [info] trace').requestId).toBeUndefined();
 });
+
+test('a pipe segment cannot replace an explicit full local request ID', () => {
+  const id = '84f99a2a-fdf7-49ca-b359-009ec670f113';
+  const line = parseLogLine('[' + id + '] [info] | acbe1234 | 200 | POST /v1/responses');
+  expect(line.requestId).toBe(id);
+});

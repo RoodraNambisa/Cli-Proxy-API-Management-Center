@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { supportsUsageMemoryRetention, usageMemoryFields } from '@/features/config/usageMemory';
+import { LogPruneDialog } from '@/features/logViewer/LogPruneDialog';
 import { useConfigStore } from '@/stores/useConfigStore';
 import type { HistoryPruneRequest } from '@/types';
 import { formatBytes, formatDate } from './format';
@@ -156,6 +158,16 @@ export function StoragePanel({ storage, blocked }: { storage: StorageState; bloc
   const config = useConfigStore((state) => state.config);
   const usage = history?.usage;
   const logs = history?.logs;
+  const active = usePageTransitionLayer()?.isCurrentLayer ?? true;
+  const [pruneOpen, setPruneOpen] = useState(false);
+  const canPreview =
+    storage.logCleanup === 'preview' &&
+    active &&
+    !blocked &&
+    !cleaning &&
+    !error &&
+    logs?.storage.available;
+  if (pruneOpen && !canPreview) setPruneOpen(false);
   const date = (value: string | null) => formatDate(value, i18n.language);
   const size = (storage: { available: boolean; total_bytes: number }) =>
     storage.available ? formatBytes(storage.total_bytes) : '—';
@@ -330,7 +342,11 @@ export function StoragePanel({ storage, blocked }: { storage: StorageState; bloc
               <article className={styles.historyPanel}>
                 <header>
                   <div>
-                    <h3>{t('system_info.history_storage.logs_title')}</h3>
+                    <h3>
+                      <a href="#/config?section=config-logging">
+                        {t('system_info.history_storage.logs_title')}
+                      </a>
+                    </h3>
                     <p>
                       {t(
                         logs.file_logging_enabled
@@ -365,19 +381,49 @@ export function StoragePanel({ storage, blocked }: { storage: StorageState; bloc
                     </dd>
                   </div>
                 </dl>
-                <CleanupForm
-                  kind="logs"
-                  days={logs.retention_days}
-                  megabytes={logs.max_total_size_mb}
-                  key={logs.retention_days + '-' + logs.max_total_size_mb}
-                  storage={storage}
-                  blocked={blocked}
-                />
+                <p className={styles.storageCaveat}>
+                  {t('observability_workspace.storage_scope')}{' '}
+                  <a href="#/logs?tab=files">{t('observability_workspace.request_files')}</a>
+                </p>
+                {storage.logCleanup === 'legacy' ? (
+                  <CleanupForm
+                    kind="logs"
+                    days={logs.retention_days}
+                    megabytes={logs.max_total_size_mb}
+                    key={logs.retention_days + '-' + logs.max_total_size_mb}
+                    storage={storage}
+                    blocked={blocked || !active}
+                  />
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    aria-haspopup="dialog"
+                    disabled={!canPreview || loading}
+                    onClick={() => {
+                      if (storage.canPreviewLogs()) setPruneOpen(true);
+                    }}
+                  >
+                    {t(
+                      storage.logCleanup === 'preview'
+                        ? 'system_workspace.logs_cleanup'
+                        : 'system_info.history_storage.cleanup_logs'
+                    )}
+                  </Button>
+                )}
               </article>
             </div>
           </div>
         )}
       </Card>
+      {pruneOpen && canPreview && (
+        <LogPruneDialog
+          initialKind="all"
+          onClose={() => setPruneOpen(false)}
+          onPruned={storage.onLogsPruned}
+        />
+      )}
     </>
   );
 }

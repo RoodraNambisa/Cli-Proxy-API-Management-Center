@@ -25,8 +25,11 @@ import styles from './LoginPage.module.scss';
  */
 type RedirectState = { from?: { pathname?: string; search?: string; hash?: string } };
 
-function loginDestination(state: unknown) {
+function loginDestination(state: unknown, restored = false) {
   const from = (state as RedirectState | null)?.from;
+  // A manual sign-in can target a different instance. Never carry over a
+  // previous request, model or credential query to that new connection.
+  if (!restored && from?.pathname === '/logs') return { pathname: '/logs', search: '', hash: '' };
   return { pathname: from?.pathname || '/', search: from?.search || '', hash: from?.hash || '' };
 }
 
@@ -104,7 +107,9 @@ export function LoginPage() {
   const [loginError, setError] = useState('');
   const error =
     loginError ||
-    (restoreRestriction && !loading && (!showCustomBase ||
+    (restoreRestriction &&
+    !loading &&
+    (!showCustomBase ||
       (apiBase === storedBase && managementAccessPath === storedManagementAccessPath))
       ? restoreRestriction
       : '');
@@ -148,7 +153,7 @@ export function LoginPage() {
         const autoLoggedIn = await restoreSession();
         if (!active) return;
         if (autoLoggedIn) {
-          navigate(loginDestination(location.state), { replace: true });
+          navigate(loginDestination(location.state, true), { replace: true });
         } else {
           const parsedStoredTarget = parseConnectionTarget(
             storedBase || detectedBase,
@@ -167,7 +172,9 @@ export function LoginPage() {
     };
 
     init();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

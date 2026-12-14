@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shouldShowLogsNavigation } from './navigation';
+import { navigationItems, shouldShowLogsNavigation } from './navigation';
 
 describe('shouldShowLogsNavigation', () => {
   it('shows the entry for either file logs or live logs', () => {
@@ -9,8 +9,24 @@ describe('shouldShowLogsNavigation', () => {
     );
   });
 
-  it('keeps the entry hidden when both log sources are disabled', () => {
-    expect(shouldShowLogsNavigation({ loggingToFile: false })).toBe(false);
-    expect(shouldShowLogsNavigation(undefined)).toBe(false);
+  it('keeps logs accessible with no sources, only request files or a pending config', () => {
+    for (const config of [undefined, null, { loggingToFile: false }, { requestLog: true }]) {
+      expect(shouldShowLogsNavigation(config)).toBe(true);
+      expect(
+        navigationItems(config, (key) => key).find((item) => item.path === '/logs')
+      ).toMatchObject({ group: 'observe', shortcuts: [{ path: '/logs?tab=files' }] });
+    }
+  });
+
+  it('hides logs and shortcuts for the restricted role even with all sources enabled', () => {
+    const config = {
+      runtimeRole: 'sentinel-solver' as const,
+      loggingToFile: true,
+      requestLog: true,
+    };
+    expect(shouldShowLogsNavigation(config)).toBe(false);
+    expect(navigationItems(config, (key) => key).map((item) => item.path)).toEqual([
+      '/sentinel-solver',
+    ]);
   });
 });

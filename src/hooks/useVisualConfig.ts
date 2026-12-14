@@ -1,3 +1,5 @@
+import { captureFields, supportsRequestCapture } from '@/features/config/document/requestCapture';
+import { supportsLogManagementV2 } from '@/services/api/configLogging';
 import { supportsUsageMemoryRetention, usageMemoryFields } from '@/features/config/usageMemory';
 import { supportsCredentialUsageCost } from '@/features/traffic/visibility';
 import { useConfigStore } from '@/stores/useConfigStore';
@@ -22,12 +24,24 @@ export function useVisualConfig() {
   );
   const { visualValues, baselineValues, visualParseError } = state;
   const memorySupported = useConfigStore((s) => supportsUsageMemoryRetention(s.config?.raw));
+  const logManagementV2Supported = useConfigStore((s) => supportsLogManagementV2(s.config?.raw));
+  const captureSupported = useConfigStore((s) => supportsRequestCapture(s.config?.raw));
   const baseDirtyFields = useMemo(() => {
-    if (memorySupported) return state.dirtyFields;
+    if (memorySupported && logManagementV2Supported && captureSupported) return state.dirtyFields;
     const fields = new Set(state.dirtyFields);
-    for (const { field } of usageMemoryFields) fields.delete(field);
+    if (!captureSupported) {
+      for (const field of captureFields) fields.delete(field);
+    }
+    if (!memorySupported) {
+      for (const { field } of usageMemoryFields) fields.delete(field);
+    }
+    if (!logManagementV2Supported) {
+      fields.delete('requestErrorLog');
+      fields.delete('requestLogRetentionMaxTotalSizeMb');
+      fields.delete('requestLogRetentionDays');
+    }
     return fields;
-  }, [state.dirtyFields, memorySupported]);
+  }, [state.dirtyFields, memorySupported, logManagementV2Supported, captureSupported]);
   const costSupported = useConfigStore((s) => supportsCredentialUsageCost(s.config?.raw));
   const dirtyFields = useMemo(() => {
     if (costSupported || !baseDirtyFields.has('credentialUsageCost')) return baseDirtyFields;
@@ -39,11 +53,18 @@ export function useVisualConfig() {
   const visualDirtyFields = useMemo(() => Array.from(dirtyFields), [dirtyFields]);
   const visualValidationErrors = useMemo(() => {
     const errors = getVisualConfigValidationErrors(visualValues, baselineValues);
+    if (!captureSupported) {
+      for (const field of captureFields) delete errors[field];
+    }
     if (!memorySupported) {
       for (const { field } of usageMemoryFields) delete errors[field];
     }
+    if (!logManagementV2Supported) {
+      delete errors.requestLogRetentionMaxTotalSizeMb;
+      delete errors.requestLogRetentionDays;
+    }
     return errors;
-  }, [visualValues, baselineValues, memorySupported]);
+  }, [visualValues, baselineValues, memorySupported, logManagementV2Supported, captureSupported]);
   const visualCodexCustomModelValidationErrors = useMemo(
     () => getCodexCustomModelValidationErrors(visualValues.codexCustomModels),
     [visualValues.codexCustomModels]

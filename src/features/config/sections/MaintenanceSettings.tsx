@@ -1,10 +1,9 @@
-import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
-import { IconShield } from '@/components/ui/icons';
-import { ConfigSection } from '@/components/config/ConfigSection';
+import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
+import { maintenanceTargets } from '@/components/config/configCatalog';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
-import { getValidationMessage } from '@/features/config/settingsFields';
+import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
 import { ToggleRow, SectionGrid, SectionStack, FieldShell } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
@@ -14,10 +13,25 @@ export function MaintenanceSettings({
   disabled,
   onChange,
   activePageId,
+  dirtyFields,
+  focusTarget,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
 
-  const maintenanceDeleteStatusCodesInputId = useId();
+  if (activePageId !== 'global-observability') return null;
+  const { enable, deleteQuotaExceeded, deleteStatusCodes } = values.authMaintenance;
+  const summary = [
+    t(enable ? 'common.enabled' : 'common.disabled'),
+    (deleteQuotaExceeded || deleteStatusCodes.trim()) && t('observability_workspace.delete_rules'),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const dirty = hasDirtyConfigField(dirtyFields, ['authMaintenance']);
+  const errorCount = Object.entries(validationErrors ?? {}).filter(
+    ([field, error]) => field.startsWith('authMaintenance.') && error
+  ).length;
+  const maintenanceDeleteStatusCodesInputId =
+    maintenanceTargets['auth-maintenance.delete-status-codes'];
 
   const maintenanceDeleteStatusCodesHintId = `${maintenanceDeleteStatusCodesInputId}-hint`;
 
@@ -49,16 +63,20 @@ export function MaintenanceSettings({
   );
   return (
     <>
-      <ConfigSection
+      <SettingsDisclosure
         id="config-auth-maintenance"
-        hidden={activePageId !== 'global-observability'}
-        icon={<IconShield size={16} />}
         title={t('config_management.visual.sections.maintenance.title')}
         description={t('config_management.visual.sections.maintenance.description')}
+        summary={summary}
+        focusTarget={focusTarget}
+        targetIds={Object.values(maintenanceTargets)}
+        dirty={dirty}
+        errorCount={errorCount}
       >
         <SectionStack>
           <SectionGrid>
             <ToggleRow
+              id={maintenanceTargets['auth-maintenance.enable']}
               title={t('config_management.visual.sections.maintenance.enable')}
               description={t('config_management.visual.sections.maintenance.enable_desc')}
               checked={values.authMaintenance.enable}
@@ -73,6 +91,7 @@ export function MaintenanceSettings({
               }
             />
             <ToggleRow
+              id={maintenanceTargets['auth-maintenance.delete-quota-exceeded']}
               title={t('config_management.visual.sections.maintenance.delete_quota_exceeded')}
               description={t(
                 'config_management.visual.sections.maintenance.delete_quota_exceeded_desc'
@@ -89,6 +108,7 @@ export function MaintenanceSettings({
               }
             />
             <ToggleRow
+              id={maintenanceTargets['auth-maintenance.disable-quota-exceeded']}
               title={t('config_management.visual.sections.maintenance.disable_quota_exceeded')}
               description={t(
                 'config_management.visual.sections.maintenance.disable_quota_exceeded_desc'
@@ -108,6 +128,7 @@ export function MaintenanceSettings({
 
           <SectionGrid>
             <Input
+              id={maintenanceTargets['auth-maintenance.scan-interval-seconds']}
               label={t('config_management.visual.sections.maintenance.scan_interval_seconds')}
               type="number"
               placeholder="30"
@@ -124,6 +145,7 @@ export function MaintenanceSettings({
               error={authMaintenanceScanIntervalError}
             />
             <Input
+              id={maintenanceTargets['auth-maintenance.delete-interval-seconds']}
               label={t('config_management.visual.sections.maintenance.delete_interval_seconds')}
               type="number"
               placeholder="5"
@@ -141,6 +163,7 @@ export function MaintenanceSettings({
               hint={t('config_management.visual.sections.maintenance.delete_interval_seconds_desc')}
             />
             <Input
+              id={maintenanceTargets['auth-maintenance.quota-strike-threshold']}
               label={t('config_management.visual.sections.maintenance.quota_strike_threshold')}
               type="number"
               placeholder="6"
@@ -157,6 +180,7 @@ export function MaintenanceSettings({
               error={authMaintenanceQuotaStrikeThresholdError}
             />
             <Input
+              id={maintenanceTargets['auth-maintenance.disable-quota-strike-threshold']}
               label={t(
                 'config_management.visual.sections.maintenance.disable_quota_strike_threshold'
               )}
@@ -206,7 +230,7 @@ export function MaintenanceSettings({
             </div>
           </FieldShell>
         </SectionStack>
-      </ConfigSection>
+      </SettingsDisclosure>
     </>
   );
 }

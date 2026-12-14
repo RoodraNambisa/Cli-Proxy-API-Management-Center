@@ -1,249 +1,107 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { authFilesApi } from '@/services/api/authFiles';
-import { useUsageStatsStore } from '@/stores';
-import type { AuthFileItem, Config } from '@/types';
-import type { CredentialInfo, SourceInfo } from '@/types/sourceInfo';
-import { buildSourceInfoMap, resolveSourceDisplay } from '@/utils/sourceResolver';
+import { useCallback } from 'react';
+import { useLogResource } from '@/features/logViewer/logData';
+import { usageApi } from '@/services/api/usage';
+import { normalizeUsageDetail } from '@/stores/useUsageStatsStore';
+import type { UsageDetailsQuery } from '@/types';
 import { parseTimestampMs } from '@/utils/timestamp';
-import { normalizeAuthIndex, type UsageDetailWithEndpoint } from '@/utils/usage';
 import type { ParsedLogLine } from './logTypes';
 
-export type TraceCandidate = {
-  detail: UsageDetailWithEndpoint;
-  modelMatched: boolean;
-  timeDeltaMs: number | null;
-};
-
-const TRACE_AUTH_CACHE_MS = 60 * 1000;
-const TRACE_MAX_CANDIDATES = 5;
-
-const TRACEABLE_EXACT_PATHS = new Set(['/v1/chat/completions', '/v1/messages', '/v1/responses', '/v1/alpha/search', '/backend-api/codex/alpha/search']);
-const TRACEABLE_PREFIX_PATHS = ['/v1beta/models'];
-
-const normalizeTracePath = (value?: string) =>
-  String(value ?? '')
+const traceablePaths = new Set([
+  '/v1/chat/completions',
+  '/v1/messages',
+  '/v1/responses',
+  '/v1/responses/compact',
+  '/v1/alpha/search',
+  '/backend-api/codex/alpha/search',
+  '/v1/images/generations',
+  '/v1/images/edits',
+  '/v1/realtime',
+]);
+const normalizePath = (path?: string) =>
+  (path ?? '')
+    .trim()
     .replace(/^"+|"+$/g, '')
-    .split('?')[0]
-    .trim();
-
-const normalizeTraceablePath = (value?: string): string => {
-  const normalized = normalizeTracePath(value);
-  if (!normalized || normalized === '/') return normalized;
-  return normalized.replace(/\/+$/, '');
+    .split(/[?#]/)[0]
+    .replace(/\/+$/, '');
+export const isTraceableRequestPath = (path?: string) => {
+  const value = normalizePath(path);
+  return traceablePaths.has(value) || value.startsWith('/v1beta/models/');
 };
 
-export const isTraceableRequestPath = (value?: string): boolean => {
-  const normalizedPath = normalizeTraceablePath(value);
-  if (!normalizedPath) return false;
-  if (TRACEABLE_EXACT_PATHS.has(normalizedPath)) return true;
-  return TRACEABLE_PREFIX_PATHS.some((prefix) => normalizedPath.startsWith(prefix));
-};
+const WINDOW_MS = 60_000;
+const TRACE_LIMIT = 50;
 
-const MODEL_EXTRACT_REGEX = /\bmodel[=:]\s*"?([a-zA-Z0-9._\-/]+)"?/i;
+async function traceUsage(line: ParsedLogLine, signal: AbortSignal) {
+  const requestId = line.requestId?.trim();
+  const time = parseTimestampMs(line.timestamp);
+  const path = normalizePath(line.path);
+  const model = line.message.match(/\bmodel[=:]\s*"?([\w.\-/]+)/i)?.[1]?.toLowerCase();
+  if (!requestId && (!isTraceableRequestPath(path) || !Number.isFinite(time))) {
+    return { candidates: [], unverifiedFilter: false };
+  }
 
-const extractModelFromMessage = (message?: string): string | undefined => {
-  if (!message) return undefined;
-  const match = message.match(MODEL_EXTRACT_REGEX);
-  return match?.[1] || undefined;
-};
+  const query: UsageDetailsQuery & { request_id?: string } = requestId
+    ? { request_id: requestId, image_aggregation_role: 'all', limit: TRACE_LIMIT }
+    : {
+        request_path: path,
+        from: new Date(time - WINDOW_MS).toISOString(),
+        to: new Date(time + WINDOW_MS).toISOString(),
+        limit: TRACE_LIMIT,
+      };
+  const response = await usageApi.getUsageDetails(query, { signal });
+  const rows = response.items ?? response.details;
+  const unverifiedFilter = !!requestId && response.request_id_supported !== true;
+  if (!Array.isArray(rows)) return { candidates: [], unverifiedFilter };
 
-const isPathMatch = (logPath: string, detailPath: string): boolean => {
-  if (!logPath || !detailPath) return false;
-  return logPath === detailPath || logPath.startsWith(detailPath) || detailPath.startsWith(logPath);
-};
-
-const getErrorMessage = (err: unknown): string => {
-  if (err instanceof Error) return err.message;
-  if (typeof err === 'string') return err;
-  if (typeof err !== 'object' || err === null) return '';
-  if (!('message' in err)) return '';
-
-  const message = (err as { message?: unknown }).message;
-  return typeof message === 'string' ? message : '';
-};
-
-interface UseTraceResolverOptions {
-  traceScopeKey: string;
-  connectionStatus: string;
-  config: Config | null;
-  requestLogDownloading: boolean;
+  // Older servers can silently ignore request_id. Check the untruncated local ID,
+  // including when image deliveries or multiple WS turns share the same ID.
+  const candidates = rows
+    .slice(0, TRACE_LIMIT)
+    .filter(
+      (row) =>
+        !requestId ||
+        (row && typeof row === 'object' && 'request_id' in row && row.request_id === requestId)
+    )
+    .map(normalizeUsageDetail)
+    .flatMap((detail) => {
+      const delta =
+        Number.isFinite(time) && detail.__timestampMs
+          ? Math.abs(time - detail.__timestampMs)
+          : null;
+      const modelMatched = !!model && model === detail.__modelName?.toLowerCase();
+      if (
+        !requestId &&
+        (normalizePath(detail.request_path) !== path ||
+          (line.method && detail.request_method && line.method !== detail.request_method) ||
+          (line.authIndex && String(detail.auth_index) !== line.authIndex) ||
+          (model && detail.__modelName && !modelMatched) ||
+          delta === null ||
+          delta > WINDOW_MS)
+      )
+        return [];
+      // Retain only display metadata. No raw sources, sessions, or error bodies.
+      return [
+        {
+          delta,
+          modelMatched,
+          endpoint: [detail.request_method, detail.request_path].filter(Boolean).join(' '),
+          model: detail.__modelName,
+          source: detail.source.replace(/^t:/, ''),
+          authIndex: detail.auth_index,
+          timestamp: detail.timestamp,
+          failed: detail.failed,
+          status: detail.status_code,
+          attempts: detail.attempt_details,
+          attemptCount: detail.execution?.attempts,
+        },
+      ];
+    })
+    .sort((a, b) => (a.delta ?? Infinity) - (b.delta ?? Infinity))
+    .slice(0, requestId ? TRACE_LIMIT : 5);
+  return { candidates, unverifiedFilter };
 }
 
-interface UseTraceResolverReturn {
-  traceLogLine: ParsedLogLine | null;
-  traceLoading: boolean;
-  traceError: string;
-  traceCandidates: TraceCandidate[];
-  resolveTraceSourceInfo: (sourceRaw: string, authIndex: unknown) => SourceInfo;
-  loadTraceUsageDetails: () => Promise<void>;
-  refreshTraceUsageDetails: () => Promise<void>;
-  openTraceModal: (line: ParsedLogLine) => void;
-  closeTraceModal: () => void;
-}
-
-export function useTraceResolver(options: UseTraceResolverOptions): UseTraceResolverReturn {
-  const { traceScopeKey, connectionStatus, config, requestLogDownloading } = options;
-  const { t } = useTranslation();
-  const usageDetails = useUsageStatsStore((state) => state.usageDetails);
-  const usageScopeKey = useUsageStatsStore((state) => state.scopeKey);
-  const loadUsageDetails = useUsageStatsStore((state) => state.loadUsageDetails);
-
-  const [traceLogLine, setTraceLogLine] = useState<ParsedLogLine | null>(null);
-  const [traceAuthFileMap, setTraceAuthFileMap] = useState<Map<string, CredentialInfo>>(new Map());
-  const [traceLoading, setTraceLoading] = useState(false);
-  const [traceError, setTraceError] = useState('');
-
-  const traceAuthLoadedAtRef = useRef(0);
-  const traceScopeKeyRef = useRef('');
-
-  const traceUsageDetails = useMemo<UsageDetailWithEndpoint[]>(
-    () => (usageScopeKey === traceScopeKey ? (usageDetails as UsageDetailWithEndpoint[]) : []),
-    [traceScopeKey, usageDetails, usageScopeKey]
-  );
-
-  const traceSourceInfoMap = useMemo(() => buildSourceInfoMap(config ?? {}), [config]);
-
-  const loadTraceUsageDetailsInternal = useCallback(
-    async (forceUsage: boolean) => {
-      if (traceScopeKeyRef.current !== traceScopeKey) {
-        traceScopeKeyRef.current = traceScopeKey;
-        traceAuthLoadedAtRef.current = 0;
-        setTraceAuthFileMap(new Map());
-        setTraceError('');
-      }
-
-      if (traceLoading) return;
-
-      const now = Date.now();
-      const authFresh =
-        traceAuthLoadedAtRef.current > 0 &&
-        now - traceAuthLoadedAtRef.current < TRACE_AUTH_CACHE_MS;
-
-      setTraceLoading(true);
-      setTraceError('');
-      try {
-        const [, authFilesResponse] = await Promise.all([
-          loadUsageDetails({
-            force: forceUsage,
-            query: { limit: 1000 },
-          }),
-          authFresh ? Promise.resolve(null) : authFilesApi.list().catch(() => null),
-        ]);
-
-        if (authFilesResponse !== null) {
-          const files = Array.isArray(authFilesResponse)
-            ? authFilesResponse
-            : (authFilesResponse as { files?: AuthFileItem[] })?.files;
-          if (Array.isArray(files)) {
-            const map = new Map<string, CredentialInfo>();
-            files.forEach((file) => {
-              const key = normalizeAuthIndex(file['auth_index'] ?? file.authIndex);
-              if (!key) return;
-              map.set(key, {
-                name: file.name || key,
-                type: (file.type || file.provider || '').toString(),
-              });
-            });
-            setTraceAuthFileMap(map);
-            traceAuthLoadedAtRef.current = Date.now();
-          }
-        }
-      } catch (err: unknown) {
-        setTraceError(getErrorMessage(err) || t('logs.trace_usage_load_error'));
-      } finally {
-        setTraceLoading(false);
-      }
-    },
-    [loadUsageDetails, t, traceLoading, traceScopeKey]
-  );
-
-  const loadTraceUsageDetails = useCallback(async () => {
-    await loadTraceUsageDetailsInternal(false);
-  }, [loadTraceUsageDetailsInternal]);
-
-  const refreshTraceUsageDetails = useCallback(async () => {
-    await loadTraceUsageDetailsInternal(true);
-  }, [loadTraceUsageDetailsInternal]);
-
-  useEffect(() => {
-    if (connectionStatus === 'connected') {
-      traceScopeKeyRef.current = traceScopeKey;
-      traceAuthLoadedAtRef.current = 0;
-      setTraceAuthFileMap(new Map());
-      setTraceLoading(false);
-      setTraceError('');
-    }
-  }, [connectionStatus, traceScopeKey]);
-
-  const traceCandidates = useMemo(() => {
-    if (!traceLogLine) return [];
-
-    const logPath = normalizeTracePath(traceLogLine.path);
-    if (!logPath) return [];
-
-    const logTimestampMs = traceLogLine.timestamp
-      ? parseTimestampMs(traceLogLine.timestamp)
-      : Number.NaN;
-
-    // Step 1: filter by path match
-    const pathMatched = traceUsageDetails.filter((detail) =>
-      isPathMatch(logPath, normalizeTracePath(detail.__endpointPath))
-    );
-    if (pathMatched.length === 0) return [];
-
-    // Step 2: try to extract model from log message, then filter by model
-    const logModel = extractModelFromMessage(traceLogLine.message);
-    const modelMatched = logModel
-      ? pathMatched.filter((d) => d.__modelName?.toLowerCase() === logModel.toLowerCase())
-      : [];
-
-    // Step 3: prefer model-matched set; fall back to path-matched
-    const useModelSet = modelMatched.length > 0;
-    const source = useModelSet ? modelMatched : pathMatched;
-
-    return source
-      .map((detail) => {
-        const timeDeltaMs =
-          !Number.isNaN(logTimestampMs) && detail.__timestampMs > 0
-            ? Math.abs(logTimestampMs - detail.__timestampMs)
-            : null;
-        return { detail, modelMatched: useModelSet, timeDeltaMs } satisfies TraceCandidate;
-      })
-      .sort((a, b) => (b.detail.__timestampMs || 0) - (a.detail.__timestampMs || 0))
-      .slice(0, TRACE_MAX_CANDIDATES);
-  }, [traceLogLine, traceUsageDetails]);
-
-  const resolveTraceSourceInfo = useCallback(
-    (sourceRaw: string, authIndex: unknown): SourceInfo =>
-      resolveSourceDisplay(sourceRaw, authIndex, traceSourceInfoMap, traceAuthFileMap),
-    [traceAuthFileMap, traceSourceInfoMap]
-  );
-
-  const openTraceModal = useCallback(
-    (line: ParsedLogLine) => {
-      if (!isTraceableRequestPath(line.path)) return;
-      setTraceError('');
-      setTraceLogLine(line);
-      void loadTraceUsageDetails();
-    },
-    [loadTraceUsageDetails]
-  );
-
-  const closeTraceModal = useCallback(() => {
-    if (requestLogDownloading) return;
-    setTraceLogLine(null);
-  }, [requestLogDownloading]);
-
-  return {
-    traceLogLine,
-    traceLoading,
-    traceError,
-    traceCandidates,
-    resolveTraceSourceInfo,
-    loadTraceUsageDetails,
-    refreshTraceUsageDetails,
-    openTraceModal,
-    closeTraceModal,
-  };
+export function useTraceResolver(line: ParsedLogLine) {
+  const read = useCallback((signal: AbortSignal) => traceUsage(line, signal), [line]);
+  return useLogResource(true, read);
 }

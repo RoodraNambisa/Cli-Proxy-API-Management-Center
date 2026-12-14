@@ -1,13 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import { ConfigSection } from '@/components/config/ConfigSection';
 import { Select } from '@/components/ui/Select';
-import { IconChartLine, IconDiamond, IconTimer } from '@/components/ui/icons';
+import { IconChartLine, IconTimer } from '@/components/ui/icons';
 import { FieldShell, SettingInput, ToggleRow } from '@/features/config/SettingsLayout';
 import { getValidationMessage } from '@/features/config/settingsFields';
 import type { SettingsSectionProps } from '@/features/config/settingsTypes';
 import { usageMemoryFields } from '@/features/config/usageMemory';
 import { useConfigStore } from '@/stores/useConfigStore';
 import type { VisualConfigValues } from '@/types/visualConfig';
+import { readLogManagementConfig } from '@/services/api/configLogging';
+import { LoggingSettings } from './LoggingSettings';
 import styles from './ObservabilitySettings.module.scss';
 
 const system = 'config_management.visual.sections.system';
@@ -23,13 +25,20 @@ export function ObservabilitySettings({
   activePageId,
   focusTarget,
   usageMemoryRetentionSupported,
-}: SettingsSectionProps) {
+  logManagementV2Supported,
+  storageActive,
+}: SettingsSectionProps & { storageActive: boolean }) {
   const { t } = useTranslation();
-  const usageIdsSupported = useConfigStore(
-    (state) => typeof state.config?.raw?.['usage-correlation-id-mode'] === 'string'
-  );
-  const savedPprof = useConfigStore((state) => state.config?.pprof?.enable);
+  const config = useConfigStore((state) => state.config);
+  const usageIdsSupported = typeof config?.raw?.['usage-correlation-id-mode'] === 'string';
+  const savedPprof = config?.pprof?.enable;
   if (activePageId !== 'global-observability') return null;
+  const commercialActive =
+    config?.commercialModeActive ??
+    readLogManagementConfig(config?.raw).commercialModeActive ??
+    config?.commercialMode ??
+    baselineValues.commercialMode;
+  const stateLabel = (enabled: boolean) => t(enabled ? 'common.enabled' : 'common.disabled');
 
   const rawIds = usageIdsSupported && values.usageCorrelationIdMode === 'raw';
   const showUpgrade = !usageIdsSupported && focusTarget === usageId;
@@ -38,8 +47,6 @@ export function ObservabilitySettings({
   function numberField(
     id: string,
     field:
-      | 'logsRetentionDays'
-      | 'logsMaxTotalSizeMb'
       | (typeof usageMemoryFields)[number]['field']
       | 'usageStatisticsPersistIntervalSeconds'
       | 'usageStatisticsDetailRetentionDays'
@@ -71,61 +78,16 @@ export function ObservabilitySettings({
 
   return (
     <>
-      <ConfigSection
-        id="system"
-        className={styles.group}
-        icon={<IconDiamond size={16} />}
-        title={t('observability_workspace.runtime')}
-        description={['debug', 'commercial_mode', 'logging_to_file']
-          .map((key) => [t(`${system}.${key}`), t(`${system}.${key}_desc`)].join(' · '))
-          .join('\n')}
-      >
-        <div className={styles.triple}>
-          <div id="config-system-mode" className={styles.switchTarget}>
-            <ToggleRow
-              title={t(`${system}.debug`)}
-              checked={values.debug}
-              disabled={disabled}
-              onChange={(debug) => onChange({ debug })}
-            />
-          </div>
-          <div id="config-commercial-mode" className={styles.switchTarget}>
-            <ToggleRow
-              title={t(`${system}.commercial_mode`)}
-              notice={
-                values.commercialMode !== baselineValues.commercialMode
-                  ? t('observability_workspace.restart')
-                  : undefined
-              }
-              checked={values.commercialMode}
-              disabled={disabled}
-              onChange={(commercialMode) => onChange({ commercialMode })}
-            />
-          </div>
-          <div id="config-logging-to-file" className={styles.switchTarget}>
-            <ToggleRow
-              title={t(`${system}.logging_to_file`)}
-              checked={values.loggingToFile}
-              disabled={disabled}
-              onChange={(loggingToFile) => onChange({ loggingToFile })}
-            />
-          </div>
-        </div>
-        <div className={styles.fields}>
-          {numberField(
-            'config-logging',
-            'logsRetentionDays',
-            t(`${system}.logs_retention_days`),
-            t(`${system}.logs_retention_days_desc`)
-          )}
-          {numberField(
-            'config-logs-max-total-size-mb',
-            'logsMaxTotalSizeMb',
-            t(`${system}.logs_max_size`),
-            t('observability_workspace.log_size_hint')
-          )}
-        </div>
-      </ConfigSection>
+      <LoggingSettings
+        values={values}
+        baselineValues={baselineValues}
+        onChange={onChange}
+        validationErrors={validationErrors}
+        disabled={disabled}
+        logManagementV2Supported={logManagementV2Supported}
+        commercialActive={commercialActive}
+        storageActive={storageActive}
+      />
 
       <ConfigSection
         className={styles.group}
@@ -244,6 +206,24 @@ export function ObservabilitySettings({
         title={t('observability_workspace.diagnostics')}
         description={t(`${system}.pprof_enable_desc`)}
       >
+        <div id="config-commercial-mode" className={styles.switchTarget}>
+          <ToggleRow
+            title={t(`${system}.commercial_mode`)}
+            description={t(`${system}.commercial_mode_desc`)}
+            notice={t('observability_workspace.restart')}
+            checked={values.commercialMode}
+            disabled={disabled}
+            onChange={(commercialMode) => onChange({ commercialMode })}
+          />
+        </div>
+        {commercialActive !== values.commercialMode && (
+          <p role="status" className={styles.notice}>
+            {t('observability_workspace.commercial_state', {
+              current: stateLabel(commercialActive),
+              next: stateLabel(values.commercialMode),
+            })}
+          </p>
+        )}
         <div className={styles.pair}>
           <div id="config-pprof" className={styles.switchTarget}>
             <ToggleRow

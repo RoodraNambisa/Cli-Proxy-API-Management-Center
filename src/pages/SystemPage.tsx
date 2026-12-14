@@ -10,6 +10,7 @@ import { VersionPanel } from '@/features/system/VersionPanel';
 import { StartupHistoryPanel } from '@/features/system/StartupHistoryPanel';
 import { SystemMetricsPanel } from '@/features/system/SystemMetricsPanel';
 import { ModelsPanel } from '@/features/system/ModelsPanel';
+import { ModelCaptureMenu } from '@/features/models/ModelCaptureMenu';
 import { LocalMaintenance, PanelUpdate } from '@/features/system/Maintenance';
 import { systemConnectionKey } from '@/features/system/useSystemSession';
 import styles from './SystemPage.module.scss';
@@ -32,10 +33,11 @@ export function SystemPage({ showModels = false }: { showModels?: boolean }) {
   return (
     <div className={styles.container} key={key + status}>
       <h1 className={styles.pageTitle}>{t('console_find.system')}</h1>
-      <VersionPanel canWrite={canWrite} />
+      <VersionPanel />
       <StartupHistoryPanel connected={connected} connectionKey={key}>
         <SystemMetricsPanel connected={connected} canWrite={canWrite} />
         <ModelsPanel connected={connected} reveal={showModels} />
+        <ModelCaptureMenu />
       </StartupHistoryPanel>
       <section className={styles.section}>
         <h2>{t('system_workspace.maintenance')}</h2>

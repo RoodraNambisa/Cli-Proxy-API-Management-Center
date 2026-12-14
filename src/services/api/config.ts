@@ -14,6 +14,7 @@ import type {
   RequestBodyReleaseConfig,
   RoutingPriorityOverrideConfig,
 } from '@/types';
+import { readLogManagementConfig } from './configLogging';
 import { normalizeConfigResponse } from './transformers';
 import { parseDocument } from 'yaml';
 
@@ -477,6 +478,7 @@ export const configApi = {
     const connection = apiClient.captureConnection();
     const raw = await apiClient.getAtConnection(connection, '/config');
     const config = normalizeConfigResponse(raw);
+    Object.assign(config, readLogManagementConfig(config.raw));
     if (!Object.prototype.hasOwnProperty.call(config.raw ?? {}, 'management-ui')) {
       try {
         const yaml = await apiClient.getAtConnection<string>(connection, '/config.yaml', {
@@ -617,11 +619,6 @@ export const configApi = {
    */
   updateUsageStatistics: (enabled: boolean) =>
     apiClient.put('/usage-statistics-enabled', { value: enabled }),
-
-  /**
-   * 请求日志开关
-   */
-  updateRequestLog: (enabled: boolean) => apiClient.put('/request-log', { value: enabled }),
 
   /**
    * 获取请求体驻留释放配置

@@ -1,7 +1,7 @@
 import type { Config } from '@/types';
 
 export const shouldShowLogsNavigation = (config?: Config | null): boolean =>
-  Boolean(config?.loggingToFile || config?.remoteManagement?.liveLogs?.enabled);
+  config?.runtimeRole !== 'sentinel-solver';
 
 export type NavigationItem = {
   path: string;
@@ -104,8 +104,16 @@ export function navigationItems(
       group: 'observe',
     },
   ];
-  if (shouldShowLogsNavigation(config))
-    items.push({ path: '/logs', label: t('nav.logs'), icon: 'logs', group: 'observe' });
+  if (shouldShowLogsNavigation(config)) {
+    items.push({
+      path: '/logs',
+      label: t('nav.logs'),
+      icon: 'logs',
+      group: 'observe',
+      aliases: ['logs', '运行日志', '執行記錄', 'runtime logs', 'журналы'],
+      shortcuts: [{ path: '/logs?tab=files', label: t('observability_workspace.request_files') }],
+    });
+  }
   items.push({
     path: '/system',
     label: t('console_find.system'),

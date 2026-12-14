@@ -1,18 +1,9 @@
-import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
 import { IconSatellite, IconSettings, IconShield } from '@/components/ui/icons';
 import { ConfigSection } from '@/components/config/ConfigSection';
-import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { getValidationMessage } from '@/features/config/settingsFields';
-import {
-  ToggleRow,
-  SectionGrid,
-  SectionStack,
-  Divider,
-  FieldShell,
-} from '@/features/config/SettingsLayout';
+import { ToggleRow, SectionGrid, SectionStack, Divider } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
 export function BasicSettings({
@@ -23,20 +14,6 @@ export function BasicSettings({
   activePageId,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
-
-  const managementDiagnosticsDetailOptions = useMemo(
-    () => [
-      {
-        value: 'safe',
-        label: t('config_management.visual.sections.remote.diagnostics_detail_safe'),
-      },
-      {
-        value: 'full',
-        label: t('config_management.visual.sections.remote.diagnostics_detail_full'),
-      },
-    ],
-    [t]
-  );
 
   const portError = getValidationMessage(t, validationErrors?.port);
 
@@ -141,35 +118,6 @@ export function BasicSettings({
             disabled={disabled}
             onChange={(rmAuthFilesPagination) => onChange({ rmAuthFilesPagination })}
           />
-          <ToggleRow
-            title={t('config_management.visual.sections.remote.live_logs')}
-            description={t('config_management.visual.sections.remote.live_logs_desc')}
-            checked={values.rmLiveLogs}
-            disabled={disabled}
-            onChange={(rmLiveLogs) => onChange({ rmLiveLogs })}
-          />
-          <FieldShell
-            label={t('config_management.visual.sections.remote.diagnostics_detail_level')}
-            htmlFor="config-management-diagnostics-detail-level"
-            hint={t('config_management.visual.sections.remote.diagnostics_detail_level_desc')}
-          >
-            <Select
-              id="config-management-diagnostics-detail-level"
-              value={values.rmDiagnosticsDetailLevel}
-              options={managementDiagnosticsDetailOptions}
-              disabled={disabled}
-              onChange={(rmDiagnosticsDetailLevel) =>
-                onChange({
-                  rmDiagnosticsDetailLevel: rmDiagnosticsDetailLevel === 'full' ? 'full' : 'safe',
-                })
-              }
-            />
-          </FieldShell>
-          {values.rmDiagnosticsDetailLevel === 'full' ? (
-            <div className={styles.diagnosticsRiskNotice}>
-              {t('config_management.visual.sections.remote.diagnostics_detail_full_warning')}
-            </div>
-          ) : null}
           <SectionGrid>
             <Input
               label={t('config_management.visual.sections.remote.access_path')}

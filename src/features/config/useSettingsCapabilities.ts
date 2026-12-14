@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { supportsLogManagementV2 } from '@/services/api/configLogging';
+import { supportsRequestCapture } from './document/requestCapture';
 import type { Config } from '@/types';
 import { useTierSupport } from '@/hooks/useTierSupport';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
@@ -85,6 +87,8 @@ export function useCachedSettingsCapabilities(admission?: boolean) {
     cooldownSupported,
     credentialImagesSupported,
     credentialUsageCostSupported: supportsCredentialUsageCost(clientRaw),
+    logManagementV2Supported: supportsLogManagementV2(clientRaw),
+    requestCaptureSupported: supportsRequestCapture(clientRaw),
     usageMemoryRetentionSupported: supportsUsageMemoryRetention(clientRaw),
   };
 }

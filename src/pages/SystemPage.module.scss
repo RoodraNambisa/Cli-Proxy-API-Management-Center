@@ -133,15 +133,6 @@
   margin-block: -5px;
   min-height: 32px;
 }
-.tapVersion {
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  &:hover strong {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-}
 .section {
   display: flex;
   flex-direction: column;

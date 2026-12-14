@@ -1,0 +1,16 @@
+.picker {
+  display: none;
+  padding: 10px var(--system-pad);
+
+  details[open] + & {
+    display: flex;
+  }
+
+  > div {
+    max-width: 320px;
+  }
+
+  button {
+    height: 32px;
+  }
+}

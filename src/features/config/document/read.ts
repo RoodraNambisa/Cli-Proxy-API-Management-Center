@@ -4,6 +4,8 @@ import {
   usageMemoryRetentionDays,
 } from '../usageMemory';
 import { requireSettingsRoot } from './yaml';
+import { readLogInteger } from './logPolicyYaml';
+import { captureLimits, readCaptureValues } from './requestCapture';
 import { parseEditableStream } from './stream';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import { readOAuthSettings } from '@/utils/oauthSettings';
@@ -302,10 +304,20 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
     )
   );
   const authFilesPagination = asRecord(remoteManagement?.['auth-files-pagination']);
+  const requestLogRetention = asRecord(preciseParsed['request-log-retention']);
+  const logLimit = (path: string, fallback: unknown) => {
+    const value = readLogInteger(document, path);
+    return String(Number.isSafeInteger(value) ? value : fallback);
+  };
+  const capture = readCaptureValues(asRecord(remoteManagement?.['request-capture']));
+  for (const { field, key } of captureLimits) {
+    capture[field] = logLimit('remote-management.request-capture.' + key, capture[field]);
+  }
   const liveLogs = asRecord(remoteManagement?.['live-logs'] ?? remoteManagement?.liveLogs);
   const diagnostics = asRecord(remoteManagement?.diagnostics);
+  const detailLevel = diagnostics?.['detail-level'] ?? diagnostics?.detailLevel;
   const diagnosticsDetailLevel =
-    diagnostics?.['detail-level'] === 'full' || diagnostics?.detailLevel === 'full'
+    typeof detailLevel === 'string' && detailLevel.trim().toLowerCase() === 'full'
       ? 'full'
       : 'safe';
 
@@ -325,6 +337,7 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
     rmDisableControlPanel: Boolean(remoteManagement?.['disable-control-panel']),
     rmAuthFilesPagination: Boolean(authFilesPagination?.enabled),
     rmLiveLogs: Boolean(liveLogs?.enabled),
+    ...capture,
     rmDiagnosticsDetailLevel: diagnosticsDetailLevel,
     rmAccessPath:
       typeof remoteManagement?.['access-path'] === 'string'
@@ -351,8 +364,25 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
     debug: Boolean(parsed.debug),
     commercialMode: Boolean(parsed['commercial-mode']),
     loggingToFile: Boolean(parsed['logging-to-file']),
-    logsMaxTotalSizeMb: String(parsed['logs-max-total-size-mb'] ?? parsed.logsMaxTotalSizeMb ?? ''),
-    logsRetentionDays: String(parsed['logs-retention-days'] ?? parsed.logsRetentionDays ?? ''),
+    requestLog: parseBooleanValue(parsed['request-log']),
+    requestErrorLog: parseBooleanValue(parsed['request-error-log'] ?? true),
+    errorLogsMaxFiles: logLimit(
+      'error-logs-max-files',
+      preciseParsed['error-logs-max-files'] ?? 10
+    ),
+    requestLogRetentionMaxTotalSizeMb: logLimit(
+      'request-log-retention.max-total-size-mb',
+      requestLogRetention?.['max-total-size-mb'] ?? 0
+    ),
+    requestLogRetentionDays: logLimit('request-log-retention.days', requestLogRetention?.days ?? 0),
+    logsMaxTotalSizeMb: logLimit(
+      'logs-max-total-size-mb',
+      parsed['logs-max-total-size-mb'] ?? parsed.logsMaxTotalSizeMb ?? ''
+    ),
+    logsRetentionDays: logLimit(
+      'logs-retention-days',
+      parsed['logs-retention-days'] ?? parsed.logsRetentionDays ?? ''
+    ),
     usageStatisticsEnabled: Boolean(parsed['usage-statistics-enabled']),
     usageStatisticsMemoryMaxDetails: readUsageMemoryInput(document, usageMemoryMaxDetails),
     usageStatisticsMemoryRetentionDays: readUsageMemoryInput(document, usageMemoryRetentionDays),

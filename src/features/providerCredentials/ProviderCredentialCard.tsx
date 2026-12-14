@@ -2,6 +2,7 @@ import { TierSummary } from '@/components/providers/ServiceTierPolicy';
 import { CodexImageGenerationSummary } from '@/components/providers/CodexImageGeneration';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { CredentialCaptureLink } from '@/features/authFiles/components/CredentialCaptureLink';
 import { AuthFileProxyStatus } from '@/features/authFiles/components/AuthFileProxyStatus';
 import { AuthFileErrorHistory } from '@/features/authFiles/components/AuthFileErrorHistory';
 import { AuthFileResponseModelStatus } from '@/features/authFiles/components/AuthFileResponseModelStatus';
@@ -110,6 +111,7 @@ export function ProviderCredentialCard({
               >
                 {t(file.disabled ? 'api_credentials.disabled' : 'api_credentials.enabled')}
               </span>
+              <CredentialCaptureLink authIndex={authIndex} />
             </div>
             <span className={styles.fileName} title={name}>
               {name}

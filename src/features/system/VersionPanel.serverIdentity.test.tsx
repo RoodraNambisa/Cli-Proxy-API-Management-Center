@@ -51,7 +51,7 @@ it('shows the full ID, reports temporary persistence and copies exactly that val
     return {} as never;
   });
   vi.mocked(copyToClipboard).mockResolvedValue(true);
-  render(<VersionPanel canWrite />);
+  render(<VersionPanel />);
   expect(probe).toHaveBeenCalledWith(
     '/server/server-id',
     expect.objectContaining({ signal: expect.any(AbortSignal) })
@@ -73,7 +73,7 @@ it('keeps the header value on a missing endpoint and reports clipboard failures'
     Object.assign(new Error('fixture'), { status: 404 })
   );
   vi.mocked(copyToClipboard).mockResolvedValue(false);
-  render(<VersionPanel canWrite />);
+  render(<VersionPanel />);
   expect(screen.getByText(id)).toBeTruthy();
   expect(screen.queryByText(/Temporary ID/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Copy server ID' }));
@@ -92,7 +92,7 @@ it('does not announce an obsolete clipboard result after a connection change', a
   });
   vi.mocked(copyToClipboard).mockReturnValue(copy);
   useAuthStore.setState({ serverIdPersistent: true });
-  render(<VersionPanel canWrite />);
+  render(<VersionPanel />);
   fireEvent.click(screen.getByRole('button', { name: 'Copy server ID' }));
   await act(async () => {
     useAuthStore.setState((s) => ({
@@ -110,7 +110,7 @@ it('does not announce an obsolete clipboard result after a connection change', a
 it('labels the pinned ID as previous while quarantined, without making another request', () => {
   useAuthStore.setState({ serverIdMismatch: true });
   const probe = vi.spyOn(apiClient, 'get').mockRejectedValue(new Error('unexpected request'));
-  render(<VersionPanel canWrite />);
+  render(<VersionPanel />);
   expect(screen.getByText('Previous server ID')).toBeTruthy();
   expect(screen.getByRole('alert').textContent).toMatch(/reconnect/);
   expect(screen.getByText(id)).toBeTruthy();

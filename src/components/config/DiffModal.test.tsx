@@ -128,3 +128,39 @@ it('keeps conflict comparison masked and omits write actions', () => {
     screen.queryByRole('button', { name: i18n.t('config_management.diff.confirm') })
   ).toBeNull();
 });
+
+it('requires fresh confirmation for each unlimited request log change, including source edits', () => {
+  const save = vi.fn();
+  const next = {
+    ...props,
+    original: 'request-log: false',
+    modified: 'request-log: true',
+    onConfirm: save,
+  };
+  const { rerender } = render(<DiffModal {...next} />);
+  const confirm = () =>
+    screen.getByRole('button', {
+      name: i18n.t('config_management.diff.confirm'),
+    }) as HTMLButtonElement;
+  const agree = () =>
+    screen.getByRole('checkbox', { name: i18n.t('observability_workspace.confirm_unlimited') });
+  expect(confirm().disabled).toBe(true);
+  expect(screen.getByText(i18n.t('observability_workspace.unlimited_estimate'))).toBeTruthy();
+  fireEvent.click(confirm());
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(agree());
+  expect(confirm().disabled).toBe(false);
+  fireEvent.click(confirm());
+  expect(save).toHaveBeenCalledOnce();
+  rerender(<DiffModal {...next} modified={next.modified + '\ndebug: true'} />);
+  expect(confirm().disabled).toBe(true);
+  fireEvent.click(agree());
+  rerender(<DiffModal {...next} open={false} />);
+  rerender(<DiffModal {...next} />);
+  expect(confirm().disabled).toBe(true);
+  rerender(<DiffModal {...next} modified={next.modified + '\nlogs-retention-days: 7'} />);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(confirm().disabled).toBe(false);
+  rerender(<DiffModal {...next} onConfirm={undefined} />);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+});

@@ -6,6 +6,8 @@ import { GROK_UPSTREAM_MODES, GROK_UPSTREAM_URLS } from '@/utils/grokUpstream';
 import type { GrokCatalogRefreshInfo } from '@/services/api/authFiles';
 import routingStyles from '@/components/config/GrokModelRoutingEditor.module.scss';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { modelCapturePath, useLogLinksEnabled } from '@/features/usageDetails/logLinks';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -42,6 +44,7 @@ export type AuthFileModelsModalProps = {
 
 export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
   const { t } = useTranslation();
+  const canCapture = useLogLinksEnabled();
   const scope = `${props.open}:${props.fileName}:${props.connectionGenerationKey ?? ''}`;
   const [view, setView] = useState({ scope, probing: false });
   if (view.scope !== scope) setView({ scope, probing: false });
@@ -137,6 +140,7 @@ export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
           <div className={styles.modelsList}>
             {models.map((model) => {
               const excludedModel = isModelExcluded(model.id, fileType, excluded);
+              const capture = canCapture && modelCapturePath(model.id);
               const capability = getAuthFileModelCapability(model, fileType);
               const normalizedModelID = model.id.trim().toLowerCase();
               const imageModelByID =
@@ -346,6 +350,17 @@ export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
                     </span>
                   )}
                   {model.type && <span className={styles.modelType}>{model.type}</span>}
+                  {capture && (
+                    <Link
+                      className={styles.credentialTargetLink}
+                      to={capture}
+                      title={t('request_log_links.model', { model: model.id })}
+                      aria-label={t('request_log_links.model', { model: model.id })}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {t('request_log_links.capture')}
+                    </Link>
+                  )}
                 </div>
               );
             })}

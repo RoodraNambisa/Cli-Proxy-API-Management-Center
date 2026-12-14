@@ -1,3 +1,4 @@
+import { captureLimits } from './document/requestCapture';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type ConfigPageId } from '@/components/config/configCatalog';
@@ -106,6 +107,10 @@ export function useSettingsIssues({
         countErrors(['noCooldownStatusCodes', 'cooldownSeconds']) +
         requestBodyErrorCount,
       'global-observability': countErrors([
+        ...captureLimits.map(({ field }) => field),
+        'errorLogsMaxFiles',
+        'requestLogRetentionMaxTotalSizeMb',
+        'requestLogRetentionDays',
         'logsMaxTotalSizeMb',
         'logsRetentionDays',
         'usageStatisticsMemoryMaxDetails',
