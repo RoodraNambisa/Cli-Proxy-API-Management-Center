@@ -101,6 +101,37 @@ describe('usage memory configuration', () => {
     );
   });
 
+  test('keeps grouped integers, aliases and disk settings unchanged on a partial edit', () => {
+    const yaml = [
+      'rows: &cap 1_000_000',
+      count + ': *cap # default',
+      'usage-statistics-persistence-enabled: false',
+      'logs-retention-days: 7',
+      '',
+    ].join('\n');
+    const result = editor(yaml);
+    expect(result.current.visualValues.usageStatisticsMemoryMaxDetails).toBe('1000000');
+    expect(result.current.visualValidationErrors.usageStatisticsMemoryMaxDetails).toBeUndefined();
+    act(() => result.current.setVisualValues({ usageStatisticsMemoryRetentionDays: '1' }));
+    expect(result.current.visualDirtyFields).toEqual(['usageStatisticsMemoryRetentionDays']);
+    expect(result.current.applyVisualChangesToYaml(yaml, { strict: true })).toBe(
+      yaml + days + ': 1\n'
+    );
+  });
+
+  test.each(['1.0', '1e0', '"1"', '!!str 1'])(
+    'repairs a non-integer scalar %s as an integer',
+    (raw) => {
+      const yaml = days + ': ' + raw + ' # keep\n';
+      const result = editor(yaml);
+      expect(result.current.visualValidationErrors.usageStatisticsMemoryRetentionDays).toBeTruthy();
+      act(() => result.current.setVisualValues({ usageStatisticsMemoryRetentionDays: '1' }));
+      expect(result.current.applyVisualChangesToYaml(yaml, { strict: true })).toBe(
+        days + ': 1 # keep\n'
+      );
+    }
+  );
+
   test('retains comments, shared defaults and later documents on explicit zero overrides', () => {
     const tail = '---\r\n# opaque\r\n' + days + ': 92399\r\n';
     const yaml =

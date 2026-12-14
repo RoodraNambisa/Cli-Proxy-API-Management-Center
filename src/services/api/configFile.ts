@@ -1,4 +1,5 @@
 import {
+  readUsageMemoryYaml,
   supportsUsageMemoryRetention,
   usageMemoryFields,
   validUsageMemoryValue,
@@ -65,10 +66,10 @@ function encodeYaml(content: string, encoding: ConfigYamlEncoding) {
 function readSaveYaml({ doc, first, multiple }: ReturnType<typeof parseConfigStream>) {
   requirePersistedConfig(doc);
   const root = doc.toJS();
-  if (!first.includes('<<')) return { root, merged: root, multiple };
+  if (!first.includes('<<')) return { doc, root, merged: root, multiple };
   // Only the capability checks that already support merge keys should see inherited fields.
   doc.setSchema('1.2', { merge: true });
-  return { root, merged: doc.toJS(), multiple };
+  return { doc, root, merged: doc.toJS(), multiple };
 }
 
 function readPreviousYaml(content: string) {
@@ -77,7 +78,12 @@ function readPreviousYaml(content: string) {
     // pass full validation, and only the old head can affect feature checks.
     return readSaveYaml(parseConfigHead(content));
   } catch {
-    return { root: undefined, merged: undefined, multiple: splitConfigStream(content).multiple };
+    return {
+      doc: undefined,
+      root: undefined,
+      merged: undefined,
+      multiple: splitConfigStream(content).multiple,
+    };
   }
 }
 
@@ -225,9 +231,10 @@ export const configFileApi = {
     const needsWindows = merged?.['oauth-settings'] !== undefined;
     let needsUsageMemory = false;
     for (const { key, max, error } of usageMemoryFields) {
-      const value = merged?.[key];
+      const value = readUsageMemoryYaml(current.doc, key);
       if (
-        Object.is(value, previous?.merged?.[key]) &&
+        Object.is(value, previous?.doc && readUsageMemoryYaml(previous.doc, key)) &&
+        Object.is(merged?.[key], previous?.merged?.[key]) &&
         Object.is(root?.[key], previous?.root?.[key])
       ) {
         continue;

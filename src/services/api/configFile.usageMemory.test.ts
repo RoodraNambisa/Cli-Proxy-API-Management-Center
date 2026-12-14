@@ -80,12 +80,43 @@ it('checks only the changed memory policy, leaving older files editable', async 
   expect(client.getAtConnection).toHaveBeenCalledOnce();
 });
 
+it('accepts grouped integers and aliases, and checks a change from an integer to an equal float', async () => {
+  const yaml = `rows: &cap 1_000_000\n${count}: *cap # default\n<<: {${days}: 3_650}\n`;
+  await configFileApi.saveConfigYaml(yaml);
+  expect(client.putAtConnection).toHaveBeenCalledExactlyOnceWith(
+    connection,
+    '/config.yaml',
+    yaml,
+    expect.anything()
+  );
+  vi.clearAllMocks();
+  const previousContent = `n: &n 1\n<<: {${days}: *n}\n`;
+  await expect(
+    configFileApi.saveConfigYaml(previousContent.replace('&n 1', '&n 1.0'), { previousContent })
+  ).rejects.toThrow(days);
+  expect(client.getAtConnection).not.toHaveBeenCalled();
+  expect(client.putAtConnection).not.toHaveBeenCalled();
+  expect(client.put).not.toHaveBeenCalled();
+});
+
 it('rejects invalid YAML values before any request', async () => {
   for (const [key, invalid] of [
     [count, '2147483648'],
     [days, '36501'],
   ] as const) {
-    for (const value of [invalid, '-1', '1.25', 'true', '"7"', 'null', '[1]']) {
+    for (const value of [
+      invalid,
+      '-1',
+      '1.25',
+      '1.0',
+      '1e2',
+      '!!float 1',
+      'true',
+      '"7"',
+      '"1_000"',
+      'null',
+      '[1]',
+    ]) {
       await expect(configFileApi.saveConfigYaml(`${key}: ${value}\n`)).rejects.toThrow(key);
     }
   }

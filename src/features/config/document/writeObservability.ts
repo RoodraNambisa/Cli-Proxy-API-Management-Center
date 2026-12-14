@@ -33,7 +33,8 @@ export function writeObservability({ doc, values, dirtyFields }: WriteContext) {
       throw new Error(`${key} · ${i18n.t('config_management.visual.validation.' + error)}`);
     }
     const current = doc.get(key, true);
-    if (isAlias(current)) {
+    // A repaired scalar must not retain its former float tag or quoted spelling.
+    if (isAlias(current) || isScalar(current)) {
       const replacement = doc.createNode(value);
       replacement.comment = current.comment;
       replacement.commentBefore = current.commentBefore;
