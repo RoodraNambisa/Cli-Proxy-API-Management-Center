@@ -356,3 +356,17 @@ it('does not send a saved key to the detected origin when its stored target is m
   expect(adapter).not.toHaveBeenCalled();
   expect(useAuthStore.getState().managementKey).toBe('');
 });
+
+it('keeps a temporary restriction visible after automatic sign-in fails without replaying it', async () => {
+  useAuthStore.setState({ ...credentials, serverId: A });
+  localStorage.setItem('isLoggedIn', 'true');
+  adapter.mockImplementationOnce(async (config) => {
+    const data = { code: 'management_ip_banned', error: 'blocked', retry_after: 153 };
+    throw new AxiosError('fixture', undefined, config, {}, { ...result(config, A, 'dev', data), status: 403 });
+  });
+  expect(await useAuthStore.getState().restoreSession()).toBe(false);
+  expect(adapter).toHaveBeenCalledOnce();
+  expect(useAuthStore.getState().restoreRestriction).toMatch(/\d{2}:\d{2}:\d{2}/);
+  useAuthStore.getState().logout();
+  expect(useAuthStore.getState().restoreRestriction).toBeUndefined();
+});

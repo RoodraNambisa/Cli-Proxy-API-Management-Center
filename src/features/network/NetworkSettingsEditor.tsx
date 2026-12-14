@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
+import { ClientIpCheck } from './ClientIpCheck';
 import { networkErrors, networkLimits, type NetworkNumber, type NetworkSettings } from './settings';
 
 export function NetworkSettingsEditor({
@@ -85,6 +86,7 @@ export function NetworkSettingsEditor({
           onChange={(e) => onChange({ ...value, proxies: e.target.value })}
           error={errors.has('proxies') ? t('network_settings.invalid_peer') : undefined}
         />
+        <ClientIpCheck />
       </div>
     </SettingsDisclosure>
   );

@@ -5,6 +5,7 @@ import {
   type InternalAxiosRequestConfig,
 } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
 import { apiClient } from './client';
 import { ConfigWriteVersion } from './configVersion';
 import { streamLiveLogs } from './liveLogs';
@@ -76,6 +77,39 @@ beforeEach(() => {
 afterEach(() => {
   apiClient.disconnect();
   vi.unstubAllGlobals();
+});
+
+describe('temporary management IP restrictions', () => {
+  it.each([
+    { code: 'management_ip_banned', retry_after: 153, error: 'fixture' },
+    { error: 'IP banned due to too many failed attempts. Try again in 2m33s' },
+  ])('explains a temporary restriction without an automatic retry', async (data) => {
+    await i18n.changeLanguage('en');
+    const now = new Date(2026, 9, 10, 12, 0, 0);
+    vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
+    adapter.mockImplementationOnce(async (config) => {
+      throw new AxiosError('fixture', undefined, config, {}, response(config, A, data, 403));
+    });
+    await expect(apiClient.get('/config')).rejects.toMatchObject({
+      status: 403,
+      code: 'management_ip_banned',
+      data,
+      message: expect.stringContaining('12:02:33'),
+    });
+    expect(adapter).toHaveBeenCalledOnce();
+  });
+  it.each([
+    [403, 'remote management disabled'],
+    [403, 'IP banned due to too many failed attempts. Try again in 2m93s'],
+    [429, 'IP banned due to too many failed attempts. Try again in 2m33s'],
+  ] as const)('keeps unrelated errors intact (%d)', async (status, message) => {
+    adapter.mockImplementationOnce(async (config) => rejected(config, status, A, message));
+    await expect(apiClient.get('/config')).rejects.toMatchObject({
+      status,
+      message,
+      code: AxiosError.ERR_BAD_REQUEST,
+    });
+  });
 });
 
 describe('management instance binding', () => {

@@ -334,7 +334,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'global-network',
     labelKey: 'network_settings.title',
     yamlKeys: ['response-compression.enabled', 'response-compression.min-bytes', 'max-request-body-bytes', 'trusted-proxies', 'shutdown-timeout', 'tls-handshake-timeout-seconds', 'codex.websocket-compression', 'codex.upstream-request-compression-min-bytes'],
-    aliases: ['gzip', 'zstd', 'SSE', 'WS'],
+    aliases: ['gzip', 'zstd', 'SSE', 'WS', '可信反向代理', '可信反代', '真实 IP', '来源 IP', 'X-Forwarded-For', 'X-Real-IP', 'trusted proxies', 'client IP', 'Ingress', 'Traefik'],
   },
   {
     id: 'config-proxy-url',
