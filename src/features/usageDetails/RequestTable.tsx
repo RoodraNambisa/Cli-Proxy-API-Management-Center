@@ -222,7 +222,7 @@ function cell(
       return (
         <>
           {formatDurationMs(r.latencyMs)}
-          {showContext && !columns.includes('ttft_ms') && r.ttftMs !== null && (
+          {r.ttftMs !== null && (
             <small>
               {t('detail_desk.first')} {formatDurationMs(r.ttftMs)}
             </small>
@@ -247,15 +247,11 @@ function cell(
       return (
         <>
           {shown(r.totalTokens)}
-          {showContext &&
-            r.inputTokens > 0 &&
-            r.cachedTokens > 0 &&
-            r.cachedTokens <= r.inputTokens &&
-            !columns.includes('cached_tokens') && (
-              <small>
-                {t('detail_desk.cached')} {Math.round((r.cachedTokens / r.inputTokens) * 100)}%
-              </small>
-            )}
+          {r.inputTokens > 0 && r.cachedTokens > 0 && r.cachedTokens <= r.inputTokens && (
+            <small>
+              {t('detail_desk.cached')} {Math.round((r.cachedTokens / r.inputTokens) * 100)}%
+            </small>
+          )}
         </>
       );
     default:

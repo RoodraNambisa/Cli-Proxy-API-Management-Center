@@ -236,8 +236,8 @@ test('does not mistake request history replay for a switch and never guesses fro
   expect(body().getByText('沿用前次会话更新')).toBeTruthy();
 });
 
-test('shows only requested columns without leaking their suppressed secondary metrics', async () => {
-  columns(['model', 'latency', 'attempts', 'credential_switches']);
+test('keeps inline timing and cache share while previewing custom columns', async () => {
+  columns(['model', 'latency', 'attempts', 'credential_switches', 'total_tokens']);
   const load = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
     paged([
       {
@@ -252,16 +252,60 @@ test('shows only requested columns without leaking their suppressed secondary me
   render(<RequestEventsDetailsCard {...props} />);
   await screen.findByRole('table');
   expect(body().queryByText('hidden-model')).toBeNull();
-  expect(body().queryByText(/首字/)).toBeNull();
+  const checkSummaries = () => {
+    const table = screen.getByRole('table');
+    const latency = table.querySelector('td[data-field="latency"]')!;
+    expect(latency.textContent).toContain('123');
+    expect(latency.querySelector('small')?.textContent).toMatch(/首字 80/);
+    const tokens = table.querySelector('td[data-field="total_tokens"]')!;
+    expect(tokens.textContent).toContain('14');
+    expect(tokens.querySelector('small')?.textContent).toBe('缓存 70%');
+  };
+  checkSummaries();
   expect(body().getAllByText('0')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: '切换列' }));
   const chooser = within(screen.getByRole('dialog'));
   expect(chooser.getAllByRole('checkbox')).toHaveLength(allColumns.length);
   fireEvent.click(chooser.getByRole('checkbox', { name: '响应 Service Tier' }));
   expect(body().getByText('priority')).toBeTruthy();
+  for (const field of ['ttft_ms', 'cached_tokens'] as const) {
+    fireEvent.click(chooser.getByRole('checkbox', { name: i18n.t(columnLabel(field)) }));
+    expect(screen.getByRole('table').querySelector('td[data-field="' + field + '"]')).toBeTruthy();
+    checkSummaries();
+  }
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(body().queryByText('priority')).toBeNull();
+  checkSummaries();
   expect(load).toHaveBeenCalledOnce();
+});
+
+test('keeps compound cells alongside separately saved metrics and skips unavailable values', async () => {
+  columns(['latency', 'ttft_ms', 'cached_tokens', 'total_tokens']);
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      { ...base, latency_ms: 6500, ttft_ms: 650 },
+      {
+        ...base,
+        latency_ms: 100,
+        first_packet_ms: 50,
+        tokens: { input_tokens: 0, cached_tokens: 5 },
+      },
+      { ...base, latency_ms: 200, tokens: { input_tokens: 1, cached_tokens: 3 } },
+    ])
+  );
+  const view = render(<RequestEventsDetailsCard {...props} />);
+  const table = await screen.findByRole('table');
+  expect(table.querySelectorAll('td[data-field="latency"] small')).toHaveLength(1);
+  expect(body().getByText(/首字 650/)).toBeTruthy();
+  expect(body().getAllByText('缓存 70%')).toHaveLength(1);
+  expect(table.querySelectorAll('td[data-field="total_tokens"] small')).toHaveLength(1);
+  expect(table.querySelector('td[data-field="cached_tokens"]')?.textContent).toBe('7');
+  view.unmount();
+  columns(['ttft_ms', 'cached_tokens']);
+  render(<RequestEventsDetailsCard {...props} />);
+  const only = await screen.findByRole('table');
+  expect(only.querySelector('td[data-field="latency"],td[data-field="total_tokens"]')).toBeNull();
+  expect(body().queryByText(/首字 |缓存 70%/)).toBeNull();
 });
 
 test('renders a retry path and round trips only bounded protocol fields on each export', async () => {
