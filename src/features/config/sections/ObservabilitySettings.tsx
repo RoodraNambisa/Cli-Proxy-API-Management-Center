@@ -31,7 +31,7 @@ export function ObservabilitySettings({
 }: SettingsSectionProps & { storageActive: boolean }) {
   const { t } = useTranslation();
   const config = useConfigStore((state) => state.config);
-  const defaults = storageDefaultsFor(config?.raw);
+  const defaults = baselineValues.storageDefaults ?? storageDefaultsFor(config?.raw);
   const usageIdsSupported = typeof config?.raw?.['usage-correlation-id-mode'] === 'string';
   const savedPprof = config?.pprof?.enable;
   if (activePageId !== 'global-observability') return null;

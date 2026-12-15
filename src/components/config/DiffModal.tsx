@@ -1,4 +1,4 @@
-import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
+import { storageDefaultsFor, type StorageDefaults } from '@/features/config/observabilityDefaults';
 import { useShallow } from 'zustand/react/shallow';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,6 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { IconEye, IconEyeOff } from '@/components/ui/icons';
 import { needsRequestLogConfirmation } from '@/features/config/document/requestLogConfirmation';
-import { supportsLogManagementV2 } from '@/services/api/configLogging';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { configDiffPrivacy } from './configDiffPrivacy';
 import styles from './DiffModal.module.scss';
@@ -17,6 +16,7 @@ type DiffModalProps = {
   open: boolean;
   original: string;
   modified: string;
+  storagePolicy?: StorageDefaults;
   onConfirm?: () => void;
   onCancel: () => void;
   loading?: boolean;
@@ -211,6 +211,7 @@ export function DiffModal({
   open,
   original,
   modified,
+  storagePolicy,
   onConfirm,
   onCancel,
   loading = false,
@@ -220,8 +221,9 @@ export function DiffModal({
   const bodyId = useId();
   const [revealedFor, setRevealedFor] = useState<symbol>();
   const [confirmedFor, setConfirmedFor] = useState<symbol>();
-  const storageDefaults = useConfigStore(useShallow((s) => storageDefaultsFor(s.config?.raw)));
-  const logV2 = useConfigStore((state) => supportsLogManagementV2(state.config?.raw));
+  const storageDefaults = useConfigStore(
+    useShallow((s) => storagePolicy ?? storageDefaultsFor(s.config?.raw))
+  );
   const diff = useMemo(() => {
     if (!open) return null;
     const result = computeUnifiedDiff(original, modified);
@@ -244,8 +246,15 @@ export function DiffModal({
   const revealed = diff !== null && revealedFor === diff.id;
   const canSave = Boolean(onConfirm && diff?.hunks.length);
   const confirmRequestLogs = useMemo(
-    () => canSave && needsRequestLogConfirmation(original, modified, logV2, storageDefaults),
-    [canSave, original, modified, logV2, storageDefaults]
+    () =>
+      canSave &&
+      needsRequestLogConfirmation(
+        original,
+        modified,
+        storageDefaults.logManagementV2Supported,
+        storageDefaults
+      ),
+    [canSave, original, modified, storageDefaults]
   );
   const confirmed = diff !== null && confirmedFor === diff.id;
 

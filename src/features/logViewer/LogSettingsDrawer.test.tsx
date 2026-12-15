@@ -527,22 +527,82 @@ it('uses the legacy guarded write and verifies the actual edited values after no
   expect(field(live).checked).toBe(true);
 });
 
-it('uses server defaults for omitted fields and keeps an edited draft during a config refresh', async () => {
+it('retains an explicit day limit when the server refreshes its size-only policy', async () => {
   const server = () => ({
     ...raw,
-    'request-error-log':true,
-    'observability-defaults':{ 'request-error-log':false,'request-log-retention':{ days:3, 'max-total-size-mb':1024 }, 'logs-max-total-size-mb':2048,'logs-retention-days':7 },
+    'request-error-log': true,
+    'observability-defaults': {
+      'request-error-log': false,
+      'request-log-retention': { days: 0, 'max-total-size-mb': 1024 },
+      'logs-max-total-size-mb': 2048,
+      'logs-retention-days': 0,
+    },
   });
-  useConfigStore.setState({config: {raw:server()}});
-  yaml='port: 8317\n';
-  mount(undefined,'files');
+  useConfigStore.setState({ config: { raw: server() } });
+  yaml = 'port: 8317\n';
+  mount(undefined, 'files');
   await screen.findByLabelText(policy);
   expect(field(policy).textContent).toBe('Off');
   const days = field('Request file retention (days)');
-  expect(days.value).toBe('3');
+  expect(days.value).toBe('0');
   expect(button('Save').disabled).toBe(true);
-  fireEvent.change(days, { target: { value: '0' } });
-  act(() => useConfigStore.setState({config: {raw:server()}}));
-  expect(field('Request file retention (days)').value).toBe('0');
+  fireEvent.change(days, { target: { value: '3' } });
+  act(() => useConfigStore.setState({ config: { raw: server() } }));
+  expect(field('Request file retention (days)').value).toBe('3');
   expect(button('Save').disabled).toBe(false);
+});
+
+const customDays = {
+  ...raw,
+  'observability-defaults': {
+    'request-error-log': false,
+    'logs-retention-days': 7,
+    'request-log-retention': { days: 3 },
+  },
+};
+
+it.each([true, false])('loads YAML once when /config is late, edited = %s', async (edited) => {
+  useConfigStore.setState({ config: null });
+  yaml = 'port: 8317\n';
+  const { onSaved } = mount(undefined, 'files');
+  const label = i18n.t('config_management.visual.sections.system.logs_retention_days');
+  await screen.findByLabelText(label);
+  if (edited) fireEvent.change(field(label), { target: { value: '42' } });
+  await act(async () => useConfigStore.setState({ config: { raw: customDays } }));
+  expect(apiClient.requestRawAtConnection).toHaveBeenCalledOnce();
+  expect(field(policy).textContent).toBe('Off');
+  expect(field('Request file retention (days)').value).toBe('3');
+  expect(field(label).value).toBe(edited ? '42' : '7');
+  expect(button('Save').disabled).toBe(!edited);
+  if (!edited) fireEvent.change(field(label), { target: { value: '0' } });
+  click('Save');
+  click('Confirm Save');
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+  expect(parse(yaml)).toEqual({ port: 8317, 'logs-retention-days': edited ? 42 : 0 });
+});
+
+it('keeps the last null limit during cache invalidation and requires consent', async () => {
+  useConfigStore.setState({ config: { raw: customDays } });
+  yaml = [
+    'request-log: true',
+    'logs-retention-days: null # inherit',
+    'request-log-retention: { days: 0 }',
+    'usageStatisticsPersistenceEnabled: true # inactive',
+    '',
+  ].join('\n');
+  const originalYaml = yaml;
+  const { onSaved } = mount();
+  const label = i18n.t('config_management.visual.sections.system.logs_retention_days');
+  await screen.findByLabelText(label);
+  expect(field(label).value).toBe('7');
+  fireEvent.change(field(label), { target: { value: '0' } });
+  act(() => useConfigStore.setState({ config: null }));
+  expect(field(label).placeholder).toBe('7');
+  expect(field('Request file retention (days)').value).toBe('0');
+  click('Save');
+  expect(button('Confirm Save').disabled).toBe(true);
+  fireEvent.click(field('Save all requests without retention limits'));
+  click('Confirm Save');
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+  expect(yaml).toBe(originalYaml.replace('null # inherit', '0 # inherit'));
 });

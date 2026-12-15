@@ -82,7 +82,7 @@ export function LoggingSettings({
   disabled,
   onChange,
   validationErrors,
-  logManagementV2Supported: supported,
+  logManagementV2Supported,
   commercialActive,
   storageActive,
   drawer,
@@ -100,8 +100,11 @@ export function LoggingSettings({
     errors: t(workspace + 'errors_only'),
     all: t(workspace + 'all_requests'),
   };
+  const defaults = baselineValues.storageDefaults ?? storageDefaultsFor(config?.raw);
+  const supported = config?.raw
+    ? logManagementV2Supported
+    : baselineValues.storageDefaults?.logManagementV2Supported ?? logManagementV2Supported;
   const selected = filePolicy(values.requestLog, values.requestErrorLog, supported);
-  const defaults = storageDefaultsFor(config?.raw);
   const rawAll = config?.raw?.['request-log'];
   const rawErrors = config?.raw?.['request-error-log'];
   const current =

@@ -7,11 +7,12 @@ import { parseBooleanValue } from './yaml';
 function requestLogPolicy(source: string, supported: boolean, defaults: StorageDefaults) {
   try {
     const { doc } = parseConfigHead(source);
-    const enabled = (key: string) => {
+    const enabled = (key: string, fallback = false) => {
       const node = logPolicyNode(doc, key);
+      if (node === undefined || (isScalar(node) && node.value === null)) return fallback;
       return isScalar(node) && parseBooleanValue(node.value);
     };
-    if (!enabled('request-log')) return null;
+    if (!enabled('request-log', defaults.requestLog)) return null;
     // Only canonical keys activate directory cleanup. The error file count is independent.
     const limits: [string, number][] = [
       ['logs-max-total-size-mb', defaults.logsMaxTotalSizeMb],
@@ -25,7 +26,11 @@ function requestLogPolicy(source: string, supported: boolean, defaults: StorageD
     if (
       limits.some(([path, fallback]) => {
         const value = readLogInteger(doc, path);
-        return (value === undefined ? fallback : (value ?? 0)) > 0;
+        if (value === undefined) return fallback > 0;
+        if (value !== null) return value > 0;
+        // An explicit YAML null inherits the limit. Invalid scalars are not a cap.
+        const node = logPolicyNode(doc, path);
+        return isScalar(node) && node.value === null && fallback > 0;
       })
     )
       return null;

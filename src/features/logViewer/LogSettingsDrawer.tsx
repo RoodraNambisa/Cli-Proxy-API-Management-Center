@@ -18,7 +18,7 @@ import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { apiKeysApi } from '@/services/api/apiKeys';
 import { apiClient } from '@/services/api/client';
 import { configFileApi } from '@/services/api/configFile';
-import { readLogManagementConfig, supportsLogManagementV2 } from '@/services/api/configLogging';
+import { readLogManagementConfig } from '@/services/api/configLogging';
 import { ConfigWriteVersion, isConfigConflict } from '@/services/api/configVersion';
 import type { LogStatus } from '@/services/api/logs';
 import { useConfigStore, useNotificationStore } from '@/stores';
@@ -67,7 +67,6 @@ export default function LogSettingsDrawer({ tab, status, onSaved, onClose }: Pro
   const config = useConfigStore((state) => state.config);
   const notify = useNotificationStore((state) => state.showNotification);
   const readOnly = useStartupStatusStore((state) => startupMutationsBlocked(state.snapshot));
-  const supported = supportsLogManagementV2(config?.raw);
   const [connection] = useState(() => apiClient.captureConnection());
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [revision, setRevision] = useState(0);
@@ -91,6 +90,7 @@ export default function LogSettingsDrawer({ tab, status, onSaved, onClose }: Pro
     setVisualValues,
     applyVisualChangesToYaml,
   } = useVisualConfig();
+  const supported = storageDefaults.logManagementV2Supported;
   // The visual writer excludes unsupported fields. Keep their pending edits protected here.
   const hiddenPolicyDraft =
     !!snapshot &&
@@ -342,6 +342,7 @@ export default function LogSettingsDrawer({ tab, status, onSaved, onClose }: Pro
           open
           original={snapshot.yaml}
           modified={review.yaml}
+          storagePolicy={storageDefaults}
           loading={busy}
           onConfirm={() => void save()}
           onCancel={() => setReview(undefined)}

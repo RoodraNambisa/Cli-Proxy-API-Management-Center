@@ -600,7 +600,6 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   usageStatisticsMemoryMaxDetails: String(usageMemoryMaxDetails.defaultValue),
   usageStatisticsMemoryRetentionDays: String(usageMemoryRetentionDays.defaultValue),
   usageCorrelationIdMode: 'masked',
-  usageStatisticsPersistIntervalSeconds: '',
   pprofEnable: false,
   pprofAddr: '',
   proxyUrl: '',

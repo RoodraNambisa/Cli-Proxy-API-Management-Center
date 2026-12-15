@@ -1100,6 +1100,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
 
       <DiffModal
         open={diffModalOpen && !serverIdMismatch}
+        storagePolicy={storageDefaults}
         original={serverYaml}
         modified={mergedYaml}
         onConfirm={versionConflict || !connected ? undefined : handleConfirmSave}
