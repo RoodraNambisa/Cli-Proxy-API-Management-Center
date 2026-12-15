@@ -14,6 +14,7 @@ import type { AuthFileItem } from '@/types';
 import type { CredentialQuotaSource, TrafficSnapshot } from '@/features/traffic/types';
 import type { ResolvedTheme } from '../constants';
 import { describeCredentials } from '../credentialPresentation';
+import { credentialHints, credentialLabel, readableName } from './credentialLabels';
 import type { CodexRenewalActions } from './CodexRenewal';
 import renewalStyles from './CodexRenewal.module.scss';
 import styles from '@/pages/AuthFilesPage.module.scss';
@@ -91,10 +92,29 @@ export function CredentialList({
   const panel = useRef<HTMLDivElement>(null);
   const checkAll = useRef<HTMLInputElement>(null);
   const selectableNames = useMemo(() => new Set(selectable.map((item) => item.name)), [selectable]);
-  const rows = useMemo(
-    () => describeCredentials(files, theme, t, quotaAsOf),
-    [files, theme, t, quotaAsOf]
-  );
+  const rows = useMemo(() => {
+    const entries = describeCredentials(files, theme, t, quotaAsOf).map((row) => {
+      const label = credentialLabel(row.file, row.providerLabel, row.authIndex);
+      const shortName = label === row.label ? row.shortName : label;
+      return { ...row, label, shortName };
+    });
+    const hints = credentialHints(
+      entries.map(({ file, shortName, label, ref, identity }) => {
+        const parent = readableName(ref?.parent_name, identity);
+        return {
+          label: grid ? shortName : label,
+          id: identity,
+          description:
+            parent && parent !== label ? parent : file.routing_alias || file.api_key_mask,
+        };
+      })
+    );
+    return entries.map((row, i) => ({
+      ...row,
+      identifier: hints[i],
+      name: hints[i] ? row.label + ' · ' + hints[i] : row.label,
+    }));
+  }, [files, theme, t, quotaAsOf, grid]);
   const selectedCount = selectable.filter((item) => selected.has(item.name)).length;
   const all = selectable.length > 0 && selectedCount === selectable.length;
   useLayoutEffect(() => {
@@ -360,18 +380,14 @@ export function CredentialList({
                         {providerLabel.slice(0, 1)}
                       </span>
                     )}
-                    <span className={styles.rowText} title={name}>
+                    <span
+                      className={styles.rowText}
+                      title={[name, authIndex].filter(Boolean).join(' · ')}
+                    >
                       {label}
                     </span>
-                    {identifier ? (
+                    {identifier && (
                       <span className={summaryStyles.identifier}>{identifier}</span>
-                    ) : (
-                      ref &&
-                      authIndex && (
-                        <span className={styles.rowId} title={authIndex}>
-                          {authIndex}
-                        </span>
-                      )
                     )}
                   </span>
                   <span className={styles.rowSource} title={providerLabel + ' · ' + source}>

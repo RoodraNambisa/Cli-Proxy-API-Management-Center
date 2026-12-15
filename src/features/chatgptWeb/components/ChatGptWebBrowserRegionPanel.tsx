@@ -260,6 +260,7 @@ export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPa
       setPreview(null);
       setPollStopped(false);
       if (!active || !expanded || !authIndex || unsupported) return;
+      if (loadedConnection.current !== connection) return;
       const abort = newRequest();
       const pending = requests.current;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -376,8 +377,11 @@ export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPa
                   connection={connection.api}
                   provider="chatgpt-web"
                   value={authIndex}
-                  onChange={setAuthIndex}
-                  disabled={readOnly}
+                  onChange={(index) => {
+                    setAuthIndex(index);
+                    setPreview(null);
+                  }}
+                  disabled={readOnly || refreshing}
                   active={active && expanded && !!baseline && !unsupported}
                 />
                 <div className={styles.actions}>

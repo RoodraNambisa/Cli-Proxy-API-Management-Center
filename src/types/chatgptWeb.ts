@@ -290,6 +290,7 @@ export interface ChatGptWebAccountInfoDiagnosticRecord {
   first_seen: string;
   last_seen: string;
   last_auth_index?: string;
+  last_auth_name?: string;
   last_attempt?: number;
 }
 
@@ -311,6 +312,7 @@ export interface ChatGptWebAccountInfoRawQuotaParsed {
 
 export interface ChatGptWebAccountInfoRawQuotaRecord {
   auth_index: string;
+  auth_name?: string;
   captured_at: string;
   attempt?: number;
   http_status?: number;

@@ -67,6 +67,43 @@ describe('binding region status', () => {
     expect(within(dialog).getByText('region_status.actual_request_hint')).toBeTruthy();
     expect(mock.post).not.toHaveBeenCalled();
   });
+  it('labels duplicate bindings by short hints and posts only the exact selected auth ID', async () => {
+    const indexes = ['aa00112233445566', 'bb00112233445566'];
+    const bindings = indexes.map((auth_index, i) => ({
+      ...row('runtime-' + i),
+      auth_index,
+      name: 'Work',
+    }));
+    mock.page.mockResolvedValue({ bindings });
+    render(<ProxyBindingsPanel revision={0} onRebound={() => {}} />);
+    const second = await screen.findByRole('checkbox', { name: 'Work · bb00…5566' });
+    const table = screen.getByRole('table');
+    for (const index of indexes) expect(table.textContent).not.toContain(index);
+    expect(table.textContent).not.toContain('runtime-');
+    expect(within(table).getByTitle(indexes[1]).textContent).toContain('Work');
+    fireEvent.click(second);
+    const first = screen.getByRole('checkbox', { name: 'Work · aa00…5566' }) as HTMLInputElement;
+    expect(first.checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'proxy_pools.rebind_selected' }));
+    await waitFor(() =>
+      expect(mock.post).toHaveBeenCalledExactlyOnceWith(expect.anything(), '/proxy-bindings/rebind', {
+        auth_ids: ['runtime-1'],
+      })
+    );
+  });
+  it('keeps the full index in details and passes legacy searches through unchanged', async () => {
+    const index = '0000111122223333';
+    mock.page.mockResolvedValue({
+      bindings: [{ ...row('account.json'), auth_index: index, name: '' }],
+    });
+    render(<ProxyBindingsPanel revision={0} onRebound={() => {}} />);
+    fireEvent.change(screen.getByLabelText('region_status.search'), { target: { value: index } });
+    await screen.findByText('account.json');
+    expect(mock.page).toHaveBeenLastCalledWith(expect.anything(), 1, index, expect.any(AbortSignal));
+    expect(screen.getByRole('table').textContent).not.toContain(index);
+    fireEvent.click(screen.getByRole('button', { name: 'region_status.details' }));
+    expect(within(screen.getByRole('dialog')).getByText(index)).toBeTruthy();
+  });
   it('limits selection to the current page and discards old connection results', async () => {
     const view = render(<ProxyBindingsPanel revision={0} onRebound={() => {}} />);
     await screen.findByText('a.json');

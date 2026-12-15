@@ -17,6 +17,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { IconRefreshCw, IconTrash2 } from '@/components/ui/icons';
 import { apiClient, chatGptWebApi } from '@/services/api';
+import { shortCredentialId } from '@/features/authFiles/components/credentialLabels';
 import { useNotificationStore } from '@/stores';
 import type {
   ChatGptWebAccountInfoConfig,
@@ -357,7 +358,9 @@ function DiagnosticRecord({ record }: { record: ChatGptWebAccountInfoDiagnosticR
         {fields.map(([key, value]) => (
           <div key={key} data-field={key}>
             <dt>{t(`chatgpt_web.account_info.diagnostics.fields.${key}`)}</dt>
-            <dd>{value}</dd>
+            <dd title={key === 'last_auth_index' ? String(value) : undefined}>
+              {key === 'last_auth_index' ? record.last_auth_name || shortCredentialId(String(value)) : value}
+            </dd>
           </div>
         ))}
       </dl>
@@ -383,8 +386,10 @@ function RawQuotaRecord({ record }: { record: ChatGptWebAccountInfoRawQuotaRecor
     <article className={styles.diagnosticRecord}>
       <header>
         <div>
-          <strong>{record.auth_index}</strong>
-          <span>{formatDateTime(record.captured_at)}</span>
+          <strong>{formatDateTime(record.captured_at)}</strong>
+          <span title={record.auth_index}>
+            {t('usage_stats.credential_name')} {record.auth_name || shortCredentialId(record.auth_index)}
+          </span>
         </div>
         <span className={styles.diagnosticCount}>
           {record.http_status ?? t('chatgpt_web.account_info.raw_quota.unknown_status')}

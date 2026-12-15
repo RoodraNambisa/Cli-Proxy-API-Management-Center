@@ -3,6 +3,7 @@ import { CodexImageGenerationSummary } from '@/components/providers/CodexImageGe
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { CredentialCaptureLink } from '@/features/authFiles/components/CredentialCaptureLink';
+import { credentialLabel, readableName } from '@/features/authFiles/components/credentialLabels';
 import { AuthFileProxyStatus } from '@/features/authFiles/components/AuthFileProxyStatus';
 import { AuthFileErrorHistory } from '@/features/authFiles/components/AuthFileErrorHistory';
 import { AuthFileResponseModelStatus } from '@/features/authFiles/components/AuthFileResponseModelStatus';
@@ -72,7 +73,8 @@ export function ProviderCredentialCard({
   const ref = file.config_ref!;
   const authIndex = normalizeAuthIndex(file.auth_index ?? file.authIndex);
   const typeLabel = t(`api_credentials.kinds.${ref.kind}`);
-  const name = file.display_name || ref.parent_name || typeLabel;
+  const name = credentialLabel(file, typeLabel, authIndex);
+  const parentName = readableName(ref.parent_name, authIndex);
   const provider = ref.kind === 'interactions' ? 'gemini' : ref.kind;
   const icon = getAuthFileIcon(provider, resolvedTheme);
   const color = getTypeColor(provider, resolvedTheme);
@@ -115,12 +117,15 @@ export function ProviderCredentialCard({
               </span>
               <CredentialCaptureLink authIndex={authIndex} />
             </div>
-            <span className={styles.fileName} title={name}>
+            <span
+              className={styles.fileName}
+              title={[name, authIndex].filter(Boolean).join(' · ')}
+            >
               {name}
             </span>
-            {ref.parent_name && ref.parent_name !== name && (
+            {parentName && parentName !== name && (
               <div className={styles.noteText}>
-                {t('api_credentials.parent')}: {ref.parent_name}
+                {t('api_credentials.parent')}: {parentName}
               </div>
             )}
           </div>
@@ -134,14 +139,6 @@ export function ProviderCredentialCard({
           />
         )}
         <dl className={cardStyles.connection}>
-          {authIndex && (
-            <>
-              <dt>ID</dt>
-              <dd>
-                <code>{authIndex}</code>
-              </dd>
-            </>
-          )}
           <dt>API Key</dt>
           <dd>
             <code>{file.api_key_mask || t('api_credentials.no_key')}</code>

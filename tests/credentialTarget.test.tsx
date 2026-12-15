@@ -34,6 +34,12 @@ describe('fixed credential test keys', () => {
     const save = vi.spyOn(authFilesApi, 'patchFields').mockResolvedValue({ status: 'ok' });
     const copy = vi.spyOn(clipboard, 'copyToClipboard').mockResolvedValue(true);
     show();
+    const details = screen.getByText('credential_target.id').closest('details')!;
+    expect(details.open).toBe(false);
+    fireEvent.click(screen.getByText('credential_target.id'));
+    expect(details.open).toBe(true);
+    expect((screen.getByDisplayValue(file.auth_index) as HTMLInputElement).readOnly).toBe(true);
+    fireEvent.click(screen.getByText('credential_target.id'));
     const copyButton = screen.getByRole('button', { name: 'credential_target.copy' });
     expect((copyButton as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('checkbox', { name: 'credential_target.allow' })).toBeNull();

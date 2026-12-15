@@ -8,7 +8,7 @@ import { ProviderCredentialCard } from './ProviderCredentialCard';
 
 const file: AuthFileItem = {
   name: 'codex:runtime:sample',
-  auth_index: 'abc123',
+  auth_index: '0123456789abc123',
   display_name: 'East channel',
   config_ref: { kind: 'codex', id: 'card-id', revision: '1' },
   disabled: true,
@@ -81,7 +81,9 @@ describe('API credential card', () => {
     expect(screen.getByText('12 次 / 1 分钟')).toBeTruthy();
     expect(screen.getByText('指定凭证规则')).toBeTruthy();
     expect(screen.getByText('凭证权重')).toBeTruthy();
-    expect(screen.getByText('abc123')).toBeTruthy();
+    expect(screen.getByText('East channel').title).toContain(file.auth_index);
+    expect(view.container.textContent).not.toContain(file.auth_index);
+    expect(screen.getByText('••••1234')).toBeTruthy();
     expect(view.container.textContent).not.toContain('private-password');
     expect(check).not.toHaveBeenCalled();
     expect(errors).not.toHaveBeenCalled();

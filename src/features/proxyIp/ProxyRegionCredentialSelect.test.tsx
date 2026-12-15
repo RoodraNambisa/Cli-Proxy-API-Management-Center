@@ -64,6 +64,55 @@ describe('region credential selection', () => {
     expect(signal.aborted).toBe(true);
     expect(screen.queryByRole('option', { name: 'stale' })).toBeNull();
   });
+  it('uses a readable option for every credential without matching on names or short tails', async () => {
+    const changed = vi.fn();
+    const indexes = ['0000abba11223344', '0000bbbb11223344', '0000cccc11223344'];
+    const credentials = indexes.map((auth_index, i) => ({
+      name: i === 2 ? auth_index : 'Team',
+      auth_id: 'internal-' + i,
+      auth_index,
+      provider: 'codex',
+      pool: 'east',
+      entry: 'Toronto',
+    }));
+    lookup.mockResolvedValue({ ...result(), credentials });
+    const view = render(
+      <ProxyRegionCredentialSelect connection={connection} value="" onChange={changed} />
+    );
+    const first = await screen.findByRole('option', { name: /Team.*Toronto.*#1/ });
+    const second = screen.getByRole('option', { name: /Team.*Toronto.*#2/ });
+    const selector = screen.getByLabelText('region_status.credential') as HTMLSelectElement;
+    for (const id of indexes) expect(selector.textContent).not.toContain(id);
+    expect(first.title).toBe(indexes[0]);
+    expect(second.title).toBe(indexes[1]);
+    fireEvent.change(selector, { target: { value: indexes[1] } });
+    expect(changed).toHaveBeenCalledExactlyOnceWith(indexes[1]);
+    view.rerender(
+      <ProxyRegionCredentialSelect
+        connection={connection}
+        value="abcde123456789ab"
+        onChange={changed}
+      />
+    );
+    expect(selector.value).toBe('abcde123456789ab');
+    expect(selector.title).toBe('abcde123456789ab');
+    expect(selector.textContent).not.toContain('abcde123456789ab');
+    expect(lookup).toHaveBeenCalledOnce();
+  });
+  it('uses distinct pool entries before adding technical hints', async () => {
+    const credentials = ['East', 'West'].map((entry, i) => ({
+      ...result().credentials[0],
+      name: 'Team',
+      auth_id: 'codex:apikey:00112233445' + i,
+      auth_index: '000011112222333' + i,
+      pool: 'Canada',
+      entry,
+    }));
+    lookup.mockResolvedValue({ ...result(), credentials });
+    render(<ProxyRegionCredentialSelect connection={connection} value="" onChange={vi.fn()} />);
+    await screen.findByRole('option', { name: 'Team · Canada / East' });
+    expect(screen.getByRole('option', { name: 'Team · Canada / West' })).toBeTruthy();
+  });
   it('resets filters in one commit and never carries results across equivalent connection snapshots', async () => {
     const commit = vi.fn();
     const changed = vi.fn();

@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/icons';
 import { ChannelAccountDetails } from './ChannelAccountDetails';
 import { CredentialCaptureLink } from './CredentialCaptureLink';
+import { credentialLabel, shortCredentialId } from './credentialLabels';
 import { ProviderStatusBar } from '@/components/providers/ProviderStatusBar';
 import type { XaiAuthFileField } from '@/services/api';
 import type { AuthFileItem, CodexAuthMode } from '@/types';
@@ -198,6 +199,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
 
   const rawAuthIndex = file['auth_index'] ?? file.authIndex;
   const authIndexKey = normalizeAuthIndex(rawAuthIndex);
+  const name = credentialLabel(file, typeLabel, authIndexKey);
   const statusData = authIndexKey ? statusBarCache.get(authIndexKey) : undefined;
   const modified = formatModified(file);
   const usageSummary = authIndexKey ? usageSummaryCache.get(authIndexKey) : undefined;
@@ -530,8 +532,11 @@ export function AuthFileCard(props: AuthFileCardProps) {
                 </span>
                 <CredentialCaptureLink authIndex={authIndexKey} />
               </div>
-              <span className={styles.fileName} title={file.name}>
-                {file.name}
+              <span
+                className={styles.fileName}
+                title={[name, authIndexKey].filter(Boolean).join(' · ')}
+              >
+                {name}
               </span>
               {!compact &&
                 (providerKey === 'devin' ||
@@ -564,10 +569,9 @@ export function AuthFileCard(props: AuthFileCardProps) {
               onClick={() => onTargetCredential(file)}
               disabled={disableControls}
               title={t('credential_target.title')}
-              aria-label={`${t('credential_target.title')}: ${file.name}`}
+              aria-label={`${t('credential_target.title')}: ${name}`}
             >
-              <span>ID</span>
-              <code>{authIndexKey}</code>
+              <span>{t('credential_target.title')}</span>
               {file.routing_alias && <strong>{String(file.routing_alias)}</strong>}
             </button>
           )}
@@ -791,7 +795,11 @@ export function AuthFileCard(props: AuthFileCardProps) {
                   </div>
                   <div>
                     <span>{t('auth_files.chatgpt_web_source_auth')}</span>
-                    <strong>{sourceAuthId || '-'}</strong>
+                    <strong title={sourceAuthId || undefined}>
+                      {/\.json$/i.test(sourceAuthId)
+                        ? sourceAuthId
+                        : shortCredentialId(sourceAuthId) || '-'}
+                    </strong>
                   </div>
                   <div>
                     <span>{t('auth_files.chatgpt_web_lifecycle_updated')}</span>
