@@ -19,7 +19,7 @@ export function MoveDialog({
 }: Close & {
   disabled: boolean;
   rows: Credential[];
-  expandedIndexes?: ReadonlySet<string>;
+  expandedIndexes?: ReadonlyMap<string, string>;
   view: Preview;
   apply: (edit: Edit) => void;
 }) {

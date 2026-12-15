@@ -130,7 +130,7 @@ time,
 .reasonFilters button,
 .targets button,
 .policies button,
-.bindingList button {
+.bindingChoice {
   border: 0;
   background: none;
   font: inherit;
@@ -323,6 +323,16 @@ time,
 }
 .extra {
   gap: 8px 12px;
+}
+.boundSession {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  padding-inline-start: 10px;
 }
 .key {
   width: min(100%, 280px);
@@ -787,7 +797,6 @@ time,
   }
 }
 .policies,
-.bindingList,
 .changeList {
   display: flex;
   flex-direction: column;
@@ -797,7 +806,7 @@ time,
   gap: 8px;
 }
 .policies button,
-.bindingList button,
+.bindingChoice,
 .changeList > div {
   display: flex;
   align-items: center;
@@ -816,13 +825,18 @@ time,
     flex-shrink: 0;
   }
 }
-.bindingList button:hover {
-  background: var(--bg-secondary);
+.bindingChoice {
+  width: 100%;
+  &:enabled:hover {
+    background: var(--bg-secondary);
+  }
+  &:focus-visible {
+    outline-offset: -2px;
+  }
 }
-.bindingList button > span:nth-child(2) {
-  text-align: right;
-  font-size: 12px;
-  color: var(--text-secondary);
+.dialog .bindingChoice:disabled {
+  opacity: 1;
+  background: var(--bg-secondary);
 }
 .policies button {
   padding: 12px;
@@ -835,8 +849,7 @@ time,
     border-color: var(--primary-color);
   }
 }
-.changeList,
-.bindingList {
+.changeList {
   max-height: min(47vh, 500px);
   overflow-y: auto;
   overscroll-behavior: contain;

@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { readableName, shortCredentialId } from '@/features/authFiles/components/credentialLabels';
 import { queryForSetting } from '@/features/config/searchNavigation';
 import { prioritySection, tierSection } from '@/features/config/findSettings';
 import type { Credential, RoutingLayer, Preview, Source, Strategy } from './types';
@@ -10,19 +11,25 @@ export function policyPath(priority?: number, field?: 'tier' | 'priority') {
     queryForSetting({ pageId: 'global-network', targetId, priority: priority?.toString(), field })
   );
 }
-export function credentialSuffix(row: Credential, expanded?: ReadonlySet<string>) {
-  if (row.kind !== 'api' || !/^[a-f0-9]{8,64}$/i.test(row.auth_index)) return '';
-  const suffix = row.auth_index.slice(-8);
-  return expanded?.has(suffix) ? row.auth_index : suffix;
+export function credentialTitle(row: Credential) {
+  return (
+    readableName(row.name, row.auth_index) || row.provider || shortCredentialId(row.auth_index)
+  );
 }
 
-export function credentialName(row: Credential, expanded?: ReadonlySet<string>) {
+export function credentialSuffix(row: Credential, expanded?: ReadonlyMap<string, string>) {
+  if (row.kind !== 'api' && readableName(row.name, row.auth_index)) return '';
+  return expanded?.get(row.auth_index) || row.auth_index.slice(-8);
+}
+
+export function credentialName(row: Credential, expanded?: ReadonlyMap<string, string>) {
   const suffix = credentialSuffix(row, expanded);
-  return suffix ? row.name + ' · ' + suffix : row.name;
+  const title = credentialTitle(row);
+  return suffix ? title + ' · ' + suffix : title;
 }
 
 export function clientName(key: Preview['keys'][number], index: number) {
-  return (key.name || 'Key ' + (index + 1)) + ' · ' + key.id.slice(0, 8);
+  return (readableName(key.name, key.id) || 'Key ' + (index + 1)) + ' · ' + key.id.slice(0, 8);
 }
 
 export function routeHold(view: Preview) {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { credentialHints } from '@/features/authFiles/components/credentialLabels';
 import { routingError, type BoardApi } from './api';
 import { credentialSuffix } from './labels';
 import type { Draft, PageFilter, Preview, Query } from './types';
@@ -8,7 +9,7 @@ type Snapshot = { view: Preview; identity: object };
 type Result = {
   request: Request;
   snapshot?: Snapshot;
-  expanded: ReadonlySet<string>;
+  expanded: ReadonlyMap<string, string>;
   error?: ReturnType<typeof routingError>;
 };
 
@@ -26,9 +27,9 @@ export function useRoutingSnapshot(
   const scope = useMemo(() => ({ query, draft, version }), [query, draft, version]);
   const [result, setResult] = useState<Result>();
   const current = useRef<{ request: Request; snapshot: Snapshot } | null>(null);
-  // Track only visited public channel indexes for this connection. Do not
+  // Track only visited public credential indexes for this connection. Do not
   // retain whole pages, revisions or names when checking suffix collisions.
-  const suffixes = useRef(new Map<string, string>());
+  const suffixes = useRef(new Map<string, string[]>());
   const request = useMemo(() => ({ scope, filter }), [scope, filter]);
   useEffect(() => {
     if (paused) return;
@@ -57,20 +58,27 @@ export function useRoutingSnapshot(
       (snapshot) => {
         if (signal.aborted) return;
         current.current = { request, snapshot };
-        const collisions: string[] = [];
+        const collisions = new Map<string, string[]>();
         for (const row of snapshot.view.page?.items ?? []) {
           const suffix = credentialSuffix(row);
           if (!suffix) continue;
-          const known = suffixes.current.get(suffix);
-          if (!known) suffixes.current.set(suffix, row.auth_index);
-          else if (known !== row.auth_index) collisions.push(suffix);
+          const group = suffixes.current.get(suffix) ?? [];
+          if (group.includes(row.auth_index)) continue;
+          group.push(row.auth_index);
+          suffixes.current.set(suffix, group);
+          if (group.length > 1) collisions.set(suffix, group);
+        }
+        const hints = new Map<string, string>();
+        for (const [label, group] of collisions) {
+          const labels = credentialHints(group.map((id) => ({ id, label })));
+          group.forEach((id, i) => hints.set(id, labels[i]));
         }
         setResult((prev) => ({
           request,
           snapshot,
-          expanded: collisions.length
-            ? new Set([...(prev?.expanded ?? []), ...collisions])
-            : (prev?.expanded ?? new Set<string>()),
+          expanded: hints.size
+            ? new Map([...(prev?.expanded ?? []), ...hints])
+            : (prev?.expanded ?? new Map()),
         }));
       },
       (cause) => {
@@ -79,7 +87,7 @@ export function useRoutingSnapshot(
             request,
             error: routingError(cause),
             snapshot: last?.snapshot,
-            expanded: prev?.expanded ?? new Set<string>(),
+            expanded: prev?.expanded ?? new Map(),
           }));
       }
     );

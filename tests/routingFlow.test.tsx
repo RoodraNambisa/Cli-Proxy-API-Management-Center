@@ -443,6 +443,75 @@ describe('routing snapshots and request scope', () => {
     expect(patch).not.toHaveBeenCalled();
   });
 
+  it('searches bindings across pages, ignores late results and previews the chosen same-name account', async () => {
+    const get = transport.getAtConnection;
+    const item = {
+      auth_index: atlas.auth_index,
+      session_id: 'alpha.session.2a',
+      kind: 'session',
+      provider: 'codex',
+      model: 'demo-alpha',
+      expires_at: '2030-01-01T00:00:00Z',
+    };
+    const other = { ...item, auth_index: ocean.auth_index, session_id: 'beta.session.2a' };
+    const one = { ...atlas, name: 'Team', file: 'alpha.json' };
+    const two = { ...ocean, name: 'Team', file: 'beta.json' };
+    const names = { [item.auth_index]: one, [other.auth_index]: two };
+    const scoped = {
+      page: 1,
+      page_size: 12,
+      items: [item],
+      names: { [item.auth_index]: one },
+      total: 1,
+    };
+    const delayed = deferred<typeof scoped>();
+    get
+      .mockResolvedValueOnce(scoped)
+      .mockReturnValueOnce(delayed.promise)
+      .mockResolvedValueOnce({ ...scoped, total: 14 })
+      .mockResolvedValueOnce({ page: 2, page_size: 12, items: [item, other], names, total: 14 });
+    await openRows();
+    fireEvent.click(screen.getByTitle(atlas.name));
+    click(t('pick_binding'));
+    const picker = within(dialog());
+    await picker.findByText('Account · Team');
+    const input = picker.getByRole('textbox');
+    change(input, 'eXaMpLe');
+    click('Search', dialog());
+    const pending = get.mock.lastCall?.[2];
+    expect(pending.params).toEqual({
+      page: 1,
+      page_size: 12,
+      auth_index: atlas.auth_index,
+      search: 'eXaMpLe',
+    });
+    change(input, '#42');
+    click('Clear account filter', dialog());
+    expect(pending.signal.aborted).toBe(true);
+    await picker.findByText('1 / 2');
+    click(t('next'), dialog());
+    await picker.findByText('Team · beta.json');
+    expect(get.mock.lastCall?.[2].params).toEqual({ page: 2, page_size: 12, search: '#42' });
+    await act(async () => delayed.resolve(scoped));
+    expect(picker.getByText('Team · alpha.json')).toBeTruthy();
+    expect(dialog().innerHTML).not.toMatch(/alpha\.session|beta\.session/);
+    click(/Team · beta\.json.*Session #42/, dialog());
+    await screen.findByTitle(atlas.name);
+    expectDiagnostic({
+      ...query,
+      ...first,
+      binding: other.session_id,
+      provider: item.provider,
+      model: item.model,
+    });
+    expect(button('Team · beta.json · Session #42')).toBeTruthy();
+    expect(router.state.location.search).toBe('?priority=10');
+    expect(document.body.innerHTML).not.toContain(other.session_id);
+    click(t('clear_binding'));
+    expect(screen.queryByText(/Session #42/)).toBeNull();
+    expectDiagnostic({ ...query, ...first, provider: item.provider, model: item.model });
+  });
+
   it('uses the credential binding scope, disables history and recovers from a revoked session', async () => {
     const session = {
       session_id: 'fixture.session.0123456789',
@@ -457,13 +526,16 @@ describe('routing snapshots and request scope', () => {
       page: 1,
       page_size: 12,
       total: 2,
+      names: { [atlas.auth_index]: atlas },
       items: [session, { ...session, session_id: 'fixture.history.9876543210', kind: 'history' }],
     });
     post.mockResolvedValue(overview({ model: session.model, page: page(rows) }));
     mount('?model=demo-alpha&provider=codex&priority=10');
     fireEvent.click(await screen.findByTitle(atlas.name));
     click(t('pick_binding'));
-    const choice = await within(dialog()).findByRole('button', { name: /0123456789/ });
+    const choice = await within(dialog()).findByRole('button', {
+      name: /atlas\.json.*Session #4886718345/,
+    });
     expect(transport.getAtConnection).toHaveBeenCalledWith(
       connection,
       '/routing/session-bindings',
@@ -472,16 +544,22 @@ describe('routing snapshots and request scope', () => {
         signal: expect.any(AbortSignal),
       }
     );
-    expect(button(/9876543210/, dialog()).disabled).toBe(true);
+    expect(button(/History match #654820258320/, dialog()).disabled).toBe(true);
+    expect(dialog().innerHTML).not.toContain('fixture.');
+    expect(dialog().textContent).not.toContain(atlas.auth_index);
+    expect(dialog().textContent).toContain(session.model);
     post.mockRejectedValueOnce({ status: 409, data: { code: 'routing_binding_changed' } });
     fireEvent.click(choice);
     const error = await screen.findByRole('alert');
     expect(error.textContent).toContain(t('errors.binding'));
     expectDiagnostic({ ...query, ...first, model: session.model, binding: session.session_id });
+    expect(button(/atlas\.json.*Session #4886718345/)).toBeTruthy();
+    expect(document.body.innerHTML).not.toContain(session.session_id);
     expect(router.state.location.search).not.toContain(session.session_id);
     click(t('clear_scope'), error);
     await screen.findByTitle(atlas.name);
     expectDiagnostic({ ...query, ...first, model: session.model });
+    expect(screen.queryByText(/Session #4886718345/)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -1144,7 +1222,9 @@ describe('routing consistency across interactions', () => {
     await screen.findByTitle(atlas.name);
     click(t('more'));
     click(t('pick_binding'));
-    fireEvent.click(await within(dialog()).findByRole('button', { name: /1234567890/ }));
+    const choice = await within(dialog()).findByRole('button', { name: /demo-beta/ });
+    expect(dialog().innerHTML).not.toContain('test-1234567890');
+    fireEvent.click(choice);
     await waitFor(() => expect(post.mock.lastCall?.[2].model).toBe('demo-beta'));
     expect(post.mock.calls.slice(1).map(([, , q]) => [q.binding, q.model])).toEqual([
       ['test-1234567890', 'demo-beta'],
@@ -1369,18 +1449,19 @@ describe('atomic live routing review', () => {
     expect(patch).not.toHaveBeenCalled();
   });
 
-  it('explains key admission on both sides and shows only the selected client label and abbreviated session', async () => {
+  it('shows readable session and client labels while comparing with their original IDs', async () => {
     await openRows();
     click('WebSocket');
     await screen.findByTitle(atlas.name);
     click(t('more'));
     click(t('client'));
     fireEvent.click(await screen.findByRole('option', { name: /Studio/ }));
-    const session = 'fixture-hidden-prefix-602afc833d2a';
+    const session = 'fixture-hidden-prefix.session.ffffffffffffffff';
     transport.getAtConnection.mockResolvedValueOnce({
       page: 1,
       page_size: 12,
       total: 1,
+      names: { [atlas.auth_index]: { ...atlas, name: 'West studio' } },
       items: [
         {
           auth_index: atlas.auth_index,
@@ -1393,8 +1474,16 @@ describe('atomic live routing review', () => {
       ],
     });
     click(t('pick_binding'));
-    fireEvent.click(await within(dialog()).findByRole('button', { name: /2afc833d2a/ }));
+    const label = 'West studio · Session #18446744073709551615';
+    fireEvent.click(
+      await within(dialog()).findByRole('button', {
+        name: /West studio.*Session #18446744073709551615/,
+      })
+    );
     await screen.findByTitle(atlas.name);
+    expect(button(label)).toBeTruthy();
+    expect(document.body.innerHTML).not.toContain(session);
+    expect(router.state.location.search).toBe('?priority=10');
     await stageWeight();
     const conditions = { ...fullKey, model: 'demo-beta', bound_index: atlas.auth_index };
     post.mockResolvedValueOnce(comparison(conditions, conditions));
@@ -1412,8 +1501,10 @@ describe('atomic live routing review', () => {
     expect(modal.getAllByText(t('key_hold'))).toHaveLength(2);
     expect(modal.getAllByText(t('notice.key_concurrency'), { exact: false })).toHaveLength(1);
     expect(modal.queryByText(t('none'))).toBeNull();
-    for (const part of ['Studio', 'WebSocket', session.slice(-8), 'demo-beta'])
+    for (const part of ['Studio', 'WebSocket', label, 'demo-beta'])
       expect(dialog().textContent).toContain(part);
+    expect(dialog().textContent).not.toContain(atlas.auth_index);
+    expect(JSON.stringify(post.mock.lastCall?.[2])).not.toMatch(/West studio|18446744073709551615/);
     expect(dialog().innerHTML).not.toContain(client.id);
     expect(dialog().innerHTML).not.toContain(session);
     expect(button(commit(), dialog()).disabled).toBe(false);
@@ -1439,7 +1530,7 @@ describe('atomic live routing review', () => {
     });
     click(t('more'));
     click(t('pick_binding'));
-    fireEvent.click(await within(dialog()).findByRole('button', { name: /2051021712/ }));
+    fireEvent.click(await within(dialog()).findByRole('button', { name: /demo-alpha/ }));
     await screen.findByTitle(atlas.name);
     await stageWeight();
     const blocked = {
@@ -1728,18 +1819,20 @@ describe('routing scope, capacity and channel identity', () => {
       page: page([b], { page: 2, total: 26 }),
     });
     fireEvent.click(screen.getAllByRole('button', { name: t('next') })[0]);
-    const full = (row: Credential) => row.name + ' · ' + row.auth_index;
-    const check = await screen.findByRole('checkbox', { name: t('select', { name: full(b) }) });
-    expect(screen.getByText(b.auth_index, { exact: false })).toBeTruthy();
-    click(t('adjust_name', { name: full(b) }));
-    expect(within(dialog()).getByText(full(b))).toBeTruthy();
+    const distinct = (row: Credential) => row.name + ' · ' + row.auth_index.slice(0, 4) + '…3344';
+    const check = await screen.findByRole('checkbox', { name: t('select', { name: distinct(b) }) });
+    expect(document.body.textContent).not.toContain(b.auth_index);
+    click(t('adjust_name', { name: distinct(b) }));
+    expect(within(dialog()).getByText(distinct(b))).toBeTruthy();
     click(i18n.t('common.cancel'), dialog());
     fireEvent.click(check);
     post.mockResolvedValueOnce({ ...snapshot, page: page([b], { page: 2, total: 26 }) });
     await stageWeight(8, 2);
     await openReview(2);
-    expect(button(t('revert_one', { name: full(a) }), dialog())).toBeTruthy();
-    expect(button(t('revert_one', { name: full(b) }), dialog())).toBeTruthy();
+    expect(button(t('revert_one', { name: distinct(a) }), dialog())).toBeTruthy();
+    expect(button(t('revert_one', { name: distinct(b) }), dialog())).toBeTruthy();
+    expect(dialog().textContent).not.toContain(a.auth_index);
+    expect(dialog().textContent).not.toContain(b.auth_index);
     expect(post.mock.lastCall?.[2].draft).toEqual(
       [a, b].map((row) => ({ ...revision(row), weight: 8 }))
     );

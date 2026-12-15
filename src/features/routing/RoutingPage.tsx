@@ -20,6 +20,7 @@ import { applyEdit, draftHistory, emptyHistory } from './draft';
 import { policyPath } from './labels';
 import { LayerCredentials } from './LayerCredentials';
 import { BindingDialog } from './BindingDialog';
+import { bindingNumber } from './bindings';
 import { MoveDialog } from './MoveDialog';
 import { ReviewDialog } from './ReviewDialog';
 import { StrategyDialog } from './StrategyDialog';
@@ -77,6 +78,11 @@ function Board({ generation }: { generation: number }) {
     !useAuthStore.getState().serverIdMismatch &&
     useAuthStore.getState().connectionStatus === 'connected';
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  // Keep the display name out of the query sent to diagnostics and comparison.
+  const [bindingName, setBindingName] = useState('');
+  const bindingLabel = raw.binding
+    ? [bindingName, bindingNumber(t, raw.binding)].filter(Boolean).join(' · ')
+    : '';
   const [selected, setSelected] = useState<ReadonlyMap<string, Credential>>(new Map());
   const [history, dispatch] = useReducer(draftHistory, emptyHistory);
   const [dragging, drag] = useState<Credential[]>([]);
@@ -375,6 +381,7 @@ function Board({ generation }: { generation: number }) {
       </header>
       <RoutingFilters
         query={raw}
+        bindingLabel={bindingLabel}
         view={view}
         onChange={changeConditions}
         onBind={connected ? () => open({ type: 'bindings', index: '' }) : undefined}
@@ -559,6 +566,7 @@ function Board({ generation }: { generation: number }) {
               api={api}
               close={close}
               query={query}
+              bindingLabel={bindingLabel}
               drop={(key) => {
                 dispatch({ type: 'drop', keys: [key] });
                 setRowErrors(
@@ -583,7 +591,8 @@ function Board({ generation }: { generation: number }) {
               api={api}
               index={dialog.index}
               close={close}
-              onChoose={(b) => {
+              onChoose={(b, name) => {
+                setBindingName(name);
                 changeConditions({
                   provider: b.provider === 'mixed' ? '' : b.provider,
                   model: b.model || raw.model,
