@@ -170,7 +170,11 @@ describe('usage memory configuration', () => {
 });
 
 describe('startup and history storage configuration', () => {
-  test('loads camel aliases and saves canonical kebab keys without legacy duplicates', () => {
+  const initial = useConfigStore.getState();
+  afterEach(() => useConfigStore.setState(initial));
+
+  test('loads camel aliases and saves canonical kebab keys without legacy duplicates on old servers', () => {
+    useConfigStore.setState({ config: normalizeConfigResponse({}) });
     const yaml = [
       'usage-statistics-enabled: true',
       'usageStatisticsPersistenceEnabled: false',
@@ -226,6 +230,7 @@ describe('startup and history storage configuration', () => {
   });
 
   test('keeps legacy persistence enabled by default and rejects negative policies', () => {
+    useConfigStore.setState({ config: normalizeConfigResponse({}) });
     const { result } = renderHook(() => useVisualConfig());
     act(() => {
       result.current.loadVisualValuesFromYaml('usage-statistics-enabled: true\n');

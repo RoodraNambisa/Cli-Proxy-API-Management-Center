@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { parse, parseDocument } from 'yaml';
 import { getNextDirtyFields } from '@/features/config/document/dirty';
+import { defaultStorage, legacyStorage } from '@/features/config/observabilityDefaults';
 import { readVisualDocument } from '@/features/config/document/read';
 import { writeAccess } from '@/features/config/document/writeAccess';
 import { writeObservability } from '@/features/config/document/writeObservability';
@@ -9,10 +10,11 @@ import type { VisualConfigValues } from '@/types/visualConfig';
 
 function edit(
   currentYaml: string,
-  change: (base: VisualConfigValues) => Partial<VisualConfigValues>
+  change: (base: VisualConfigValues) => Partial<VisualConfigValues>,
+  defaults = defaultStorage
 ) {
   const doc = parseDocument(currentYaml, { intAsBigInt: true });
-  const baselineValues = readVisualDocument(currentYaml);
+  const baselineValues = readVisualDocument(currentYaml, defaults);
   const patch = change(baselineValues);
   const values = { ...baselineValues, ...patch };
   const dirtyFields = getNextDirtyFields(new Set(), patch, values, baselineValues);
@@ -113,6 +115,9 @@ test('storage alias migration preserves unedited scalar nodes and clearing remov
     'logsRetentionDays: 3\n# disabled\nusageStatisticsPersistenceEnabled: false # intentional\nlogsMaxTotalSizeMb: 0\n';
   expect(edit(yaml, () => ({ debug: true }))).toBe(yaml + 'debug: true\n');
   expect(edit(yaml, () => ({ logsRetentionDays: '' }))).toBe(
+    '# disabled\nusageStatisticsPersistenceEnabled: false # intentional\nlogsMaxTotalSizeMb: 0\n'
+  );
+  expect(edit(yaml, () => ({ logsRetentionDays: '' }), legacyStorage)).toBe(
     '# disabled\nusage-statistics-persistence-enabled: false # intentional\nlogs-max-total-size-mb: 0\n'
   );
 });
