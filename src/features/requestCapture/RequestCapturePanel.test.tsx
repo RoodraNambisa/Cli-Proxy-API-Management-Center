@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useSearchParams } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import i18n from '@/i18n';
@@ -130,6 +130,15 @@ function directory(): Directory {
   };
 }
 
+type PostArgs = Parameters<typeof apiClient.postAtConnection>;
+type Credential = {
+  name: string;
+  provider: string;
+  priority: number;
+  email?: string;
+  file?: string;
+};
+
 function mockServer(capture: Session = session) {
   const current: Current = {
     allowed: true,
@@ -175,14 +184,32 @@ function mockServer(capture: Session = session) {
   const get = vi
     .spyOn(apiClient, 'getAtConnection')
     .mockImplementation(async (_connection, url, config) => read(url, config?.params?.offset ?? 0));
-  const post = vi
-    .spyOn(apiClient, 'postAtConnection')
-    .mockImplementation(async (_connection, url) => {
-      if (url === root) current.session = { ...capture };
-      else if (url === root + '/session1/stop') current.session = { ...capture, running: false };
-      else throw new Error('Unexpected POST');
-      return { ...current };
-    });
+  const credentials: Record<string, Credential> = {};
+  const lookup = vi.fn(async (...[, , body]: PostArgs) => {
+    const request = body as
+      | { indexes: string[] }
+      | { page: number; page_size: number; search: string };
+    const namesFor = (ids: string[]) =>
+      Object.fromEntries(ids.filter((id) => credentials[id]).map((id) => [id, credentials[id]]));
+    if ('indexes' in request) return { names: namesFor(request.indexes) };
+    const { page, page_size, search } = request;
+    const matches = Object.keys(credentials).filter((id) =>
+      [id, credentials[id].name, credentials[id].email, credentials[id].file].some((part) =>
+        part?.toLowerCase().includes(search.toLowerCase())
+      )
+    );
+    const indexes = matches.slice((page - 1) * page_size, page * page_size);
+    return { names: namesFor(indexes), indexes, total: matches.length };
+  });
+  const post = vi.fn(async (...[, url]: PostArgs): Promise<unknown> => {
+    if (url === root) current.session = { ...capture };
+    else if (url === root + '/session1/stop') current.session = { ...capture, running: false };
+    else throw new Error('Unexpected POST');
+    return { ...current };
+  });
+  vi.spyOn(apiClient, 'postAtConnection').mockImplementation((...args) =>
+    args[1] === '/routing/credential-options' ? lookup(...args) : post(...args)
+  );
   const remove = vi
     .spyOn(apiClient, 'deleteAtConnection')
     .mockImplementation(async (_connection, url) => {
@@ -194,7 +221,7 @@ function mockServer(capture: Session = session) {
       return {};
     });
   const paths = () => get.mock.calls.map((call) => call[1]);
-  return { current, data, results, get, post, remove, paths, read };
+  return { current, data, results, get, post, lookup, credentials, remove, paths, read };
 }
 
 beforeEach(async () => {
@@ -253,6 +280,7 @@ function pendingExport(server: ReturnType<typeof mockServer>) {
 
 test('requires explicit creation and confirmation, maps exact filters, and never persists the owner key', async () => {
   const server = mockServer();
+  server.credentials.abc123 = { name: 'Primary account', provider: 'codex', priority: 1 };
   const search = '?tab=capture&auth_index=abc123&model=model-a&request_id=history-1';
   const oldLocation = window.location.href;
   render(
@@ -264,7 +292,9 @@ test('requires explicit creation and confirmation, maps exact filters, and never
   expect(server.paths()).toEqual([root + '/current']);
   expect(server.post).not.toHaveBeenCalled();
   expect((screen.getByLabelText('Client model') as HTMLInputElement).value).toBe('model-a');
-  expect((screen.getByLabelText('Credential index') as HTMLInputElement).value).toBe('abc123');
+  await waitFor(() => expect(button('Credential').textContent).toContain('Primary account'));
+  expect(server.lookup.mock.calls.map((call) => call[2])).toEqual([{ indexes: ['abc123'] }]);
+  expect(server.lookup.mock.calls[0][0]).toEqual(server.get.mock.calls[0][0]);
   expect(button('Metadata only').getAttribute('aria-pressed')).toBe('true');
   click('Compare requests');
   expect((screen.getByLabelText('Client request Body') as HTMLInputElement).checked).toBe(true);
@@ -273,13 +303,31 @@ test('requires explicit creation and confirmation, maps exact filters, and never
   fireEvent.click(screen.getByLabelText('Client request Headers'));
   choose('Mode', 'Continuous');
   choose('Outcome', 'Retried');
-  edit('API key reference', 'sk-placeholder');
+  edit('API key', 'sk-placeholder');
   expect((button(/Start continuous/) as HTMLButtonElement).disabled).toBe(true);
-  edit('API key reference', keyId);
+  expect(screen.queryByText(/sk-placeholder/)).toBeNull();
+  edit('API key', keyId);
   edit('Request path', '/v1/responses, /v1/messages');
   edit('Upstream model', 'model-b');
   edit('Max in flight', '37');
   click(/Start continuous/);
+  await waitFor(() =>
+    expect(screen.getByText('Current filters').parentElement?.textContent).toContain(
+      'Credential Primary account'
+    )
+  );
+  const scope = screen.getByText('Current filters').parentElement?.textContent;
+  for (const text of [
+    'Client model model-a',
+    'Upstream model model-b',
+    'API key …abcdef',
+    'Request path /v1/responses, /v1/messages',
+    'Retried',
+    'Continuous',
+    'Content 5/8',
+  ])
+    expect(scope).toContain(text);
+  expect(scope).not.toContain(keyId);
   expect(server.post).not.toHaveBeenCalled();
   click(/Confirm capture/);
   await screen.findByRole('button', { name: /demo-model/ });
@@ -986,7 +1034,8 @@ test('retains the original scope and draft when tab navigation removes the deep 
   await screen.findByDisplayValue('seed');
   click('Files tab');
   click('Capture tab');
-  await screen.findByDisplayValue('channel');
+  await screen.findByRole('button', { name: 'Credential' });
+  expect(button('Credential').textContent).toContain('channel');
   expect(screen.getByDisplayValue('seed')).toBeTruthy();
   edit('Client model', 'edited');
   edit('Request path', '/v1/responses');
@@ -994,7 +1043,7 @@ test('retains the original scope and draft when tab navigation removes the deep 
   expect(screen.queryByDisplayValue('edited')).toBeNull();
   click('Capture tab');
   await screen.findByDisplayValue('edited');
-  expect(screen.getByDisplayValue('channel')).toBeTruthy();
+  expect(button('Credential').textContent).toContain('channel');
   expect(screen.getByDisplayValue('/v1/responses')).toBeTruthy();
   expect(screen.getByText(/old-id/)).toBeTruthy();
   await start();
@@ -1007,7 +1056,7 @@ test('retains the original scope and draft when tab navigation removes the deep 
   expect(screen.queryByDisplayValue('edited')).toBeNull();
   click('New link');
   await screen.findByDisplayValue('new-model');
-  expect(screen.queryByDisplayValue('channel')).toBeNull();
+  expect(screen.getByLabelText('Credential').textContent).toBe('All');
   expect(screen.queryByText(/old-id/)).toBeNull();
   edit('Client model', 'other-draft');
   click('Files tab');
@@ -1263,101 +1312,319 @@ test('a policy change revokes read access, while HTTP 200 with failed stream sta
   expect(server.get.mock.lastCall?.[2]?.headers?.[ownerHeader]).toBeUndefined();
 });
 
-test('loads only public IDs from routing metadata and credential list on demand', async () => {
+const preview = {
+  snapshot: 'fixture',
+  priorities: [],
+  as_of: '2026-01-01T00:00:00Z',
+  providers: [],
+  first_priority: null,
+  total: 0,
+  candidates: 0,
+  available: 0,
+  models: ['directory-model'],
+  keys: [
+    { id: keyId, name: 'Client A' },
+    { id: 'b'.repeat(32), name: 'Client B' },
+    { id: 'c'.repeat(32), name: 'Client B' },
+    { id: 'd'.repeat(32) },
+    { id: 'not-a-public-id', name: 'Ignored' },
+  ],
+};
+
+const openFilters = () =>
+  fireEvent.click(screen.getByText('Upstream model, credential, API key and path'));
+
+test('loads public key names and models on demand without listing credentials or keys', async () => {
   const server = mockServer();
   const unpaged = vi.spyOn(authFilesApi, 'list');
-  const files = vi.spyOn(authFilesApi, 'listPaged').mockResolvedValue({
-    files: [{ name: 'Fixture channel', authIndex: 'abc012' }, { name: 'no-index' }],
-  });
+  const paged = vi.spyOn(authFilesApi, 'listPaged');
   render(<RequestCapturePanel active />);
   await screen.findByText('New in-memory capture');
-  expect(files).not.toHaveBeenCalled();
-  server.post.mockResolvedValueOnce({
-    snapshot: 'fixture',
-    priorities: [],
-    as_of: '2026-01-01T00:00:00Z',
-    providers: [],
-    first_priority: null,
-    total: 0,
-    candidates: 0,
-    available: 0,
-    models: ['directory-model'],
-    keys: [
-      { id: keyId, name: 'Client A' },
-      { id: 'not-a-public-id', name: 'Ignored' },
-    ],
-  });
-  click('Load models and IDs');
-  const values = (label: string) => {
-    const input = screen.getByLabelText(label) as HTMLInputElement;
-    return Array.from(input.list?.options ?? [], (option) => option.value);
-  };
-  await waitFor(() => expect(values('API key reference')).toEqual([keyId]));
-  expect(values('Client model')).toContain('directory-model');
-  expect(values('Credential index')).toEqual(['abc012']);
-  expect(files.mock.calls[0][0]).toEqual({ includeConfig: true, page: 1, pageSize: 100 });
-  expect(files.mock.calls[0][1]).toBe(server.post.mock.calls[0][0]);
-  expect(files.mock.calls[0][2]?.aborted).toBe(false);
-  expect(unpaged).not.toHaveBeenCalled();
+  openFilters();
+  expect(server.post).not.toHaveBeenCalled();
+  server.post.mockResolvedValueOnce(preview);
+  click('Load models and API key names');
+  const input = screen.getByLabelText('Client model') as HTMLInputElement;
+  await waitFor(() =>
+    expect(Array.from(input.list?.options ?? [], (option) => option.value)).toContain(
+      'directory-model'
+    )
+  );
+  fireEvent.focus(screen.getByLabelText('API key'));
+  expect(button('Client A')).toBeTruthy();
+  expect(button('…dddddd')).toBeTruthy();
+  expect(screen.queryByText(/Ignored/)).toBeNull();
+  expect(document.body.textContent).not.toContain(keyId);
+  expect(server.post).toHaveBeenCalledTimes(1);
+  expect(server.post.mock.calls[0][0]).toBe(server.get.mock.calls[0][0]);
   expect(server.post.mock.calls[0][1]).toBe('/routing/diagnostics');
   expect(server.post.mock.calls[0][3]?.headers?.[ownerHeader]).toBeUndefined();
+  expect(unpaged).not.toHaveBeenCalled();
+  expect(paged).not.toHaveBeenCalled();
   expect(server.paths()).toEqual([root + '/current']);
 });
 
-test('pages credential choices without fetching the entire list or replacing selected filters', async () => {
+test('disambiguates same-name selections from different pages without extra fetches', async () => {
   const server = mockServer();
-  const unpaged = vi.spyOn(authFilesApi, 'list');
-  const items = Array.from({ length: 125 }, (_, i) => ({
-    auth_index: 'channel-' + i,
-    name: 'Fixture ' + i,
-  }));
-  const get = server.get.getMockImplementation()!;
-  server.get.mockImplementation(async (connection, url, config) => {
-    if (url !== '/auth-files') return get(connection, url, config);
-    const { page, page_size } = config?.params ?? {};
-    const offset = (page - 1) * page_size;
-    return {
-      files: items.slice(offset, offset + page_size),
-      total: items.length,
-      pagination: { enabled: true, page, page_size },
-    };
-  });
-  server.post.mockResolvedValueOnce({
-    models: ['fixture-model'],
-    keys: [{ id: keyId, name: 'Client A' }],
-  });
+  const first = 'a'.repeat(16);
+  const second = 'b'.repeat(16);
+  const account = { name: 'Studio', provider: 'codex', priority: 1 };
+  server.credentials[first] = account;
+  for (let i = 1; i < 20; i++)
+    server.credentials['user-' + i] = { ...account, name: 'Account ' + i };
+  server.credentials[second] = account;
   render(<RequestCapturePanel active />);
   await screen.findByText('New in-memory capture');
-  fireEvent.click(screen.getByText('Upstream model, credential, API key and path'));
-  const input = screen.getByLabelText('Credential index') as HTMLInputElement;
-  click('Load models and IDs');
-  await screen.findByText('Credential index 1 / 2');
-  expect(input.list?.options).toHaveLength(100);
-  expect(input.list?.options[0].value).toBe('channel-0');
-  expect((button('Previous page') as HTMLButtonElement).disabled).toBe(true);
-  edit('Credential index', 'channel-0');
-  click('Next page');
-  await screen.findByText('Credential index 2 / 2');
-  expect(input.list?.options).toHaveLength(25);
-  expect(input.list?.options[24].value).toBe('channel-124');
-  expect(input.value).toBe('channel-0');
-  expect((button('Next page') as HTMLButtonElement).disabled).toBe(true);
-  edit('Credential index', 'channel-0, channel-124');
-  click('Previous page');
-  await screen.findByText('Credential index 1 / 2');
-  expect(input.value).toBe('channel-0, channel-124');
-  expect(server.post).toHaveBeenCalledTimes(1);
-  expect(unpaged).not.toHaveBeenCalled();
-  const calls = server.get.mock.calls.filter(([, url]) => url === '/auth-files');
-  expect(calls.map(([, , config]) => config?.params?.page)).toEqual([1, 2, 1]);
-  for (const [, , config] of calls) {
-    expect(config?.params).toMatchObject({ paged: true, page_size: 100, include_config: true });
+  openFilters();
+  click('Credential');
+  const picker = within(await screen.findByRole('dialog'));
+  fireEvent.click(await picker.findByRole('button', { name: /Studio/, pressed: false }));
+  fireEvent.click(picker.getByRole('button', { name: i18n.t('route_board.next') }));
+  fireEvent.click(await picker.findByRole('button', { name: /Studio · …bbbbbb/, pressed: false }));
+  expect(picker.getByRole('button', { name: 'Studio · …aaaaaa' })).toBeTruthy();
+  expect(picker.getByRole('button', { name: 'Studio · …bbbbbb' })).toBeTruthy();
+  expect(server.lookup).toHaveBeenCalledTimes(2);
+  fireEvent.click(picker.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => expect(button('Credential').title).toBe([first, second].join(', ')));
+  expect(server.lookup.mock.calls[2][2]).toEqual({ indexes: [first, second] });
+});
+
+test('keeps duplicate labels distinct, reviews the full selection and submits only exact IDs', async () => {
+  const server = mockServer();
+  const first = 'a'.repeat(16);
+  const second = 'b'.repeat(16);
+  server.credentials[first] = { name: 'Team', provider: 'codex', priority: 1 };
+  server.credentials[second] = { name: 'Team', provider: 'codex', priority: 1 };
+  server.post.mockResolvedValueOnce(preview);
+  render(<RequestCapturePanel active />);
+  await screen.findByText('New in-memory capture');
+  openFilters();
+  expect(server.lookup).not.toHaveBeenCalled();
+  click('Credential');
+  const dialog = within(await screen.findByRole('dialog'));
+  fireEvent.click(await dialog.findByRole('button', { name: /Team · …aaaaaa/, pressed: false }));
+  fireEvent.click(dialog.getByRole('button', { name: /Team · …bbbbbb/, pressed: false }));
+  expect(server.lookup.mock.calls.map((call) => call[2])).toEqual([
+    { page: 1, page_size: 20, search: '' },
+  ]);
+  fireEvent.click(dialog.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => expect(button('Credential').textContent).toContain('Team · …bbbbbb'));
+  expect(server.lookup.mock.calls.map((call) => call[2])).toEqual([
+    { page: 1, page_size: 20, search: '' },
+    { indexes: [first, second] },
+  ]);
+  const input = screen.getByLabelText('API key');
+  fireEvent.focus(input);
+  await screen.findByRole('button', { name: 'Client A' });
+  edit('API key', 'client b');
+  expect(screen.queryByRole('button', { name: 'Client A' })).toBeNull();
+  expect((button(/Capture next/) as HTMLButtonElement).disabled).toBe(true);
+  click('Client B · …bbbbbb');
+  edit('API key', 'cccccc');
+  click('Client B · …cccccc');
+  click('Remove Client B · …bbbbbb');
+  edit('API key', 'Client A');
+  click('Client A');
+  click('Compare requests');
+  click(/Capture next/);
+  expect(button(/Confirm capture/)).toBeTruthy();
+  const scope = () => screen.getByText('Current filters').parentElement?.textContent;
+  await waitFor(() => expect(scope()).toContain('Credential Team · …aaaaaa, Team · …bbbbbb'));
+  expect(scope()).toContain('API key Client B · …cccccc, Client A');
+  expect(scope()).not.toContain('…abcdef');
+  expect(scope()).not.toContain(first);
+  expect(scope()).not.toContain(keyId);
+  click('Remove Client B · …cccccc');
+  expect(screen.queryByRole('button', { name: /Confirm capture/ })).toBeNull();
+  edit('API key', 'd'.repeat(32));
+  click(/Capture next/);
+  click(/Confirm capture/);
+  await screen.findByRole('button', { name: /demo-model/ });
+  expect(server.post.mock.calls[1][2]).toMatchObject({
+    filters: { credential_refs: [first, second], key_refs: [keyId, 'd'.repeat(32)] },
+  });
+  click('Scope and limits');
+  expect(scope()).toContain('API key Client A, …dddddd');
+  await waitFor(() => expect(scope()).toContain('Credential Team · …aaaaaa, Team · …bbbbbb'));
+  click(/demo-model/);
+  await screen.findByText('API key filter Client A, …dddddd');
+  expect(server.post.mock.calls.map((call) => call[1])).toEqual(['/routing/diagnostics', root]);
+  expect(server.paths()).not.toContain('/api-keys');
+});
+
+test('keeps cross-page choices during search and discards unconfirmed edits', async () => {
+  const server = mockServer();
+  const first = '1111111111111111';
+  const last = '2222222222222222';
+  const common = { provider: 'codex', priority: 1 };
+  server.credentials[first] = { ...common, name: '', file: 'first.json' };
+  for (let i = 0; i < 19; i++) {
+    server.credentials['fixture-' + i] = { ...common, name: 'Account ' + i };
+  }
+  server.credentials[last] = { ...common, name: 'Remote team', email: 'remote@example.test' };
+  render(<RequestCapturePanel active />);
+  await screen.findByText('New in-memory capture');
+  openFilters();
+  click('Credential');
+  const picker = within(await screen.findByRole('dialog'));
+  fireEvent.click(await picker.findByRole('button', { name: /first\.json/, pressed: false }));
+  fireEvent.click(picker.getByRole('button', { name: i18n.t('route_board.next') }));
+  fireEvent.click(await picker.findByRole('button', { name: /Remote team/, pressed: false }));
+  fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'remote@example.test' } });
+  await picker.findByRole('button', { name: /Remote team/, pressed: true });
+  expect(server.lookup.mock.calls.map((call) => call[2])).toEqual([
+    { page: 1, page_size: 20, search: '' },
+    { page: 2, page_size: 20, search: '' },
+    { page: 1, page_size: 20, search: 'remote@example.test' },
+  ]);
+  fireEvent.click(picker.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => expect(button('Credential').textContent).toContain('first.json'));
+  expect(button('Credential').textContent).toContain('Remote team');
+  click('Credential');
+  const reopened = within(await screen.findByRole('dialog'));
+  fireEvent.click(await reopened.findByRole('button', { name: /first\.json/, pressed: true }));
+  fireEvent.click(reopened.getByRole('button', { name: 'Cancel' }));
+  await start();
+  expect(server.post.mock.calls[0][2]).toMatchObject({
+    filters: { credential_refs: [first, last] },
+  });
+  expect(server.paths()).not.toContain('/auth-files');
+  for (const [connection, , , config] of server.lookup.mock.calls) {
+    expect(connection).toEqual(server.get.mock.calls[0][0]);
     expect(config?.headers?.[ownerHeader]).toBeUndefined();
   }
+});
+
+test('keeps a deep-linked credential when an older server cannot resolve names', async () => {
+  const server = mockServer();
+  const index = '1234567890abcdef';
+  server.lookup.mockRejectedValue({ status: 404 });
+  render(
+    <MemoryRouter initialEntries={['/logs?tab=capture&auth_index=' + index]}>
+      <RequestCapturePanel active />
+    </MemoryRouter>
+  );
+  await screen.findByRole('button', { name: 'Credential' });
+  expect(button('Credential').textContent).toContain('…abcdef');
+  click('Compare requests');
+  click(/Capture next/);
+  expect(screen.getByText('Current filters').parentElement?.textContent).toContain(
+    'Credential …abcdef'
+  );
+  expect(document.body.textContent).not.toContain(index);
+  click(/Confirm capture/);
+  await screen.findByRole('button', { name: /demo-model/ });
+  expect(server.post.mock.calls[0][2]).toMatchObject({ filters: { credential_refs: [index] } });
+  expect(server.paths()).not.toContain('/auth-files');
+});
+
+test('accepts public ID lists when the preview fails and rejects a mixed paste', async () => {
+  const server = mockServer();
+  server.post.mockRejectedValueOnce(new Error('offline'));
+  render(<RequestCapturePanel active />);
+  await screen.findByText('New in-memory capture');
+  openFilters();
+  click('Load models and API key names');
+  await screen.findByText(/Choices unavailable/);
+  edit('API key', keyId + ', sk-placeholder');
+  expect((button(/Capture next/) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull();
+  edit('API key', [keyId, 'd'.repeat(32), keyId].join(', '));
+  expect(button('Remove …abcdef')).toBeTruthy();
+  expect(document.body.textContent).not.toContain(keyId);
   await start();
   expect(server.post.mock.calls[1][2]).toMatchObject({
-    filters: { credential_refs: ['channel-0', 'channel-124'] },
+    filters: { key_refs: [keyId, 'd'.repeat(32)] },
   });
+});
+
+test('ignores stale routing choices and keeps the exact key when names and tails match', async () => {
+  const server = mockServer();
+  let finish!: (value: typeof preview) => void;
+  server.post.mockImplementationOnce(
+    () =>
+      new Promise<typeof preview>((resolve) => {
+        finish = resolve;
+      })
+  );
+  const view = render(<RequestCapturePanel active />);
+  await screen.findByText('New in-memory capture');
+  openFilters();
+  fireEvent.focus(screen.getByLabelText('API key'));
+  const signal = server.post.mock.calls[0][3]?.signal;
+  view.rerender(<RequestCapturePanel active={false} />);
+  expect(signal?.aborted).toBe(true);
+  view.rerender(<RequestCapturePanel active />);
+  await screen.findByText('New in-memory capture');
+  openFilters();
+  const other = 'ffff' + keyId.slice(4);
+  server.post.mockResolvedValueOnce({
+    ...preview,
+    keys: [
+      { id: keyId, name: 'Shared' },
+      { id: other, name: 'Shared' },
+    ],
+  });
+  fireEvent.focus(screen.getByLabelText('API key'));
+  await screen.findByRole('button', { name: 'Shared · ffff…abcdef' });
+  await act(async () => finish(preview));
+  expect(screen.queryByRole('button', { name: 'Client A' })).toBeNull();
+  expect(button('Shared · 1234…abcdef')).toBeTruthy();
+  click('Shared · ffff…abcdef');
+  await start();
+  expect(server.post.mock.calls[2][2]).toMatchObject({ filters: { key_refs: [other] } });
+});
+
+test('reloads only public names on opening a restored session with a key filter', async () => {
+  const server = mockServer();
+  const view = render(<RequestCapturePanel active />);
+  await screen.findByText('New in-memory capture');
+  openFilters();
+  edit('API key', keyId);
+  await start();
+  view.unmount();
+  render(<RequestCapturePanel active />);
+  await screen.findByRole('button', { name: /demo-model/ });
+  expect(server.post).toHaveBeenCalledTimes(1);
+  server.post.mockResolvedValueOnce(preview);
+  click(/demo-model/);
+  await screen.findByText('API key filter Client A');
+  click('Scope and limits');
+  expect(screen.getByText('Current filters').parentElement?.textContent).toContain(
+    'API key Client A'
+  );
+  expect(server.post.mock.calls.map((call) => call[1])).toEqual([root, '/routing/diagnostics']);
+  expect(server.post.mock.calls[1][3]?.headers?.[ownerHeader]).toBeUndefined();
+  expect(JSON.stringify(server.post.mock.calls[1][2])).not.toContain(keyId);
+});
+
+test('resolves summary and retry credentials together and shortens missing names', async () => {
+  const server = mockServer();
+  const missing = '0123456789abcde0';
+  const known = 'abcdef0123456789';
+  server.data.attempts[0].auth_index = missing;
+  server.data.attempts[1].auth_index = known;
+  server.credentials['credential-two'] = { name: 'Second channel', provider: 'codex', priority: 1 };
+  server.credentials[known] = {
+    name: '',
+    email: 'user@example.test',
+    provider: 'codex',
+    priority: 1,
+  };
+  render(<RequestCapturePanel active />);
+  await start();
+  click(/demo-model/);
+  await screen.findByText('Credential Second channel');
+  expect(button(/Attempt 1 · Not sent/).textContent).toContain('…abcde0');
+  expect(button(/Attempt 2 · Send 1/).textContent).toContain('user@example.test');
+  expect(button(/Attempt 2 · Send 2/).textContent).toContain('Second channel');
+  expect(document.body.textContent).not.toContain(missing);
+  expect(document.body.textContent).not.toContain(known);
+  expect(server.lookup).toHaveBeenCalledTimes(1);
+  const [connection, , body, config] = server.lookup.mock.calls[0];
+  expect(body).toEqual({ indexes: [missing, known, 'credential-two'] });
+  expect(connection).toEqual(server.get.mock.calls[0][0]);
+  expect(config?.headers?.[ownerHeader]).toBeUndefined();
 });
 
 test('updates the record limit when the requested budget changes and enforces concurrency', async () => {

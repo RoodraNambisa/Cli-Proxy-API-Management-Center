@@ -231,7 +231,13 @@ test('browses historical files with writes disabled, filters with local dates, a
   const to = '2026-12-14T14:10';
   change('Keyword', ' query ');
   change('Model', 'model-1');
-  change('Auth index', 'auth-1');
+  vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({
+    names: { 'auth-1': { name: 'North team', priority: 5, provider: 'codex' } },
+    total: 1,
+    indexes: ['auth-1'],
+  });
+  click('Credential');
+  fireEvent.click(await modal().findByRole('button', { name: /North team/ }));
   change('Path', '/v1/responses');
   change('HTTP status', '503');
   change('From', to);

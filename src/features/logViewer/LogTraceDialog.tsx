@@ -1,27 +1,56 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { credentialText } from '@/features/credentialNames';
 import { useTraceResolver } from '@/pages/hooks/useTraceResolver';
 import type { ParsedLogLine } from '@/pages/hooks/logTypes';
+import { logCredentialIndex, useLogCredentials } from './logCredentials';
 import { useLogMessages } from './logMessages';
 import styles from '@/pages/LogsPage.module.scss';
 
 interface Props {
   line: ParsedLogLine;
+  resolvedName?: string;
   onClose: () => void;
   onFiles: (id: string) => void;
 }
 
-export function LogTraceDialog({ line, onClose, onFiles }: Props) {
+export function LogTraceDialog({ line, resolvedName, onClose, onFiles }: Props) {
   const { t } = useTranslation();
   const m = useLogMessages();
   const trace = useTraceResolver(line);
-  const info = (key: string, value?: string | number | null) => (
+  const eventIndex = logCredentialIndex(line.authIndex);
+  const indexes = useMemo(() => {
+    // Wait for the bounded trace page so the event and all its attempts share one lookup.
+    if (!trace.data) return [];
+    const ids: (string | undefined)[] = [eventIndex];
+    for (const candidate of trace.data.candidates) {
+      ids.push(logCredentialIndex(candidate.authIndex));
+      if (candidate.attemptCount != null && candidate.attemptCount > 1) {
+        for (const attempt of candidate.attempts ?? []) ids.push(attempt.auth_index);
+      }
+    }
+    return ids;
+  }, [eventIndex, trace.data]);
+  const recordedName = line.authName || resolvedName;
+  const credentials = useLogCredentials(indexes, eventIndex, recordedName);
+  const credentialTitle = (index?: string | null) =>
+    index ? t('logs.trace_auth_index') + ' · ' + index : undefined;
+  const info = (key: string, value?: string | number | null, title?: string) => (
     <div className={styles.traceInfoItem}>
-      <span className={styles.traceInfoLabel}>{t('logs.trace_' + key)}</span>
-      <span className={styles.traceInfoValue}>{value || '—'}</span>
+      <span className={styles.traceInfoLabel}>
+        {key === 'credential' ? t('logs.credential_label') : t('logs.trace_' + key)}
+      </span>
+      <span className={styles.traceInfoValue} title={title}>
+        {value || '—'}
+      </span>
     </div>
   );
+  const credential = (index?: string, recorded?: string) => {
+    const label = index ? credentials.get(index) || recorded || credentialText(index, credentials) : recorded;
+    return info('credential', label, credentialTitle(index));
+  };
   return (
     <Modal
       open
@@ -57,6 +86,7 @@ export function LogTraceDialog({ line, onClose, onFiles }: Props) {
           {info('status_code', line.statusCode)}
           {info('latency', line.latency)}
           {info('ip', line.ip)}
+          {(eventIndex || recordedName) && credential(eventIndex, recordedName)}
           {info('message', line.message)}
         </div>
         <div className={styles.traceCandidatesHeader}>
@@ -99,7 +129,7 @@ export function LogTraceDialog({ line, onClose, onFiles }: Props) {
                   {info('endpoint', candidate.endpoint)}
                   {info('model', candidate.model)}
                   {info('source', candidate.source)}
-                  {info('auth_index', candidate.authIndex)}
+                  {credential(logCredentialIndex(candidate.authIndex))}
                   {info('timestamp', candidate.timestamp)}
                   {info(
                     'result',
@@ -114,10 +144,10 @@ export function LogTraceDialog({ line, onClose, onFiles }: Props) {
                       {m('attempts')} · {candidate.attemptCount}
                     </strong>
                     {candidate.attempts?.map((attempt) => (
-                      <div key={attempt.number}>
+                      <div key={attempt.number} title={credentialTitle(attempt.auth_index)}>
                         {[
                           '#' + attempt.number,
-                          attempt.auth_index,
+                          attempt.auth_index && credentials.get(attempt.auth_index),
                           attempt.status_code,
                           attempt.error_code,
                           attempt.duration_ms != null && attempt.duration_ms + ' ms',
