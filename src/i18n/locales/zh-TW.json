@@ -6908,6 +6908,7 @@
   "traffic": {
     "show_keys": "顯示 API Key 即時並發與 RPM",
     "show_credentials": "顯示憑證即時並發與 RPM",
+    "credential_visibility_hint": "憑證頁每 3 秒同步一次，包含被動觀測到的 Codex 剩餘額度。關閉後停止輪詢，仍可手動重新整理額度。",
     "visibility_hint": "關閉後隱藏對應即時面板並停止輪詢；已設定的並發上限與請求限額仍然生效。",
     "unavailable": "即時並發與 RPM 讀取失敗，暫時無法顯示",
     "unsupported": "目前後端不支援即時並發與 RPM，請升級後端",

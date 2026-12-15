@@ -6860,6 +6860,7 @@
   "traffic": {
     "show_keys": "Show API Key live concurrency and RPM",
     "show_credentials": "Show credential live concurrency and RPM",
+    "credential_visibility_hint": "Refreshes every 3 seconds, including Codex quota reported by upstream responses. Turning this off stops polling. Manual quota refresh remains available.",
     "visibility_hint": "Hide the corresponding live panel and stop polling when disabled. Configured concurrency and request limits remain enforced.",
     "unavailable": "Live concurrency and RPM could not be loaded.",
     "unsupported": "This backend does not support live concurrency and RPM. Update the backend.",
