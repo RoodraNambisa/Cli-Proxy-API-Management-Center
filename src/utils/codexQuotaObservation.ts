@@ -20,7 +20,9 @@ const signalName = (key: string): boolean => {
 };
 
 export function normalizeCodexQuotaObservation(value: unknown): CodexQuotaObservation | undefined {
-  const observation = normalizeQuotaSignals(value);
+  // Compact traffic snapshots keep window signals only in scoped pools.
+  const hasPools = isRecord(value) && Array.isArray(value.pools) && value.pools.length > 0;
+  const observation = normalizeQuotaSignals(value, hasPools);
   if (!observation || !isRecord(value) || !Array.isArray(value.pools)) return observation;
   const pools: CodexQuotaPool[] = [];
   const ids = new Set<string>();
@@ -36,10 +38,11 @@ export function normalizeCodexQuotaObservation(value: unknown): CodexQuotaObserv
     ids.add(id);
     pools.push({ ...pool, id, ...(signalText(raw.name) ? { name: raw.name.trim() } : {}) });
   }
-  return pools.length ? { ...observation, pools } : observation;
+  if (pools.length) return { ...observation, pools };
+  return Object.keys(observation.signals).length ? observation : undefined;
 }
 
-function normalizeQuotaSignals(value: unknown): CodexQuotaObservation | undefined {
+function normalizeQuotaSignals(value: unknown, allowEmpty = false): CodexQuotaObservation | undefined {
   if (!isRecord(value) || !isRecord(value.signals)) return undefined;
   if (value.source !== 'http' && value.source !== 'websocket') return undefined;
   if (typeof value.observed_at !== 'string' || value.observed_at.length > 128 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value.observed_at) || !Number.isFinite(Date.parse(value.observed_at))) return undefined;
@@ -52,7 +55,7 @@ function normalizeQuotaSignals(value: unknown): CodexQuotaObservation | undefine
     signals[name] = raw.trim();
     count++;
   }
-  if (!count) return undefined;
+  if (!count && !allowEmpty) return undefined;
   return { observed_at: value.observed_at, source: value.source, signals };
 }
 
