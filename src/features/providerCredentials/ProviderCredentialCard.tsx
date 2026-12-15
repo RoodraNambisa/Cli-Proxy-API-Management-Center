@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/Button';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
-import type { TrafficSnapshot } from '@/features/traffic/types';
+import type { CredentialQuotaSource, TrafficSnapshot } from '@/features/traffic/types';
 import styles from '@/pages/AuthFilesPage.module.scss';
 import cardStyles from './ProviderCredentialCard.module.scss';
 
@@ -35,6 +35,7 @@ export function ProviderCredentialCard({
   disabled,
   readOnly = false,
   traffic,
+  quotaSource = file,
   trafficStale,
   trafficVisible,
   trafficUnsupported,
@@ -53,6 +54,7 @@ export function ProviderCredentialCard({
   disabled: boolean;
   readOnly?: boolean;
   traffic?: TrafficSnapshot;
+  quotaSource?: CredentialQuotaSource;
   trafficStale?: boolean;
   trafficVisible?: boolean;
   trafficUnsupported?: boolean;
@@ -238,8 +240,8 @@ export function ProviderCredentialCard({
             {t(usageLoading ? 'auth_files.usage_stats_loading' : 'auth_files.usage_stats_empty')}
           </span>
         )}
-        {!compact && ref.kind === 'codex' && file.quota_observation && (
-          <CodexQuotaObservationPanel file={file} compact={compact} />
+        {!compact && ref.kind === 'codex' && quotaSource.quota_observation && (
+          <CodexQuotaObservationPanel file={quotaSource} compact={compact} />
         )}
       </div>
       {!readOnly && (

@@ -11,7 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { IconChevronRight, IconEdit, IconKey, IconX } from '@/components/ui/icons';
 import type { AuthFileItem } from '@/types';
-import type { TrafficSnapshot } from '@/features/traffic/types';
+import type { CredentialQuotaSource, TrafficSnapshot } from '@/features/traffic/types';
 import type { ResolvedTheme } from '../constants';
 import { describeCredentials } from '../credentialPresentation';
 import type { CodexRenewalActions } from './CodexRenewal';
@@ -42,12 +42,13 @@ type Props = {
     stale: boolean;
     unsupported: boolean;
     items: Record<string, TrafficSnapshot>;
+    quotas?: ReadonlyMap<string, CredentialQuotaSource>;
   };
   onToggle: (name: string) => void;
   onSelectPage: (checked: boolean) => void;
   getEditAction: (file: AuthFileItem) => { disabled: boolean; open: () => void } | undefined;
   getCodexRenewalActions?: (file: AuthFileItem) => CodexRenewalActions;
-  renderCard: (file: AuthFileItem) => ReactNode;
+  renderCard: (file: AuthFileItem, quota: CredentialQuotaSource) => ReactNode;
 };
 
 export function CredentialList({
@@ -183,6 +184,7 @@ export function CredentialList({
           const open = expanded === rowKey;
           const summary = authIndex ? summaries.get(authIndex) : undefined;
           const point = traffic.visible && authIndex ? traffic.items[authIndex] : undefined;
+          const quota = (authIndex && traffic.quotas?.get(authIndex)) || file;
           const checked = selected.has(file.name);
           const edit = getEditAction(file);
           const editLabel = t(
@@ -287,7 +289,7 @@ export function CredentialList({
                   <IconX size={16} aria-hidden="true" />
                 </button>
               )}
-              {renderCard(file)}
+              {renderCard(file, quota)}
             </div>
           );
           if (grid) {
@@ -306,6 +308,7 @@ export function CredentialList({
                     compact={view === 'compact'}
                     live={traffic.visible}
                     point={point}
+                    quota={quota}
                     summary={summary}
                     showCost={showCost}
                     selection={selection}
@@ -388,7 +391,7 @@ export function CredentialList({
                   </span>
                   <span className={styles.rowQuota}>
                     <span className={styles.metricLabel}>{t('credential_desk.remaining')} </span>
-                    <CredentialQuota file={file} asOf={quotaAsOf} inline />
+                    <CredentialQuota file={file} source={quota} asOf={quotaAsOf} inline />
                   </span>
                   {showCost && <CredentialUsageCost cost={summary?.cost} column />}
                   <span className={styles.rowPriority}>

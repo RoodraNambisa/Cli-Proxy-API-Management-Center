@@ -101,6 +101,106 @@ afterEach(() => {
 });
 
 describe('credential desk', () => {
+  it('updates the remaining quota and both inspectors from traffic without fetching the list again', async () => {
+    const observed_at = new Date().toISOString();
+    const initial = {
+      source: 'http' as const,
+      observed_at,
+      signals: {
+        'x-codex-secondary-window-minutes': '10080',
+        'x-codex-secondary-used-percent': '1',
+      },
+    };
+    const files: AuthFileItem[] = [
+      {
+        ...oauth,
+        quota_observation_enabled: true,
+        quota_observation_version: 'A/1',
+        quota_observation: initial,
+      },
+      {
+        ...api,
+        type: 'codex',
+        config_ref: { ...api.config_ref!, kind: 'codex' },
+        quota_observation_enabled: true,
+        quota_observation_version: 'B/0',
+      },
+    ];
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({ files });
+    const poll = vi.mocked(apiClient.postAtConnection);
+    poll.mockResolvedValueOnce({
+      items: [
+        { id: 'idx-a', quota_unchanged: true },
+        { id: 'idx-b', quota_unchanged: true },
+      ],
+    });
+    mount();
+    await screen.findByText('99%');
+    await waitFor(() => expect(poll).toHaveBeenCalled());
+    expect(poll.mock.calls[0][2]).toEqual({
+      ids: expect.arrayContaining(['idx-a', 'idx-b']),
+      quota_versions: { 'idx-a': 'A/1', 'idx-b': 'B/0' },
+    });
+    const before = vi.mocked(authFilesApi.listPaged).mock.calls.length;
+    const next = (id: string, version: string, used: number) => ({
+      id,
+      rpm_60s: 8,
+      quota_observation_enabled: true,
+      quota_observation_version: version,
+      quota_observation: {
+        observed_at,
+        source: 'websocket',
+        signals: {},
+        pools: [
+          {
+            id: 'codex',
+            source: 'websocket',
+            observed_at,
+            signals: {
+              'X-Codex-Secondary-Window-Minutes': '10080',
+              'X-Codex-Secondary-Used-Percent': String(used),
+            },
+          },
+        ],
+      },
+    });
+    poll.mockResolvedValue({ items: [next('idx-b', 'B/1', 100), next('idx-a', 'A/2', 27)] });
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(await screen.findByText('73%')).toBeTruthy();
+    expect(screen.getByText('0%')).toBeTruthy();
+    expect(screen.queryByText('99%')).toBeNull();
+    expect(authFilesApi.listPaged).toHaveBeenCalledTimes(before);
+    expect(files[0].quota_observation).toBe(initial);
+    expect(files[1].quota_observation).toBeUndefined();
+    fireEvent.click(button(/desk\.json/));
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('73');
+    fireEvent.click(button(/Build API/));
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0');
+    poll.mockResolvedValue({
+      items: [{ id: 'idx-a', quota_unchanged: true }, next('idx-b', 'B/2', 11)],
+    });
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('89');
+    expect(screen.getByText('73%')).toBeTruthy();
+    expect(screen.getByText('89%')).toBeTruthy();
+    expect(authFilesApi.listPaged).toHaveBeenCalledTimes(before);
+    expect(poll.mock.calls.every(([, path]) => path === '/auth-files/traffic')).toBe(true);
+  });
+
+  it('does not request live quota for ambiguous rows or merge an unrelated balance', async () => {
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [
+        { ...oauth, quota_observation_version: 'A/1' },
+        { ...oauth, name: 'copy.json', fill_order: undefined, quota_observation_version: 'B/1' },
+      ],
+    });
+    const poll = vi.mocked(apiClient.postAtConnection);
+    mount();
+    await screen.findByRole('button', { name: /copy\.json/ });
+    await waitFor(() => expect(poll).toHaveBeenCalled());
+    expect(poll.mock.calls[0][2]).toEqual({ ids: ['idx-a'] });
+  });
+
   it('uses the same switch and quota snapshot across list, cards and compact mode', async () => {
     const file = {
       ...oauth,

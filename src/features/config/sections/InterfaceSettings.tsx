@@ -44,7 +44,7 @@ export function InterfaceSettings({
           />
           <ToggleRow
             title={t('traffic.show_credentials')}
-            description={t('traffic.visibility_hint')}
+            description={t('traffic.credential_visibility_hint')}
             checked={trafficVisibility.credentialTraffic}
             disabled={disabled}
             onChange={(visible) =>

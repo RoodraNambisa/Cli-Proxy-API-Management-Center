@@ -6860,6 +6860,7 @@
   "traffic": {
     "show_keys": "显示 API Key 实时并发与 RPM",
     "show_credentials": "显示凭证实时并发与 RPM",
+    "credential_visibility_hint": "凭证页每 3 秒同步一次，包含被动观测到的 Codex 剩余额度。关闭后停止轮询，仍可手动刷新额度。",
     "visibility_hint": "关闭后隐藏对应实时面板并停止轮询；已配置的并发上限和请求限额仍然生效。",
     "unavailable": "实时并发和 RPM 读取失败，暂不可用",
     "unsupported": "当前后端不支持实时并发和 RPM，请升级后端",

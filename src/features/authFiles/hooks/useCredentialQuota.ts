@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
+import type { CredentialQuotaSource } from '@/features/traffic/types';
 import { quotaIdentity, useQuotaStore } from '@/stores/useQuotaStore';
 import type { AuthFileItem, CodexQuotaObservation } from '@/types';
 import {
@@ -242,15 +243,16 @@ function addApiCounts(
 
 export function useCredentialQuota(
   file: AuthFileItem,
-  asOf: number
+  asOf: number,
+  source: CredentialQuotaSource = file
 ): readonly CredentialQuotaItem[] {
   const { t } = useTranslation();
   const provider = file.config_ref?.kind ?? resolveAuthProvider(file);
   const identity = useMemo(() => quotaIdentity(file), [file]);
   const cache = useQuotaStore((state) => cachedQuota(state, provider, file.name, identity));
   const raw =
-    provider === 'codex' && file.quota_observation_enabled !== false
-      ? file.quota_observation
+    provider === 'codex' && source.quota_observation_enabled !== false
+      ? source.quota_observation
       : undefined;
   const passive = useMemo(() => {
     const observation = normalizeCodexQuotaObservation(raw);
@@ -260,7 +262,13 @@ export function useCredentialQuota(
   return useMemo(() => {
     if (!Number.isFinite(asOf) || asOf <= 0) return [];
     const active = cache?.status === 'success' ? cache : undefined;
-    const snapshotMs = Math.max(asOf, active?.observedAtMs ?? 0);
+    // A new response advances the freshness check even when it only updated a
+    // different pool. Compare each balance using its own observation time.
+    const snapshotMs = Math.max(
+      asOf,
+      active?.observedAtMs ?? 0,
+      time(passive?.observation.observed_at) ?? 0
+    );
     const samples = new Map<string, Sample>();
     const add = (sample: Sample) => {
       const { amount, observedAtMs = 0, resetAtMs, minutes } = sample;

@@ -269,6 +269,7 @@ export interface AuthFileItem extends CodexRenewalFields {
   upstream_mode?: string;
   upstream_source?: 'global' | 'credential';
   quota_observation_enabled?: boolean;
+  quota_observation_version?: string;
   quota_observation?: CodexQuotaObservation;
   weight?: number;
   name: string;

@@ -1,3 +1,5 @@
+import type { CodexQuotaObservation } from '@/types/authFile';
+
 export interface QueueSettings {
   enabled: boolean;
   'max-waiting': number;
@@ -21,7 +23,12 @@ export const defaultRoutingAdmission = (): RoutingAdmission => ({
   maxQueuedRequests: 1024,
   maxQueuedBytes: 268435456,
 });
-export interface TrafficSnapshot {
+export interface CredentialQuotaSource {
+  quota_observation_enabled?: boolean;
+  quota_observation_version?: string;
+  quota_observation?: CodexQuotaObservation;
+}
+export interface TrafficSnapshot extends CredentialQuotaSource {
   id: string;
   active: number;
   waiting_credentials?: number;
@@ -36,6 +43,7 @@ export interface TrafficSnapshot {
   concurrency_source?: string;
   as_of: string;
   queue_scope?: string;
+  quota_unchanged?: boolean;
 }
 export interface TrafficOverview {
   active: number;
