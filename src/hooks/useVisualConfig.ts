@@ -1,3 +1,5 @@
+import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
+import { useShallow } from 'zustand/react/shallow';
 import { captureFields, supportsRequestCapture } from '@/features/config/document/requestCapture';
 import { supportsLogManagementV2 } from '@/services/api/configLogging';
 import { supportsUsageMemoryRetention, usageMemoryFields } from '@/features/config/usageMemory';
@@ -17,9 +19,10 @@ import { readVisualDocument } from '@/features/config/document/read';
 import { writeVisualDocument } from '@/features/config/document/write';
 
 export function useVisualConfig() {
+  const storageDefaults = useConfigStore(useShallow((s) => storageDefaultsFor(s.config?.raw)));
   const [state, dispatch] = useReducer(
     visualConfigReducer,
-    undefined,
+    storageDefaults,
     createInitialVisualConfigState
   );
   const { visualValues, baselineValues, visualParseError } = state;
@@ -94,7 +97,7 @@ export function useVisualConfig() {
 
   const loadVisualValuesFromYaml = useCallback((yamlContent: string) => {
     try {
-      const newValues = readVisualDocument(yamlContent);
+      const newValues = readVisualDocument(yamlContent, storageDefaults);
 
       dispatch({ type: 'load_success', values: newValues });
       return { ok: true as const };
@@ -103,7 +106,7 @@ export function useVisualConfig() {
       dispatch({ type: 'load_error', error: message });
       return { ok: false as const, error: message };
     }
-  }, []);
+  }, [storageDefaults]);
 
   const clearVisualParseError = useCallback(() => {
     dispatch({ type: 'clear_error' });
@@ -134,6 +137,7 @@ export function useVisualConfig() {
   }, []);
 
   return {
+    storageDefaults,
     visualValues,
     baselineValues,
     visualDirty,

@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { useConfigStore } from '@/stores/useConfigStore';
 import type { VisualConfigValues } from '@/types/visualConfig';
+import { defaultStorage, storageDefaultsFor } from '../observabilityDefaults';
 import { readVisualDocument } from './read';
 import { overlapsVisualEdits } from './snapshot';
 import { needsRequestLogConfirmation } from './requestLogConfirmation';
@@ -239,3 +240,51 @@ it.each(['FULL', '" FuLL "', 'full'])(
     expect(readVisualDocument(save()).rmDiagnosticsDetailLevel).toBe('safe');
   }
 );
+
+const capped = {
+  'log-management-v2-supported': true,
+  'observability-defaults': {
+    'request-log': false,
+    'request-error-log': false,
+    'request-log-retention': { 'max-total-size-mb': 1024, days: 3 },
+    'logs-max-total-size-mb': 2048,
+    'logs-retention-days': 7,
+    'usage-statistics-persistence-enabled': false,
+    'usage-statistics-detail-retention-days': 30,
+    'usage-statistics-max-storage-megabytes': 512,
+  },
+};
+
+it('applies only the advertised fallbacks and keeps untouched defaults out of YAML', () => {
+  const source = 'port: 8321 # keep\n';
+  const raw = { ...capped, 'request-error-log': true, 'usage-statistics-persistence-enabled': true };
+  expect(storageDefaultsFor(raw)).toEqual(defaultStorage);
+  useConfigStore.setState({ config: { raw } });
+  const { result } = renderHook(useVisualConfig);
+  act(() => { result.current.loadVisualValuesFromYaml(source); });
+  const { baselineValues, storageDefaults } = result.current;
+  expect(baselineValues).toMatchObject({
+    requestLog: false, requestErrorLog: false,
+    requestLogRetentionMaxTotalSizeMb: '1024', requestLogRetentionDays: '3',
+    logsMaxTotalSizeMb: '2048', logsRetentionDays: '7',
+    usageStatisticsPersistenceEnabled: false,
+    usageStatisticsMaxStorageMegabytes: '512', usageStatisticsDetailRetentionDays: '30',
+  });
+  expect(result.current.applyVisualChangesToYaml(source)).toBe(source);
+  act(() => result.current.setVisualValues({requestErrorLog:true,requestLogRetentionDays:'0',logsMaxTotalSizeMb:'0',usageStatisticsPersistenceEnabled:true,usageStatisticsMaxStorageMegabytes:'0'}));
+  const change = result.current.applyVisualChangesToYaml(source);
+  expect(parse(change)).toEqual({port:8321,'request-error-log':true,'request-log-retention':{days:0},'logs-max-total-size-mb':0,'usage-statistics-persistence-enabled':true,'usage-statistics-max-storage-megabytes':0});
+  expect(readVisualDocument(change, storageDefaults)).toMatchObject({requestErrorLog:true,requestLogRetentionMaxTotalSizeMb:'1024',requestLogRetentionDays:'0',logsMaxTotalSizeMb:'0',usageStatisticsPersistenceEnabled:true,usageStatisticsMaxStorageMegabytes:'0'});
+  expect(overlapsVisualEdits(source + 'debug: true\n', baselineValues, result.current.visualDirtyFields, storageDefaults)).toBe(false);
+  expect(overlapsVisualEdits(change, baselineValues, result.current.visualDirtyFields, storageDefaults)).toBe(true);
+});
+
+it('requires unbounded logging consent only when all four effective caps are zero', () => {
+  const all = 'request-log: true\n';
+  const unlimited = all + 'logs-max-total-size-mb: 0\nlogs-retention-days: 0\nrequest-log-retention: { days: 0, max-total-size-mb: 0 }\n';
+  expect(needsRequestLogConfirmation('', all, true, defaultStorage)).toBe(false);
+  expect(needsRequestLogConfirmation('', all, true, storageDefaultsFor({}))).toBe(true);
+  expect(needsRequestLogConfirmation(all, unlimited, true, defaultStorage)).toBe(true);
+  expect(needsRequestLogConfirmation(all, unlimited.replace('days: 0, ', ''), true, defaultStorage)).toBe(false);
+  expect(needsRequestLogConfirmation(all, unlimited.replace('logs-retention-days: 0\n',''), true, defaultStorage)).toBe(false);
+});

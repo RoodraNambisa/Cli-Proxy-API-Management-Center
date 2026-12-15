@@ -62,7 +62,6 @@ function writeRequestLogs({ doc, currentYaml, values, dirtyFields }: WriteContex
   }
 
   if (dirtyFields.has('requestLog')) set(['request-log'], values.requestLog);
-  // The default is true, so a first explicit false must also be written.
   if (dirtyFields.has('requestErrorLog')) set(['request-error-log'], values.requestErrorLog);
 
   const root = 'request-log-retention';

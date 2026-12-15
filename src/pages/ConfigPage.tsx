@@ -121,6 +121,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
   const {
     visualValues,
     baselineValues,
+    storageDefaults,
     visualDirty,
     visualDirtyFields,
     visualParseError,
@@ -264,7 +265,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
             patch,
             { yaml: draft.saved, tag: loadedTag.current },
             controller.signal,
-            { baseline: baselineValues, edited: visualDirtyFields }
+            { baseline: baselineValues, edited: visualDirtyFields, storageDefaults }
           );
           controller.signal.throwIfAborted();
           if (key !== currentConnectionKey.current)
@@ -298,6 +299,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
       activeTab,
       applyYamlSnapshot,
       baselineValues,
+      storageDefaults,
       baseStream.multiple,
       connection,
       connectionGenerationKey,
@@ -781,7 +783,7 @@ function ConfigSession({ connectionGenerationKey }: { connectionGenerationKey: s
         // Older servers have no conditional writes. Rebase independent edits
         // (including immediately saved access rules) but never replace a
         // collection that another editor has changed since the form loaded.
-        if (overlapsVisualEdits(latestServerYaml, baselineValues, visualDirtyFields)) {
+        if (overlapsVisualEdits(latestServerYaml, baselineValues, visualDirtyFields, storageDefaults)) {
           reportConflict();
           return;
         }

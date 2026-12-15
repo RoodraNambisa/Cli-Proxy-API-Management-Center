@@ -81,6 +81,7 @@ export default function LogSettingsDrawer({ tab, status, onSaved, onClose }: Pro
   const {
     visualValues,
     baselineValues,
+    storageDefaults,
     visualDirty,
     visualDirtyFields,
     visualValidationErrors,
@@ -226,7 +227,12 @@ export default function LogSettingsDrawer({ tab, status, onSaved, onClose }: Pro
         (initial.tag && (!latest.tag || latest.tag === initial.tag))
       : latest.yaml !== expected &&
         (splitConfigStream(latest.yaml).tail !== splitConfigStream(expected).tail ||
-          overlapsVisualEdits(latest.yaml, readVisualDocument(expected), fields));
+          overlapsVisualEdits(
+            latest.yaml,
+            readVisualDocument(expected, storageDefaults),
+            fields,
+            storageDefaults
+          ));
     if ((version && !version.matchesSnapshot(latest.tag)) || mismatch) {
       setReadback(undefined);
       setIssue('conflict');

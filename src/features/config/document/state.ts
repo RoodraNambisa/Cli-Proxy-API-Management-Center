@@ -1,3 +1,4 @@
+import { defaultStorage, storageFields } from '../observabilityDefaults';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import { deepClone } from '@/features/config/document/yaml';
@@ -27,8 +28,8 @@ type VisualConfigAction =
       values: Partial<VisualConfigValues>;
     };
 
-export function createInitialVisualConfigState(): VisualConfigState {
-  const initialValues = deepClone(DEFAULT_VISUAL_VALUES);
+export function createInitialVisualConfigState(defaults = defaultStorage): VisualConfigState {
+  const initialValues = deepClone({ ...DEFAULT_VISUAL_VALUES, ...storageFields(defaults) });
   return {
     visualValues: initialValues,
     baselineValues: deepClone(initialValues),

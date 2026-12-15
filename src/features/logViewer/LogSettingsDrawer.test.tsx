@@ -526,3 +526,23 @@ it('uses the legacy guarded write and verifies the actual edited values after no
   expect(onSaved).not.toHaveBeenCalled();
   expect(field(live).checked).toBe(true);
 });
+
+it('uses server defaults for omitted fields and keeps an edited draft during a config refresh', async () => {
+  const server = () => ({
+    ...raw,
+    'request-error-log':true,
+    'observability-defaults':{ 'request-error-log':false,'request-log-retention':{ days:3, 'max-total-size-mb':1024 }, 'logs-max-total-size-mb':2048,'logs-retention-days':7 },
+  });
+  useConfigStore.setState({config: {raw:server()}});
+  yaml='port: 8317\n';
+  mount(undefined,'files');
+  await screen.findByLabelText(policy);
+  expect(field(policy).textContent).toBe('Off');
+  const days = field('Request file retention (days)');
+  expect(days.value).toBe('3');
+  expect(button('Save').disabled).toBe(true);
+  fireEvent.change(days, { target: { value: '0' } });
+  act(() => useConfigStore.setState({config: {raw:server()}}));
+  expect(field('Request file retention (days)').value).toBe('0');
+  expect(button('Save').disabled).toBe(false);
+});

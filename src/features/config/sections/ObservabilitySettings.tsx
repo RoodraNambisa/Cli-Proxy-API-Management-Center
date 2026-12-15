@@ -1,3 +1,4 @@
+import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
 import { useTranslation } from 'react-i18next';
 import { ConfigSection } from '@/components/config/ConfigSection';
 import { Select } from '@/components/ui/Select';
@@ -30,6 +31,7 @@ export function ObservabilitySettings({
 }: SettingsSectionProps & { storageActive: boolean }) {
   const { t } = useTranslation();
   const config = useConfigStore((state) => state.config);
+  const defaults = storageDefaultsFor(config?.raw);
   const usageIdsSupported = typeof config?.raw?.['usage-correlation-id-mode'] === 'string';
   const savedPprof = config?.pprof?.enable;
   if (activePageId !== 'global-observability') return null;
@@ -66,7 +68,8 @@ export function ObservabilitySettings({
         min={0}
         max={limit?.max}
         step={limit ? 1 : undefined}
-        placeholder={String(limit?.defaultValue ?? 0)}
+        placeholder={String(field === 'usageStatisticsDetailRetentionDays' ||
+          field === 'usageStatisticsMaxStorageMegabytes' ? defaults[field] : limit?.defaultValue ?? 0)}
         value={values[field]}
         disabled={disabled}
         onChange={(event) => onChange({ [field]: event.target.value })}

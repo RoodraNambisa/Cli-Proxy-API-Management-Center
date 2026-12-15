@@ -1,3 +1,5 @@
+import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
+import { useShallow } from 'zustand/react/shallow';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text } from '@codemirror/state';
@@ -218,6 +220,7 @@ export function DiffModal({
   const bodyId = useId();
   const [revealedFor, setRevealedFor] = useState<symbol>();
   const [confirmedFor, setConfirmedFor] = useState<symbol>();
+  const storageDefaults = useConfigStore(useShallow((s) => storageDefaultsFor(s.config?.raw)));
   const logV2 = useConfigStore((state) => supportsLogManagementV2(state.config?.raw));
   const diff = useMemo(() => {
     if (!open) return null;
@@ -241,8 +244,8 @@ export function DiffModal({
   const revealed = diff !== null && revealedFor === diff.id;
   const canSave = Boolean(onConfirm && diff?.hunks.length);
   const confirmRequestLogs = useMemo(
-    () => canSave && needsRequestLogConfirmation(original, modified, logV2),
-    [canSave, original, modified, logV2]
+    () => canSave && needsRequestLogConfirmation(original, modified, logV2, storageDefaults),
+    [canSave, original, modified, logV2, storageDefaults]
   );
   const confirmed = diff !== null && confirmedFor === diff.id;
 

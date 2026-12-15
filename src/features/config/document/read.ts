@@ -1,3 +1,4 @@
+import { defaultStorage } from '@/features/config/observabilityDefaults';
 import {
   readUsageMemoryInput,
   usageMemoryMaxDetails,
@@ -84,7 +85,10 @@ function ordinaryValue({ value, source }: Scalar): unknown {
 
 export type VisualDocumentValues = VisualConfigValues & { legacySessionAffinity?: boolean };
 
-export function readVisualDocument(yamlContent: string): VisualDocumentValues {
+export function readVisualDocument(
+  yamlContent: string,
+  storageDefaults = defaultStorage
+): VisualDocumentValues {
   const { doc: document, first } = parseEditableStream(yamlContent);
 
   requireSettingsRoot(document);
@@ -364,24 +368,24 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
     debug: Boolean(parsed.debug),
     commercialMode: Boolean(parsed['commercial-mode']),
     loggingToFile: Boolean(parsed['logging-to-file']),
-    requestLog: parseBooleanValue(parsed['request-log']),
-    requestErrorLog: parseBooleanValue(parsed['request-error-log'] ?? true),
+    requestLog: parseBooleanValue(parsed['request-log'] ?? storageDefaults.requestLog),
+    requestErrorLog: parseBooleanValue(parsed['request-error-log'] ?? storageDefaults.requestErrorLog),
     errorLogsMaxFiles: logLimit(
       'error-logs-max-files',
       preciseParsed['error-logs-max-files'] ?? 10
     ),
     requestLogRetentionMaxTotalSizeMb: logLimit(
       'request-log-retention.max-total-size-mb',
-      requestLogRetention?.['max-total-size-mb'] ?? 0
+      requestLogRetention?.['max-total-size-mb'] ?? storageDefaults.requestLogRetentionMaxTotalSizeMb
     ),
-    requestLogRetentionDays: logLimit('request-log-retention.days', requestLogRetention?.days ?? 0),
+    requestLogRetentionDays: logLimit('request-log-retention.days', requestLogRetention?.days ?? storageDefaults.requestLogRetentionDays),
     logsMaxTotalSizeMb: logLimit(
       'logs-max-total-size-mb',
-      parsed['logs-max-total-size-mb'] ?? parsed.logsMaxTotalSizeMb ?? ''
+      parsed['logs-max-total-size-mb'] ?? parsed.logsMaxTotalSizeMb ?? storageDefaults.logsMaxTotalSizeMb
     ),
     logsRetentionDays: logLimit(
       'logs-retention-days',
-      parsed['logs-retention-days'] ?? parsed.logsRetentionDays ?? ''
+      parsed['logs-retention-days'] ?? parsed.logsRetentionDays ?? storageDefaults.logsRetentionDays
     ),
     usageStatisticsEnabled: Boolean(parsed['usage-statistics-enabled']),
     usageStatisticsMemoryMaxDetails: readUsageMemoryInput(document, usageMemoryMaxDetails),
@@ -392,14 +396,11 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
         .toLowerCase();
       return mode === 'raw' || mode === 'off' ? mode : 'masked';
     })(),
-    usageStatisticsPersistenceEnabled:
-      parsed['usage-statistics-persistence-enabled'] === undefined &&
-      parsed.usageStatisticsPersistenceEnabled === undefined
-        ? true
-        : parseBooleanValue(
-            parsed['usage-statistics-persistence-enabled'] ??
-              parsed.usageStatisticsPersistenceEnabled
-          ),
+    usageStatisticsPersistenceEnabled: parseBooleanValue(
+      parsed['usage-statistics-persistence-enabled'] ??
+        parsed.usageStatisticsPersistenceEnabled ??
+        storageDefaults.usageStatisticsPersistenceEnabled
+    ),
     usageStatisticsPersistIntervalSeconds: String(
       parsed['usage-statistics-persist-interval-seconds'] ??
         parsed.usageStatisticsPersistIntervalSeconds ??
@@ -407,13 +408,11 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
     ),
     usageStatisticsDetailRetentionDays: String(
       parsed['usage-statistics-detail-retention-days'] ??
-        parsed.usageStatisticsDetailRetentionDays ??
-        ''
+        parsed.usageStatisticsDetailRetentionDays ?? storageDefaults.usageStatisticsDetailRetentionDays
     ),
     usageStatisticsMaxStorageMegabytes: String(
       parsed['usage-statistics-max-storage-megabytes'] ??
-        parsed.usageStatisticsMaxStorageMegabytes ??
-        ''
+        parsed.usageStatisticsMaxStorageMegabytes ?? storageDefaults.usageStatisticsMaxStorageMegabytes
     ),
     pprofEnable: Boolean(pprof?.enable),
     pprofAddr: typeof pprof?.addr === 'string' ? pprof.addr : '',

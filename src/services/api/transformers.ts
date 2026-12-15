@@ -1,3 +1,4 @@
+import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
 import {
   supportsUsageMemoryRetention,
   usageMemoryFields,
@@ -950,22 +951,23 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
       config[field] = validUsageMemoryValue(value, max) && value > 0 ? value : defaultValue;
     }
   }
+  const defaults = storageDefaultsFor(raw);
   const usageStatisticsPersistenceEnabled =
     raw['usage-statistics-persistence-enabled'] ?? raw.usageStatisticsPersistenceEnabled;
   config.usageStatisticsPersistenceEnabled =
     usageStatisticsPersistenceEnabled === undefined
-      ? true
+      ? defaults.usageStatisticsPersistenceEnabled
       : normalizeBoolean(usageStatisticsPersistenceEnabled);
   config.usageStatisticsPersistIntervalSeconds = normalizeNumber(
     raw['usage-statistics-persist-interval-seconds'] ?? raw.usageStatisticsPersistIntervalSeconds
   );
   config.usageStatisticsDetailRetentionDays = normalizeNumber(
-    raw['usage-statistics-detail-retention-days'] ?? raw.usageStatisticsDetailRetentionDays
+    raw['usage-statistics-detail-retention-days'] ?? raw.usageStatisticsDetailRetentionDays ?? defaults.usageStatisticsDetailRetentionDays
   );
   config.usageStatisticsMaxStorageMegabytes = normalizeNumber(
-    raw['usage-statistics-max-storage-megabytes'] ?? raw.usageStatisticsMaxStorageMegabytes
+    raw['usage-statistics-max-storage-megabytes'] ?? raw.usageStatisticsMaxStorageMegabytes ?? defaults.usageStatisticsMaxStorageMegabytes
   );
-  config.requestLog = normalizeBoolean(raw['request-log'] ?? raw.requestLog);
+  config.requestLog = normalizeBoolean(raw['request-log'] ?? raw.requestLog ?? defaults.requestLog);
   config.requestBodyRelease = normalizeRequestBodyRelease(
     raw['request-body-release'] ?? raw.requestBodyRelease
   );
@@ -973,9 +975,9 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
     raw['request-body-audit'] ?? raw.requestBodyAudit
   );
   config.loggingToFile = normalizeBoolean(raw['logging-to-file'] ?? raw.loggingToFile);
-  const logsMaxTotalSizeMb = raw['logs-max-total-size-mb'] ?? raw.logsMaxTotalSizeMb;
+  const logsMaxTotalSizeMb = raw['logs-max-total-size-mb'] ?? raw.logsMaxTotalSizeMb ?? defaults.logsMaxTotalSizeMb;
   config.logsMaxTotalSizeMb = normalizeNumber(logsMaxTotalSizeMb);
-  config.logsRetentionDays = normalizeNumber(raw['logs-retention-days'] ?? raw.logsRetentionDays);
+  config.logsRetentionDays = normalizeNumber(raw['logs-retention-days'] ?? raw.logsRetentionDays ?? defaults.logsRetentionDays);
   config.wsAuth = normalizeBoolean(raw['ws-auth'] ?? raw.wsAuth);
   config.forceModelPrefix = normalizeBoolean(raw['force-model-prefix'] ?? raw.forceModelPrefix);
   config.noCooldownStatusCodes = normalizeIntegerArray(
