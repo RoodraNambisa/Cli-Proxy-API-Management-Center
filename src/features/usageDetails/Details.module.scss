@@ -136,6 +136,7 @@
   overscroll-behavior-inline: contain;
   scrollbar-width: thin;
   scroll-padding-top: 48px;
+  scroll-padding-inline-end: 40px;
   &:focus-visible {
     outline: 1px solid var(--primary-color);
     outline-offset: -1px;

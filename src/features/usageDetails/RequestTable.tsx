@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { IconChevronRight } from '@/components/ui/icons';
 import { formatDurationMs } from '@/utils/usage';
 import { formatExecutionValue } from '@/utils/usage/execution';
+import { formatTps } from '@/utils/usage/throughput';
 import { columnLabel, type Column } from './columns';
 import {
   completedStatus,
@@ -26,6 +27,7 @@ import styles from './Details.module.scss';
 const blank = '—';
 const numeric = new Set<Column>([
   'latency',
+  'tps',
   'ttft_ms',
   'first_packet_ms',
   'attempts',
@@ -243,6 +245,9 @@ function cell(
           )}
         </>
       );
+    case 'tps':
+      if (r.record.tps === undefined) return blank;
+      return <span title={t('throughput.unit')}>{formatTps(r.record.tps, lang)}</span>;
     case 'ttft_ms':
       return formatDurationMs(r.ttftMs);
     case 'first_packet_ms':
@@ -393,7 +398,13 @@ export const RequestTable = memo(function RequestTable({
         <thead>
           <tr>
             {columns.map((key) => (
-              <th key={key} scope="col" data-field={key} className={classFor(key)}>
+              <th
+                key={key}
+                scope="col"
+                data-field={key}
+                className={classFor(key)}
+                title={key === 'tps' ? t('throughput.hint') : undefined}
+              >
                 {t(columnLabel(key))}
               </th>
             ))}
