@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { credentialText, useCredentialNames } from '@/features/credentialNames';
 import {
   LOG_CHUNK_BYTES,
   logsApi,
@@ -11,6 +12,7 @@ import {
 import { downloadBlob } from '@/utils/download';
 import { formatUnixTimestamp } from '@/utils/format';
 import { logBytes, logErrorStatus, logFailure, useLogResource } from './logData';
+import { logCredentialIndex } from './logCredentials';
 import { useLogMessages, type LogMessage } from './logMessages';
 import styles from './RequestLogs.module.scss';
 
@@ -249,9 +251,10 @@ function SectionPreview({
 
 export function RequestLogDetailDialog({
   item,
+  credentials,
   onClose,
   onRevoked,
-}: DialogActions & { item: RequestLogItem }) {
+}: DialogActions & { item: RequestLogItem; credentials: ReadonlyMap<string, string> }) {
   const { t } = useTranslation();
   const m = useLogMessages();
   const [selected, setSelected] = useState<string>();
@@ -268,10 +271,14 @@ export function RequestLogDetailDialog({
     [guard, item]
   );
   const { data, error, loading, refresh } = useLogResource(!file.revoked, read);
+  const meta = data?.item ?? item;
+  const index = logCredentialIndex(meta.auth_index);
+  const pageLabel = index && credentials.get(index);
+  // A newly indexed file can have a credential that wasn't in the list response.
+  const extraNames = useCredentialNames(!file.revoked && index && !pageLabel ? [index] : []);
   if (file.revoked) return null;
   const parts = data?.parts ?? [];
   const part = parts.find((entry) => entry.id === selected);
-  const meta = data?.item ?? item;
   return (
     <Modal
       open
@@ -308,11 +315,18 @@ export function RequestLogDetailDialog({
             meta.status,
             meta.path,
             meta.model,
-            meta.auth_index,
           ]
             .filter(Boolean)
             .join(' · ')}
         </div>
+        {index && (
+          <div>
+            {t('logs.credential_label')}{' '}
+            <strong title={t('logs.trace_auth_index') + ' · ' + index}>
+              {pageLabel || credentialText(index, extraNames)}
+            </strong>
+          </div>
+        )}
         {file.error && (
           <div role="alert" className="error-box">
             {m(file.error)}

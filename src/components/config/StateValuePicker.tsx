@@ -7,7 +7,7 @@ import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { IconPlus, IconTrash2, IconSlidersHorizontal } from '@/components/ui/icons';
 import styles from './StateValuePicker.module.scss';
 
-export type StateChoice = { value: string; label: string; detail?: string };
+export type StateChoice = { value: string; label: string; detail?: string; hideValue?: boolean };
 
 export function StateValuePicker({
   label,
@@ -244,11 +244,13 @@ export function StateValuePicker({
                 disabled ||
                 (maxItems > 1 && selected.length >= maxItems && !selected.includes(option.value))
               }
-              ariaLabel={`${option.label} (${option.value})`}
+              ariaLabel={option.hideValue ? option.label : `${option.label} (${option.value})`}
               label={
                 <span className={styles.optionLabel}>
                   <strong>{option.label}</strong>
-                  {option.label !== option.value && <code>{option.value}</code>}
+                  {!option.hideValue && option.label !== option.value && (
+                    <code>{option.value}</code>
+                  )}
                   {option.detail && <small>{option.detail}</small>}
                 </span>
               }

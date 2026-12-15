@@ -94,6 +94,7 @@ export function StatCards({
                             costs.coverage?.token_coverage
                         )
                       : t('usage_stats.cost_no_data')}
+          {costs?.coverage?.estimated && <span>{t('usage_workspace.estimated')}</span>}
           {costs?.truncated && <span>{t('usage_stats.result_truncated')}</span>}
         </span>
       </button>

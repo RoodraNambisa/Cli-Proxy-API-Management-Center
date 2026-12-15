@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { RequestEventRow } from './rows';
-import { formatExecutionValue } from '@/utils/usage/execution';
+import { formatExecutionValue, isFixedEffort } from '@/utils/usage/execution';
 
 export const formatDateTime = (unix: number, lang: string) =>
   new Date(unix * 1000).toLocaleString(lang);
@@ -19,25 +19,42 @@ export function outcomeTone(row: RequestEventRow) {
   if (s === 'incomplete' || s === 'cancelled') return 'warning';
   return row.failed || s === 'failed' || s === 'disconnected' ? 'error' : 'ok';
 }
-export function proof(row: RequestEventRow) {
-  const e = row.evidence;
-  if (e?.incomplete_reason === 'reasoning_deadline_exceeded') return 'exceeded';
-  if (e?.deadline_at && e.deadline_reason !== 'inherited')
-    return e.deadline_reason === 'updated'
-      ? 'renewed'
-      : e.deadline_reason === 'turn_start'
-        ? 'turn_start'
-        : 'confirmed';
-  if (e?.response_persistent) return 'confirmed';
-  if (e?.response_effort === 'persistent' && !e.deadline_at) return 'reported';
-  if (e?.deadline_at && e.deadline_reason === 'inherited') return 'previous_deadline';
-  if (
-    row.execution.work_mode === 'persistent' ||
-    e?.outbound_effort === 'persistent' ||
-    e?.outbound_update === 'persistent'
-  )
-    return 'requested';
-  return '';
+const modeValues = { responses: '24h', explicit: 'persistent' };
+export function protocolLabel(row: RequestEventRow, t: TFunction) {
+  const state = row.persistent;
+  if (!state?.protocol) return '';
+  const name = t('detail_desk.protocol_' + state.protocol);
+  return state.client && state.outbound && state.client !== state.outbound
+    ? t('detail_desk.protocol_' + state.client) + ' → ' + name
+    : name;
+}
+export function workMode(
+  row: RequestEventRow,
+  side: 'client' | 'outbound' | 'response',
+  t: TFunction
+) {
+  const state = row.persistent;
+  if (!state) return '';
+  const mode = state[side];
+  const raw = row.record.persistent;
+  const clock = side === 'client' ? raw?.client_clock : side === 'outbound' && raw?.clock;
+  if (!mode) return side === 'response' && state.responseMode ? t('usage_stats.persistent') : '';
+  // The raw "disabled" value remains visible in the effort columns and the inspector.
+  if (mode === 'codex') return t('usage_stats.persistent');
+  const value = mode === 'conflict' ? t('detail_desk.mode_conflict') : modeValues[mode];
+  return clock && (mode === 'responses' || mode === 'conflict') ? value + ' · clock' : value;
+}
+export function renewalLabel(row: RequestEventRow, t: TFunction) {
+  const status = row.persistent?.renewal;
+  if (status === 'confirmed') return t('detail_desk.proof_renewed');
+  if (status === 'lost') return t('detail_desk.issue_renewal_lost');
+  return status ? t('detail_desk.renewal_' + status) : '';
+}
+export function workStatus(row: RequestEventRow, t: TFunction) {
+  const state = row.persistent;
+  if (!state) return '';
+  const label = t('detail_desk.proof_' + state.proof);
+  return state.issues.length ? label + ' · ' + t('detail_desk.check_work_mode') : label;
 }
 export function formatEffort(value: string | undefined, t: TFunction) {
   if (value === 'persistent' || value === 'ultra')
@@ -45,7 +62,6 @@ export function formatEffort(value: string | undefined, t: TFunction) {
   if (value === 'unknown') return t('detail_desk.unknown');
   return value || '—';
 }
-const levels = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 export function effortSwitch(row: RequestEventRow) {
   const previous = row.previousEffort;
   const e = row.evidence;
@@ -55,14 +71,20 @@ export function effortSwitch(row: RequestEventRow) {
       : e?.effort_source === 'top_level'
         ? e.outbound_effort
         : undefined;
-  if (previous && now && previous !== now && levels.has(previous) && levels.has(now))
+  if (previous && now && previous !== now && isFixedEffort(previous) && isFixedEffort(now))
     return [previous, now] as const;
 }
 
 export function summary(row: RequestEventRow, t: TFunction) {
   const { evidence: e, execution: legacy } = row;
-  const mode = proof(row);
+  const mode = row.persistent;
   const effort = legacy.reasoning_effort;
+  if (mode?.issues.includes('removed') && !mode.responseMode) {
+    return {
+      title: formatEffort(effort || e?.outbound_update || e?.outbound_effort, t),
+      note: t('detail_desk.issue_removed'),
+    };
+  }
   const title = mode
     ? t('usage_stats.persistent')
     : legacy.work_mode
@@ -90,10 +112,10 @@ export function summary(row: RequestEventRow, t: TFunction) {
   // A persistent work mode can coexist with a concrete turn setting.
   // Keep both observations, even if the response only echoed the mode.
   if (mode && update && update !== 'persistent' && update !== 'disabled') {
-    return { title: title + ' · ' + formatEffort(update, t), note: t('detail_desk.proof_' + mode) };
+    return { title: title + ' · ' + formatEffort(update, t), note: workStatus(row, t) };
   }
   const note = mode
-    ? t('detail_desk.proof_' + mode)
+    ? workStatus(row, t)
     : e?.transform
       ? t('detail_desk.transform_' + e.transform)
       : e?.effort_source && e.effort_source !== 'top_level'

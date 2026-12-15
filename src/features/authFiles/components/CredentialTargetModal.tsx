@@ -12,6 +12,7 @@ import { normalizeAuthIndex } from '@/utils/usage';
 import { isRuntimeOnlyAuthFile } from '@/features/authFiles/constants';
 import { useNotificationStore } from '@/stores';
 import type { AuthFileItem } from '@/types';
+import { credentialLabel } from './credentialLabels';
 
 export function CredentialTargetModal({
   file,
@@ -103,13 +104,9 @@ export function CredentialTargetModal({
         </>
       }
     >
-      <p style={{ overflowWrap: 'anywhere' }}>{file.name}</p>
-      <Input
-        label={t('credential_target.id')}
-        value={index}
-        readOnly
-        hint={t('credential_target.id_hint')}
-      />
+      <p style={{ overflowWrap: 'anywhere' }} title={file.name}>
+        {credentialLabel(file, file.provider || file.type || t('credential_target.title'), index)}
+      </p>
       <Input
         label={t('credential_target.alias')}
         value={alias}
@@ -143,6 +140,17 @@ export function CredentialTargetModal({
       </div>
       <p className="hint">{t('credential_target.enabled_keys_hint')}</p>
       <p className="hint">{t('credential_target.once')}</p>
+      {index && (
+        <details className="hint">
+          <summary>{t('credential_target.id')}</summary>
+          <Input
+            aria-label={t('credential_target.id')}
+            value={index}
+            readOnly
+            hint={t('credential_target.id_hint')}
+          />
+        </details>
+      )}
       {enabled && snapshot?.credentialTargetOptionsSupported && (
         <div className="hint">
           <div>

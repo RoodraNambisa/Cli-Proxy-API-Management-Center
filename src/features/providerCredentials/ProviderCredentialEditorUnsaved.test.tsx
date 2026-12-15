@@ -1,3 +1,4 @@
+import { openModelSettings } from '../../../tests/openModelSettings';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
@@ -269,11 +270,411 @@ it('does not treat an empty model alias as a change after reverting a draft', as
   const { onClose } = mount('child');
   await screen.findByDisplayValue('Child');
   fireEvent.click(screen.getByText('credential_editor.routing'));
-  const alias = screen.getByPlaceholderText('alias (optional)');
+  const alias = screen.getByPlaceholderText('model_row.alias');
   change(alias, 'Draft alias');
   click('common.cancel');
   stay();
   change(alias, '');
   click('common.cancel');
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+const codex: CredentialDetail = {
+  id: 'codex',
+  kind: 'codex',
+  revision: 'version',
+  values: {
+    'channel-name': 'Codex',
+    'models-mode': 'selected',
+    models: [
+      {
+        name: 'astra',
+        alias: 'public',
+        'force-mapping': true,
+        'display-name': 'Astra',
+        thinking: { levels: ['medium'], dynamic_allowed: true },
+        unknown: { flag: false },
+      },
+      { name: 'other', alias: '', 'is-compat': true },
+    ],
+  },
+};
+
+async function editCodex(values: CredentialDetail['values'] = codex.values) {
+  const detail = { ...codex, values };
+  vi.mocked(providerCredentialsApi.get).mockResolvedValue(detail);
+  const editor = mount('codex');
+  editor.update('codex');
+  await screen.findAllByDisplayValue('astra');
+  fireEvent.click(screen.getByText('credential_editor.routing'));
+  await openModelSettings();
+  return editor;
+}
+
+it.each(['codex_work.update', 'model_compatibility.label'])(
+  'keeps real changes to %s protected but closes directly after reverting',
+  async (label) => {
+    const { onClose } = await editCodex();
+    const toggle = screen.getByLabelText(label + ' 1');
+    fireEvent.click(toggle);
+    click('common.cancel');
+    stay();
+    fireEvent.click(toggle);
+    click('common.cancel');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(providerCredentialsApi.save).not.toHaveBeenCalled();
+    expect(useNotificationStore.getState().confirmation.isOpen).toBe(false);
+  }
+);
+
+it('restores an omitted model scope and preserves the original model data on an unrelated save', async () => {
+  const values = { 'channel-name': 'Codex', models: codex.values.models };
+  const { onClose } = await editCodex(values);
+  const toggle = screen.getByLabelText('codex_work.update 1');
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  change(screen.getByDisplayValue('Codex'), 'Renamed');
+  click('common.cancel');
+  stay();
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  const saved = vi.mocked(providerCredentialsApi.save).mock.calls[0][1];
+  expect(saved['models-mode']).toBeUndefined();
+  expect(saved.models).toStrictEqual(values.models);
+});
+
+it('keeps explicit off when a supported option was enabled originally', async () => {
+  const { onClose } = await editCodex();
+  await openModelSettings(1);
+  fireEvent.click(screen.getByLabelText('model_compatibility.label 2'));
+  click('common.cancel');
+  stay();
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  const saved = vi.mocked(providerCredentialsApi.save).mock.calls[0][1];
+  expect(saved.models?.[1]?.['is-compat']).toBe(false);
+  expect(saved.models?.[0]).toStrictEqual(codex.values.models?.[0]);
+});
+
+it('restores parent model inheritance when a child alias edit is undone', async () => {
+  vi.mocked(providerCredentialsApi.get).mockResolvedValue({
+    ...child,
+    parent: codex.values,
+    values: { ...child.values, 'models-mode': null },
+  });
+  const { onClose } = mount('child');
+  const alias = await screen.findByDisplayValue('public');
+  fireEvent.click(screen.getByText('credential_editor.routing'));
+  change(alias, 'local');
+  click('common.cancel');
+  stay();
+  change(alias, 'public');
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('does not prompt when returning to the original service tier rules in a different key order', async () => {
+  settings.tiers = true;
+  const { onClose } = await editCodex({
+    ...codex.values,
+    'service-tier-models': { astra: 'force-fast', other: 'force-standard' },
+  });
+  const tier = screen.getByLabelText('tier_policy.title · astra');
+  fireEvent.click(tier);
+  fireEvent.click(await screen.findByRole('option', { name: 'tier_policy.follow_global' }));
+  click('common.cancel');
+  stay();
+  fireEvent.click(tier);
+  fireEvent.click(await screen.findByRole('option', { name: 'tier_policy.force-fast' }));
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('leaves a manually picked scope intact after a model switch round trip', async () => {
+  const { onClose } = await editCodex({ ...codex.values, 'models-mode': 'default' });
+  click('api_credentials.model_mode');
+  fireEvent.click(await screen.findByRole('option', { name: 'api_credentials.selected_models' }));
+  const toggle = screen.getByLabelText('codex_work.update 1');
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  click('common.cancel');
+  stay();
+  expect(onClose).not.toHaveBeenCalled();
+  click('api_credentials.model_mode');
+  fireEvent.click(await screen.findByRole('option', { name: 'api_credentials.default_models' }));
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('keeps an empty new row out of an inherited list and protects a partial alias', async () => {
+  vi.mocked(providerCredentialsApi.get).mockResolvedValue({
+    ...child,
+    parent: codex.values,
+    values: { ...child.values, 'models-mode': null },
+  });
+  const { onClose } = mount('child');
+  await screen.findByDisplayValue('public');
+  fireEvent.click(screen.getByText('credential_editor.routing'));
+  click('api_credentials.add_model');
+  const alias = screen.getAllByPlaceholderText('model_row.alias')[2];
+  change(alias, 'unfinished');
+  click('common.cancel');
+  stay();
+  change(alias, '');
+  change(screen.getByDisplayValue('Child'), 'Renamed child');
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(vi.mocked(providerCredentialsApi.save).mock.calls[0][1]).toMatchObject({
+    models: null,
+    'models-mode': null,
+    'channel-name': 'Renamed child',
+  });
+});
+
+it('saves an alias change without writing a reverted option or rewriting untouched rows', async () => {
+  const { onClose } = await editCodex();
+  const toggle = screen.getByLabelText('codex_work.update 1');
+  change(screen.getByDisplayValue('public'), 'renamed');
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  const models = vi.mocked(providerCredentialsApi.save).mock.calls[0][1].models;
+  expect(models?.[0]).toEqual({ ...codex.values.models?.[0], alias: 'renamed' });
+  expect(models?.[1]).toStrictEqual(codex.values.models?.[1]);
+});
+
+it('treats a default model scope with an empty list like an omitted one', async () => {
+  vi.mocked(providerCredentialsApi.get).mockResolvedValue({
+    ...codex,
+    values: { 'channel-name': 'Empty' },
+  });
+  const { onClose } = mount('codex');
+  await screen.findByDisplayValue('Empty');
+  fireEvent.click(screen.getByText('credential_editor.routing'));
+  for (const target of ['selected_models', 'default_models']) {
+    click('api_credentials.model_mode');
+    fireEvent.click(await screen.findByRole('option', { name: 'api_credentials.' + target }));
+  }
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('closes only model help on Escape and preserves both clean and changed channel fields', async () => {
+  const { onClose } = await editCodex();
+  const stayInEditor = async () => {
+    const help = screen.getAllByRole('button', {
+      name: 'config_management.visual.common.read_details',
+    })[0];
+    fireEvent.click(help);
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getAllByRole('dialog')[0].classList.contains('modal-closing')).toBe(false);
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
+    fireEvent.keyDown(document, { key: 'Escape', repeat: true });
+    expect(screen.getByRole('dialog').classList.contains('modal-closing')).toBe(false);
+    expect(useNotificationStore.getState().confirmation.isOpen).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+  };
+  await stayInEditor();
+  const toggle = screen.getByLabelText('codex_work.update 1') as HTMLInputElement;
+  fireEvent.click(toggle);
+  await stayInEditor();
+  expect(toggle.checked).toBe(true);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(prompt()).toBeTruthy();
+  stay();
+  fireEvent.click(toggle);
+  fireEvent.keyDown(document, { key: 'Escape', isComposing: true });
+  expect(screen.getByRole('dialog').classList.contains('modal-closing')).toBe(false);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(providerCredentialsApi.save).not.toHaveBeenCalled();
+});
+
+it('keeps a real draft when the settings are collapsed and restores it on expansion', async () => {
+  const { onClose } = await editCodex();
+  const summary = document.querySelector<HTMLElement>('details[data-configured] > summary')!;
+  fireEvent.click(screen.getByLabelText('codex_work.update 1'));
+  fireEvent.click(summary);
+  await waitFor(() => expect(screen.queryByLabelText('codex_work.update 1')).toBeNull());
+  click('common.cancel');
+  stay();
+  await openModelSettings();
+  const toggle = (await screen.findByLabelText('codex_work.update 1')) as HTMLInputElement;
+  expect(toggle.checked).toBe(true);
+  fireEvent.click(toggle);
+  click('common.close');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(providerCredentialsApi.save).not.toHaveBeenCalled();
+});
+
+it('reverts nested defaults without erasing an explicit empty thinking declaration', async () => {
+  const { onClose } = await editCodex({
+    ...codex.values,
+    models: [{ name: 'astra', thinking: {} }],
+  });
+  for (const label of ['model_thinking.zero', 'model_thinking.dynamic', 'codex_work.ultra']) {
+    const toggle = screen.getByLabelText(label + ' 1');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+  }
+  const level = screen.getByLabelText('model_thinking.levels 1: high');
+  fireEvent.click(level);
+  fireEvent.click(level);
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('keeps resetting an explicit empty thinking declaration to inheritance dirty', async () => {
+  await editCodex({
+    ...codex.values,
+    models: [{ name: 'astra', thinking: {} }],
+  });
+  click('model_thinking.reset');
+  click('common.cancel');
+  expect(prompt()).toBeTruthy();
+  stay();
+  click('common.save');
+  await waitFor(() => expect(providerCredentialsApi.save).toHaveBeenCalledOnce());
+  expect(vi.mocked(providerCredentialsApi.save).mock.calls[0][1].models?.[0].thinking).toBeUndefined();
+});
+
+it('undoes a nested toggle on an inherited model without creating an empty declaration', async () => {
+  const { onClose } = await editCodex({ models: [{ name: 'astra' }] });
+  fireEvent.click(screen.getByText('model_thinking.title'));
+  const toggle = screen.getByLabelText('model_thinking.zero 1');
+  fireEvent.click(toggle);
+  click('common.cancel');
+  stay();
+  fireEvent.click(toggle);
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('restores the saved mode order and level spelling after toggling a choice twice', async () => {
+  const { onClose } = await editCodex({
+    ...codex.values,
+    models: [
+      {
+        name: 'astra',
+        thinking: { levels: [' HIGH ', 'medium'], modes: ['persistent', 'ultra'] },
+      },
+    ],
+  });
+  for (const label of ['model_thinking.levels 1: high', 'codex_work.persistent 1']) {
+    const toggle = screen.getByLabelText(label);
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+  }
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('uses the saved row when undoing an alias across scope changes', async () => {
+  const { onClose } = await editCodex({
+    ...codex.values,
+    models: [{ name: 'astra', thinking: { zero_allowed: true, future: 1 } }],
+  });
+  const alias = screen.getByLabelText('model_row.alias 1');
+  change(alias, 'temporary');
+  for (const scope of ['default_models', 'selected_models']) {
+    click('api_credentials.model_mode');
+    fireEvent.click(await screen.findByRole('option', { name: 'api_credentials.' + scope }));
+  }
+  click('common.cancel');
+  stay();
+  change(screen.getByDisplayValue('temporary'), '');
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('keeps explicit off on a shifted alias and omits reverted flags on the next one', async () => {
+  const models = [
+    { name: 'astra', alias: 'removed' },
+    {
+      name: 'astra', alias: 'off', 'is-compat': false, 'support-configuration-update': true,
+      thinking: { dynamic_allowed: false, future: 'keep' },
+    },
+    { name: 'astra', alias: 'unset', thinking: { levels: ['low'] } },
+  ];
+  await editCodex({ ...codex.values, models });
+  fireEvent.click(screen.getAllByRole('button', { name: 'common.delete' })[0]);
+  await openModelSettings();
+  fireEvent.click(screen.getByLabelText('codex_work.update 1'));
+  await openModelSettings(1);
+  for (const label of ['model_compatibility.label', 'codex_work.update', 'model_thinking.zero']) {
+    const toggle = screen.getByLabelText(label + ' 2');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+  }
+  change(screen.getByDisplayValue('unset'), 'renamed');
+  click('common.cancel');
+  stay();
+  click('common.save');
+  await waitFor(() => expect(providerCredentialsApi.save).toHaveBeenCalledOnce());
+  expect(vi.mocked(providerCredentialsApi.save).mock.calls[0][1].models).toStrictEqual([
+    { ...models[1], 'support-configuration-update': false },
+    { ...models[2], alias: 'renamed' },
+  ]);
+});
+
+it('blocks a partial alias alongside valid models until its name is supplied', async () => {
+  const { onClose } = await editCodex();
+  click('api_credentials.add_model');
+  change(screen.getByLabelText('model_row.alias 3'), 'unfinished');
+  change(screen.getByLabelText('model_row.name 3'), '  ');
+  click('common.save');
+  expect((await screen.findByRole('alert')).textContent).toBe('notification.openai_model_name_required');
+  expect(providerCredentialsApi.save).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  change(screen.getByLabelText('model_row.name 3'), 'third');
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(vi.mocked(providerCredentialsApi.save).mock.calls[0][1].models?.[2]).toEqual({
+    name: 'third', alias: 'unfinished',
+  });
+});
+
+it('does not mark an inherited tier as a configured model', async () => {
+  settings.tiers = true;
+  await editCodex({
+    ...codex.values,
+    models: [{ name: 'astra' }],
+    'service-tier-models': { astra: 'inherit' },
+  });
+  const panel = screen.getByLabelText('tier_policy.title · astra').closest('details')!;
+  expect(panel.dataset.configured).toBe('false');
+});
+
+it('keeps the chosen default scope when reverting an option on an already edited row', async () => {
+  const { onClose } = await editCodex();
+  change(screen.getByDisplayValue('public'), 'new-alias');
+  click('api_credentials.model_mode');
+  fireEvent.click(await screen.findByRole('option', { name: 'api_credentials.default_models' }));
+  const toggle = screen.getByLabelText('codex_work.update 1');
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  const saved = vi.mocked(providerCredentialsApi.save).mock.calls[0][1];
+  expect(saved['models-mode']).toBe('default');
+  expect(saved.models?.[0]).toEqual({ ...codex.values.models?.[0], alias: 'new-alias' });
+});
+
+it('preserves raw thinking flags when only the alias is editable', async () => {
+  const model = { name: 'upstream', thinking: { zero_allowed: false, future: 'keep' } };
+  vi.mocked(providerCredentialsApi.get).mockResolvedValue({
+    ...child,
+    values: { 'models-mode': 'selected', models: [model] },
+  });
+  const { onClose } = mount('child');
+  await screen.findByDisplayValue('upstream');
+  fireEvent.click(screen.getByText('credential_editor.routing'));
+  change(screen.getByLabelText('model_row.alias 1'), 'edited');
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(vi.mocked(providerCredentialsApi.save).mock.calls[0][1].models).toStrictEqual([
+    { ...model, alias: 'edited' },
+  ]);
 });

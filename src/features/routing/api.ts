@@ -6,7 +6,7 @@ import {
   validatePreview,
 } from './contract';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
-import type { Binding, Change, CredentialPage, Draft, PageFilter, Preview, Query } from './types';
+import type { Change, CredentialPage, Draft, PageFilter, Preview, Query } from './types';
 
 export function routingError(cause: unknown) {
   const e = cause as {
@@ -68,17 +68,6 @@ export function createBoardApi(connection: ApiClientConnectionSnapshot) {
       if (data?.snapshot !== undefined && snapshot !== data.snapshot)
         throw new RoutingProtocolError();
       return validatePage(data?.page, filter);
-    },
-    bindings(index: string, page: number, signal: AbortSignal) {
-      return apiClient.getAtConnection<{
-        items: Binding[];
-        total: number;
-        page: number;
-        page_size: number;
-      }>(connection, '/routing/session-bindings', {
-        params: { auth_index: index || undefined, page, page_size: 12 },
-        signal,
-      });
     },
     async save(draft: Draft, tag?: string, current = () => true) {
       const failures: Record<string, string> = Object.create(null);

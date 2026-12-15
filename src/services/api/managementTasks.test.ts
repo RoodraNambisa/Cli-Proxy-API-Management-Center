@@ -224,6 +224,8 @@ describe('management task contract', () => {
     for (const [target, code] of [
       [account, 'account_info_auto_refresh_disabled'],
       [usage, 'usage_restore_in_progress'],
+      [usage, 'usage_history_not_loaded'],
+      [usage, 'usage_history_changed'],
     ] as const) {
       const error = managementTaskError(target, {
         status: 409,

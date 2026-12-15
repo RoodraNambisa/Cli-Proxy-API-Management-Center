@@ -367,6 +367,7 @@ export interface UsageMoney {
 }
 
 export interface UsageCostCoverage {
+  estimated?: boolean;
   total_requests?: number;
   priced_requests?: number;
   calculated_requests?: number;
@@ -382,6 +383,7 @@ export interface UsageCostCoverage {
 export interface UsageModelCost {
   model?: string;
   priced?: boolean;
+  estimated?: boolean;
   requests?: number;
   success_count?: number;
   failure_count?: number;
@@ -456,8 +458,49 @@ export interface UsageModelPriceConfig {
 
 export type UsageModelPrices = Record<string, UsageModelPriceConfig>;
 
+export interface UsageLongContextPrice extends UsageModelPriceConfig {
+  'min-input-tokens': number;
+}
+
+export interface UsageAcceleratedPrice extends UsageModelPriceConfig {
+  'long-context'?: UsageLongContextPrice;
+}
+
+export interface UsageBillingSwitches {
+  'long-context': boolean;
+  accelerated: boolean;
+}
+
+export type UsageBillingOverrides = Record<string, Partial<UsageBillingSwitches>>;
+
+export interface UsageBilling extends UsageBillingSwitches {
+  priorities?: UsageBillingOverrides;
+  credentials?: UsageBillingOverrides;
+}
+
+export interface UsageBillingUpdate {
+  billing: UsageBilling;
+  billing_revision: string;
+}
+
+/** Official rates for estimates. A custom price replaces the whole entry. */
+export type EffectiveUsageModelPrices = Record<
+  string,
+  UsageModelPriceConfig & {
+    readonly longContext?: UsageLongContextPrice;
+    readonly fast?: UsageAcceleratedPrice;
+    readonly ultrafast?: UsageAcceleratedPrice;
+    readonly billing?: UsageBilling;
+  }
+>;
+
 export interface UsagePricesResponse {
   models?: UsageModelPrices;
   defaults?: UsageModelPrices;
+  long_context_defaults?: Record<string, UsageLongContextPrice>;
+  fast_defaults?: Record<string, UsageAcceleratedPrice>;
+  ultrafast_defaults?: Record<string, UsageAcceleratedPrice>;
+  billing?: UsageBilling;
+  billing_revision?: string;
   defaults_as_of?: string;
 }

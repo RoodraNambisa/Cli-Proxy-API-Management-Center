@@ -11,14 +11,16 @@ import { columnLabel } from './columns';
 import {
   formatDateTime,
   formatEffort,
-  proof,
   problem,
+  protocolLabel,
+  renewalLabel,
   retryCounts,
   shown,
   summary,
   transportName,
   completedStatus,
   outcomeTone,
+  workMode,
 } from './presentation';
 import styles from './Inspector.module.scss';
 
@@ -65,7 +67,9 @@ function Reasoning({ row: r }: { row: RequestEventRow }) {
   const { t, i18n } = useTranslation();
   const e = r.evidence,
     x = r.execution;
-  const evidence = proof(r);
+  const state = r.persistent;
+  const evidence = state?.proof;
+  const confirmed = evidence === 'confirmed' || evidence === 'turn_start' || evidence === 'renewed';
   const display = summary(r, t);
   const hint =
     e?.effort_source === 'previous_response'
@@ -79,16 +83,15 @@ function Reasoning({ row: r }: { row: RequestEventRow }) {
           ? 'folded_hint'
           : null;
   const recorded =
-    e &&
-    (e.client_effort ||
-      e.client_update ||
-      e.outbound_effort ||
-      e.outbound_update ||
-      e.response_effort ||
-      e.effort_source ||
-      e.response_persistent ||
-      e.deadline_at ||
-      e.renewal_requested);
+    e?.client_effort ||
+    e?.client_update ||
+    e?.outbound_effort ||
+    e?.outbound_update ||
+    e?.response_effort ||
+    e?.effort_source ||
+    state?.client ||
+    state?.outbound ||
+    state?.responseMode;
   if (!recorded && !x.reasoning_effort && !x.work_mode && !evidence && !r.previousEffort)
     return null;
   const explain = (base?: string, update?: string) => {
@@ -97,9 +100,27 @@ function Reasoning({ row: r }: { row: RequestEventRow }) {
       ? t('detail_desk.update_from_base', { base: formatEffort(base, t) })
       : t('detail_desk.origin_update');
   };
-  const report = e?.response_persistent || (e?.deadline_at && e?.deadline_reason !== 'inherited');
   const level = (value?: string) => formatEffort(value, t);
   const infer = display.title !== '—' ? display.title : undefined;
+  const step = (side: 'client' | 'outbound' | 'response', base?: string, update?: string) => {
+    const mode = workMode(r, side, t);
+    const effort = update || base || (state?.[side] === 'codex' ? 'disabled' : undefined);
+    const reply = side === 'response';
+    const label = t('detail_desk.' + (reply ? 'reply' : side));
+    const sent = side === 'outbound' && r.record.persistent?.sent;
+    const extra = [
+      mode && effort && effort !== mode && (effort === 'persistent' ? effort : level(effort)),
+      explain(base, update),
+      reply && !mode && effort && t('detail_desk.base_value'),
+    ];
+    return (
+      <Step
+        label={sent ? label + ' · ' + t('detail_desk.proof_sent') : label}
+        value={mode || (reply && !effort ? t('detail_desk.not_reported') : level(effort))}
+        sub={extra.filter(Boolean).join(' · ')}
+      />
+    );
+  };
   return (
     <section>
       <h4>
@@ -108,35 +129,9 @@ function Reasoning({ row: r }: { row: RequestEventRow }) {
       </h4>
       {recorded && (
         <dl className={styles.steps}>
-          <Step
-            label={t('detail_desk.client')}
-            value={level(e.client_update || e.client_effort)}
-            sub={explain(e.client_effort, e.client_update)}
-          />
-          <Step
-            label={t('detail_desk.outbound')}
-            value={level(e.outbound_update || e.outbound_effort)}
-            sub={explain(e.outbound_effort, e.outbound_update)}
-          />
-          <Step
-            label={t('detail_desk.reply')}
-            value={
-              report
-                ? t('usage_stats.persistent')
-                : e.response_effort
-                  ? level(e.response_effort)
-                  : t('detail_desk.not_reported')
-            }
-            sub={
-              report
-                ? e.response_effort && e.response_effort !== 'persistent'
-                  ? level(e.response_effort)
-                  : undefined
-                : e.response_effort && e.response_effort !== 'persistent'
-                  ? t('detail_desk.base_value')
-                  : undefined
-            }
-          />
+          {step('client', e?.client_effort, e?.client_update)}
+          {step('outbound', e?.outbound_effort, e?.outbound_update)}
+          {step('response', e?.response_effort)}
         </dl>
       )}
       <Pairs
@@ -155,16 +150,20 @@ function Reasoning({ row: r }: { row: RequestEventRow }) {
             e?.effort_source && t('detail_desk.origin_' + e.effort_source),
           ],
           [t(columnLabel('transform')), e?.transform && t('detail_desk.transform_' + e.transform)],
+          [t(columnLabel('persistent_protocol')), protocolLabel(r, t)],
           [
             t(columnLabel('confirmation')),
             evidence && (
               <span className={styles.proof} data-proof={evidence}>
-                {report && evidence !== 'exceeded' && <IconCheck size={14} />}
+                {confirmed && <IconCheck size={14} />}
                 {t('detail_desk.proof_' + evidence)}
               </span>
             ),
           ],
-          [t('detail_desk.renewal'), e?.renewal_requested && t('common.yes')],
+          [
+            t(columnLabel('renewal_status')),
+            evidence !== 'renewed' && state?.renewal !== 'lost' && renewalLabel(r, t),
+          ],
           [
             t(columnLabel('deadline_at')),
             e?.deadline_at ? (
@@ -175,6 +174,14 @@ function Reasoning({ row: r }: { row: RequestEventRow }) {
           ],
         ]}
       />
+      {!!state?.issues.length && (
+        <p className={styles.warning}>
+          {state.issues.map((issue) => t('detail_desk.issue_' + issue)).join(' · ')}
+        </p>
+      )}
+      {state?.protocol === 'codex' && (
+        <p className={styles.note}>{t('detail_desk.native_work_hint')}</p>
+      )}
       {hint && <p className={styles.note}>{t('detail_desk.' + hint)}</p>}
     </section>
   );

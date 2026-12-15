@@ -151,6 +151,8 @@ export function normalizeManagementTask(
     code = [
       'usage_statistics_unavailable',
       'usage_restore_in_progress',
+      'usage_history_not_loaded',
+      'usage_history_changed',
       'usage_queue_unavailable',
       'usage_storage_inspect_failed',
       'usage_prune_canceled',

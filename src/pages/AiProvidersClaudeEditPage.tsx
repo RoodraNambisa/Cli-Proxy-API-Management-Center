@@ -11,6 +11,7 @@ import { Select } from '@/components/ui/Select';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
 import { CompatibleModelInputList } from '@/components/config/CompatibleModelInputList';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { useEditorEscape } from '@/features/providers/useEditorSession';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
 import { apiCallApi, getApiCallErrorMessage } from '@/services/api';
@@ -76,15 +77,7 @@ export function AiProvidersClaudeEditPage() {
   const [isTesting, setIsTesting] = useState(false);
   const lastCloakConfigRef = useRef<typeof form.cloak>(null);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleBack();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleBack]);
+  useEditorEscape(handleBack, saving);
 
   useEffect(() => {
     if (!form.cloak) return;
@@ -412,10 +405,6 @@ export function AiProvidersClaudeEditPage() {
                 aliasPlaceholder={t('common.model_alias_placeholder')}
                 disabled={saving || disableControls || isTesting}
                 hideAddButton
-                className={styles.modelInputList}
-                rowClassName={styles.modelInputRow}
-                inputClassName={styles.modelInputField}
-                removeButtonClassName={styles.modelRowRemoveButton}
                 removeButtonTitle={t('common.delete')}
                 removeButtonAriaLabel={t('common.delete')}
               />

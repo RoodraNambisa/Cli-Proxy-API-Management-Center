@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import { isAlias, isMap, isNode, isScalar } from 'yaml';
+import { historyKeys } from '../observabilityDefaults';
 import { parseUsageMemoryInput, usageMemoryFields } from '../usageMemory';
 import {
   deleteIfMapEmpty,
@@ -10,6 +11,7 @@ import {
   setIntFromStringInDoc,
 } from '@/features/config/document/yaml';
 import { type WriteContext } from '@/features/config/document/writeContext';
+import type { VisualDocumentValues } from './read';
 import { captureFields, captureLimits, requireValidCaptureValues } from './requestCapture';
 
 function copyComments(source: unknown, target: unknown) {
@@ -62,7 +64,6 @@ function writeRequestLogs({ doc, currentYaml, values, dirtyFields }: WriteContex
   }
 
   if (dirtyFields.has('requestLog')) set(['request-log'], values.requestLog);
-  // The default is true, so a first explicit false must also be written.
   if (dirtyFields.has('requestErrorLog')) set(['request-error-log'], values.requestErrorLog);
 
   const root = 'request-log-retention';
@@ -125,14 +126,10 @@ export function writeObservability(context: WriteContext) {
     }
   }
 
-  const logSize = dirtyFields.has('logsMaxTotalSizeMb');
-  const logDays = dirtyFields.has('logsRetentionDays');
-  const persistence = dirtyFields.has('usageStatisticsPersistenceEnabled');
-  const interval = dirtyFields.has('usageStatisticsPersistIntervalSeconds');
-  const detailDays = dirtyFields.has('usageStatisticsDetailRetentionDays');
-  const storage = dirtyFields.has('usageStatisticsMaxStorageMegabytes');
-  if (logSize || logDays || persistence || interval || detailDays || storage) {
-    // History settings migrate together. Rename existing keys in place to keep their values and comments.
+  if (historyKeys.some(([field]) => dirtyFields.has(field))) {
+    // Old servers migrate history settings together. On newer servers an unrelated rename
+    // could activate a previously ignored policy, including snapshot persistence.
+    const baseline: VisualDocumentValues = context.baselineValues;
     const migrate = (legacy: string, key: string) => {
       if (!isMap(doc.contents) || !doc.has(legacy)) return;
       if (doc.has(key)) {
@@ -144,38 +141,12 @@ export function writeObservability(context: WriteContext) {
       )?.key;
       if (isScalar(oldKey)) oldKey.value = key;
     };
-    migrate('logsMaxTotalSizeMb', 'logs-max-total-size-mb');
-    migrate('logsRetentionDays', 'logs-retention-days');
-    migrate('usageStatisticsPersistenceEnabled', 'usage-statistics-persistence-enabled');
-    migrate('usageStatisticsPersistIntervalSeconds', 'usage-statistics-persist-interval-seconds');
-    migrate('usageStatisticsDetailRetentionDays', 'usage-statistics-detail-retention-days');
-    migrate('usageStatisticsMaxStorageMegabytes', 'usage-statistics-max-storage-megabytes');
-
-    if (logSize) setIntFromStringInDoc(doc, ['logs-max-total-size-mb'], values.logsMaxTotalSizeMb);
-    if (logDays) setIntFromStringInDoc(doc, ['logs-retention-days'], values.logsRetentionDays);
-    if (persistence) {
-      doc.setIn(['usage-statistics-persistence-enabled'], values.usageStatisticsPersistenceEnabled);
-    }
-    if (interval) {
-      setIntFromStringInDoc(
-        doc,
-        ['usage-statistics-persist-interval-seconds'],
-        values.usageStatisticsPersistIntervalSeconds
-      );
-    }
-    if (detailDays) {
-      setIntFromStringInDoc(
-        doc,
-        ['usage-statistics-detail-retention-days'],
-        values.usageStatisticsDetailRetentionDays
-      );
-    }
-    if (storage) {
-      setIntFromStringInDoc(
-        doc,
-        ['usage-statistics-max-storage-megabytes'],
-        values.usageStatisticsMaxStorageMegabytes
-      );
+    for (const [field, key] of historyKeys) {
+      const edited = dirtyFields.has(field);
+      if (edited || !baseline.storageDefaults?.canonicalKeysOnly) migrate(field, key);
+      if (!edited) continue;
+      if (field === 'usageStatisticsPersistenceEnabled') doc.setIn([key], values[field]);
+      else setIntFromStringInDoc(doc, [key], values[field]);
     }
   }
 

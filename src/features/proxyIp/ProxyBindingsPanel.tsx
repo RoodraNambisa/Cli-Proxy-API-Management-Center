@@ -10,6 +10,7 @@ import { proxyPoolsApi } from '@/services/api/proxyPools';
 import type { RegionPagination } from '@/services/api/proxyIp';
 import type { ProxyBindingStatus, ProxyRebindResult } from '@/types';
 import { ProxyRegionFieldStatus, ProxyRegionApplicationDetails } from './ProxyRegionApplication';
+import { proxyCredentialLabels } from './credentialOptions';
 import styles from '@/pages/ProxyPoolsPage.module.scss';
 import regionStyles from './ProxyRegionStatus.module.scss';
 
@@ -38,6 +39,10 @@ export function ProxyBindingsPanel({
     [error, setError] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState<ProxyBindingStatus | null>(null);
+  const labels = useMemo(
+    () => proxyCredentialLabels(rows, t('proxy_pools.binding_auth')),
+    [rows, t]
+  );
   const [reload, setReload] = useState(0);
   useEffect(() => {
     setRows([]);
@@ -168,12 +173,12 @@ export function ProxyBindingsPanel({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {rows.map((row, i) => (
                 <tr key={row.binding_id || row.auth_id}>
                   <td>
                     <SelectionCheckbox
                       checked={selected.has(row.auth_id)}
-                      ariaLabel={row.auth_index || row.auth_id}
+                      ariaLabel={labels[i]}
                       disabled={rebinding}
                       onChange={() =>
                         setSelected((prev) => {
@@ -186,8 +191,7 @@ export function ProxyBindingsPanel({
                     />
                   </td>
                   <td>
-                    <strong>{row.name || row.auth_index || row.auth_id}</strong>
-                    <span>{row.auth_index || row.auth_id}</span>
+                    <strong title={row.auth_index}>{labels[i]}</strong>
                     <span>{row.provider || '—'}</span>
                   </td>
                   <td>
@@ -284,7 +288,9 @@ export function ProxyBindingsPanel({
         {detail && (
           <>
             <p className={regionStyles.hint}>
-              {detail.name || detail.auth_index || detail.auth_id}
+              <strong>{labels[rows.indexOf(detail)]}</strong>
+              <br />
+              {t('credential_target.id')} <code>{detail.auth_index || detail.auth_id}</code>
             </p>
             <ProxyRegionApplicationDetails value={detail.application} />
           </>

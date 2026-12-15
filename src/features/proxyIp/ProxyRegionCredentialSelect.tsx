@@ -4,6 +4,8 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import { proxyIPApi } from '@/services/api/proxyIp';
+import { shortCredentialId } from '@/features/authFiles/components/credentialLabels';
+import { proxyCredentialLabels } from './credentialOptions';
 import styles from './ProxyRegionStatus.module.scss';
 
 type Filters = { scope: string; search: string; page: number };
@@ -49,6 +51,7 @@ export function ProxyRegionCredentialSelect({
   const current = result?.query === query ? result : undefined;
   const loading = active && !current;
   const items = current?.data?.credentials ?? [];
+  const labels = proxyCredentialLabels(items, t('proxy_pools.binding_auth'), true);
   const pagination = current?.data?.pagination;
   const page = pagination?.page ?? filters.page;
   const error = current?.error;
@@ -122,17 +125,22 @@ export function ProxyRegionCredentialSelect({
             <select
               className="input"
               value={value}
+              title={value || undefined}
               disabled={disabled || loading}
               onChange={(e) => onChange(e.target.value)}
             >
               <option value="">{t(loading ? 'common.loading' : 'region_status.select')}</option>
               {value && !items.some((i) => i.auth_index === value) && (
-                <option value={value}>{value}</option>
+                <option value={value}>{shortCredentialId(value)}</option>
               )}
-              {items.map((item) => (
-                <option key={item.auth_id} value={item.auth_index} disabled={!item.auth_index}>
-                  {item.name}
-                  {item.pool ? ` · ${item.pool}${item.entry ? ` / ${item.entry}` : ''}` : ''}
+              {items.map((item, i) => (
+                <option
+                  key={item.auth_id}
+                  value={item.auth_index}
+                  title={item.auth_index}
+                  disabled={!item.auth_index}
+                >
+                  {labels[i]}
                   {item.disabled ? ` · ${t('common.disabled')}` : ''}
                 </option>
               ))}

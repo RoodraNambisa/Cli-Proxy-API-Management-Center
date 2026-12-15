@@ -1,4 +1,4 @@
-import { Fragment, useId } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 import { Input } from './Input';
@@ -6,11 +6,19 @@ import { ModelThinkingEditor } from './ModelThinkingEditor';
 import { ModelInputModalitiesEditor } from './ModelInputModalitiesEditor';
 import { ToggleSwitch } from './ToggleSwitch';
 import { isValidModelContextLength, MAX_MODEL_CONTEXT_LENGTH } from '@/utils/modelContextLength';
-import { IconX } from './icons';
-import type { ModelEntry } from './modelInputListUtils';
+import { IconChevronDown, IconSlidersHorizontal, IconX } from './icons';
+import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { isValidModelThinking } from '@/utils/modelThinking';
+import styles from './ModelInputList.module.scss';
+import { modelRow, updateModelEntry, type ModelEntry } from './modelInputListUtils';
+
+const emptyRow = { name: '', alias: '' };
 
 interface ModelInputListProps {
-  renderModelSetting?: (model: string, index:number) => React.ReactNode;
+  modelSetting?: (
+    model: string,
+    index: number
+  ) => { control: ReactNode; configured: boolean } | undefined;
   entries: ModelEntry[];
   onChange: (entries: ModelEntry[]) => void;
   addLabel?: string;
@@ -26,22 +34,18 @@ interface ModelInputListProps {
   compactionSupported?: boolean;
   hideAddButton?: boolean;
   onAdd?: () => void;
-  className?: string;
-  rowClassName?: string;
-  inputClassName?: string;
-  removeButtonClassName?: string;
   removeButtonTitle?: string;
   removeButtonAriaLabel?: string;
 }
 
 export function ModelInputList({
   entries,
-  renderModelSetting,
+  modelSetting,
   onChange,
   addLabel,
   disabled = false,
-  namePlaceholder = 'model-name',
-  aliasPlaceholder = 'alias (optional)',
+  namePlaceholder,
+  aliasPlaceholder,
   showDisplayName = false,
   showContextLength = false,
   showThinking = false,
@@ -51,23 +55,23 @@ export function ModelInputList({
   compactionSupported = false,
   hideAddButton = false,
   onAdd,
-  className = '',
-  rowClassName = '',
-  inputClassName = '',
-  removeButtonClassName = '',
-  removeButtonTitle = 'Remove',
-  removeButtonAriaLabel = 'Remove',
+  removeButtonTitle,
+  removeButtonAriaLabel,
 }: ModelInputListProps) {
   const { t } = useTranslation();
-  const displayNameId = useId();
-  const currentEntries = entries.length ? entries : [{ name: '', alias: '' }];
-  const containerClassName = ['header-input-list', className].filter(Boolean).join(' ');
-  const inputClassNames = ['input', inputClassName].filter(Boolean).join(' ');
-  const rowClassNames = ['header-input-row', rowClassName].filter(Boolean).join(' ');
+  const currentEntries: ModelEntry[] = entries.length ? entries : [emptyRow];
+  const extraFields =
+    showDisplayName ||
+    showContextLength ||
+    showInputModalities ||
+    showCodexOptions ||
+    showCompatibility ||
+    showThinking;
 
-  const updateEntry = (index: number, field: 'name' | 'alias' | 'displayName', value: string) => {
-    const next = currentEntries.map((entry, idx) => (idx === index ? { ...entry, [field]: value } : entry));
-    onChange(next);
+  const updateEntry = (index: number, patch: Partial<ModelEntry>) => {
+    onChange(
+      currentEntries.map((entry, idx) => (idx === index ? updateModelEntry(entry, patch) : entry))
+    );
   };
 
   const addEntry = () => {
@@ -84,125 +88,293 @@ export function ModelInputList({
   };
 
   return (
-    <div className={containerClassName}>
-      {currentEntries.map((entry, index) => (
-        <Fragment key={index}>
-          <div className={rowClassNames}>
-            <input
-              className={inputClassNames}
-              placeholder={namePlaceholder}
-              value={entry.name}
-              onChange={(e) => updateEntry(index, 'name', e.target.value)}
-              disabled={disabled}
-            />
-            <span className="header-separator">→</span>
-            <input
-              className={inputClassNames}
-              placeholder={aliasPlaceholder}
-              value={entry.alias}
-              onChange={(e) => updateEntry(index, 'alias', e.target.value)}
-              disabled={disabled}
-            />
+    <div className={styles.list}>
+      {currentEntries.map((entry, index) => {
+        const setting = modelSetting?.(entry.name, index);
+        const hasSettings = extraFields || !!setting;
+        const invalid =
+          (showThinking && !isValidModelThinking(entry.thinking)) ||
+          (showContextLength && !isValidModelContextLength(entry.maxContextLength));
+        const configured = Boolean(
+          setting?.configured ||
+          (showCodexOptions && entry['support-configuration-update']) ||
+          (showCompatibility && entry.isCompat) ||
+          (showThinking && entry.thinking) ||
+          (showDisplayName && entry.displayName?.trim()) ||
+          (showContextLength && entry.maxContextLength) ||
+          (showInputModalities && entry.inputModalities?.length)
+        );
+        const ordinal = index + 1;
+        const model = entry.name.trim() || String(ordinal);
+        return (
+          <div key={modelRow(entry).key} className={styles.model} data-options={hasSettings}>
+            <div className={styles.mapping}>
+              <input
+                className="input"
+                aria-label={t('model_row.name') + ' ' + ordinal}
+                placeholder={namePlaceholder ?? t('model_row.name')}
+                value={entry.name}
+                onChange={(e) => updateEntry(index, { name: e.target.value })}
+                disabled={disabled}
+              />
+              <span className={styles.arrow} aria-hidden="true">
+                →
+              </span>
+              <input
+                className="input"
+                aria-label={t('model_row.alias') + ' ' + ordinal}
+                placeholder={aliasPlaceholder ?? t('model_row.alias')}
+                value={entry.alias}
+                onChange={(e) => updateEntry(index, { alias: e.target.value })}
+                disabled={disabled}
+              />
+            </div>
+            {hasSettings && (
+              <ModelOptions
+                label={t('model_row.settings')}
+                model={model}
+                configured={configured}
+                invalid={invalid}
+                control={setting?.control}
+              >
+                <ModelFields
+                  entry={entry}
+                  index={index}
+                  disabled={disabled}
+                  showDisplayName={showDisplayName}
+                  showContextLength={showContextLength}
+                  showInputModalities={showInputModalities}
+                  showCodexOptions={showCodexOptions}
+                  showCompatibility={showCompatibility}
+                  compactionSupported={compactionSupported}
+                  showThinking={showThinking}
+                  update={(patch) => updateEntry(index, patch)}
+                />
+              </ModelOptions>
+            )}
             <Button
+              type="button"
               variant="ghost"
               size="sm"
               onClick={() => removeEntry(index)}
               disabled={disabled || currentEntries.length <= 1}
-              className={removeButtonClassName}
-              title={removeButtonTitle}
-              aria-label={removeButtonAriaLabel}
+              className={styles.remove}
+              title={removeButtonTitle ?? t('common.delete')}
+              aria-label={removeButtonAriaLabel ?? t('common.delete')}
             >
-              <IconX size={14} />
+              <IconX size={15} />
             </Button>
           </div>
-          {renderModelSetting?.(entry.name,index)}
+        );
+      })}
+      {!hideAddButton && addLabel && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={addEntry}
+          disabled={disabled}
+          className={styles.add}
+        >
+          {addLabel}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function ModelOptions({
+  label,
+  model,
+  configured,
+  invalid,
+  control,
+  children,
+}: {
+  label: string;
+  model: string;
+  configured: boolean;
+  invalid: boolean;
+  control?: ReactNode;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const status = invalid
+    ? t('credential_editor.invalid')
+    : configured
+      ? t('model_row.configured')
+      : '';
+  const description = [label, model, status].filter(Boolean).join(' · ');
+  return (
+    <details
+      className={styles.options}
+      data-configured={configured}
+      data-invalid={invalid}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary aria-label={description} title={description}>
+        <IconSlidersHorizontal size={15} aria-hidden="true" />
+        <span>{status || label}</span>
+        <IconChevronDown size={13} aria-hidden="true" />
+      </summary>
+      <div className={styles.panel}>
+        {/* The service tier exceptions list links to this control even before the first expansion. */}
+        {control}
+        {open && children}
+      </div>
+    </details>
+  );
+}
+
+type ModelFieldsProps = Pick<
+  ModelInputListProps,
+  | 'disabled'
+  | 'showDisplayName'
+  | 'showContextLength'
+  | 'showInputModalities'
+  | 'showCodexOptions'
+  | 'showCompatibility'
+  | 'compactionSupported'
+  | 'showThinking'
+> & {
+  entry: ModelEntry;
+  index: number;
+  update: (patch: Partial<ModelEntry>) => void;
+};
+
+function ModelFields({
+  entry,
+  index,
+  update,
+  disabled,
+  showDisplayName,
+  showContextLength,
+  showInputModalities,
+  showCodexOptions,
+  showCompatibility,
+  compactionSupported,
+  showThinking,
+}: ModelFieldsProps) {
+  const { t } = useTranslation();
+  const displayNameId = useId();
+  const ordinal = index + 1;
+  return (
+    <>
+      {(showDisplayName || showContextLength) && (
+        <div className={styles.fields}>
           {showDisplayName && (
             <div className="form-group">
-              <label htmlFor={`${displayNameId}-${index}`}>
-                {t('common.model_display_name_label')} {index + 1}
+              <label htmlFor={displayNameId + '-' + index}>
+                {t('common.model_display_name_label')} {ordinal}
               </label>
               <input
-                id={`${displayNameId}-${index}`}
-                className={inputClassNames}
+                id={displayNameId + '-' + index}
+                className="input"
                 placeholder={t('common.model_display_name_placeholder')}
-                aria-describedby={`${displayNameId}-${index}-hint`}
+                aria-describedby={displayNameId + '-' + index + '-hint'}
                 value={entry.displayName ?? ''}
-                onChange={(e) => updateEntry(index, 'displayName', e.target.value)}
+                onChange={(e) => update({ displayName: e.target.value })}
                 disabled={disabled}
               />
-              <div id={`${displayNameId}-${index}-hint`} className="hint">{t('common.model_display_name_hint')}</div>
+              <div id={displayNameId + '-' + index + '-hint'} className="hint">
+                {t('common.model_display_name_hint')}
+              </div>
             </div>
-          )}
-          {showInputModalities && (
-            <ModelInputModalitiesEditor
-              value={entry.inputModalities}
-              index={index}
-              disabled={disabled}
-              onChange={(inputModalities) => onChange(currentEntries.map((item, idx) => idx === index ? { ...item, inputModalities } : item))}
-            />
           )}
           {showContextLength && (
             <Input
-              label={`${t('common.model_context_length_label')} ${index + 1}`}
+              label={t('common.model_context_length_label') + ' ' + ordinal}
               hint={t('common.model_context_length_hint')}
               placeholder={t('common.model_context_length_inherit')}
               type="number"
               min={0}
               max={MAX_MODEL_CONTEXT_LENGTH}
               step={1}
-              value={entry.maxContextLength !== undefined && Number.isFinite(entry.maxContextLength) ? entry.maxContextLength : ''}
-              error={isValidModelContextLength(entry.maxContextLength) ? undefined : t('common.model_context_length_invalid')}
+              value={
+                entry.maxContextLength !== undefined && Number.isFinite(entry.maxContextLength)
+                  ? entry.maxContextLength
+                  : ''
+              }
+              error={
+                isValidModelContextLength(entry.maxContextLength)
+                  ? undefined
+                  : t('common.model_context_length_invalid')
+              }
               disabled={disabled}
               onChange={(event) => {
-                const value = event.currentTarget.validity.badInput ? NaN
-                  : event.currentTarget.value.trim() === '' ? undefined : Number(event.currentTarget.value);
-                onChange(currentEntries.map((current, idx) => idx === index ? { ...current, maxContextLength: value } : current));
+                const value = event.currentTarget.validity.badInput
+                  ? NaN
+                  : event.currentTarget.value.trim() === ''
+                    ? undefined
+                    : Number(event.currentTarget.value);
+                update({ maxContextLength: value });
               }}
             />
           )}
+        </div>
+      )}
+      {showInputModalities && (
+        <ModelInputModalitiesEditor
+          value={entry.inputModalities}
+          index={index}
+          disabled={disabled}
+          onChange={(inputModalities) => update({ inputModalities })}
+        />
+      )}
+      {(showCodexOptions || showCompatibility) && (
+        <div className={styles.switches}>
           {showCodexOptions && (
-            <div className="form-group">
+            <div className={styles.option}>
               <ToggleSwitch
                 checked={entry['support-configuration-update'] === true}
                 label={t('codex_work.update')}
-                ariaLabel={t('codex_work.update') + ' ' + (index + 1)}
+                ariaLabel={t('codex_work.update') + ' ' + ordinal}
                 disabled={disabled}
-                onChange={enabled => onChange(currentEntries.map((current, idx) => idx === index ? { ...current, 'support-configuration-update': enabled } : current))}
+                onChange={(enabled) => update({ 'support-configuration-update': enabled })}
               />
-              <p className="hint">{t('codex_work.update_hint')}</p>
+              <ConfigHelp
+                compact
+                title={t('codex_work.update')}
+                text={t('codex_work.update_hint')}
+              />
             </div>
           )}
           {showCompatibility && (
-            <div className="form-group">
+            <div className={styles.option}>
               <ToggleSwitch
                 checked={entry.isCompat === true}
-                label={`${t('model_compatibility.label')} ${index + 1}`}
-                ariaLabel={`${t('model_compatibility.label')} ${index + 1}`}
+                label={t('model_compatibility.label')}
+                ariaLabel={t('model_compatibility.label') + ' ' + ordinal}
                 disabled={disabled}
-                onChange={(isCompat) => onChange(currentEntries.map((current, idx) => idx === index ? { ...current, isCompat } : current))}
+                onChange={(isCompat) => update({ isCompat })}
               />
-              <p className="hint">{t('model_compatibility.hint')}</p>
-              {compactionSupported && (
-                <p className="hint">{t('model_compatibility.compaction_hint')}</p>
-              )}
+              <ConfigHelp
+                compact
+                title={t('model_compatibility.label')}
+                text={[
+                  t('model_compatibility.hint'),
+                  compactionSupported && t('model_compatibility.compaction_hint'),
+                ]
+                  .filter(Boolean)
+                  .join('\n\n')}
+              />
             </div>
           )}
-          {showThinking && (
-            <ModelThinkingEditor
-              showWorkModes={showCodexOptions}
-              index={index}
-              value={entry.thinking}
-              disabled={disabled}
-              onChange={(thinking) => onChange(currentEntries.map((current, idx) => idx === index ? { ...current, thinking } : current))}
-            />
-          )}
-        </Fragment>
-      ))}
-      {!hideAddButton && addLabel && (
-        <Button variant="secondary" size="sm" onClick={addEntry} disabled={disabled} className="align-start">
-          {addLabel}
-        </Button>
+        </div>
       )}
-    </div>
+      {showCompatibility && compactionSupported && entry.isCompat && (
+        <p className={styles.cost}>{t('model_row.compaction_cost')}</p>
+      )}
+      {showThinking && (
+        <ModelThinkingEditor
+          showWorkModes={showCodexOptions}
+          index={index}
+          value={entry.thinking}
+          disabled={disabled}
+          onChange={(thinking) => update({ thinking })}
+        />
+      )}
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { openModelSettings } from './openModelSettings';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -30,6 +31,8 @@ test('model input controls survive rejected saves, reload, and restored inherita
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
   const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
   const first = mount();
+  await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   let input = await screen.findByRole('checkbox', { name: 'model_input_modalities.title 1: model_input_modalities.text' }) as HTMLInputElement;
   expect(input.checked).toBe(false);
   fireEvent.click(input);
@@ -47,6 +50,8 @@ test('model input controls survive rejected saves, reload, and restored inherita
   expect(saved[0]['api-key-entries']).toEqual(originalKeys);
   first.unmount();
   const second = mount();
+  await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   input = await screen.findByRole('checkbox', { name: 'model_input_modalities.title 1: model_input_modalities.text' }) as HTMLInputElement;
   expect(input.checked).toBe(true);
   fireEvent.click(screen.getByRole('checkbox', { name: 'model_input_modalities.title 1: model_input_modalities.image' }));
@@ -55,12 +60,16 @@ test('model input controls survive rejected saves, reload, and restored inherita
   expect(saved[0].models).toEqual([{ ...originalModel, 'input-modalities': ['text', 'image'] }]);
   second.unmount();
   const third = mount();
+  await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   await screen.findByRole('checkbox', { name: 'model_input_modalities.title 1: model_input_modalities.text' });
   fireEvent.click(screen.getByRole('button', { name: 'model_input_modalities.reset' }));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await screen.findByText('saved');
   expect(saved[0].models).toEqual([originalModel]);
   third.unmount(); mount();
+  await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   input = await screen.findByRole('checkbox', { name: 'model_input_modalities.title 1: model_input_modalities.text' }) as HTMLInputElement;
   expect(input.checked).toBe(false);
 });

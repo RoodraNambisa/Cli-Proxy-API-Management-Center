@@ -6,6 +6,7 @@ import { AiProvidersVertexEditPage } from '@/pages/AiProvidersVertexEditPage';
 import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore } from '@/stores';
+import { openModelSettings } from './openModelSettings';
 
 const mocks = vi.hoisted(() => ({ t: (key: string) => key, guard: vi.fn(() => ({ allowNextNavigation: vi.fn() })) }));
 vi.mock('react-i18next', async (original) => ({ ...(await original<typeof import('react-i18next')>()), useTranslation: () => ({ t: mocks.t }) }));
@@ -35,6 +36,8 @@ test.each(forms)('$section saves, reloads and clears labels with model metadata 
   const writer = section === 'interactions-api-key' ? patch : put;
   const mount = () => render(<MemoryRouter initialEntries={['/edit/0']}><Routes><Route path="/edit/:index" element={element} /><Route path="/ai-providers" element={<div>saved</div>} /></Routes></MemoryRouter>);
   const first = mount();
+  await screen.findByDisplayValue('gemini-test');
+  await openModelSettings();
   const input = await screen.findByRole('textbox', { name: 'common.model_display_name_label 1' });
   await waitFor(() => expect((input as HTMLInputElement).value).toBe('Before'));
   expect(dirty()).toBe(false);
@@ -48,6 +51,8 @@ test.each(forms)('$section saves, reloads and clears labels with model metadata 
   await screen.findByText('saved');
   expect(saved[0]).toMatchObject({ 'api-key': 'fixture', weight: 7, models: [{ ...baseModel, 'display-name': 'After' }] });
   first.unmount(); const second = mount();
+  await screen.findByDisplayValue('gemini-test');
+  await openModelSettings();
   await waitFor(() => expect((screen.getByRole('textbox', { name: 'common.model_display_name_label 1' }) as HTMLInputElement).value).toBe('After'));
   const reloaded = screen.getByRole('textbox', { name: 'common.model_display_name_label 1' });
   expect(dirty()).toBe(false);
@@ -58,6 +63,7 @@ test.each(forms)('$section saves, reloads and clears labels with model metadata 
   expect(saved[0].models).toEqual([baseModel]);
   second.unmount(); mount();
   await screen.findByDisplayValue('gemini-test');
+  await openModelSettings();
   const empty = screen.getByRole('textbox', { name: 'common.model_display_name_label 1' });
   expect((empty as HTMLInputElement).value).toBe('');
   expect(dirty()).toBe(false);

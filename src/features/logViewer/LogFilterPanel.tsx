@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { CredentialPicker } from '@/features/credentialNames';
 import { HTTP_METHODS, STATUS_GROUPS } from '@/pages/hooks/logTypes';
 import { emptyLiveFilters, liveFields, type useLogFilters } from '@/pages/hooks/useLogFilters';
 import { MANAGEMENT_API_PREFIX } from '@/utils/constants';
@@ -12,6 +13,7 @@ interface LogFilterPanelProps {
   filters: ReturnType<typeof useLogFilters>;
   liveFilters: typeof emptyLiveFilters;
   live: boolean;
+  disabled: boolean;
   onLiveChange: (value: typeof emptyLiveFilters) => void;
   hideManagement: boolean;
   setHideManagement: (value: boolean) => void;
@@ -23,6 +25,7 @@ export function LogFilterPanel({
   filters,
   liveFilters,
   live,
+  disabled,
   onLiveChange,
   hideManagement,
   setHideManagement,
@@ -115,10 +118,20 @@ export function LogFilterPanel({
       <fieldset className={styles.liveFilterGrid}>
         <legend>{t(live ? 'console_overview.live_filters' : 'logs.filter_panel_title')}</legend>
         {liveFields.map((field) => {
+          if (field === 'authIndex') {
+            return (
+              <CredentialPicker
+                key={field}
+                label={t('logs.live_filter_auth')}
+                placeholder={t('logs.credential_search')}
+                value={liveFilters.authIndex}
+                disabled={disabled}
+                onChange={(authIndex) => onLiveChange({ ...liveFilters, authIndex })}
+              />
+            );
+          }
           const label =
-            field === 'requestId'
-              ? t('logs.request_id_label')
-              : t(`logs.live_filter_${field === 'authIndex' ? 'auth' : field}`);
+            field === 'requestId' ? t('logs.request_id_label') : t(`logs.live_filter_${field}`);
           const error = field === 'status' || field === 'level' ? errors[field] : undefined;
           return (
             <Input

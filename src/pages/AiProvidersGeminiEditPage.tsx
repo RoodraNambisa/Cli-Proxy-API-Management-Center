@@ -16,6 +16,7 @@ import { HeaderInputList } from '@/components/ui/HeaderInputList';
 import { CompatibleModelInputList } from '@/components/config/CompatibleModelInputList';
 import { Modal } from '@/components/ui/Modal';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
+import { useEditorEscape } from '@/features/providers/useEditorSession';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
@@ -29,7 +30,13 @@ import {
   areStringArraysEqual,
 } from '@/utils/compare';
 import type { ModelInfo } from '@/utils/models';
-import { entriesToModels, modelsToEntries, type ModelEntry } from '@/components/ui/modelInputListUtils';
+import {
+  entriesToModels,
+  missingModelName,
+  modelEntryForSave,
+  modelsToEntries,
+  type ModelEntry,
+} from '@/components/ui/modelInputListUtils';
 import { excludedModelsToText, parseExcludedModels } from '@/components/providers/utils';
 import type { GeminiFormState } from '@/components/providers';
 import layoutStyles from './AiProvidersEditLayout.module.scss';
@@ -171,15 +178,7 @@ export function AiProvidersGeminiEditPage({
 
   const swipeRef = useEdgeSwipeBack({ onBack: handleBack });
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleBack();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleBack]);
+  useEditorEscape(handleBack, modelDiscoveryOpen || saving);
 
   useEffect(() => {
     let cancelled = false;
@@ -262,21 +261,21 @@ export function AiProvidersGeminiEditPage({
 
       let addedCount = 0;
       setForm((prev) => {
-        const mergedMap = new Map<string, ModelEntry>();
-        prev.modelEntries.forEach((entry) => {
-          const name = stripGeminiModelResourceName(entry.name);
-          if (!name) return;
-          mergedMap.set(name, { ...entry, name, alias: entry.alias?.trim() || '' });
-        });
+        const mergedEntries = prev.modelEntries.filter(
+          (entry) => entry.name.trim() || entry.alias.trim()
+        );
+        const existing = new Set(
+          mergedEntries.map((entry) => stripGeminiModelResourceName(entry.name))
+        );
 
         selectedModels.forEach((model) => {
           const name = stripGeminiModelResourceName(model.name);
-          if (!name || mergedMap.has(name)) return;
-          mergedMap.set(name, { name, alias: model.alias ?? '' });
+          if (!name || existing.has(name)) return;
+          existing.add(name);
+          mergedEntries.push({ name, alias: model.alias ?? '' });
           addedCount += 1;
         });
 
-        const mergedEntries = Array.from(mergedMap.values());
         return {
           ...prev,
           modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
@@ -472,6 +471,14 @@ export function AiProvidersGeminiEditPage({
   });
 
   const handleSave = useCallback(async () => {
+    const normalizedModelEntries = form.modelEntries.map((entry) => ({
+      ...modelEntryForSave(entry),
+      name: stripGeminiModelResourceName(entry.name),
+    }));
+    if (normalizedModelEntries.some(missingModelName)) {
+      showNotification(t('notification.openai_model_name_required'), 'error');
+      return;
+    }
     if (form.modelEntries.some((entry) => !isValidModelThinking(entry.thinking))) {
       showNotification(t('model_thinking.invalid'), 'error');
       return;
@@ -498,11 +505,6 @@ export function AiProvidersGeminiEditPage({
     setSaving(true);
     setError('');
     try {
-      const normalizedModelEntries = form.modelEntries.map((entry) => ({
-        ...entry,
-        name: stripGeminiModelResourceName(entry.name),
-      }));
-
       const payload: GeminiKeyConfig = {
         ...initialData,
         weight: form.weight,
@@ -722,10 +724,6 @@ export function AiProvidersGeminiEditPage({
                 aliasPlaceholder={t('common.model_alias_placeholder')}
                 disabled={disableControls || saving}
                 hideAddButton
-                className={styles.modelInputList}
-                rowClassName={styles.modelInputRow}
-                inputClassName={styles.modelInputField}
-                removeButtonClassName={styles.modelRowRemoveButton}
                 removeButtonTitle={t('common.delete')}
                 removeButtonAriaLabel={t('common.delete')}
               />

@@ -1,3 +1,4 @@
+import { openModelSettings } from './openModelSettings';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { CompatibleModelInputList } from '@/components/config/CompatibleModelInputList';
@@ -13,7 +14,7 @@ vi.mock('react-i18next', async (load) => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-test('only compatible servers show summary costs in the existing model editor', () => {
+test('only compatible servers show summary costs in the existing model editor', async () => {
   const previous = useConfigStore.getState();
   const onChange = vi.fn();
   try {
@@ -24,13 +25,16 @@ test('only compatible servers show summary costs in the existing model editor', 
         onChange={onChange}
       />
     );
-    expect(screen.queryByText('model_compatibility.compaction_hint')).toBeNull();
+    await openModelSettings();
+    const help = () => screen.getByRole('button', {name:'config_management.visual.common.read_details'});
+    fireEvent.mouseEnter(help());
+    expect(screen.queryByText(/model_compatibility.compaction_hint/)).toBeNull();
     act(() =>
       useConfigStore.setState({
         config: normalizeConfigResponse({ 'codex-compat-compaction-supported': true }),
       })
     );
-    expect(screen.getByText('model_compatibility.compaction_hint')).toBeTruthy();
+    expect(screen.getByText(/model_compatibility.compaction_hint/)).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox'));
     expect(onChange).toHaveBeenCalledWith([{ name: 'model', alias: 'local', isCompat: true }]);
     for (const locale of [en, ru, zhCN, zhTW]) {

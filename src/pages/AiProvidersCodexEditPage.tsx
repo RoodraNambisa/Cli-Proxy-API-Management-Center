@@ -15,8 +15,9 @@ import {
 import { codexChanges } from '@/features/providers/editorChanges';
 import { useTierSupport } from '@/hooks/useTierSupport';
 import { useTierModelRows } from '@/hooks/useTierModelRows';
-import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
-import type { TierFields } from '@/utils/serviceTierPolicy';
+import { TierEditor } from '@/components/providers/ServiceTierPolicy';
+import { modelTierSetting } from '@/components/providers/modelTierSetting';
+import { tierDraftKey, type TierFields } from '@/utils/serviceTierPolicy';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGeneration';
 import { ProxyRegionFields } from '@/features/proxyIp/ProxyRegionFields';
@@ -56,6 +57,7 @@ import {
 } from '@/utils/compare';
 import {
   entriesToModels,
+  missingModelName,
   modelsToEntries,
   type ModelEntry,
 } from '@/components/ui/modelInputListUtils';
@@ -140,7 +142,7 @@ const buildCodexBaseline = (form: ProviderFormState): CodexFormBaseline => ({
   baseUrl: String(form.baseUrl ?? '').trim(),
   websockets: Boolean(form.websockets),
   alphaSearch: Boolean(form.alphaSearch),
-  tiers: JSON.stringify(form.serviceTiers ?? {}),
+  tiers: tierDraftKey(form.serviceTiers),
   disableImageGeneration: form.disableImageGeneration ?? null,
   proxyUrl: String(form.proxyUrl ?? '').trim(),
   proxyRegion: JSON.stringify(form.proxyRegion ?? {}),
@@ -303,7 +305,7 @@ function CodexEditor({ route, provider }: { route: EditorRoute; provider: 'codex
     baseline.baseUrl !== String(form.baseUrl ?? '').trim() ||
     baseline.websockets !== Boolean(form.websockets) ||
     baseline.alphaSearch !== Boolean(form.alphaSearch) ||
-    baseline.tiers !== JSON.stringify(form.serviceTiers ?? {}) ||
+    baseline.tiers !== tierDraftKey(form.serviceTiers) ||
     baseline.disableImageGeneration !== (form.disableImageGeneration ?? null) ||
     baseline.proxyUrl !== String(form.proxyUrl ?? '').trim() ||
     baseline.proxyRegion !== JSON.stringify(form.proxyRegion ?? {}) ||
@@ -368,23 +370,21 @@ function CodexEditor({ route, provider }: { route: EditorRoute; provider: 'codex
 
       let addedCount = 0;
       setForm((prev) => {
-        const mergedMap = new Map<string, ModelEntry>();
-        prev.modelEntries.forEach((entry) => {
-          const name = entry.name.trim();
-          if (!name) return;
-          mergedMap.set(name.toLowerCase(), { ...entry, name, alias: entry.alias?.trim() || '' });
-        });
+        const mergedEntries = prev.modelEntries.filter(
+          (entry) => entry.name.trim() || entry.alias.trim()
+        );
+        const existing = new Set(mergedEntries.map((entry) => entry.name.trim().toLowerCase()));
 
         selectedModels.forEach((model) => {
           const name = String(model.name ?? '').trim();
           if (!name) return;
           const key = name.toLowerCase();
-          if (mergedMap.has(key)) return;
-          mergedMap.set(key, { name, alias: model.alias ?? '' });
+          if (existing.has(key)) return;
+          existing.add(key);
+          mergedEntries.push({ name, alias: model.alias ?? '' });
           addedCount += 1;
         });
 
-        const mergedEntries = Array.from(mergedMap.values());
         return {
           ...prev,
           modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
@@ -521,6 +521,10 @@ function CodexEditor({ route, provider }: { route: EditorRoute; provider: 'codex
   const handleSave = useCallback(async () => {
     if (provider === 'codex' && !validProxyRegion(form.proxyRegion ?? {})) {
       showNotification(t('proxy_ip.manual_invalid'), 'error');
+      return;
+    }
+    if (form.modelEntries.some(missingModelName)) {
+      showNotification(t('notification.openai_model_name_required'), 'error');
       return;
     }
     if (form.modelEntries.some((entry) => !isValidModelThinking(entry.thinking))) {
@@ -852,11 +856,7 @@ function CodexEditor({ route, provider }: { route: EditorRoute; provider: 'codex
               <div className={styles.sectionHint}>{t(`ai_providers.${provider}_models_hint`)}</div>
 
               <CompatibleModelInputList
-                renderModelSetting={
-                  tiers
-                    ? (model, index) => <TierModelSelect {...tiers} model={model} index={index} />
-                    : undefined
-                }
+                modelSetting={modelTierSetting(tiers)}
                 showDisplayName
                 showContextLength
                 showThinking
@@ -867,10 +867,6 @@ function CodexEditor({ route, provider }: { route: EditorRoute; provider: 'codex
                 aliasPlaceholder={t('common.model_alias_placeholder')}
                 disabled={disableControls || saving}
                 hideAddButton
-                className={styles.modelInputList}
-                rowClassName={styles.modelInputRow}
-                inputClassName={styles.modelInputField}
-                removeButtonClassName={styles.modelRowRemoveButton}
                 removeButtonTitle={t('common.delete')}
                 removeButtonAriaLabel={t('common.delete')}
               />

@@ -406,7 +406,7 @@ describe('credential desk', () => {
     ).toBeTruthy();
   });
 
-  it('keeps same-name channels distinguishable, including a short ID collision', async () => {
+  it('keeps same-name channels distinct without exposing long IDs even when their tails match', async () => {
     const rows = ['aa0012345678', 'bb0012345678'].map((id) => ({
       ...api,
       name: 'api:' + id,
@@ -420,15 +420,38 @@ describe('credential desk', () => {
     for (const view of ['regular', 'compact', 'list']) {
       fireEvent.click(button(t('credential_desk.' + view)));
       for (const item of rows) {
-        const name = item.display_name + ' · ' + item.auth_index;
+        const hint = item.auth_index.slice(0, 4) + '…5678';
+        const name = item.display_name + ' · ' + hint;
         const toggle = screen.getByRole('switch', { name: t('credential_desk.enable', { name }) });
         const li = within(toggle.closest('li')!);
-        expect(li.getByText(item.auth_index)).toBeTruthy();
+        expect(li.getByText(hint)).toBeTruthy();
+        expect(toggle.closest('li')?.textContent).not.toContain(item.auth_index);
         expect(
           li.getByRole('checkbox', { name: t('credential_desk.select', { name }) })
         ).toBeTruthy();
       }
     }
+  });
+
+  it('shows the file, channel and test alias while keeping full indexes in titles', async () => {
+    const fileIndex = '00479a7812ab1234';
+    const channelIndex = '140abc7812ab1234';
+    vi.mocked(authFilesApi.listPaged).mockResolvedValue({
+      files: [
+        { ...oauth, auth_index: fileIndex, routing_alias: 'desk-test' },
+        { ...api, auth_index: channelIndex, api_key_mask: '••••1234' },
+      ],
+    });
+    mount();
+    const file = await screen.findByRole('button', { name: /desk\.json/ });
+    expect(screen.getByTitle('Build API · ' + channelIndex)).toBeTruthy();
+    fireEvent.click(file);
+    const target = screen.getByTitle(t('credential_target.title'));
+    expect(target.textContent).toContain(t('credential_target.title'));
+    expect(target.textContent).toContain('desk-test');
+    expect(document.body.textContent).not.toContain(fileIndex);
+    expect(document.body.textContent).not.toContain(channelIndex);
+    expect(screen.getAllByTitle('desk.json · ' + fileIndex).length).toBeGreaterThan(0);
   });
 
   it('shows management disablement without an error and respects a disabled parent', async () => {

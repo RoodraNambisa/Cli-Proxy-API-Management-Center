@@ -4,7 +4,16 @@ import { Button } from '@/components/ui/Button';
 import { IconChevronDown, IconChevronUp } from '@/components/ui/icons';
 import { usageApi } from '@/services/api/usage';
 import type { UsageAuthSummary } from '@/types';
-import { formatCompactNumber, normalizeAuthIndex } from '@/utils/usage';
+import { formatCompactNumber } from '@/utils/usage';
+import { useConfigStore } from '@/stores/useConfigStore';
+import {
+  channelNames,
+  credentialIndex,
+  credentialName,
+  distinctNames,
+  readableName,
+  unnamedCredential,
+} from '@/features/usageDetails/credentialLabels';
 import shared from '@/pages/UsagePage.module.scss';
 import styles from './CredentialUsageTable.module.scss';
 
@@ -32,7 +41,7 @@ function sourceLabel(row: UsageAuthSummary) {
       types
         .map((type) => {
           const name = String(type ?? '').trim();
-          return names.get(name.toLowerCase()) ?? name;
+          return names.get(name.toLowerCase()) ?? readableName(name);
         })
         .filter(Boolean)
     ),
@@ -230,6 +239,20 @@ export function CredentialUsageTable({
   const { t } = useTranslation();
   const format = useMetricsFormat();
   const id = useId();
+  const config = useConfigStore((state) => state.config);
+  const channels = useMemo(() => channelNames(config ?? {}), [config]);
+  const labels = useMemo(() => {
+    const names = new Map<string, string>();
+    rows.forEach((row, i) => {
+      const index = credentialIndex(row.auth_index ?? row.authIndex);
+      const name =
+        (index && channels.get(index)) ||
+        credentialName(row) ||
+        unnamedCredential(index, t('usage_stats.credential_name'));
+      names.set(index ?? '#' + i, name);
+    });
+    return distinctNames(names);
+  }, [channels, rows, t]);
   // A page or range refresh replaces the records. The old page and its
   // details can be collected without retaining an ever-growing index.
   const [cache] = useState<Cache>(() => new WeakMap());
@@ -253,10 +276,8 @@ export function CredentialUsageTable({
         </thead>
         <tbody>
           {rows.map((row, i) => {
-            const index = normalizeAuthIndex(row.auth_index ?? row.authIndex);
-            const name = String(
-              row.label ?? row.name ?? row.email ?? row.account ?? index ?? row.id ?? '—'
-            );
+            const index = credentialIndex(row.auth_index ?? row.authIndex);
+            const name = labels.get(index ?? '#' + i);
             const source = sourceLabel(row);
             const open = expanded === row;
             const action = t(
@@ -266,7 +287,7 @@ export function CredentialUsageTable({
               <Fragment key={index ?? row.id ?? i}>
                 <tr className={styles.credential} data-expanded={open}>
                   <td className={styles.name}>
-                    <strong>{name}</strong>
+                    <strong title={index ?? undefined}>{name}</strong>
                     {source && <span>{source}</span>}
                     {row.stale && (
                       <span className={styles.stale}>{t('usage_stats.credential_stale')}</span>

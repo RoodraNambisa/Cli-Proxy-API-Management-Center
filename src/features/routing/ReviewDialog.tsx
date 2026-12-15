@@ -10,6 +10,7 @@ import {
   clientName,
   credentialName,
   credentialSuffix,
+  credentialTitle,
   effectiveTiers,
   previewNotice,
   routeHold,
@@ -64,6 +65,7 @@ export function ReviewDialog({
   draft,
   view,
   query,
+  bindingLabel,
   close,
   drop,
   save,
@@ -78,13 +80,14 @@ export function ReviewDialog({
   draft: Draft;
   view: Preview;
   query: Query;
+  bindingLabel: string;
   drop: (key: string) => void;
   save: (etag: string) => void;
   saving: boolean;
   canCommit: boolean;
   waiting: boolean;
   failures: ReadonlyMap<PendingEdit, string>;
-  expandedIndexes?: ReadonlySet<string>;
+  expandedIndexes?: ReadonlyMap<string, string>;
   error?: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -192,7 +195,7 @@ export function ReviewDialog({
                 keyIndex >= 0
                   ? t('route_board.client') + ' · ' + clientName(after.keys[keyIndex], keyIndex)
                   : '',
-                query.binding && t('route_board.binding', { id: query.binding.slice(-8) }),
+                bindingLabel,
                 t('route_board.as_of', {
                   time: new Date(after.as_of).toLocaleTimeString(i18n.language),
                 }),
@@ -212,12 +215,14 @@ export function ReviewDialog({
             return (
               <div key={change.auth_index}>
                 <span>
-                  <strong>{row.name}</strong>
+                  <strong>{credentialTitle(row)}</strong>
                   {failure && (
                     <small className={styles.stale}>{t('route_board.errors.' + failure)}</small>
                   )}
-                  <small>
-                    {row.provider} · {credentialSuffix(row, expandedIndexes) || row.auth_index}
+                  <small title={row.auth_index}>
+                    {[row.provider, credentialSuffix(row, expandedIndexes)]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </small>
                 </span>
                 <span>

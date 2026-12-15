@@ -11,6 +11,19 @@ export type TierFields = {
   'service-tier-policy'?: TierPolicy | null;
   'service-tier-models'?: Record<string, TierPolicy> | null;
 };
+// Parent policies and model exceptions are unordered. A reset leaves nulls
+// in the editor for PATCH, but compares like the original inherited settings.
+export function tierDraftKey(fields?: TierFields) {
+  const policy = fields?.['service-tier-policy'];
+  const overrides = Object.entries(fields?.['service-tier-models'] ?? {})
+    .filter(([, value]) => value !== 'inherit')
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify({
+    ...(policy && policy !== 'inherit' && { 'service-tier-policy': policy }),
+    ...(overrides.length > 0 && { 'service-tier-models': Object.fromEntries(overrides) }),
+  });
+}
+
 export function readTierPolicy(v: unknown): TierPolicy | undefined {
   if (v == null || v === '' || v === 'inherit') return undefined;
   if (!tierPolicies.includes(v as TierPolicy)) throw new Error('Invalid service-tier-policy');

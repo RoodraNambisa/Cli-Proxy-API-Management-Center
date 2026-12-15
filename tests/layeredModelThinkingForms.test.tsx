@@ -11,6 +11,7 @@ import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { useClaudeEditDraftStore } from '@/stores/useClaudeEditDraftStore';
 import { useOpenAIEditDraftStore } from '@/stores/useOpenAIEditDraftStore';
 import type { ModelEntry } from '@/components/providers/types';
+import { openModelSettings } from './openModelSettings';
 
 const mocks = vi.hoisted(() => ({ t: (key: string) => key, guard: vi.fn(() => ({ allowNextNavigation: vi.fn() })) }));
 vi.mock('react-i18next', async (original) => ({ ...(await original<typeof import('react-i18next')>()), useTranslation: () => ({ t: mocks.t }) }));
@@ -51,6 +52,7 @@ test.each(forms)('$key retains thinking capability drafts across layers, rejecti
   </Routes></MemoryRouter>);
   const first = mount();
   await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   const input = screen.getByRole('spinbutton', { name: 'model_thinking.min 1' });
   expect(dirty()).toBe(false);
   for (const value of ['-1', '1.5', '2147483648']) {
@@ -74,6 +76,8 @@ test.each(forms)('$key retains thinking capability drafts across layers, rejecti
   await screen.findByText('saved');
   expect(saved[0]).toMatchObject({ ...credential, models: [{ ...model, thinking: { levels: ['high'], min: 100, max: 200, future: 'keep' } }] });
   first.unmount(); const second = mount();
+  await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   await waitFor(() => expect((screen.getByRole('spinbutton', { name: 'model_thinking.max 1' }) as HTMLInputElement).value).toBe('200'));
   expect(dirty()).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'model_thinking.reset' }));
@@ -83,6 +87,7 @@ test.each(forms)('$key retains thinking capability drafts across layers, rejecti
   expect(saved[0].models).toEqual([model]);
   second.unmount(); mount();
   await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   expect(screen.getByText('model_thinking.inherit')).toBeTruthy();
   expect(dirty()).toBe(false);
 });

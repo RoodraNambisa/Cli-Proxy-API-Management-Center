@@ -1,3 +1,4 @@
+import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -81,7 +82,7 @@ export function LoggingSettings({
   disabled,
   onChange,
   validationErrors,
-  logManagementV2Supported: supported,
+  logManagementV2Supported,
   commercialActive,
   storageActive,
   drawer,
@@ -99,6 +100,10 @@ export function LoggingSettings({
     errors: t(workspace + 'errors_only'),
     all: t(workspace + 'all_requests'),
   };
+  const defaults = baselineValues.storageDefaults ?? storageDefaultsFor(config?.raw);
+  const supported = config?.raw
+    ? logManagementV2Supported
+    : baselineValues.storageDefaults?.logManagementV2Supported ?? logManagementV2Supported;
   const selected = filePolicy(values.requestLog, values.requestErrorLog, supported);
   const rawAll = config?.raw?.['request-log'];
   const rawErrors = config?.raw?.['request-error-log'];
@@ -134,7 +139,7 @@ export function LoggingSettings({
         max={field === 'requestLogRetentionDays' ? 36500 : undefined}
         step={1}
         data-settings-default-focus={field === 'logsRetentionDays' ? '' : undefined}
-        placeholder={field === 'errorLogsMaxFiles' ? '10' : '0'}
+        placeholder={field === 'errorLogsMaxFiles' ? '10' : String(defaults[field])}
         label={t(label)}
         hint={t(hint)}
         value={values[field]}

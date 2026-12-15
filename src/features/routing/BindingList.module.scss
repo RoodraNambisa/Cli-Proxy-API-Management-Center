@@ -1,0 +1,90 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.form,
+.scope,
+.heading,
+.details {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.scope,
+.heading,
+.details {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.scope {
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.search {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+
+  input {
+    width: 100%;
+    padding-inline-end: 32px;
+  }
+
+  button {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 32px;
+    display: grid;
+    place-items: center;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-secondary);
+  }
+}
+
+.rows {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: min(52vh, 560px);
+}
+
+.info {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 340px;
+  min-width: 0;
+  line-height: 1.5;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.heading {
+  color: var(--text-primary);
+
+  span {
+    font-size: 13px;
+    font-weight: 500;
+  }
+}
+
+.details,
+.hint {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.details time {
+  font-size: 12px;
+}

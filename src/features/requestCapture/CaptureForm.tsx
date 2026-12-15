@@ -1,13 +1,13 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { createBoardApi } from '@/features/routing/api';
-import { defaultQuery } from '@/features/routing/types';
-import { authFilesApi } from '@/services/api/authFiles';
+import { CredentialPicker } from '@/features/credentialNames';
 import { useConfigStore, useModelsStore } from '@/stores';
 import type { CaptureApi } from './api';
+import { KeyPicker } from './KeyPicker';
 import { useMessages } from './messages';
+import { selectedKeyLabels, useCredentialLabels, type CaptureOptions } from './options';
 import {
   defaults,
   hasResponse,
@@ -17,9 +17,6 @@ import {
   partKind,
   presets,
   startRequest,
-  validCredential,
-  validKeyRef,
-  type FilterField,
   type FormValues,
   type NumberField,
   type Prefill,
@@ -43,77 +40,6 @@ const fields = [
   'paths',
 ] as const;
 const budgets = ['retention_seconds', 'records', 'memory_mib', 'record_kib', 'in_flight'] as const;
-type Option = { value: string; name?: string };
-const credentialPageSize = 100;
-
-function useOptions(api: CaptureApi) {
-  const [routing, setRouting] = useState<{ models: string[]; keys: Option[] } | null>();
-  const [credentials, setCredentials] = useState<Option[]>([]);
-  const [pagination, setPagination] = useState({ page: 1, pages: 1 });
-  const [loading, setLoading] = useState(false);
-  const [partial, setPartial] = useState(false);
-  const request = useRef<AbortController | null>(null);
-  useLayoutEffect(() => () => request.current?.abort(), []);
-  const load = async (page?: number) => {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    const { signal } = controller;
-    setLoading(true);
-    // The read-only routing preview contains public key IDs. Never fetch /api-keys.
-    const [overview, files] = await Promise.allSettled([
-      page === undefined
-        ? createBoardApi(api.connection).overview(defaultQuery, new Map(), null, signal)
-        : null,
-      authFilesApi.listPaged(
-        { includeConfig: true, page: page ?? 1, pageSize: credentialPageSize },
-        api.connection,
-        signal
-      ),
-    ]);
-    if (signal.aborted) return;
-    if (page === undefined) {
-      const view = overview.status === 'fulfilled' ? overview.value : null;
-      setRouting(
-        view
-          ? {
-              keys: (view.keys ?? [])
-                .filter((key) => validKeyRef(key.id))
-                .map(({ id, name }) => ({ value: id, name })),
-              models: view.models ?? [],
-            }
-          : null
-      );
-    }
-    if (files.status === 'fulfilled') {
-      const { files: items, pagination: info, total } = files.value;
-      const indexes = new Map<string, string>();
-      // Older servers may ignore paging. Never keep an unbounded option list.
-      for (const file of items.slice(0, credentialPageSize)) {
-        const index = String(file.authIndex ?? file['auth_index'] ?? '').trim();
-        if (validCredential(index)) indexes.set(index, file.name);
-      }
-      setCredentials(Array.from(indexes, ([value, name]) => ({ value, name })));
-      const size = info?.page_size || credentialPageSize;
-      setPagination({
-        page: info?.page || page || 1,
-        pages: info?.enabled ? info.total_pages || Math.ceil((total ?? 0) / size) : 1,
-      });
-      setPartial(items.length > credentialPageSize);
-    } else setPartial(true);
-    setLoading(false);
-    request.current = null;
-  };
-  return {
-    models: routing?.models ?? [],
-    keys: routing?.keys ?? [],
-    credentials,
-    ...pagination,
-    load,
-    loading,
-    partial: partial || routing === null,
-  };
-}
 
 function Policy() {
   const t = useMessages();
@@ -138,19 +64,30 @@ function captureLabel(parts: Kind[], t: ReturnType<typeof useMessages>) {
   return preset ? t(preset) : `${t('parts')} ${parts.length}/8`;
 }
 
-export function Scope({ value }: { value: Start }) {
+type ScopeProps = { api: CaptureApi; value: Start; options: CaptureOptions; editing?: boolean };
+
+export function Scope({ api, value, options, editing }: ScopeProps) {
   const t = useMessages();
+  // The picker already resolves the selection during editing.
+  const credentials = useCredentialLabels(editing ? [] : value.filters.credential_refs, api);
+  const keys = selectedKeyLabels(value.filters.key_refs, options.preview?.keys);
   const conditions = fields.flatMap((field) => {
     const values = value.filters[field];
     if (!values.length) return [];
-    const display = field === 'key_refs' ? values.map((ref) => '…' + ref.slice(-8)) : values;
+    if (editing && field === 'credential_refs') return [t(field) + ' × ' + values.length];
+    const display = values.map((ref) => {
+      if (field === 'credential_refs') return credentials.get(ref) ?? '—';
+      if (field === 'key_refs') return keys.get(ref);
+      return ref;
+    });
     return [t(field) + ' ' + display.join(', ')];
   });
+  const { outcome } = value.filters;
+  if (!conditions.length && outcome === 'any') conditions.push(t('allTraffic'));
+  conditions.push(t(outcome === 'failed' ? 'finalFailure' : outcome));
   return (
     <small className={styles.scope}>
-      {conditions.length ? conditions.join(' · ') : t('allTraffic')}
-      {' · '}
-      {t(value.filters.outcome === 'failed' ? 'finalFailure' : value.filters.outcome)} ·{' '}
+      <strong>{t('currentFilters')}</strong> {conditions.join(' · ')} · {t(value.mode)} ·{' '}
       {captureLabel(value.parts, t)}
       {value.stream_events ? ' + ' + t('events') : ''}
     </small>
@@ -159,6 +96,7 @@ export function Scope({ value }: { value: Start }) {
 
 type Props = {
   api: CaptureApi;
+  options: CaptureOptions;
   limits: Maxima;
   seed: Prefill;
   busy: boolean;
@@ -167,13 +105,16 @@ type Props = {
   start: (request: Start) => void;
 };
 
-export function CaptureForm({ api, limits, seed, busy, start, draft, setDraft }: Props) {
+export function CaptureForm({ api, options, limits, seed, busy, start, draft, setDraft }: Props) {
   const t = useMessages();
   const id = useId();
   const form = draft ?? defaults(limits, seed);
   const [review, setReview] = useState(false);
   const cached = useModelsStore((state) => state.models);
-  const { models, keys, credentials, page, pages, load, loading, partial } = useOptions(api);
+  const [keySearch, setKeySearch] = useState('');
+  const { preview, load, loading, failed } = options;
+  const pendingKey = !!keySearch.trim();
+  const models = new Set([...(preview?.models ?? []), ...cached.map((model) => model.name)]);
   const update = (patch: Partial<FormValues>) => {
     setReview(false);
     setDraft({ ...form, ...patch });
@@ -204,22 +145,18 @@ export function CaptureForm({ api, limits, seed, busy, start, draft, setDraft }:
       onChange={(event) => update({ [field]: event.target.value })}
     />
   );
-  const filter = (field: FilterField) => {
-    const list = field.endsWith('models') ? 'models' : field;
-    return (
-      <Input
-        key={field}
-        label={t(field)}
-        list={id + list}
-        autoComplete="off"
-        spellCheck={false}
-        placeholder={field === 'key_refs' ? t('keyFormat') : t('all')}
-        value={form[field]}
-        aria-invalid={field === error}
-        onChange={(event) => update({ [field]: event.target.value })}
-      />
-    );
-  };
+  const filter = (field: 'client_models' | 'upstream_models' | 'paths') => (
+    <Input
+      label={t(field)}
+      list={id + (field === 'paths' ? field : 'models')}
+      autoComplete="off"
+      spellCheck={false}
+      placeholder={t('all')}
+      value={form[field]}
+      aria-invalid={field === error}
+      onChange={(event) => update({ [field]: event.target.value })}
+    />
+  );
   const select = (field: 'mode' | 'outcome', values: FormValues[typeof field][]) => (
     <div className={styles.field}>
       <span>{t(field)}</span>
@@ -242,7 +179,7 @@ export function CaptureForm({ api, limits, seed, busy, start, draft, setDraft }:
       autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || error) return;
+        if (busy || error || pendingKey) return;
         if (request.parts.length && !review) {
           setReview(true);
           return;
@@ -268,25 +205,15 @@ export function CaptureForm({ api, limits, seed, busy, start, draft, setDraft }:
         </div>
         <div className={styles.bar}>
           <small>{t('exact')}</small>
-          <Button type="button" size="sm" variant="ghost" onClick={() => load()} loading={loading}>
+          <Button type="button" size="sm" variant="ghost" onClick={load} loading={loading}>
             {t('loadOptions')}
           </Button>
         </div>
-        {partial && <small role="status">{t('partialOptions')}</small>}
+        {failed && <small role="status">{t('partialOptions')}</small>}
         {form.outcome !== 'any' && <small>{t('candidate')}</small>}
         <datalist id={id + 'models'}>
-          {Array.from(new Set([...models, ...cached.map((model) => model.name)])).map((name) => (
+          {Array.from(models, (name) => (
             <option key={name} value={name} />
-          ))}
-        </datalist>
-        <datalist id={id + 'credential_refs'}>
-          {credentials.map(({ value, name }) => (
-            <option key={value} value={value} label={name} />
-          ))}
-        </datalist>
-        <datalist id={id + 'key_refs'}>
-          {keys.map(({ value, name }) => (
-            <option key={value} value={value} label={(name ?? 'Key') + ' · …' + value.slice(-8)} />
           ))}
         </datalist>
         <datalist id={id + 'paths'}>
@@ -299,33 +226,31 @@ export function CaptureForm({ api, limits, seed, busy, start, draft, setDraft }:
       <details className={styles.block} open={!!seed.authIndex}>
         <summary>{t('filters')}</summary>
         <fieldset disabled={busy} className={styles.grid}>
-          {fields.slice(1).map(filter)}
+          {filter('upstream_models')}
+          <CredentialPicker
+            label={t('credential_refs')}
+            multiple
+            connection={api.connection}
+            disabled={busy}
+            placeholder={t('all')}
+            value={form.credential_refs}
+            onChange={(credential_refs) => update({ credential_refs })}
+          />
+          <KeyPicker
+            options={options}
+            selected={request.filters.key_refs}
+            search={keySearch}
+            onSearch={(value) => {
+              setReview(false);
+              setKeySearch(value);
+            }}
+            onChange={(ids) => {
+              setKeySearch('');
+              update({ key_refs: ids.join(',') });
+            }}
+          />
+          {filter('paths')}
         </fieldset>
-        {pages > 1 && (
-          <div className={styles.line}>
-            <small role="status">
-              {t('credential_refs')} {page} / {pages}
-            </small>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={busy || loading || page <= 1}
-              onClick={() => load(page - 1)}
-            >
-              {t('previousPage')}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={busy || loading || page >= pages}
-              onClick={() => load(page + 1)}
-            >
-              {t('nextPage')}
-            </Button>
-          </div>
-        )}
         <small>{t('keyHint')}</small>
       </details>
 
@@ -389,7 +314,8 @@ export function CaptureForm({ api, limits, seed, busy, start, draft, setDraft }:
         <small>{t('shared')}</small>
       </details>
       <div className={styles.block}>
-        <Scope value={request} />
+        <Scope api={api} value={request} options={options} editing={!review} />
+        {pendingKey && <small role="status">{t('pendingKey')}</small>}
         {review && <small>{t('lifetime')}</small>}
         {review && (
           <div role="alert" className={styles.warning}>
@@ -414,7 +340,10 @@ export function CaptureForm({ api, limits, seed, busy, start, draft, setDraft }:
               disabled={busy}
               onClick={() => {
                 if (review) setReview(false);
-                else update(defaults(limits, { authIndex: '', model: '', requestId: '' }));
+                else {
+                  setKeySearch('');
+                  update(defaults(limits, { authIndex: '', model: '', requestId: '' }));
+                }
               }}
             >
               {t(review ? 'cancel' : 'reset')}
@@ -424,7 +353,7 @@ export function CaptureForm({ api, limits, seed, busy, start, draft, setDraft }:
               size="sm"
               className={styles.primary}
               loading={busy}
-              disabled={!!error}
+              disabled={!!error || pendingKey}
             >
               {t(
                 review ? 'confirmStart' : form.mode === 'next' ? 'captureNext' : 'startContinuous'

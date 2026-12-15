@@ -12,12 +12,13 @@ import { modelsApi, providersApi } from '@/services/api';
 import { apiClient } from '@/services/api/client';
 import { authFilesApi } from '@/services/api/authFiles';
 import { normalizeConfigResponse } from '@/services/api/transformers';
-import { useAuthStore, useConfigStore, useOpenAIEditDraftStore } from '@/stores';
+import { useAuthStore, useConfigStore, useNotificationStore, useOpenAIEditDraftStore } from '@/stores';
 import type { OpenAIProviderConfig, ProviderKeyConfig } from '@/types';
 import en from '@/i18n/locales/en.json';
 import ru from '@/i18n/locales/ru.json';
 import cn from '@/i18n/locales/zh-CN.json';
 import tw from '@/i18n/locales/zh-TW.json';
+import { openModelSettings } from '../../../tests/openModelSettings';
 
 vi.mock('@/hooks/useUnsavedChangesGuard', () => ({
   useUnsavedChangesGuard: () => ({ allowNextNavigation: vi.fn() }),
@@ -510,6 +511,8 @@ test('managed model changes preserve extensions, input modalities and the public
     },
   ]);
   mount('openai');
+  await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   await screen.findByDisplayValue('old');
   fill('common.model_display_name_label 1', 'New name');
   save();
@@ -584,3 +587,26 @@ test.each(['changed target', 'changed sibling'])(
     expect(providerCredentialsApi.save).not.toHaveBeenCalled();
   }
 );
+
+test('OpenAI model discovery preserves unfinished and duplicate aliases until save', async () => {
+  vi.mocked(providersApi.getOpenAIProviders).mockResolvedValue([{
+    ...openai,
+    models: [{ name: 'same', alias: 'first' }, { name: 'same', alias: 'second' }],
+  }]);
+  vi.spyOn(modelsApi, 'fetchModelsViaApiCall').mockResolvedValue([{ name: 'new-model' }]);
+  const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
+  mount('openai');
+  await screen.findByDisplayValue('first');
+  fireEvent.click(button('ai_providers.openai_models_add_btn'));
+  fill('model_row.alias 3', 'pending');
+  fireEvent.click(button('ai_providers.openai_models_fetch_button'));
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'new-model' }));
+  fireEvent.click(button('ai_providers.openai_models_fetch_apply'));
+  await screen.findByDisplayValue('new-model');
+  expect(screen.getByDisplayValue('first')).toBeTruthy();
+  expect(screen.getByDisplayValue('second')).toBeTruthy();
+  expect(screen.getByDisplayValue('pending')).toBeTruthy();
+  save();
+  expect(notify).toHaveBeenCalledWith('notification.openai_model_name_required', 'error');
+  expect(providerCredentialsApi.save).not.toHaveBeenCalled();
+});

@@ -1,3 +1,12 @@
+import {
+  legacyStorage,
+  resolveStorage,
+  storageFields,
+  type StorageFields,
+  type StorageDefaults,
+  type StorageSource,
+} from '../observabilityDefaults';
+import type { VisualDocumentValues, VisualDraft } from './read';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import { deepClone } from '@/features/config/document/yaml';
@@ -5,18 +14,18 @@ import { apiKeyRowOrigins, splitApiKeysText } from './apiKeys';
 import { getNextDirtyFields } from '@/features/config/document/dirty';
 
 type VisualConfigState = {
-  visualValues: VisualConfigValues;
-  baselineValues: VisualConfigValues;
+  visualValues: VisualDocumentValues;
+  baselineValues: VisualDocumentValues;
+  storage: StorageSource;
+  storageDefaults: StorageDefaults;
   dirtyFields: Set<string>;
   apiKeyOrigins?: readonly number[];
   visualParseError: string | null;
 };
 
 type VisualConfigAction =
-  | {
-      type: 'load_success';
-      values: VisualConfigValues;
-    }
+  | ({ type: 'load_success' } & VisualDraft)
+  | { type: 'storage_defaults'; defaults: StorageDefaults }
   | { type: 'clear_error' }
   | {
       type: 'load_error';
@@ -27,9 +36,18 @@ type VisualConfigAction =
       values: Partial<VisualConfigValues>;
     };
 
-export function createInitialVisualConfigState(): VisualConfigState {
-  const initialValues = deepClone(DEFAULT_VISUAL_VALUES);
+export function createInitialVisualConfigState(
+  // Until /config identifies a legacy server, avoid activating unrelated camelCase keys.
+  defaults: StorageDefaults = { ...legacyStorage, canonicalKeysOnly: true }
+): VisualConfigState {
+  const initialValues = deepClone({
+    ...DEFAULT_VISUAL_VALUES,
+    ...storageFields(defaults),
+    storageDefaults: defaults,
+  });
   return {
+    storage: { explicit: {}, legacy: {} },
+    storageDefaults: defaults,
     visualValues: initialValues,
     baselineValues: deepClone(initialValues),
     dirtyFields: new Set(),
@@ -77,13 +95,41 @@ export function visualConfigReducer(
   action: VisualConfigAction
 ): VisualConfigState {
   switch (action.type) {
-    case 'load_success':
+    case 'load_success': {
+      const values = {
+        ...action.values,
+        ...resolveStorage(action.storage, state.storageDefaults),
+        storageDefaults: state.storageDefaults,
+      };
       return {
-        visualValues: action.values,
-        baselineValues: deepClone(action.values),
+        storage: action.storage,
+        storageDefaults: state.storageDefaults,
+        visualValues: values,
+        baselineValues: deepClone(values),
         dirtyFields: new Set(),
         visualParseError: null,
       };
+    }
+    case 'storage_defaults': {
+      const storageDefaults = action.defaults;
+      const fields: Partial<StorageFields> = resolveStorage(state.storage, storageDefaults);
+      for (const key of Object.keys(state.storage.explicit) as (keyof StorageFields)[]) {
+        delete fields[key];
+      }
+      const baselineValues = { ...state.baselineValues, ...fields, storageDefaults };
+      const clean = { ...fields };
+      for (const field of Object.keys(clean) as (keyof StorageFields)[]) {
+        if (state.dirtyFields.has(field)) delete clean[field];
+      }
+      const visualValues = { ...state.visualValues, ...clean, storageDefaults };
+      return {
+        ...state,
+        storageDefaults,
+        baselineValues,
+        visualValues,
+        dirtyFields: getNextDirtyFields(state.dirtyFields, fields, visualValues, baselineValues),
+      };
+    }
     case 'clear_error':
       return { ...state, visualParseError: null };
     case 'load_error':

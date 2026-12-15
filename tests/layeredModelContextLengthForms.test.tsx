@@ -11,6 +11,7 @@ import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { useClaudeEditDraftStore } from '@/stores/useClaudeEditDraftStore';
 import { useOpenAIEditDraftStore } from '@/stores/useOpenAIEditDraftStore';
 import type { ModelEntry } from '@/components/providers/types';
+import { openModelSettings } from './openModelSettings';
 
 const mocks = vi.hoisted(() => ({ t: (key: string) => key, guard: vi.fn(() => ({ allowNextNavigation: vi.fn() })) }));
 vi.mock('react-i18next', async (original) => ({ ...(await original<typeof import('react-i18next')>()), useTranslation: () => ({ t: mocks.t }) }));
@@ -50,6 +51,8 @@ test.each(forms)('$key retains context capacity drafts across layers, rejection,
     <Route path="/ai-providers" element={<div>saved</div>} />
   </Routes></MemoryRouter>);
   const first = mount();
+  await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   const input = await screen.findByRole('spinbutton', { name: 'common.model_context_length_label 1' });
   await waitFor(() => expect((input as HTMLInputElement).value).toBe('131072'));
   expect(dirty()).toBe(false);
@@ -72,6 +75,8 @@ test.each(forms)('$key retains context capacity drafts across layers, rejection,
   await screen.findByText('saved');
   expect(saved[0]).toMatchObject({ ...credential, models: [{ ...model, 'max-context-length': 1048576 }] });
   first.unmount(); const second = mount();
+  await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   await waitFor(() => expect((screen.getByRole('spinbutton', { name: 'common.model_context_length_label 1' }) as HTMLInputElement).value).toBe('1048576'));
   const reloaded = screen.getByRole('spinbutton', { name: 'common.model_context_length_label 1' });
   expect(dirty()).toBe(false);
@@ -82,6 +87,7 @@ test.each(forms)('$key retains context capacity drafts across layers, rejection,
   expect(saved[0].models).toEqual([model]);
   second.unmount(); mount();
   await screen.findByDisplayValue('upstream');
+  await openModelSettings();
   const empty = screen.getByRole('spinbutton', { name: 'common.model_context_length_label 1' });
   expect((empty as HTMLInputElement).value).toBe('');
   expect(dirty()).toBe(false);

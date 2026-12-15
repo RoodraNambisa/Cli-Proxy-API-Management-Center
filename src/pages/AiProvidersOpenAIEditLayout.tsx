@@ -16,6 +16,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { isValidCredentialRequestRetry } from '@/utils/credentialRequestRetry';
 import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';
 import { isValidCredentialWeight } from '@/utils/credentialWeight';
+import { tierDraftKey } from '@/utils/serviceTierPolicy';
 import { isValidModelContextLength } from '@/utils/modelContextLength';
 import { copyModelThinking, isValidModelThinking } from '@/utils/modelThinking';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -29,7 +30,11 @@ import {
   useNotificationStore,
   useOpenAIEditDraftStore,
 } from '@/stores';
-import { entriesToModels, modelsToEntries } from '@/components/ui/modelInputListUtils';
+import {
+  entriesToModels,
+  missingModelName,
+  modelsToEntries,
+} from '@/components/ui/modelInputListUtils';
 import { normalizeModelInputModalities } from '@/utils/modelInputModalities';
 import type { ApiKeyEntry, OpenAIProviderConfig } from '@/types';
 import type { ModelInfo } from '@/utils/models';
@@ -139,7 +144,7 @@ const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
       credentialId: entry.credentialId,
       proxyUrl,
       headers,
-      tiers: JSON.stringify(entry.serviceTiers ?? {}),
+      tiers: tierDraftKey(entry.serviceTiers),
       weight: entry.weight ?? null,
     });
     return acc;
@@ -148,7 +153,7 @@ const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
 const buildOpenAIBaseline = (form: OpenAIFormState, testModel: string): OpenAIEditBaseline => ({
   name: String(form.name ?? '').trim(),
   requestRetry: form.requestRetry ?? null,
-  tiers: JSON.stringify(form.serviceTiers ?? {}),
+  tiers: tierDraftKey(form.serviceTiers),
   requestScopedErrors: JSON.stringify(form.requestScopedErrors ?? []),
   priority:
     form.priority !== undefined && Number.isFinite(form.priority)
@@ -374,21 +379,19 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
 
       let addedCount = 0;
       setForm((prev) => {
-        const mergedMap = new Map<string, ModelEntry>();
-        prev.modelEntries.forEach((entry) => {
-          const name = entry.name.trim();
-          if (!name) return;
-          mergedMap.set(name, { ...entry, name, alias: entry.alias?.trim() || '' });
-        });
+        const mergedEntries = prev.modelEntries.filter(
+          (entry) => entry.name.trim() || entry.alias.trim()
+        );
+        const existing = new Set(mergedEntries.map((entry) => entry.name.trim()));
 
         selectedModels.forEach((model) => {
           const name = model.name.trim();
-          if (!name || mergedMap.has(name)) return;
-          mergedMap.set(name, { name, alias: model.alias ?? '' });
+          if (!name || existing.has(name)) return;
+          existing.add(name);
+          mergedEntries.push({ name, alias: model.alias ?? '' });
           addedCount += 1;
         });
 
-        const mergedEntries = Array.from(mergedMap.values());
         return {
           ...prev,
           modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
@@ -439,7 +442,7 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
     (baseline.name !== form.name.trim() ||
       baseline.priority !== normalizedPriority ||
       baseline.requestRetry !== (form.requestRetry ?? null) ||
-      (baseline.tiers ?? '{}') !== JSON.stringify(form.serviceTiers ?? {}) ||
+      (baseline.tiers ?? '{}') !== tierDraftKey(form.serviceTiers) ||
       baseline.requestScopedErrors !== JSON.stringify(form.requestScopedErrors ?? []) ||
       baseline.prefix !== form.prefix.trim() ||
       baseline.baseUrl !== form.baseUrl.trim() ||
@@ -475,6 +478,10 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
     if (disableControls || saving || !source || invalidIndex || invalidIndexParam) return;
     const request = begin();
     if (!request) return;
+    if (form.modelEntries.some(missingModelName)) {
+      showNotification(t('notification.openai_model_name_required'), 'error');
+      return;
+    }
     if (form.modelEntries.some((entry) => !isValidModelThinking(entry.thinking))) {
       showNotification(t('model_thinking.invalid'), 'error');
       return;

@@ -1,16 +1,32 @@
-.line {
+.line,
+.actions,
+.confirm {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.line {
   padding: 12px 0;
   border-bottom: 1px solid var(--border-color);
-  overflow-wrap: anywhere;
-  > div,
-  > strong,
-  > input {
-    flex: 1 1 240px;
-    min-width: 0;
+}
+
+.actions {
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.confirm {
+  flex-basis: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+
+  strong {
+    flex: 1 1 220px;
+    font-size: 13px;
+    line-height: 1.5;
   }
 }

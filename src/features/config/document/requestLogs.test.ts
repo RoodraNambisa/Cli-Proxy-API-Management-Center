@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { useConfigStore } from '@/stores/useConfigStore';
 import type { VisualConfigValues } from '@/types/visualConfig';
+import { defaultStorage, storageDefaultsFor } from '../observabilityDefaults';
 import { readVisualDocument } from './read';
 import { overlapsVisualEdits } from './snapshot';
 import { needsRequestLogConfirmation } from './requestLogConfirmation';
@@ -239,3 +240,294 @@ it.each(['FULL', '" FuLL "', 'full'])(
     expect(readVisualDocument(save()).rmDiagnosticsDetailLevel).toBe('safe');
   }
 );
+
+const capped = {
+  'log-management-v2-supported': true,
+  'observability-defaults': {
+    'request-log': false,
+    'request-error-log': false,
+    'request-log-retention': { 'max-total-size-mb': 1024, days: 0 },
+    'logs-max-total-size-mb': 2048,
+    'logs-retention-days': 0,
+    'usage-statistics-persistence-enabled': false,
+    'usage-statistics-detail-retention-days': 0,
+    'usage-statistics-max-storage-megabytes': 512,
+  },
+};
+
+const customDays = {
+  ...capped,
+  'observability-defaults': {
+    ...capped['observability-defaults'],
+    'request-log-retention': { 'max-total-size-mb': 1024, days: 3 },
+    'logs-retention-days': 7,
+    'usage-statistics-detail-retention-days': 30,
+  },
+};
+
+it('keeps day limits implicit until edited, independently of size limits', () => {
+  const source = 'port: 8321 # keep\n';
+  const raw = { ...capped, 'request-error-log': true, 'usage-statistics-persistence-enabled': true };
+  expect(storageDefaultsFor(raw)).toEqual(defaultStorage);
+  useConfigStore.setState({ config: { raw } });
+  const { result } = renderHook(useVisualConfig);
+  act(() => {
+    result.current.loadVisualValuesFromYaml(source);
+  });
+  const { baselineValues, storageDefaults } = result.current;
+  expect(baselineValues).toMatchObject({
+    requestLog: false,
+    requestErrorLog: false,
+    requestLogRetentionMaxTotalSizeMb: '1024',
+    requestLogRetentionDays: '0',
+    logsMaxTotalSizeMb: '2048',
+    logsRetentionDays: '0',
+    usageStatisticsPersistenceEnabled: false,
+    usageStatisticsMaxStorageMegabytes: '512',
+    usageStatisticsDetailRetentionDays: '0',
+  });
+  expect(result.current.applyVisualChangesToYaml(source)).toBe(source);
+  const edits = {
+    requestErrorLog: true,
+    requestLogRetentionDays: '3',
+    logsMaxTotalSizeMb: '0',
+    logsRetentionDays: '7',
+    usageStatisticsPersistenceEnabled: true,
+    usageStatisticsMaxStorageMegabytes: '0',
+    usageStatisticsDetailRetentionDays: '30',
+  };
+  act(() => result.current.setVisualValues(edits));
+  const change = result.current.applyVisualChangesToYaml(source);
+  expect(parse(change)).toEqual({
+    port: 8321,
+    'request-error-log': true,
+    'request-log-retention': { days: 3 },
+    'logs-max-total-size-mb': 0,
+    'logs-retention-days': 7,
+    'usage-statistics-persistence-enabled': true,
+    'usage-statistics-max-storage-megabytes': 0,
+    'usage-statistics-detail-retention-days': 30,
+  });
+  expect(readVisualDocument(change, storageDefaults)).toMatchObject({
+    ...edits,
+    requestLogRetentionMaxTotalSizeMb: '1024',
+  });
+  const { visualDirtyFields } = result.current;
+  expect(
+    overlapsVisualEdits(source + 'debug: true\n', baselineValues, visualDirtyFields, storageDefaults)
+  ).toBe(false);
+  expect(overlapsVisualEdits(change, baselineValues, visualDirtyFields, storageDefaults)).toBe(true);
+});
+
+it('requires consent when both size limits are removed and no day limit applies', () => {
+  const all = 'request-log: true\n';
+  const noSizes =
+    all + 'logs-max-total-size-mb: 0\nrequest-log-retention: { max-total-size-mb: 0 }\n';
+  expect(needsRequestLogConfirmation('', all, true, defaultStorage)).toBe(false);
+  expect(needsRequestLogConfirmation('', all, true, storageDefaultsFor({}))).toBe(true);
+  expect(needsRequestLogConfirmation(all, noSizes, true, defaultStorage)).toBe(true);
+
+  const custom = storageDefaultsFor(customDays);
+  const noRequestDays = noSizes.replace('{ ', '{ days: 0, ');
+  const noDirectoryDays = noSizes + 'logs-retention-days: 0\n';
+  const unlimited = noRequestDays + 'logs-retention-days: 0\n';
+  expect(needsRequestLogConfirmation(all, noRequestDays, true, custom)).toBe(false);
+  expect(needsRequestLogConfirmation(all, noDirectoryDays, true, custom)).toBe(false);
+  expect(needsRequestLogConfirmation(all, unlimited, true, custom)).toBe(true);
+});
+
+it('rebases only omitted fields when /config arrives and keeps the loader stable', () => {
+  const source = [
+    'logs-max-total-size-mb: 0',
+    'request-log-retention: { days: 0 }',
+    'usage-statistics-persistence-enabled: true',
+    'usage-statistics-detail-retention-days: null',
+    '',
+  ].join('\n');
+  useConfigStore.setState({ config: null });
+  const { result } = renderHook(useVisualConfig);
+  const load = result.current.loadVisualValuesFromYaml;
+  act(() => {
+    expect(load(source).ok).toBe(true);
+    result.current.setVisualValues({ logsRetentionDays: '42', debug: true });
+  });
+  act(() => useConfigStore.setState({ config: { raw: customDays } }));
+  expect(result.current.loadVisualValuesFromYaml).toBe(load);
+  expect(result.current.baselineValues).toMatchObject({
+    requestErrorLog: false,
+    requestLogRetentionDays: '0',
+    requestLogRetentionMaxTotalSizeMb: '1024',
+    logsMaxTotalSizeMb: '0',
+    logsRetentionDays: '7',
+    usageStatisticsPersistenceEnabled: true,
+    usageStatisticsDetailRetentionDays: '30',
+    usageStatisticsMaxStorageMegabytes: '512',
+  });
+  expect(result.current.visualValues).toEqual({
+    ...result.current.baselineValues,
+    debug: true,
+    logsRetentionDays: '42',
+  });
+  expect([...result.current.visualDirtyFields].sort()).toEqual(['debug', 'logsRetentionDays']);
+  expect(parse(result.current.applyVisualChangesToYaml(source))).toEqual({
+    ...parse(source),
+    debug: true,
+    'logs-retention-days': 42,
+  });
+  act(() => result.current.setVisualValues({ logsRetentionDays: '7', debug: false }));
+  expect(result.current.visualDirty).toBe(false);
+  expect(result.current.applyVisualChangesToYaml(source)).toBe(source);
+});
+
+it('clears matching edits and keeps the last policy during cache invalidation', () => {
+  const source = 'port: 8317\n';
+  useConfigStore.setState({ config: null });
+  const { result } = renderHook(useVisualConfig);
+  const load = result.current.loadVisualValuesFromYaml;
+  act(() => {
+    load(source);
+    result.current.setVisualValues({ logsMaxTotalSizeMb: '2048' });
+  });
+  act(() => useConfigStore.setState({ config: { raw: customDays } }));
+  expect(result.current.visualValues.logsRetentionDays).toBe('7');
+  expect(result.current.visualDirty).toBe(false);
+  act(() =>
+    result.current.setVisualValues({ logsRetentionDays: '0', requestLogRetentionDays: '0' })
+  );
+  act(() => useConfigStore.setState({ config: null }));
+  expect(result.current.storageDefaults).toEqual(storageDefaultsFor(customDays));
+  expect(result.current.baselineValues.logsRetentionDays).toBe('7');
+  expect(result.current.visualDirtyFields).toEqual([
+    'logsRetentionDays',
+    'requestLogRetentionDays',
+  ]);
+  expect(parse(result.current.applyVisualChangesToYaml(source))).toEqual({
+    port: 8317,
+    'logs-retention-days': 0,
+    'request-log-retention': { days: 0 },
+  });
+  act(() => {
+    load('logs-retention-days: 0\n');
+  });
+  expect(result.current.visualValues).toMatchObject({
+    logsRetentionDays: '0',
+    requestLogRetentionDays: '3',
+  });
+  act(() => useConfigStore.setState({ config: { raw: {} } }));
+  expect(result.current.visualValues.requestLogRetentionDays).toBe('0');
+  expect(result.current.visualDirty).toBe(false);
+});
+
+it('returns only inherited days to zero when the server removes its day limits', () => {
+  const source = 'request-log-retention: { days: 3 }\n';
+  useConfigStore.setState({ config: { raw: customDays } });
+  const { result } = renderHook(useVisualConfig);
+  act(() => {
+    result.current.loadVisualValuesFromYaml(source);
+    result.current.setVisualValues({ logsRetentionDays: '42' });
+  });
+  act(() => useConfigStore.setState({ config: { raw: capped } }));
+  expect(result.current.baselineValues).toMatchObject({
+    requestLogRetentionDays: '3',
+    logsRetentionDays: '0',
+    usageStatisticsDetailRetentionDays: '0',
+  });
+  expect(result.current.visualValues.logsRetentionDays).toBe('42');
+  expect(result.current.visualValues.usageStatisticsDetailRetentionDays).toBe('0');
+  expect(result.current.visualDirtyFields).toEqual(['logsRetentionDays']);
+  expect(result.current.applyVisualChangesToYaml(source)).toBe(source + 'logs-retention-days: 42\n');
+});
+
+const history = [
+  'logsRetentionDays: 91 # history',
+  'logsMaxTotalSizeMb: 600',
+  'usageStatisticsPersistenceEnabled: true # inactive',
+  'usageStatisticsPersistIntervalSeconds: 60',
+  'usageStatisticsDetailRetentionDays: 90',
+  'usageStatisticsMaxStorageMegabytes: 5000',
+  '',
+].join('\n');
+
+it('ignores inactive camelCase keys on advertised servers, even with legacy-sized limits', () => {
+  const { result, change, save } = mount(history);
+  const raw = {
+    'log-management-v2-supported': true,
+    'observability-defaults': { 'usage-statistics-persistence-enabled': false },
+  };
+  act(() => useConfigStore.setState({ config: { raw } }));
+  expect(result.current.visualValues).toMatchObject({
+    logsRetentionDays: '0',
+    logsMaxTotalSizeMb: '0',
+    usageStatisticsPersistenceEnabled: false,
+    usageStatisticsPersistIntervalSeconds: '',
+    usageStatisticsDetailRetentionDays: '0',
+    usageStatisticsMaxStorageMegabytes: '0',
+  });
+  expect(result.current.visualDirty).toBe(false);
+  change({ logsRetentionDays: '8' });
+  expect(save()).toBe(history.replace('logsRetentionDays: 91', 'logs-retention-days: 8'));
+  expect(
+    overlapsVisualEdits(
+      history.replace('91', '92'),
+      result.current.baselineValues,
+      result.current.visualDirtyFields,
+      result.current.storageDefaults
+    )
+  ).toBe(false);
+  expect(readVisualDocument(history + 'logs-retention-days: 0\n', defaultStorage)).toMatchObject({
+    logsRetentionDays: '0',
+    logsMaxTotalSizeMb: '2048',
+    usageStatisticsPersistenceEnabled: false,
+  });
+});
+
+it('keeps the legacy history migration when no defaults are advertised', () => {
+  const { result, change, save } = mount(history);
+  expect(result.current.visualValues).toMatchObject({
+    logsRetentionDays: '91',
+    usageStatisticsPersistenceEnabled: true,
+    usageStatisticsPersistIntervalSeconds: '60',
+  });
+  change({ logsRetentionDays: '8' });
+  expect(parse(save())).toEqual({
+    'logs-retention-days': 8,
+    'logs-max-total-size-mb': 600,
+    'usage-statistics-persistence-enabled': true,
+    'usage-statistics-persist-interval-seconds': 60,
+    'usage-statistics-detail-retention-days': 90,
+    'usage-statistics-max-storage-megabytes': 5000,
+  });
+});
+
+it.each([
+  ['logs-retention-days', 'logsRetentionDays', '7'],
+  ['logs-max-total-size-mb', 'logsMaxTotalSizeMb', '2048'],
+  ['days', 'requestLogRetentionDays', '3'],
+  ['max-total-size-mb', 'requestLogRetentionMaxTotalSizeMb', '1024'],
+] as const)('inherits a null %s before removing the last cap', (key, field, expected) => {
+  const unlimited = [
+    'request-log: true',
+    'logs-retention-days: 0',
+    'logs-max-total-size-mb: 0',
+    'request-log-retention:',
+    '  days: 0',
+    '  max-total-size-mb: 0',
+    '',
+  ].join('\n');
+  const source = unlimited.replace(new RegExp('^( *)' + key + ': 0', 'm'), '$1' + key + ': null');
+  const defaults = storageDefaultsFor(customDays);
+  expect(readVisualDocument(source, defaults)[field]).toBe(expected);
+  expect(needsRequestLogConfirmation('', source, true, defaults)).toBe(false);
+  expect(needsRequestLogConfirmation(source, unlimited, true, defaults)).toBe(true);
+});
+
+it('uses the advertised key behavior even if every default equals the legacy value', () => {
+  const { result, change, save } = mount(history);
+  change({ logsMaxTotalSizeMb: '1024' });
+  const raw = { 'log-management-v2-supported': true, 'observability-defaults': {} };
+  act(() => useConfigStore.setState({ config: { raw } }));
+  expect(result.current.baselineValues.logsMaxTotalSizeMb).toBe('0');
+  expect(result.current.visualValues.logsMaxTotalSizeMb).toBe('1024');
+  expect(result.current.visualDirtyFields).toEqual(['logsMaxTotalSizeMb']);
+  expect(save()).toBe(history.replace('logsMaxTotalSizeMb: 600', 'logs-max-total-size-mb: 1024'));
+});

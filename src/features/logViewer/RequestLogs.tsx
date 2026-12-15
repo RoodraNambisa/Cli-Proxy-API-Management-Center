@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useInRouterContext } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { CredentialPicker } from '@/features/credentialNames';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import {
   logsApi,
@@ -13,6 +15,7 @@ import {
 } from '@/services/api/logs';
 import { formatUnixTimestamp } from '@/utils/format';
 import { logBytes, useLogResource } from './logData';
+import { logCredentialIndex, useLogCredentialLink, useLogCredentials } from './logCredentials';
 import { LogStorage } from './LogStorage';
 import { useLogMessages } from './logMessages';
 import { OriginalLogDialog, RequestLogDetailDialog, type OriginalLog } from './RequestLogDetail';
@@ -58,19 +61,31 @@ function requestQuery(filters: Filters, kind: Kind): RequestLogQuery {
   return params;
 }
 
+type FileProps = Props & { status: LogStatus };
+
+function RoutedRequestFiles(props: FileProps) {
+  const authIndex = useLogCredentialLink('files');
+  return <RequestFiles key={authIndex} {...props} authIndex={authIndex} />;
+}
+
 function RequestFiles({
   active,
   requestId,
+  authIndex = '',
   status,
   revision,
   refreshStatus,
   onPrune,
   onCapture,
   onRevoked,
-}: Props & { status: LogStatus }) {
+}: FileProps & { authIndex?: string }) {
   const { t } = useTranslation();
   const m = useLogMessages();
-  const [filters, setFilters] = useState({ ...emptyFilters, request_id: requestId });
+  const [filters, setFilters] = useState({
+    ...emptyFilters,
+    request_id: requestId,
+    auth_index: authIndex,
+  });
   const [query, setQuery] = useState(() => requestQuery(filters, 'all'));
   const [pagination, setPagination] = useState({ revision, cursors: [] as PagePosition[] });
   const cursors = pagination.revision === revision ? pagination.cursors : [];
@@ -93,6 +108,14 @@ function RequestFiles({
     read,
     revision
   );
+  const indexes = useMemo(
+    () =>
+      active && status.available && data
+        ? data.items.map((item) => logCredentialIndex(item.auth_index))
+        : [],
+    [active, status.available, data]
+  );
+  const credentials = useLogCredentials(indexes);
   const reload = () => {
     setSelected(undefined);
     refreshStatus();
@@ -217,7 +240,7 @@ function RequestFiles({
                 {t('logs.clear_filters')}
               </Button>
             </div>
-            <details>
+            <details open={!!authIndex}>
               <summary>
                 {t('console_overview.filters')}{' '}
                 {['model', 'path', 'status', 'auth_index', 'from', 'to'].filter(
@@ -228,7 +251,13 @@ function RequestFiles({
                 {field('path', t('logs.live_filter_path'))}
                 {field('status', t('logs.live_filter_status'))}
                 {field('model', t('logs.trace_model'))}
-                {field('auth_index', t('logs.live_filter_auth'))}
+                <CredentialPicker
+                  label={t('logs.live_filter_auth')}
+                  placeholder={t('logs.credential_search')}
+                  value={filters.auth_index}
+                  disabled={!active || !status.available}
+                  onChange={(auth_index) => setFilters((current) => ({ ...current, auth_index }))}
+                />
                 {field('from', m('from'), 'datetime-local')}
                 {field('to', m('to'), 'datetime-local')}
               </div>
@@ -280,7 +309,7 @@ function RequestFiles({
                     />
                   ) : (
                     <ul ref={list} className={styles.files} aria-label={m('recent')}>
-                      {data.items.map((item) => (
+                      {data.items.map((item, position) => (
                         <li key={item.id}>
                           <button type="button" onClick={() => setSelected(item)}>
                             <time dateTime={item.timestamp}>
@@ -301,7 +330,7 @@ function RequestFiles({
                                 {[
                                   item.path,
                                   item.model,
-                                  item.auth_index,
+                                  credentials.get(indexes[position] ?? ''),
                                   !item.indexed && m('unindexed'),
                                 ]
                                   .filter(Boolean)
@@ -338,6 +367,7 @@ function RequestFiles({
         <RequestLogDetailDialog
           key={selected.id}
           item={selected}
+          credentials={credentials}
           onClose={() => setSelected(undefined)}
           onRevoked={onRevoked}
         />
@@ -476,12 +506,15 @@ function LegacyFiles({ active, requestId, refreshStatus, onRevoked }: Props) {
 }
 
 export function RequestLogs(props: Props) {
+  const routed = useInRouterContext();
   return (
     <div className={styles.panel}>
-      {props.status ? (
-        <RequestFiles {...props} status={props.status} />
-      ) : (
+      {!props.status ? (
         <LegacyFiles {...props} />
+      ) : routed ? (
+        <RoutedRequestFiles {...props} status={props.status} />
+      ) : (
+        <RequestFiles {...props} status={props.status} />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   BarElement,
   CategoryScale,
@@ -19,13 +19,19 @@ import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer'
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
-import { Select, type SelectOption } from '@/components/ui/Select';
+import { Select } from '@/components/ui/Select';
+import { credentialHints, credentialLabel } from '@/features/authFiles/components/credentialLabels';
 import { IconChevronLeft, IconInfo, IconRefreshCw } from '@/components/ui/icons';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { authFilesApi, fetchCodexAnalytics } from '@/services/api';
 import { useAuthStore, useThemeStore } from '@/stores';
-import type { AuthFileItem, CodexAnalyticsSeriesDataset, CodexAnalyticsViewModel } from '@/types';
+import type {
+  AuthFileItem,
+  AuthFilesResponse,
+  CodexAnalyticsSeriesDataset,
+  CodexAnalyticsViewModel,
+} from '@/types';
 import { buildChartOptions } from '@/utils/usage/chartConfig';
 import { normalizeAuthIndex } from '@/utils/usage';
 import { resolveCodexChatgptAccountId } from '@/utils/quota/resolvers';
@@ -112,12 +118,169 @@ const storeChoice = (key: string, value: string) => {
 };
 
 const getAuthFileKey = (file: AuthFileItem): string =>
-  normalizeAuthIndex(file.auth_index ?? file.authIndex) || file.name;
+  normalizeAuthIndex(file.auth_index ?? file.authIndex) || '';
 
-const buildAuthLabel = (file: AuthFileItem): string => {
-  const authIndex = normalizeAuthIndex(file.auth_index ?? file.authIndex);
-  return authIndex ? `${file.name} (#${authIndex})` : file.name;
+const codexQuery = {
+  provider: 'codex',
+  // listPaged sends the source filter only when includeConfig is set.
+  source: 'file',
+  includeConfig: true,
+  enabledOnly: true,
+  pageSize: 20,
+  page: 1,
+} as const;
+
+const availableFiles = (response: AuthFilesResponse) =>
+  response.files.filter((file) => isCodexFile(file) && !isDisabledAuthFile(file));
+
+const buildAuthLabel = (file: AuthFileItem) => {
+  const name = credentialLabel(file, 'Codex', getAuthFileKey(file));
+  const email = file.email?.trim();
+  return email && !name.includes(email) ? email + ' · ' + name : name;
 };
+
+function CodexCredentialSelect({
+  initial,
+  selected,
+  onSelect,
+  disabled,
+}: {
+  initial: AuthFilesResponse;
+  selected: AuthFileItem | null;
+  onSelect: (file: AuthFileItem) => void;
+  disabled: boolean;
+}) {
+  const { t } = useTranslation();
+  const descriptionId = useId();
+  const [query, setQuery] = useState({ search: '', page: 1 });
+  const [result, setResult] = useState<{ query: typeof query; data?: AuthFilesResponse }>();
+  const search = query.search.trim();
+  const remote = initial.pagination?.enabled && (initial.pagination.total_pages ?? 1) > 1;
+  const lookup = remote && (search !== '' || query.page > 1);
+  const response = lookup ? (result?.query === query ? result.data : undefined) : initial;
+  const pending = lookup && result?.query !== query;
+  const page = response?.pagination?.page ?? query.page;
+  const pages = response?.pagination?.total_pages ?? 1;
+
+  useEffect(() => {
+    if (!lookup) return;
+    const abort = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const data = await authFilesApi.listPaged(
+          { ...codexQuery, search, page: query.page },
+          undefined,
+          abort.signal
+        );
+        if (!abort.signal.aborted) setResult({ query, data });
+      } catch {
+        if (!abort.signal.aborted) setResult({ query });
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [lookup, query, search]);
+
+  const files = response ? availableFiles(response).filter((file) => getAuthFileKey(file)) : [];
+  const selectedKey = selected ? getAuthFileKey(selected) : '';
+  // An off-page selection can have the same name as a search result.
+  const choices =
+    selected && !files.some((file) => getAuthFileKey(file) === selectedKey)
+      ? [...files, selected]
+      : files;
+  const entries = choices.map((file) => ({
+    id: getAuthFileKey(file),
+    label: buildAuthLabel(file),
+    description: file.routing_alias,
+  }));
+  const hints = credentialHints(entries);
+  const labels = entries.map(({ label }, i) => [label, hints[i]].filter(Boolean).join(' · '));
+  const needle = search.toLowerCase();
+  const options = files
+    .map((file, i) => ({ value: getAuthFileKey(file), label: labels[i] }))
+    .filter(
+      ({ label, value }, i) =>
+        remote ||
+        !needle ||
+        [label, value, files[i].name].some((text) => text.toLowerCase().includes(needle))
+    );
+  const selectedLabel =
+    labels[entries.findIndex(({ id }) => id === selectedKey)] ||
+    t('codex_analytics.auth_placeholder');
+  const searchLabel = t('codex_analytics.auth_search');
+  const matches = remote ? response?.total ?? options.length : options.length;
+
+  return (
+    <div className={styles.authPicker}>
+      <Input
+        type="search"
+        aria-label={searchLabel}
+        placeholder={searchLabel}
+        value={query.search}
+        onChange={(event) => setQuery({ search: event.target.value, page: 1 })}
+      />
+      <div
+        className={styles.authSelect}
+        title={[selectedLabel, selectedKey].filter(Boolean).join(' · ')}
+      >
+        <Select
+          value={selectedKey}
+          options={options}
+          onChange={(value) => {
+            const file = files.find((item) => getAuthFileKey(item) === value);
+            if (file && value !== selectedKey) onSelect(file);
+          }}
+          placeholder={selectedLabel}
+          disabled={disabled || !options.length}
+          ariaLabel={t('codex_analytics.auth_label')}
+          ariaDescribedBy={descriptionId}
+        />
+        <span id={descriptionId} hidden>
+          {selectedLabel}
+        </span>
+      </div>
+      {(search || pages > 1 || lookup) && (
+        <div className={styles.authResults}>
+          <span role="status">
+            {pending
+              ? t('common.loading')
+              : !response
+                ? t('codex_analytics.load_failed')
+                : t('codex_analytics.auth_matches', { count: matches })}
+          </span>
+          {!pending && !response && (
+            <Button size="sm" variant="ghost" onClick={() => setQuery({ ...query })}>
+              {t('common.refresh')}
+            </Button>
+          )}
+          {pages > 1 && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={page <= 1}
+                onClick={() => setQuery({ ...query, page: page - 1 })}
+              >
+                {t('codex_analytics.auth_previous')}
+              </Button>
+              <span>{page} / {pages}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={page >= pages}
+                onClick={() => setQuery({ ...query, page: page + 1 })}
+              >
+                {t('codex_analytics.auth_next')}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const hexToRgba = (color: string, alpha: number): string => {
   const normalized = color.replace('#', '');
@@ -426,9 +589,15 @@ function ChartFrame({
 }
 
 export function CodexAnalyticsPage() {
+  const generation = useAuthStore((state) => state.connectionGeneration);
+  const [params] = useSearchParams();
+  const linkedIndex = (params.get('auth_index') || params.get('authIndex') || '').trim();
+  return <CodexAnalytics key={generation + ':' + linkedIndex} linkedIndex={linkedIndex} />;
+}
+
+function CodexAnalytics({ linkedIndex }: { linkedIndex: string }) {
   const { t } = useTranslation();
   const current = usePageTransitionLayer()?.isCurrentLayer ?? true;
-  const authDescriptionId = useId();
   const isMobile = useMediaQuery('(max-width: 768px)');
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
@@ -437,9 +606,11 @@ export function CodexAnalyticsPage() {
   const requestIdRef = useRef(0);
   const loadingRef = useRef(false);
 
-  const [authFiles, setAuthFiles] = useState<AuthFileItem[]>([]);
+  const lookupRef = useRef<AbortController | null>(null);
+  const [firstPage, setFirstPage] = useState<AuthFilesResponse | null>(null);
   const [allCodexDisabled, setAllCodexDisabled] = useState(false);
-  const [selectedAuthKey, setSelectedAuthKey] = useState(getStoredSelectedAuth);
+  const [selectedFile, setSelectedFile] = useState<AuthFileItem | null>(null);
+  const selectedAuthKey = selectedFile ? getAuthFileKey(selectedFile) : '';
   const [rangePreset, setRangePreset] = useState<RangePreset>(DEFAULT_RANGE_PRESET);
   const [customStartDate, setCustomStartDate] = useState(defaultRange.startDate);
   const [customEndDate, setCustomEndDate] = useState(defaultRange.endDate);
@@ -460,11 +631,6 @@ export function CodexAnalyticsPage() {
     getStoredChoice(MODEL_METRIC_STORAGE_KEY, MODEL_METRICS, 'turns')
   );
 
-  const selectedFile = useMemo(
-    () => authFiles.find((file) => getAuthFileKey(file) === selectedAuthKey) ?? null,
-    [authFiles, selectedAuthKey]
-  );
-
   const dateRange = useMemo(() => {
     if (rangePreset === '7d') return createRelativeRange(7);
     if (rangePreset === '30d') return createRelativeRange(30);
@@ -477,15 +643,6 @@ export function CodexAnalyticsPage() {
     if (customStartDate > customEndDate) return t('codex_analytics.invalid_range');
     return '';
   }, [customEndDate, customStartDate, rangePreset, t]);
-
-  const authOptions = useMemo<SelectOption[]>(
-    () =>
-      authFiles.map((file) => ({
-        value: getAuthFileKey(file),
-        label: buildAuthLabel(file),
-      })),
-    [authFiles]
-  );
 
   const rangeOptions = useMemo<Array<{ value: RangePreset; label: string }>>(
     () => [
@@ -501,32 +658,58 @@ export function CodexAnalyticsPage() {
   const refreshDisabled = loading || !canRequestAnalytics;
 
   const loadAuthFiles = useCallback(async () => {
+    lookupRef.current?.abort();
+    const abort = new AbortController();
+    lookupRef.current = abort;
     setFilesLoading(true);
     setError('');
     try {
-      const response = await authFilesApi.list();
-      const files = response?.files ?? [];
-      const nextFiles = files.filter((file) => isCodexFile(file) && !isDisabledAuthFile(file));
-      const pagination = response?.pagination;
+      const response = await authFilesApi.listPaged(codexQuery, undefined, abort.signal);
+      if (abort.signal.aborted) return;
+      const { files, pagination } = response;
+      const nextFiles = availableFiles(response);
       const complete =
-        (response?.total === undefined || response.total === files.length) &&
+        (response.total === undefined || response.total === files.length) &&
         (!pagination?.enabled || (pagination.page === 1 && pagination.total_pages === 1));
-      setAllCodexDisabled(complete && nextFiles.length === 0 && files.some(isCodexFile));
-      const nextKeys = new Set(nextFiles.map(getAuthFileKey));
-      setAuthFiles(nextFiles);
-      setSelectedAuthKey((current) => {
-        if (current && nextKeys.has(current)) return current;
-        const stored = getStoredSelectedAuth();
-        if (stored && nextKeys.has(stored)) return stored;
-        return nextFiles[0] ? getAuthFileKey(nextFiles[0]) : '';
-      });
+      const preferred = linkedIndex || getStoredSelectedAuth();
+      const exact = (file: AuthFileItem) => getAuthFileKey(file) === preferred;
+      let match = preferred ? nextFiles.find(exact) : undefined;
+      if (preferred && !match && !complete && pagination?.enabled) {
+        const result = await authFilesApi.listPaged(
+          { ...codexQuery, search: preferred },
+          undefined,
+          abort.signal
+        );
+        if (abort.signal.aborted) return;
+        match = availableFiles(result).find(exact);
+      }
+      let allDisabled = complete && !nextFiles.length && files.some(isCodexFile);
+      if (pagination?.enabled && response.total === 0) {
+        const disabled = await authFilesApi.listPaged(
+          { ...codexQuery, enabledOnly: false, disabledOnly: true, pageSize: 1 },
+          undefined,
+          abort.signal
+        );
+        if (abort.signal.aborted) return;
+        allDisabled = disabled.files.some((file) => isCodexFile(file) && isDisabledAuthFile(file));
+      }
+      setAllCodexDisabled(allDisabled);
+      setFirstPage(response);
+      const first = nextFiles.find((file) => getAuthFileKey(file));
+      setSelectedFile((preferred ? match : first) ?? null);
+      if (preferred && !match && (first || linkedIndex)) {
+        setError(t('codex_analytics.auth_unavailable'));
+      } else if (nextFiles.length && !first && !match) {
+        setError(t('codex_analytics.missing_auth_index'));
+      }
     } catch (err: unknown) {
+      if (abort.signal.aborted) return;
       const message = err instanceof Error ? err.message : t('codex_analytics.load_failed');
       setError(message);
     } finally {
-      setFilesLoading(false);
+      if (!abort.signal.aborted) setFilesLoading(false);
     }
-  }, [t]);
+  }, [linkedIndex, t]);
 
   const loadAnalytics = useCallback(async () => {
     if (connectionStatus !== 'connected' || rangeError || !selectedFile) return;
@@ -573,10 +756,11 @@ export function CodexAnalyticsPage() {
 
   useEffect(() => {
     if (connected) void loadAuthFiles();
+    return () => lookupRef.current?.abort();
   }, [connected, loadAuthFiles]);
 
   useEffect(() => {
-    storeSelectedAuth(selectedAuthKey);
+    if (selectedAuthKey) storeSelectedAuth(selectedAuthKey);
   }, [selectedAuthKey]);
 
   useEffect(() => {
@@ -936,24 +1120,17 @@ export function CodexAnalyticsPage() {
       })
     : '';
 
-  const selectedAuthLabel = selectedFile ? buildAuthLabel(selectedFile) : '';
   const filters = (
     <div className={styles.filters}>
       <div className={styles.filterRow}>
-        <div className={styles.authSelect} title={selectedAuthLabel}>
-          <Select
-            value={selectedAuthKey}
-            options={authOptions}
-            onChange={setSelectedAuthKey}
-            placeholder={t('codex_analytics.auth_placeholder')}
-            disabled={loading || filesLoading}
-            ariaLabel={t('codex_analytics.auth_label')}
-            ariaDescribedBy={authDescriptionId}
+        {firstPage && (
+          <CodexCredentialSelect
+            initial={firstPage}
+            selected={selectedFile}
+            onSelect={setSelectedFile}
+            disabled={loading}
           />
-          <span id={authDescriptionId} hidden>
-            {selectedAuthLabel}
-          </span>
-        </div>
+        )}
         <SegmentedControl
           value={rangePreset}
           options={rangeOptions}
@@ -1161,7 +1338,7 @@ export function CodexAnalyticsPage() {
         />
       ) : (
         <>
-          {selectedFile && filters}
+          {firstPage && filters}
           {error && !rangeError && (
             <div className={styles.errorBox} role="alert">
               <span>{error}</span>

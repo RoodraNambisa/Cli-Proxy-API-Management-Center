@@ -1,3 +1,4 @@
+import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
 import {
   supportsUsageMemoryRetention,
   usageMemoryFields,
@@ -950,32 +951,42 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
       config[field] = validUsageMemoryValue(value, max) && value > 0 ? value : defaultValue;
     }
   }
-  const usageStatisticsPersistenceEnabled =
-    raw['usage-statistics-persistence-enabled'] ?? raw.usageStatisticsPersistenceEnabled;
-  config.usageStatisticsPersistenceEnabled =
-    usageStatisticsPersistenceEnabled === undefined
-      ? true
-      : normalizeBoolean(usageStatisticsPersistenceEnabled);
+  const defaults = storageDefaultsFor(raw);
+  const legacy: Record<string, unknown> = defaults.canonicalKeysOnly ? {} : raw;
+  config.usageStatisticsPersistenceEnabled = normalizeBoolean(
+    raw['usage-statistics-persistence-enabled'] ??
+      legacy.usageStatisticsPersistenceEnabled ??
+      defaults.usageStatisticsPersistenceEnabled
+  );
   config.usageStatisticsPersistIntervalSeconds = normalizeNumber(
-    raw['usage-statistics-persist-interval-seconds'] ?? raw.usageStatisticsPersistIntervalSeconds
+    raw['usage-statistics-persist-interval-seconds'] ?? legacy.usageStatisticsPersistIntervalSeconds
   );
   config.usageStatisticsDetailRetentionDays = normalizeNumber(
-    raw['usage-statistics-detail-retention-days'] ?? raw.usageStatisticsDetailRetentionDays
+    raw['usage-statistics-detail-retention-days'] ??
+      legacy.usageStatisticsDetailRetentionDays ??
+      defaults.usageStatisticsDetailRetentionDays
   );
   config.usageStatisticsMaxStorageMegabytes = normalizeNumber(
-    raw['usage-statistics-max-storage-megabytes'] ?? raw.usageStatisticsMaxStorageMegabytes
+    raw['usage-statistics-max-storage-megabytes'] ??
+      legacy.usageStatisticsMaxStorageMegabytes ??
+      defaults.usageStatisticsMaxStorageMegabytes
   );
-  config.requestLog = normalizeBoolean(raw['request-log'] ?? raw.requestLog);
+  config.requestLog = normalizeBoolean(
+    raw['request-log'] ?? legacy.requestLog ?? defaults.requestLog
+  );
   config.requestBodyRelease = normalizeRequestBodyRelease(
     raw['request-body-release'] ?? raw.requestBodyRelease
   );
   config.requestBodyAudit = normalizeRequestBodyAudit(
     raw['request-body-audit'] ?? raw.requestBodyAudit
   );
-  config.loggingToFile = normalizeBoolean(raw['logging-to-file'] ?? raw.loggingToFile);
-  const logsMaxTotalSizeMb = raw['logs-max-total-size-mb'] ?? raw.logsMaxTotalSizeMb;
-  config.logsMaxTotalSizeMb = normalizeNumber(logsMaxTotalSizeMb);
-  config.logsRetentionDays = normalizeNumber(raw['logs-retention-days'] ?? raw.logsRetentionDays);
+  config.loggingToFile = normalizeBoolean(raw['logging-to-file'] ?? legacy.loggingToFile);
+  config.logsMaxTotalSizeMb = normalizeNumber(
+    raw['logs-max-total-size-mb'] ?? legacy.logsMaxTotalSizeMb ?? defaults.logsMaxTotalSizeMb
+  );
+  config.logsRetentionDays = normalizeNumber(
+    raw['logs-retention-days'] ?? legacy.logsRetentionDays ?? defaults.logsRetentionDays
+  );
   config.wsAuth = normalizeBoolean(raw['ws-auth'] ?? raw.wsAuth);
   config.forceModelPrefix = normalizeBoolean(raw['force-model-prefix'] ?? raw.forceModelPrefix);
   config.noCooldownStatusCodes = normalizeIntegerArray(

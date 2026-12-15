@@ -781,6 +781,8 @@ describe('ChatGPT Web account info and image quota', () => {
     const accountInfo = createSnapshot();
     accountInfo.config['diagnostics-enabled'] = true;
     const diagnostics = createDiagnosticsSnapshot();
+    diagnostics.records[0].last_auth_index = 'abc0123456789def';
+    diagnostics.records[0].last_auth_name = 'Studio · #2';
     const cleared = { ...diagnostics, unique_count: 0, total_count: 0, records: [] };
     vi.spyOn(chatGptWebApi, 'getAccountInfo').mockResolvedValue(accountInfo);
     const getDiagnostics = vi
@@ -803,6 +805,8 @@ describe('ChatGPT Web account info and image quota', () => {
     await waitFor(() => expect(getDiagnostics).toHaveBeenCalledTimes(1));
     expect(screen.getAllByText('quota_remaining_invalid')).toHaveLength(2);
     expect(screen.getByText(/^-2 – -1/)).not.toBeNull();
+    expect(screen.getByTitle('abc0123456789def').textContent).toBe('Studio · #2');
+    expect(document.body.textContent).not.toContain('abc0123456789def');
 
     fireEvent.click(diagnosticsToggle);
     fireEvent.click(diagnosticsToggle);
@@ -908,6 +912,8 @@ describe('ChatGPT Web account info and image quota', () => {
     );
     await waitFor(() => expect(getRawQuota).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText(/"remaining":17/)).not.toBeNull());
+    expect(screen.getByTitle('safe-index').textContent).toContain('…-index');
+    expect(document.body.textContent).not.toContain('safe-index');
     const rawSection = document.getElementById(
       'config-chatgpt-web-account-info-raw-quota'
     ) as HTMLElement;

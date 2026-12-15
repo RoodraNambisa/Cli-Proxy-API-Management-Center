@@ -1,3 +1,4 @@
+import { openModelSettings } from '../../../tests/openModelSettings';
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { it, expect } from 'vitest';
@@ -24,7 +25,7 @@ it('round trips the ordered-update flag and work modes separately from effort le
     modes: ['persistent'],
   });
 });
-it('keeps Codex controls scoped to capable routes', () => {
+it('keeps Codex controls scoped to capable routes', async () => {
   function Form({ show }: { show: boolean }) {
     const [entries, set] = useState(modelsToEntries([{ name: 'm' }]));
     return (
@@ -35,6 +36,7 @@ it('keeps Codex controls scoped to capable routes', () => {
     );
   }
   const { rerender } = render(<Form show={false} />);
+  await openModelSettings();
   expect(screen.queryByLabelText(/Persistent/i)).toBeNull();
   rerender(<Form show={true} />);
   fireEvent.click(screen.getByLabelText(/Persistent/i));

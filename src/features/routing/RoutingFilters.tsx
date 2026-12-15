@@ -10,11 +10,12 @@ import styles from './RoutingPage.module.scss';
 type Props = {
   view?: Preview;
   query: Query;
+  bindingLabel: string;
   onChange: (query: Partial<Query>, defer?: boolean) => void;
   onBind?: () => void;
   onReset: () => void;
 };
-export function RoutingFilters({ view, query, onChange, onBind, onReset }: Props) {
+export function RoutingFilters({ view, query, bindingLabel, onChange, onBind, onReset }: Props) {
   const { t } = useTranslation();
   const [more, setMore] = useState(!!query.binding || !!query.key_id);
   const advanced = useId();
@@ -227,25 +228,29 @@ export function RoutingFilters({ view, query, onChange, onBind, onReset }: Props
               options={keyOptions}
             />
           </div>
-          {view?.affinity ? (
-            <button type="button" className={styles.link} disabled={!onBind} onClick={onBind}>
-              {query.binding
-                ? t('route_board.binding', { id: query.binding.slice(-8) })
-                : t('route_board.pick_binding')}
-            </button>
-          ) : (
-            <span>{t('route_board.affinity_off')}</span>
-          )}
-          {query.binding && (
-            <button
-              type="button"
-              className={styles.iconButton}
-              aria-label={t('route_board.clear_binding')}
-              onClick={() => onChange({ binding: '' })}
-            >
-              <IconX size={14} />
-            </button>
-          )}
+          {!query.binding &&
+            (view?.affinity ? (
+              <button type="button" className={styles.link} disabled={!onBind} onClick={onBind}>
+                {t('route_board.pick_binding')}
+              </button>
+            ) : (
+              <span>{t('route_board.affinity_off')}</span>
+            ))}
+        </div>
+      )}
+      {query.binding && (
+        <div className={styles.boundSession}>
+          <button type="button" className={styles.link} disabled={!onBind} onClick={onBind}>
+            {bindingLabel}
+          </button>
+          <button
+            type="button"
+            className={styles.iconButton}
+            aria-label={t('route_board.clear_binding')}
+            onClick={() => onChange({ binding: '' })}
+          >
+            <IconX size={14} />
+          </button>
         </div>
       )}
     </div>

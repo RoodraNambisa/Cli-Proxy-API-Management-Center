@@ -1,8 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import i18n from '@/i18n';
 import { LogsPage } from '@/pages/LogsPage';
+import { apiClient } from '@/services/api/client';
+import { LogTraceDialog } from '@/features/logViewer/LogTraceDialog';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { authFilesApi } from '@/services/api/authFiles';
 import { logsApi, type LogsResponse, type LogStatus } from '@/services/api/logs';
@@ -11,9 +13,9 @@ import * as liveLogs from '@/services/api/liveLogs';
 import * as download from '@/utils/download';
 import { triggerHeaderRefresh } from '@/hooks/useHeaderRefresh';
 
-const renderLogs = () =>
+const renderLogs = (entry = '/logs') =>
   render(
-    <MemoryRouter initialEntries={['/logs']}>
+    <MemoryRouter initialEntries={[entry]}>
       <LogsPage />
     </MemoryRouter>
   );
@@ -106,6 +108,7 @@ beforeEach(async () => {
     'latest-timestamp': 0,
   });
   vi.spyOn(logsApi, 'clearLogs').mockResolvedValue(undefined);
+  vi.spyOn(apiClient, 'postAtConnection').mockRejectedValue({ status: 404 });
 });
 
 afterEach(() => {
@@ -129,6 +132,214 @@ const sendEvent = (cursor: number, message = 'quota exhausted', authName?: strin
       response_body: '{"error":{"message":"quota exhausted"}}',
     });
   });
+
+const firstId = '1000000000abc123';
+const secondId = '2000000000def456';
+const missingId = '3000000000fed321';
+
+const lookupUrl = '/routing/credential-options';
+
+function mockDirectory() {
+  const team = { name: 'Team', provider: 'codex', priority: 1 };
+  const entries = new Map([
+    [firstId, team],
+    [secondId, team],
+  ]);
+  return vi.mocked(apiClient.postAtConnection).mockImplementation(async (_, url, body) => {
+    if (url !== lookupUrl) throw new Error('Unexpected request');
+    const { indexes, search } = body as { indexes?: string[]; search?: string };
+    if (indexes) {
+      return { names: Object.fromEntries([...entries].filter(([id]) => indexes.includes(id))) };
+    }
+    if (search !== 'Team') return { names: {}, indexes: [], total: 0 };
+    return { names: Object.fromEntries(entries), indexes: [...entries.keys()], total: entries.size };
+  });
+}
+
+async function pickSecondCredential() {
+  fireEvent.click(button('Credential'));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Credential' }));
+  fireEvent.change(dialog.getByRole('searchbox'), { target: { value: 'Team' } });
+  const second = await dialog.findByRole('button', { name: /Team · …def456/ });
+  expect(dialog.getByRole('button', { name: /Team · …abc123/ })).toBeTruthy();
+  fireEvent.click(second);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(button('Credential').title).toBe(secondId);
+}
+
+test('applies only the chosen ID in live filters and keeps it independent of text search', async () => {
+  const directory = mockDirectory();
+  renderLogs('/logs?tab=run&auth_index=' + firstId);
+  await waitFor(() => expect(streams()[0]?.[0].authIndex).toBe(firstId));
+  fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+  expect(button('Credential').title).toBe(firstId);
+  await pickSecondCredential();
+  expect(directory).toHaveBeenCalledWith(
+    expect.anything(),
+    lookupUrl,
+    { page: 1, page_size: 20, search: 'Team' },
+    expect.objectContaining({ signal: expect.any(AbortSignal) })
+  );
+  await waitFor(() =>
+    expect(streams().at(-1)?.[0]).toMatchObject({ authIndex: secondId, contains: '' })
+  );
+  fireEvent.click(button('Clear Filters'));
+  await waitFor(() => expect(streams().at(-1)?.[0].authIndex).toBe(''));
+  expect(button('Credential').title).toBe('');
+});
+
+const item = {
+  id: 'file1',
+  request_id: 'a5c2bae8',
+  timestamp: '2026-12-14T00:00:00Z',
+  kind: 'request' as const,
+  bytes: 1024,
+  auth_index: firstId,
+  indexed: true,
+};
+
+test('resolves just the visible request page, reuses its names and submits the single ID', async () => {
+  const directory = mockDirectory();
+  vi.mocked(logsApi.status).mockResolvedValue(runtimeStatus());
+  const requests = vi.spyOn(logsApi, 'requests').mockResolvedValue({
+    total: 4,
+    indexing: false,
+    next_cursor: 'next',
+    items: [item, { ...item, id: 'file2', auth_index: secondId }, { ...item, id: 'file3' }],
+  });
+  vi.spyOn(logsApi, 'request').mockResolvedValue({ item, parts: [] });
+  renderLogs('/logs?tab=files&request_id=' + item.request_id);
+  const list = await screen.findByRole('list');
+  await within(list).findByText(/Team · …def456/);
+  expect(directory.mock.calls.map(([, url, data]) => [url, data])).toEqual([
+    [lookupUrl, { indexes: [firstId, secondId] }],
+  ]);
+  expect(list.textContent).not.toContain(firstId);
+  expect(list.textContent).not.toContain(secondId);
+  expect(within(list).getAllByText(/Team · …abc123/)).toHaveLength(2);
+  fireEvent.click(within(list).getAllByRole('button')[0]);
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText('Team · …abc123').title).toContain(firstId);
+  expect(directory).toHaveBeenCalledOnce();
+  fireEvent.click(dialog.getByText('Close'));
+  directory.mockClear();
+  requests.mockResolvedValueOnce({
+    total: 4,
+    indexing: false,
+    items: [{ ...item, id: 'file4', auth_index: missingId }],
+  });
+  fireEvent.click(button('Next'));
+  await screen.findByText(/…fed321/);
+  expect(directory.mock.calls.map(([, , data]) => data)).toEqual([{ indexes: [missingId] }]);
+  fireEvent.click(screen.getByText('Filters', { selector: 'summary' }));
+  await pickSecondCredential();
+  expect(requests).toHaveBeenCalledTimes(2);
+  fireEvent.click(button('Search'));
+  await waitFor(() =>
+    expect(requests).toHaveBeenLastCalledWith(
+      { kind: 'all', limit: 50, request_id: item.request_id, auth_index: secondId },
+      expect.any(AbortSignal)
+    )
+  );
+  expect(authFilesApi.list).not.toHaveBeenCalled();
+  expect(authFilesApi.listPaged).not.toHaveBeenCalled();
+});
+
+test('uses the verified file credential when indexing finishes after the list request', async () => {
+  const directory = mockDirectory();
+  vi.mocked(logsApi.status).mockResolvedValue(runtimeStatus());
+  vi.spyOn(logsApi, 'requests').mockResolvedValue({
+    total: 1,
+    indexing: true,
+    items: [{ ...item, auth_index: undefined, indexed: false }],
+  });
+  vi.spyOn(logsApi, 'request').mockResolvedValue({ item, parts: [] });
+  renderLogs('/logs?tab=files');
+  fireEvent.click(await screen.findByText(item.request_id));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect((await dialog.findByText('Team')).title).toContain(firstId);
+  expect(directory.mock.calls.map(([, , data]) => data)).toEqual([{ indexes: [firstId] }]);
+});
+
+test('allows a legacy ID on a server without a directory and preserves the request link', async () => {
+  vi.mocked(logsApi.status).mockResolvedValue(runtimeStatus());
+  const requests = vi.spyOn(logsApi, 'requests').mockResolvedValue({
+    total: 0,
+    indexing: false,
+    items: [],
+  });
+  renderLogs('/logs?tab=files&request_id=' + item.request_id + '&auth_index=' + firstId);
+  await waitFor(() => expect(requests).toHaveBeenCalledOnce());
+  expect(requests.mock.calls[0][0]).toMatchObject({ auth_index: firstId });
+  fireEvent.click(button('Credential'));
+  const dialog = within(await screen.findByRole('dialog'));
+  const search = dialog.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'auth-1' } });
+  await dialog.findByText(i18n.t('routing_credentials.load_error'));
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(button('Credential').title).toBe('auth-1');
+  expect(requests).toHaveBeenCalledOnce();
+  fireEvent.click(button('Search'));
+  await waitFor(() =>
+    expect(requests).toHaveBeenLastCalledWith(
+      { kind: 'all', limit: 50, request_id: item.request_id, auth_index: 'auth-1' },
+      expect.any(AbortSignal)
+    )
+  );
+});
+
+test('shares one trace lookup across matches and retries, preferring the recorded identity', async () => {
+  const directory = vi.mocked(apiClient.postAtConnection).mockResolvedValue({
+    names: {
+      [secondId]: { name: 'Backup channel', provider: 'codex', priority: 1 },
+      '42': { name: 'Old account', provider: 'codex', priority: 1 },
+    },
+  });
+  const request_id = 'a5c2bae8';
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({
+    items: [
+      { request_id: 'unrelated', auth_index: 'ignored' },
+      { request_id, auth_index: 'sk-fixture-private' },
+      { request_id, auth_index: 42 },
+      {
+        request_id,
+        auth_index: firstId,
+        execution: { attempts: 3 },
+        attempt_details: [
+          { number: 1, outcome: 'failed', auth_index: secondId, status_code: 503 },
+          { number: 2, outcome: 'failed', auth_index: missingId, status_code: 429 },
+          { number: 3, outcome: 'success', auth_index: firstId, status_code: 200 },
+        ],
+      },
+    ],
+  });
+  render(
+    <LogTraceDialog
+      line={{
+        raw: '',
+        message: '',
+        requestId: request_id,
+        authIndex: firstId,
+        authName: 'then.json',
+      }}
+      onClose={vi.fn()}
+      onFiles={vi.fn()}
+    />
+  );
+  await screen.findByText('Old account');
+  expect(directory.mock.calls.map(([, url, data]) => [url, data])).toEqual([
+    [lookupUrl, { indexes: [secondId, missingId, '42'] }],
+  ]);
+  expect(screen.getByText('#1 · Backup channel · 503').title).toContain(secondId);
+  expect(screen.getByText('#2 · …fed321 · 429')).toBeTruthy();
+  expect(screen.getByText('#3 · then.json · 200')).toBeTruthy();
+  expect(screen.getAllByText('then.json')).toHaveLength(2);
+  const text = screen.getByRole('dialog').textContent;
+  for (const value of [firstId, secondId, missingId, 'sk-fixture-private']) {
+    expect(text).not.toContain(value);
+  }
+  expect(screen.queryByTitle(/sk-fixture-private/)).toBeNull();
+});
 
 test('shows explicit request identity and resolves legacy credential indexes by file name', async () => {
   await renderLive();
@@ -167,6 +378,7 @@ test('uses existing live names before looking up an index and does not guess acr
   expect(screen.getByText('Credential: captured.json')).toBeTruthy();
   expect(authFilesApi.listPaged).not.toHaveBeenCalled();
   expect(authFilesApi.list).not.toHaveBeenCalled();
+  expect(apiClient.postAtConnection).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -660,6 +872,27 @@ test('resolves only unambiguous file indexes and searches the displayed legacy n
   await waitFor(() => expect(screen.queryByText('Credential: original.json')).toBeNull());
   expect(screen.getByText('Credential: current.json')).toBeTruthy();
   expect(screen.queryByText('Credential: duplicate')).toBeNull();
+  expect(authFilesApi.listPaged).toHaveBeenCalledOnce();
+  expect(authFilesApi.list).not.toHaveBeenCalled();
+});
+
+test('keeps an unresolved long ID searchable and readable in raw mode only', async () => {
+  selectFile();
+  const raw = '[info] auth_index="' + missingId + '" older file event';
+  vi.mocked(logsApi.fetchLogs).mockResolvedValue({
+    lines: [raw, '[info] unrelated event'],
+    'line-count': 2,
+    'latest-timestamp': 1,
+  });
+  renderLogs();
+  const badge = await screen.findByText('Credential: …fed321');
+  expect(badge.title).toContain(missingId);
+  expect(screen.getByText('older file event')).toBeTruthy();
+  expect(screen.queryByText(new RegExp(missingId))).toBeNull();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: missingId } });
+  await waitFor(() => expect(screen.queryByText('unrelated event')).toBeNull());
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show Raw Logs' }));
+  expect(screen.getByText(raw)).toBeTruthy();
   expect(authFilesApi.listPaged).toHaveBeenCalledOnce();
   expect(authFilesApi.list).not.toHaveBeenCalled();
 });

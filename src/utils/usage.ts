@@ -5,7 +5,15 @@ import { normalizeEvidence, normalizeExecution, type UsageExecution, type Reques
  */
 
 import type { ScriptableContext } from 'chart.js';
-import type { UsageModelPrices, UsagePricesResponse } from '@/types/usage';
+import type {
+  EffectiveUsageModelPrices,
+  UsageAcceleratedPrice,
+  UsageLongContextPrice,
+  UsageModelPriceConfig,
+  UsageModelPrices,
+  UsagePricesResponse,
+} from '@/types/usage';
+import { billingSetting, normalizeBilling } from './usage/billing';
 import type { LatencyAccumulator, LatencyStats } from './usage/latency';
 import { normalizeUsageResponseMetrics, type UsageResponseMetrics } from './usage/responseMetrics';
 import { normalizeUsageFailureDetails, type UsageFailureDetails } from './usage/failureDetails';
@@ -559,6 +567,15 @@ export function formatUsd(value: number): string {
   return `$${parts}`;
 }
 
+function detailAuthIndex(detail: {
+  auth_index?: unknown;
+  authIndex?: unknown;
+  AuthIndex?: unknown;
+}): UsageDetail['auth_index'] {
+  const index = detail.auth_index ?? detail.authIndex ?? detail.AuthIndex;
+  return typeof index === 'string' || typeof index === 'number' ? index : null;
+}
+
 const usageDetailsCache = new WeakMap<object, UsageDetail[]>();
 const usageDetailsWithEndpointCache = new WeakMap<object, UsageDetailWithEndpoint[]>();
 
@@ -613,10 +630,7 @@ export function collectUsageDetails(usageData: unknown): UsageDetail[] {
         details.push({
           timestamp,
           source: normalizeSource(detailRaw.source),
-          auth_index: (detailRaw?.auth_index ??
-            detailRaw?.authIndex ??
-            detailRaw?.AuthIndex ??
-            null) as UsageDetail['auth_index'],
+          auth_index: detailAuthIndex(detailRaw),
           latency_ms: latencyMs ?? undefined,
           ...normalizeUsageResponseMetrics(detailRaw),
           ...normalizeExecution(detailRaw),
@@ -690,10 +704,7 @@ export function collectUsageDetailsWithEndpoint(usageData: unknown): UsageDetail
         details.push({
           timestamp,
           source: normalizeSource(detailRaw.source),
-          auth_index: (detailRaw?.auth_index ??
-            detailRaw?.authIndex ??
-            detailRaw?.AuthIndex ??
-            null) as UsageDetail['auth_index'],
+          auth_index: detailAuthIndex(detailRaw),
           latency_ms: latencyMs ?? undefined,
           ...normalizeUsageResponseMetrics(detailRaw),
           ...normalizeExecution(detailRaw),
@@ -839,49 +850,123 @@ export function getModelNamesFromUsage(usageData: unknown): string[] {
   return Array.from(names).sort((a, b) => a.localeCompare(b));
 }
 
-/**
- * 计算成本数据
- */
-export function calculateCost(
-  detail: UsageDetail,
-  modelPrices: Record<string, ModelPrice>
-): number {
-  const modelName = detail.__modelName || '';
-  const price = modelPrices[modelName];
-  if (!price) {
-    return 0;
-  }
-  const tokens = detail.tokens;
-  const rawInputTokens = Number(tokens.input_tokens);
-  const rawCompletionTokens = Number(tokens.output_tokens);
-  const rawCachedTokensPrimary = Number(tokens.cached_tokens);
-  const rawCachedTokensAlternate = Number(tokens.cache_tokens);
+// The server uses the same key for price writes, lookups and deletes.
+export const usagePriceKey = (model: string) => model.trim().toLowerCase();
 
-  const inputTokens = Number.isFinite(rawInputTokens) ? Math.max(rawInputTokens, 0) : 0;
-  const completionTokens = Number.isFinite(rawCompletionTokens)
-    ? Math.max(rawCompletionTokens, 0)
-    : 0;
-  const cachedTokens = Math.max(
-    Number.isFinite(rawCachedTokensPrimary) ? Math.max(rawCachedTokensPrimary, 0) : 0,
-    Number.isFinite(rawCachedTokensAlternate) ? Math.max(rawCachedTokensAlternate, 0) : 0
+export function sameModelPrices(left: UsageModelPrices, right: UsageModelPrices): boolean {
+  const names = Object.keys(left);
+  return (
+    names.length === Object.keys(right).length &&
+    names.every((name) => {
+      const a = left[name];
+      const b = right[name];
+      return (
+        Object.prototype.hasOwnProperty.call(right, name) &&
+        a['input-per-million'] === b['input-per-million'] &&
+        a['output-per-million'] === b['output-per-million'] &&
+        a['cached-input-per-million'] === b['cached-input-per-million']
+      );
+    })
   );
-  const promptTokens = Math.max(inputTokens - cachedTokens, 0);
+}
 
-  const promptCost = (promptTokens / TOKENS_PER_PRICE_UNIT) * (Number(price.prompt) || 0);
-  const cachedCost = (cachedTokens / TOKENS_PER_PRICE_UNIT) * (Number(price.cache) || 0);
-  const completionCost =
-    (completionTokens / TOKENS_PER_PRICE_UNIT) * (Number(price.completion) || 0);
-  const total = promptCost + cachedCost + completionCost;
-  return Number.isFinite(total) && total > 0 ? total : 0;
+// The numeric estimator returns zero for an unpriced request. A model may
+// still have a billable Fast or Ultrafast entry without a Standard rate.
+const unpricedStandard = {
+  'input-per-million': 0,
+  'output-per-million': 0,
+  'cached-input-per-million': 0,
+};
+
+export function effectiveUsageModelPrices(
+  response: UsagePricesResponse | null
+): EffectiveUsageModelPrices {
+  const prices: EffectiveUsageModelPrices = Object.create(null);
+  if (!response) return prices;
+  const names = new Set([
+    ...Object.keys(response.defaults ?? {}),
+    ...Object.keys(response.fast_defaults ?? {}),
+    ...Object.keys(response.ultrafast_defaults ?? {}),
+  ]);
+  for (const name of names) {
+    prices[name] = {
+      ...(response.defaults?.[name] ?? unpricedStandard),
+      longContext: response.long_context_defaults?.[name],
+      fast: response.fast_defaults?.[name],
+      ultrafast: response.ultrafast_defaults?.[name],
+      billing: response.billing,
+    };
+  }
+  // Replace the whole entry, even when every custom rate is zero.
+  return Object.assign(prices, response.models);
+}
+
+type CostPrices = EffectiveUsageModelPrices | Record<string, ModelPrice>;
+
+function findModelPrice(prices: CostPrices, name: string) {
+  // Legacy browser prices may still have mixed-case keys.
+  if (Object.prototype.hasOwnProperty.call(prices, name)) return prices[name];
+  const key = usagePriceKey(name);
+  return Object.prototype.hasOwnProperty.call(prices, key) ? prices[key] : undefined;
+}
+
+function tokenCount(value: unknown): number {
+  const count = Number(value);
+  return Number.isFinite(count) ? Math.max(count, 0) : 0;
+}
+
+/** Local estimates only. Historical reports, including compacted usage, come from /usage/costs. */
+export function estimateRequestCost(
+  detail: UsageDetail,
+  modelPrices: CostPrices,
+  currentPriorities?: ReadonlyMap<string, number>
+) {
+  const price = findModelPrice(modelPrices, detail.__modelName || '');
+  const tokens = detail.tokens;
+  if (!price || !tokens) return { amount: 0, estimated: false };
+  const input = tokenCount(tokens.input_tokens);
+  const output = tokenCount(tokens.output_tokens);
+  const cached = Math.max(tokenCount(tokens.cached_tokens), tokenCount(tokens.cache_tokens));
+  let rate: UsageModelPriceConfig | ModelPrice = price;
+  let estimated = false;
+  if ('input-per-million' in price) {
+    const index = normalizeAuthIndex(detailAuthIndex(detail));
+    const priority = index ? currentPriorities?.get(index) : undefined;
+    const enabled = (field: 'long-context' | 'accelerated') =>
+      price.billing
+        ? billingSetting(price.billing, field, priority, index).enabled
+        : field === 'long-context';
+    const allowLong = enabled('long-context');
+    const standardLong = allowLong && price.longContext && input >= price.longContext['min-input-tokens'];
+    if (standardLong && price.longContext) rate = price.longContext;
+    // Only the outbound tier is billable. The client and response may report different tiers.
+    const tier = detail.effective_service_tier;
+    const sent = typeof tier === 'string' ? tier.trim().toLowerCase() : undefined;
+    const speed = sent === 'priority' ? 'fast' : sent;
+    if (enabled('accelerated') && (speed === 'fast' || speed === 'ultrafast')) {
+      const accelerated = price[speed];
+      const long = accelerated?.['long-context'];
+      if (!accelerated || (standardLong && !long)) estimated = true;
+      else rate = allowLong && long && input >= long['min-input-tokens'] ? long : accelerated;
+    }
+  }
+  const promptRate = 'prompt' in rate ? Number(rate.prompt) || 0 : rate['input-per-million'];
+  const cacheRate = 'cache' in rate ? Number(rate.cache) || 0 : rate['cached-input-per-million'];
+  const outputRate = 'completion' in rate ? Number(rate.completion) || 0 : rate['output-per-million'];
+  const total =
+    (Math.max(input - cached, 0) * promptRate + cached * cacheRate + output * outputRate) /
+    TOKENS_PER_PRICE_UNIT;
+  return { amount: Number.isFinite(total) && total > 0 ? total : 0, estimated };
+}
+
+export function calculateCost(detail: UsageDetail, modelPrices: CostPrices): number {
+  return estimateRequestCost(detail, modelPrices).amount;
 }
 
 /**
  * 计算总成本
  */
-export function calculateTotalCost(
-  usageData: unknown,
-  modelPrices: Record<string, ModelPrice>
-): number {
+export function calculateTotalCost(usageData: unknown, modelPrices: CostPrices): number {
   const details = collectUsageDetails(usageData);
   if (!details.length || !Object.keys(modelPrices).length) {
     return 0;
@@ -889,28 +974,57 @@ export function calculateTotalCost(
   return details.reduce((sum, detail) => sum + calculateCost(detail, modelPrices), 0);
 }
 
-// The server uses the same key for price writes, lookups and deletes.
-export const usagePriceKey = (model: string) => model.trim().toLowerCase();
+function readUsageRate(price: Record<string, unknown>): UsageModelPriceConfig | null {
+  const valid = (rate: unknown): rate is number =>
+    typeof rate === 'number' && Number.isFinite(rate) && rate >= 0;
+  const input = price['input-per-million'];
+  const output = price['output-per-million'];
+  const cached = price['cached-input-per-million'];
+  if (!valid(input) || !valid(output) || !valid(cached)) return null;
+  return {
+    'input-per-million': input,
+    'output-per-million': output,
+    'cached-input-per-million': cached,
+  };
+}
 
 export function normalizeUsageModelPrices(value: unknown): UsageModelPrices | null {
   if (!isRecord(value)) return null;
   const models: UsageModelPrices = Object.create(null);
-  const valid = (rate: unknown): rate is number =>
-    typeof rate === 'number' && Number.isFinite(rate) && rate >= 0;
   for (const [name, price] of Object.entries(value)) {
     const key = usagePriceKey(name);
     if (!key || models[key] || !isRecord(price)) return null;
-    const input = price['input-per-million'];
-    const output = price['output-per-million'];
-    const cached = price['cached-input-per-million'];
-    if (!valid(input) || !valid(output) || !valid(cached)) return null;
-    models[key] = {
-      'input-per-million': input,
-      'output-per-million': output,
-      'cached-input-per-million': cached,
-    };
+    const rate = readUsageRate(price);
+    if (!rate) return null;
+    models[key] = rate;
   }
   return models;
+}
+
+function readLongRate(value: unknown): UsageLongContextPrice | null {
+  if (!isRecord(value)) return null;
+  const min = value['min-input-tokens'];
+  const rate = readUsageRate(value);
+  if (typeof min !== 'number' || !Number.isSafeInteger(min) || min <= 0 || !rate) return null;
+  return { ...rate, 'min-input-tokens': min };
+}
+
+function readAcceleratedRates(value: unknown): Record<string, UsageAcceleratedPrice> | null {
+  if (!isRecord(value)) return null;
+  const rates: Record<string, UsageAcceleratedPrice> = Object.create(null);
+  for (const [name, raw] of Object.entries(value)) {
+    const key = usagePriceKey(name);
+    if (!key || rates[key] || !isRecord(raw)) return null;
+    const rate = readUsageRate(raw);
+    if (!rate) return null;
+    rates[key] = rate;
+    if (raw['long-context'] !== undefined) {
+      const long = readLongRate(raw['long-context']);
+      if (!long) return null;
+      rates[key]['long-context'] = long;
+    }
+  }
+  return rates;
 }
 
 // Only an explicit, valid empty custom table permits an import.
@@ -920,11 +1034,37 @@ export function normalizeUsagePrices(
   if (!isRecord(value)) return null;
   const models = normalizeUsageModelPrices(value.models);
   if (!models) return null;
-  if (value.defaults === undefined) return { models };
-  const defaults = normalizeUsageModelPrices(value.defaults);
-  if (!defaults) return null;
-  const asOf = value.defaults_as_of;
-  return { models, defaults, defaults_as_of: typeof asOf === 'string' ? asOf : undefined };
+  const response: UsagePricesResponse & { models: UsageModelPrices } = { models };
+  if (value.defaults !== undefined) {
+    const defaults = normalizeUsageModelPrices(value.defaults);
+    if (!defaults) return null;
+    response.defaults = defaults;
+    if (typeof value.defaults_as_of === 'string') response.defaults_as_of = value.defaults_as_of;
+  }
+  if (value.long_context_defaults !== undefined) {
+    if (!isRecord(value.long_context_defaults) || !response.defaults) return null;
+    const tiers: Record<string, UsageLongContextPrice> = Object.create(null);
+    for (const [name, price] of Object.entries(value.long_context_defaults)) {
+      const key = usagePriceKey(name);
+      const long = readLongRate(price);
+      if (!response.defaults[key] || tiers[key] || !long) return null;
+      tiers[key] = long;
+    }
+    response.long_context_defaults = tiers;
+  }
+  for (const field of ['fast_defaults', 'ultrafast_defaults'] as const) {
+    if (value[field] === undefined) continue;
+    const rates = readAcceleratedRates(value[field]);
+    if (!rates) return null;
+    response[field] = rates;
+  }
+  if (value.billing !== undefined) {
+    const billing = normalizeBilling(value.billing);
+    if (!billing || typeof value.billing_revision !== 'string') return null;
+    response.billing = billing;
+    response.billing_revision = value.billing_revision;
+  }
+  return response;
 }
 
 export function loadModelPrices(snapshot?: string): Record<string, ModelPrice> {
@@ -1011,10 +1151,7 @@ export function saveModelPrices(prices: Record<string, ModelPrice>): void {
 /**
  * 获取 API 统计数据
  */
-export function getApiStats(
-  usageData: unknown,
-  modelPrices: Record<string, ModelPrice>
-): ApiStats[] {
+export function getApiStats(usageData: unknown, modelPrices: CostPrices): ApiStats[] {
   const apis = getApisRecord(usageData);
   if (!apis) return [];
   const result: ApiStats[] = [];
@@ -1050,7 +1187,7 @@ export function getApiStats(
         failureCount += Number(modelData.failure_count) || 0;
       }
 
-      const price = modelPrices[modelName];
+      const price = findModelPrice(modelPrices, modelName);
       if (details.length > 0 && (!hasExplicitCounts || price)) {
         details.forEach((detail) => {
           const detailRecord = isRecord(detail) ? detail : null;
@@ -1111,10 +1248,7 @@ export function getApiStats(
 /**
  * 获取模型统计数据
  */
-export function getModelStats(
-  usageData: unknown,
-  modelPrices: Record<string, ModelPrice>
-): ModelStatsSummary[] {
+export function getModelStats(usageData: unknown, modelPrices: CostPrices): ModelStatsSummary[] {
   const apis = getApisRecord(usageData);
   if (!apis) return [];
 
@@ -1153,7 +1287,7 @@ export function getModelStats(
 
       const details = Array.isArray(modelData.details) ? modelData.details : [];
 
-      const price = modelPrices[modelName];
+      const price = findModelPrice(modelPrices, modelName);
 
       const hasExplicitCounts =
         typeof modelData.success_count === 'number' || typeof modelData.failure_count === 'number';
@@ -2106,7 +2240,7 @@ export interface CostSeries {
  */
 export function buildHourlyCostSeries(
   usageData: unknown,
-  modelPrices: Record<string, ModelPrice>,
+  modelPrices: CostPrices,
   hourWindow: number = 24
 ): CostSeries {
   const hourMs = 60 * 60 * 1000;
@@ -2158,10 +2292,7 @@ export function buildHourlyCostSeries(
 /**
  * 按天构建费用时间序列
  */
-export function buildDailyCostSeries(
-  usageData: unknown,
-  modelPrices: Record<string, ModelPrice>
-): CostSeries {
+export function buildDailyCostSeries(usageData: unknown, modelPrices: CostPrices): CostSeries {
   const details = collectUsageDetails(usageData);
   const dayMap: Record<string, number> = {};
   let hasData = false;

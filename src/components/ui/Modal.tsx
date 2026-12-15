@@ -19,6 +19,8 @@ interface ModalProps {
   width?: number | string;
   className?: string;
   closeDisabled?: boolean;
+  /** Return false to keep the dialog open before its dismissal animation starts. */
+  onBeforeClose?: () => boolean;
 }
 
 const CLOSE_ANIMATION_DURATION = 350;
@@ -26,6 +28,7 @@ const MODAL_LOCK_CLASS = 'modal-open';
 const FOCUSABLE_SELECTOR = [
   'a[href]',
   'button:not([disabled])',
+  'details > summary',
   'input:not([disabled])',
   'select:not([disabled])',
   'textarea:not([disabled])',
@@ -124,6 +127,7 @@ export function Modal({
   width = 520,
   className,
   closeDisabled = false,
+  onBeforeClose,
   children,
 }: PropsWithChildren<ModalProps>) {
   const { t } = useTranslation();
@@ -141,7 +145,13 @@ export function Modal({
   const getFocusableElements = useCallback(() => {
     if (!modalRef.current) return [] as HTMLElement[];
     return Array.from(modalRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-      (element) => !element.matches(':disabled') && !element.closest('[hidden], [inert]') && element.tabIndex !== -1
+      (element) => {
+        if (element.matches(':disabled') || element.closest('[hidden], [inert]') || element.tabIndex === -1)
+          return false;
+        // A closed disclosure exposes only its summary, including in nested sections.
+        const parent = element.matches('details > summary') ? element.parentElement?.parentElement : element.parentElement;
+        return !parent?.closest('details:not([open])');
+      }
     );
   }, []);
 
@@ -187,8 +197,9 @@ export function Modal({
   }, [open, startClose]);
 
   const handleClose = useCallback(() => {
+    if (closeDisabled || closeTimerRef.current !== null || onBeforeClose?.() === false) return;
     startClose(true);
-  }, [startClose]);
+  }, [closeDisabled, onBeforeClose, startClose]);
 
   useEffect(() => {
     return () => {
@@ -232,8 +243,13 @@ export function Modal({
     if (!open) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || (event.key !== 'Escape' && event.key !== 'Tab')) return;
+      if (activeModalCount > 1) {
+        const stack = document.querySelectorAll('body > .modal-overlay > .modal');
+        if (stack[stack.length - 1] !== modalRef.current) return;
+      }
       if (event.key === 'Escape') {
-        if (closeDisabled) return;
+        if (closeDisabled || event.repeat) return;
         event.preventDefault();
         handleClose();
         return;
@@ -282,6 +298,7 @@ export function Modal({
         className={modalClass}
         style={{ width, maxWidth: '100%' }}
         role="dialog"
+        inert={isClosing || !open}
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         tabIndex={-1}

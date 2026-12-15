@@ -321,6 +321,35 @@ describe('usage workspace', () => {
     expect(healthGrid.getAttribute('aria-valuetext')).toContain('50.0%');
   });
 
+  it('searches hidden file names and old IDs on legacy pages and keeps index sorting exact', async () => {
+    const { auths } = mockUsage();
+    const first = '000123456789abcd';
+    const last = 'ffff23456789abcd';
+    auths.mockResolvedValue({
+      auths: [
+        { auth_index: last, label: 'Alpha', name: 'other.json' },
+        { auth_index: first, label: 'Zebra', name: 'staff.json' },
+      ],
+    });
+    render(<UsagePage />);
+    fireEvent.click(tab('凭证'));
+    await screen.findByText('Zebra');
+    fireEvent.click(button(cn.usage_stats.credential_sort_label));
+    fireEvent.click(screen.getByRole('option', { name: cn.usage_stats.credential_sort_index }));
+    await waitFor(() =>
+      expect(auths.mock.lastCall?.[0]).toMatchObject({ sort_by: 'auth_index', sort_order: 'asc' })
+    );
+    expect(screen.getAllByRole('row')[1].textContent).toContain('Zebra');
+    const input = screen.getByRole('textbox', { name: cn.usage_stats.credential_search_label });
+    fireEvent.change(input, { target: { value: 'staff.json' } });
+    await waitFor(() => expect(screen.queryByText('Alpha')).toBeNull());
+    expect(screen.getByText('Zebra')).toBeTruthy();
+    fireEvent.change(input, { target: { value: last } });
+    await waitFor(() => expect(screen.queryByText('Zebra')).toBeNull());
+    expect(screen.getByText('Alpha')).toBeTruthy();
+    expect(auths.mock.lastCall?.[0]).toMatchObject({ q: last, page: 1, paged: true });
+  });
+
   it('opens request details on demand, retains pages, and exports service tier provenance', async () => {
     const { providers, details, summary, models, auths } = mockUsage();
     const normalize = vi.spyOn(execution, 'normalizeExecution');
@@ -963,6 +992,44 @@ describe('usage workspace', () => {
     expect(signal.aborted).toBe(true);
     await act(async () => response.resolve({ exported_at: timestamp }));
     expect(downloadBlob).not.toHaveBeenCalled();
+  });
+
+  it('refreshes server costs and credential usage after billing changes without fetching details', async () => {
+    const { summary, costs, auths, details } = mockUsage();
+    const billing = { 'long-context': true, accelerated: false };
+    const prices = { models: {}, billing, billing_revision: 'v1' };
+    vi.mocked(usageApi.getUsagePrices).mockResolvedValue(prices);
+    const next = { ...billing, accelerated: true };
+    const put = vi.spyOn(usageApi, 'putUsageBilling').mockResolvedValue({
+      ...prices, billing: next, billing_revision: 'v2',
+    });
+    const total = { amount_micros: 123456 };
+    costs.mockResolvedValueOnce({ total: { amount: 1 } }).mockResolvedValue({
+      total,
+      coverage: { estimated: true, calculated_requests: 8 },
+      by_model: [{ model: 'alpha', cost: total, estimated: true }],
+      by_api: [{ api: 'endpoint', cost: total, coverage: { estimated: true } }],
+    });
+    render(<UsagePage />);
+    await screen.findByRole('slider', { name: cn.usage_stats.requests_trend });
+    fireEvent.click(button(cn.usage_stats.model_price_title));
+    fireEvent.click(button(cn.usage_stats.billing_title));
+    fireEvent.click(screen.getByRole('checkbox', { name: cn.usage_stats.billing_accelerated }));
+    fireEvent.click(button(cn.usage_stats.billing_save));
+    const formatted = formatCost(0.123456, 'zh-CN');
+    await screen.findByTitle(formatted);
+    expect(put).toHaveBeenCalledExactlyOnceWith({ billing: next, billing_revision: 'v1' }, scopedRequest);
+    expect(usageApi.getUsagePrices).toHaveBeenCalledOnce();
+    for (const api of [summary, costs, auths]) expect(api).toHaveBeenCalledTimes(2);
+    expect(details).not.toHaveBeenCalled();
+    expect(button(/预估费用/).textContent).toContain(cn.usage_workspace.estimated);
+    fireEvent.click(button(/预估费用/));
+    expect(history().getByText(cn.usage_workspace.estimated_hint)).toBeTruthy();
+    fireEvent.click(tab('模型与 API'));
+    expect(history().getByText(cn.usage_workspace.estimated_hint)).toBeTruthy();
+    const label = formatted + '（部分估算）';
+    expect(within(history().getByRole('table')).getByText(label)).toBeTruthy();
+    expect(button(/endpoint/).textContent).toContain(label);
   });
 
   it('shows server costs after restoring an official price and keeps missing breakdowns distinct from zero', async () => {

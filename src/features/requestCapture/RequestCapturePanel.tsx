@@ -9,9 +9,10 @@ import { createCaptureApi, type CaptureApi } from './api';
 import { useCapture } from './useCapture';
 import { CaptureForm, Scope } from './CaptureForm';
 import { Records } from './Records';
+import { useCaptureOptions, type CaptureOptions } from './options';
 import { prefill, type FormValues, type Prefill } from './settings';
 import { bytes, time, useMessages } from './messages';
-import type { Command, Query, Session, Start } from './types';
+import type { Command, Query, Session } from './types';
 import styles from './Capture.module.scss';
 
 function subscribe(notify: () => void) {
@@ -103,7 +104,7 @@ function RoutedWorkspace({ api, active }: Bound) {
   return <Workspace key={revision} active={active} api={api} seed={seed} />;
 }
 
-// Hold only the local draft and query across visibility changes. All readers,
+// Keep the local draft, query and public options across visibility changes. All readers,
 // selected records and workers are unmounted until ownership is revalidated.
 function Workspace({ api, active, seed }: Bound & { seed: Prefill }) {
   const [query, setQuery] = useState<Query>({
@@ -112,10 +113,12 @@ function Workspace({ api, active, seed }: Bound & { seed: Prefill }) {
     requestId: seed.requestId,
   });
   const [draft, setDraft] = useState<FormValues>();
+  const options = useCaptureOptions(api, active);
   if (!active) return null;
   return (
     <ActivePanel
       api={api}
+      options={options}
       seed={seed}
       query={query}
       setQuery={setQuery}
@@ -127,6 +130,7 @@ function Workspace({ api, active, seed }: Bound & { seed: Prefill }) {
 
 function ActivePanel({
   api,
+  options,
   seed,
   query,
   setQuery,
@@ -134,6 +138,7 @@ function ActivePanel({
   setDraft,
 }: {
   api: CaptureApi;
+  options: CaptureOptions;
   seed: Prefill;
   query: Query;
   setQuery: (value: Query) => void;
@@ -190,6 +195,7 @@ function ActivePanel({
       {current?.allowed && !session && (
         <CaptureForm
           api={api}
+          options={options}
           limits={current.limits}
           seed={{ ...seed, requestId: query.requestId }}
           draft={draft}
@@ -200,12 +206,13 @@ function ActivePanel({
       )}
       {session && (
         <>
-          <SessionStatus session={session} settings={api.settings()} />
+          <SessionStatus session={session} api={api} options={options} />
           {session.owned && (!busy || busy === 'stop') ? (
             <Records
               key={session.id}
               api={api}
               session={session}
+              options={options}
               page={page}
               query={query}
               onQuery={changeQuery}
@@ -288,7 +295,16 @@ function Actions({
   );
 }
 
-function SessionStatus({ session, settings }: { session: Session; settings?: Start }) {
+function SessionStatus({
+  session,
+  api,
+  options,
+}: {
+  session: Session;
+  api: CaptureApi;
+  options: CaptureOptions;
+}) {
+  const settings = session.owned ? api.settings() : undefined;
   const t = useMessages();
   const [expanded, setExpanded] = useState(false);
   const startDay = new Date(session.started_at).toDateString();
@@ -331,14 +347,17 @@ function SessionStatus({ session, settings }: { session: Session; settings?: Sta
           type="button"
           className={styles.scopeButton}
           aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => {
+            if (!expanded && settings) options.loadSessionKeys();
+            setExpanded(!expanded);
+          }}
         >
           {t('scopeDetail')}
         </button>
       </div>
       {expanded && (
         <>
-          {settings && session.owned && <Scope value={settings} />}
+          {settings && <Scope api={api} value={settings} options={options} />}
           <small>
             {t('started')} {stamp(session.started_at)}
             {session.stopped_at && (

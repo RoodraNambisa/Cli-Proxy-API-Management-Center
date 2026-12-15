@@ -1,3 +1,4 @@
+import type { StorageDefaults } from './observabilityDefaults';
 import { createContext } from 'react';
 import {
   apiKeysApi,
@@ -29,7 +30,7 @@ export async function updateKeyGroup(
   patch: Parameters<RunKeyGroupUpdate>[0],
   current: Document,
   signal: AbortSignal,
-  form: { baseline: VisualConfigValues; edited: string[] }
+  form: { baseline: VisualConfigValues; edited: string[]; storageDefaults?: StorageDefaults }
 ) {
   const connection = apiClient.captureConnection();
   const version = current.tag ? new ConfigWriteVersion(connection, current.tag, signal) : undefined;
@@ -47,7 +48,7 @@ export async function updateKeyGroup(
   try {
     const next = await readConfigDocument(connection, signal);
     if (version ? !version.matchesSnapshot(next.tag) : next.tag !== undefined) return;
-    if (!version && overlapsVisualEdits(next.yaml, form.baseline, form.edited)) return;
+    if (!version && overlapsVisualEdits(next.yaml, form.baseline, form.edited, form.storageDefaults)) return;
     return next;
   } catch {
     signal.throwIfAborted();

@@ -1,12 +1,14 @@
 import { memo, useEffect, useRef, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconCopy } from '@/components/ui/icons';
+import { credentialText } from '@/features/credentialNames';
 import { isTraceableRequestPath } from '@/pages/hooks/useTraceResolver';
 import type { ParsedLogLine } from '@/pages/hooks/logTypes';
 import { isIssue } from '@/pages/hooks/logTypes';
 import { useNotificationStore } from '@/stores';
 import { copyToClipboard } from '@/utils/clipboard';
 import { formatUnixTimestamp } from '@/utils/format';
+import { logCredentialIndex } from './logCredentials';
 import { useLogMessages } from './logMessages';
 import styles from '@/pages/LogsPage.module.scss';
 
@@ -18,6 +20,19 @@ interface Props {
   onTrace: (line: ParsedLogLine) => void;
 }
 
+const noNames = new Map<string, string>();
+
+// Some file logs repeat the parsed ID in the message. Keep the original line for
+// search, copy and raw view and remove only the exact field shown by the badge.
+function displayMessage({ message, authIndex }: ParsedLogLine) {
+  if (!authIndex || !message.includes(authIndex)) return message;
+  return message
+    .replace(/(^|\s)auth(?:_index)?=("[^"]*"|\S+)(?=\s|$)/g, (field, _, value) =>
+      value === authIndex || value === '"' + authIndex + '"' ? '' : field
+    )
+    .trim();
+}
+
 export const LogRow = memo(function LogRow({
   line,
   resolvedName,
@@ -27,7 +42,13 @@ export const LogRow = memo(function LogRow({
 }: Props) {
   const { t } = useTranslation();
   const m = useLogMessages();
-  const credentialName = line.authName || resolvedName || line.authIndex;
+  const indexId = logCredentialIndex(line.authIndex);
+  // Keep short legacy references readable. Current credential hashes are 16 characters.
+  const credentialName =
+    line.authName ||
+    resolvedName ||
+    (indexId && indexId.length > 12 ? credentialText(indexId, noNames) : indexId);
+  const message = displayMessage(line);
   const canTraceRequest = !!line.requestId || isTraceableRequestPath(line.path);
   const error =
     line.level === 'error' ||
@@ -155,7 +176,7 @@ export const LogRow = memo(function LogRow({
         {credentialName && (
           <span
             className={`${styles.pill} ${styles.credentialName}`}
-            title={[line.authName || resolvedName, line.authIndex].filter(Boolean).join('\n')}
+            title={[line.authName || resolvedName, indexId].filter(Boolean).join('\n')}
           >
             {t('logs.credential_label')}: {credentialName}
           </span>
@@ -174,7 +195,7 @@ export const LogRow = memo(function LogRow({
             {m('attempts')} · {line.attempts}
           </span>
         )}
-        {line.message && <span className={styles.message}>{line.message}</span>}
+        {message && <span className={styles.message}>{message}</span>}
         {line.responseBody && (
           <details className={styles.responseDetails}>
             <summary>{t('logs.response_body_label')}</summary>

@@ -5,6 +5,7 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
 import { statusOf, type CaptureApi } from './api';
 import { bytes, reason, useMessages, type Message } from './messages';
+import { selectedKeyLabels, useCredentialLabels } from './options';
 import { PartViewer, type Side } from './PartViewer';
 import { partKind } from './settings';
 import { issue } from './useCapture';
@@ -46,9 +47,10 @@ export function Gaps({ row }: { row: Summary }) {
 }
 
 type Source = { api: CaptureApi; session: string; invalidate: Invalidate };
-type DetailProps = Source & { summary: Summary; close: () => void };
+type Labels = ReadonlyMap<string, string>;
+type DetailProps = Source & { summary: Summary; keyLabels?: Labels; close: () => void };
 
-export function Detail({ api, session, summary, invalidate, close }: DetailProps) {
+export function Detail({ api, session, summary, keyLabels, invalidate, close }: DetailProps) {
   const t = useMessages();
   const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState<Message>();
@@ -63,6 +65,15 @@ export function Detail({ api, session, summary, invalidate, close }: DetailProps
   );
   const result = useRead(read, invalidate, revision);
   const directory = result?.data;
+  const authIndex = summary.auth_index || directory?.record.auth_index;
+  // Resolve the summary and all sends together once the directory has settled.
+  const indexes = useMemo(
+    () => (result ? [authIndex, ...(directory?.attempts.map((item) => item.auth_index) ?? [])] : []),
+    [authIndex, directory, result]
+  );
+  const credentials = useCredentialLabels(indexes, api);
+  const keyRefs = api.settings()?.filters.key_refs;
+  const showCounts = summary.attempts !== 1 || summary.sends !== 1;
   const copy = async () =>
     setFeedback((await copyToClipboard(request_id)) ? 'copied' : 'copyFailed');
   const cancelDownload = () => {
@@ -145,13 +156,20 @@ export function Detail({ api, session, summary, invalidate, close }: DetailProps
           {bytes(summary.bytes)}
         </small>
       </div>
-      {(summary.attempts !== 1 || summary.sends !== 1) && (
+      {!!keyRefs?.length && (
         <small>
-          {summary.auth_index && (
-            <>
-              {t('credential_refs')} {summary.auth_index} ·{' '}
-            </>
-          )}
+          {t('keyFilter')} {Array.from(selectedKeyLabels(keyRefs, keyLabels).values()).join(', ')}
+        </small>
+      )}
+      {authIndex &&
+        credentials.has(authIndex) &&
+        (showCounts || !directory?.attempts.some((item) => item.auth_index === authIndex)) && (
+          <small>
+            {t('credential_refs')} {credentials.get(authIndex)}
+          </small>
+        )}
+      {showCounts && (
+        <small>
           {t('attempt')} {summary.attempts} · {t('send')} {summary.sends}
         </small>
       )}
@@ -164,6 +182,7 @@ export function Detail({ api, session, summary, invalidate, close }: DetailProps
           session={session}
           invalidate={invalidate}
           directory={directory}
+          credentials={credentials}
           updated={
             directory.record.state !== summary.state ||
             directory.record.processing !== summary.processing ||
@@ -191,7 +210,7 @@ function attemptsFor(directory: Directory) {
   return choices;
 }
 
-function AttemptLabel({ choice }: { choice: Choice }) {
+function AttemptLabel({ choice, credentials }: { choice: Choice; credentials: Labels }) {
   const t = useMessages();
   const { send, attempt } = choice;
   return (
@@ -216,7 +235,12 @@ function AttemptLabel({ choice }: { choice: Choice }) {
       {attempt && (
         <>
           <small>
-            {[attempt.provider, attempt.auth_index, attempt.model, attempt.transport]
+            {[
+              attempt.provider,
+              credentials.get(attempt.auth_index),
+              attempt.model,
+              attempt.transport,
+            ]
               .filter(Boolean)
               .join(' · ')}
           </small>
@@ -241,8 +265,9 @@ const Content = memo(function Content({
   session,
   invalidate,
   directory,
+  credentials,
   updated,
-}: Source & { directory: Directory; updated: boolean }) {
+}: Source & { directory: Directory; credentials: Labels; updated: boolean }) {
   const t = useMessages();
   const { record, parts, events } = directory;
   const choices = useMemo(() => attemptsFor(directory), [directory]);
@@ -327,7 +352,7 @@ const Content = memo(function Content({
       {updated && <small role="status">{t('updated')}</small>}
       {choices.length === 1 && attempt && (
         <div className={styles.singleAttempt}>
-          <AttemptLabel choice={choices[0]} />
+          <AttemptLabel choice={choices[0]} credentials={credentials} />
         </div>
       )}
       {choices.length > 1 && (
@@ -343,7 +368,7 @@ const Content = memo(function Content({
                 if (parts.length && format === 'events') setFormat('diff');
               }}
             >
-              <AttemptLabel choice={choice} />
+              <AttemptLabel choice={choice} credentials={credentials} />
             </button>
           ))}
         </div>

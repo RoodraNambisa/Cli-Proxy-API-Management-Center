@@ -52,3 +52,23 @@ test('collapsed rule inputs do not let keyboard focus escape the dialog', async 
   expect(fireEvent.keyDown(last, { key: 'Tab' })).toBe(false);
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'common.close' }));
 });
+
+test('only an accepted dismissal makes the dialog inert during its exit animation', async () => {
+  vi.useFakeTimers();
+  const close = vi.fn();
+  const beforeClose = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+  render(
+    <Modal open onClose={close} onBeforeClose={beforeClose} title="Editor">
+      <input aria-label="Name" />
+    </Modal>
+  );
+  await act(async () => { await Promise.resolve(); });
+  const input = screen.getByLabelText('Name');
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(input.closest('[inert]')).toBeNull();
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(input.closest('[inert]')).toBe(screen.getByRole('dialog'));
+  expect(close).not.toHaveBeenCalled();
+  await act(async () => { vi.runAllTimers(); });
+  expect(close).toHaveBeenCalledOnce();
+});

@@ -3,7 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { Select } from '@/components/ui/Select';
 import { IconEdit, IconSearch } from '@/components/ui/icons';
-import { credentialName, credentialSuffix, relativeTime, rowState, tierText } from './labels';
+import {
+  credentialName,
+  credentialSuffix,
+  credentialTitle,
+  relativeTime,
+  rowState,
+  tierText,
+} from './labels';
 import type {
   Credential,
   CredentialPage,
@@ -33,7 +40,7 @@ type Props = {
   page?: CredentialPage;
   filter: PageFilter;
   draft: Draft;
-  expandedIndexes?: ReadonlySet<string>;
+  expandedIndexes?: ReadonlyMap<string, string>;
   selected: ReadonlyMap<string, Credential>;
   disabled: boolean;
   waiting: boolean;
@@ -193,6 +200,7 @@ export function LayerCredentials({
               const key = row.auth_index;
               const displayId = id + '-' + offset;
               const name = credentialName(row, expandedIndexes);
+              const titleText = credentialTitle(row);
               const suffix = credentialSuffix(row, expandedIndexes);
               const tier = tierText(t, row.service_tier, row.tier_source, view.client_tier);
               const active = details === row;
@@ -243,11 +251,11 @@ export function LayerCredentials({
                         aria-expanded={active}
                         onClick={() => setDetails(active ? undefined : row)}
                       >
-                        <span title={row.name}>{row.name}</span>
+                        <span title={titleText}>{titleText}</span>
                         <small>
                           {[
                             suffix,
-                            row.provider,
+                            row.provider === titleText ? '' : row.provider,
                             row.kind === 'api' ? 'API' : '',
                             row.websocket ? 'WS' : '',
                             row.fill_position ? '#' + row.fill_position : '',

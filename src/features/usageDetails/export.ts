@@ -1,4 +1,4 @@
-import { executionColumns, evidenceFields } from '@/utils/usage/execution';
+import { executionColumns, evidenceFields, persistentFields } from '@/utils/usage/execution';
 import { downloadBlob } from '@/utils/download';
 import type { UsageFailureDetails } from '@/utils/usage/failureDetails';
 import type { RequestEventRow } from './rows';
@@ -23,6 +23,9 @@ export function exportEventCsv(rows: RequestEventRow[]) {
   const hasTransport = rows.some((row) => row.transport);
   const evidence = evidenceFields.filter((field) =>
     rows.some((row) => row.evidence?.[field] !== undefined)
+  );
+  const persistent = persistentFields.filter((field) =>
+    rows.some((row) => row.record.persistent?.[field] !== undefined)
   );
   if (!rows.length) return;
   const diagnostics = (
@@ -79,6 +82,7 @@ export function exportEventCsv(rows: RequestEventRow[]) {
     ...columns.media,
     ...(hasTransport ? ['upstream_transport'] : []),
     ...evidence.map((key) => 'execution_' + key),
+    ...persistent.map((key) => 'persistent_' + key),
     ...(hasPrevious ? ['previous_effort'] : []),
     ...(hasAttempts ? ['attempt_details'] : []),
     ...diagnostics,
@@ -111,6 +115,7 @@ export function exportEventCsv(rows: RequestEventRow[]) {
       ...columns.media.map((field) => row.media[field] ?? ''),
       ...(hasTransport ? [row.transport ?? ''] : []),
       ...evidence.map((key) => String(row.evidence?.[key] ?? '')),
+      ...persistent.map((key) => String(row.record.persistent?.[key] ?? '')),
       ...(hasPrevious ? [row.previousEffort ?? ''] : []),
       ...(hasAttempts ? [row.attempts ? JSON.stringify(row.attempts) : ''] : []),
       ...diagnostics.map((key) => String(row.diagnostics[key] ?? '')),
@@ -154,6 +159,7 @@ export function exportEventJson(rows: RequestEventRow[]) {
     ...row.execution,
     ...(row.transport ? { upstream_transport: row.transport } : {}),
     ...(row.evidence ? { execution: row.evidence } : {}),
+    ...(row.record.persistent ? { persistent: row.record.persistent } : {}),
     ...(row.previousEffort ? { previous_effort: row.previousEffort } : {}),
     ...(row.attempts ? { attempt_details: row.attempts } : {}),
     tokens: {

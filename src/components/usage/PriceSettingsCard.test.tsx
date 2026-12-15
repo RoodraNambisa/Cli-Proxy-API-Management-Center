@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import cn from '@/i18n/locales/zh-CN.json';
+import { apiClient } from '@/services/api/client';
 import { usageApi } from '@/services/api/usage';
 import { useAuthStore, useNotificationStore, useUsageStatsStore } from '@/stores';
 import type { UsagePricesResponse } from '@/types';
@@ -19,6 +20,8 @@ const rate = (input: number, output: number, cache: number) => ({
 });
 const zero = rate(0, 0, 0);
 const defaults = { alpha: rate(1, 2, 0.1), 'beta/pro': rate(3, 4, 0.0000125) };
+const longRate = { ...rate(16, 60, 0.8), 'min-input-tokens': 272001 };
+const tieredCatalog = { defaults, long_context_defaults: { ' ALPHA ': longRate } };
 const legacy = JSON.stringify({ ' ALPHA ': { prompt: 9, completion: 12, cache: 0 } });
 const imported = { alpha: rate(9, 12, 0) };
 const request = expect.objectContaining({
@@ -26,9 +29,9 @@ const request = expect.objectContaining({
   connection: expect.any(Object),
 });
 
-function Pricing() {
+function Pricing({ timeRange = '24h' }: { timeRange?: '24h' | '7d' }) {
   const { modelPrices, pricesResource, legacyPriceImportAvailable, loadUsage } = useUsageData({
-    timeRange: '24h',
+    timeRange,
   });
   return (
     <PriceSettingsCard
@@ -112,6 +115,277 @@ it('keeps the catalog collapsed and searches official rates without changing cus
   expect(patch).toHaveBeenCalledExactlyOnceWith({ 'beta/pro': zero }, request);
   expect(table(text.saved_prices).getAllByText('0')).toHaveLength(3);
   expect(model().value).toBe('');
+});
+
+it('shows both official tiers, saves just three fixed prices and restores both tiers', async () => {
+  const patch = vi.spyOn(usageApi, 'patchUsagePrices').mockResolvedValue({});
+  const remove = vi.spyOn(usageApi, 'deleteUsagePrice').mockResolvedValue({});
+  const read = await renderPrices({ models: {}, ...tieredCatalog });
+  expect(button(/官方标准价 \(2\)/)).toBeTruthy();
+  openCatalog();
+  const official = table(text.price_official);
+  expect(official.getByText(text.price_tier_hint)).toBeTruthy();
+  expect(official.getByText(text.price_all_contexts)).toBeTruthy();
+  const group = within(official.getByText('alpha').closest('tbody')!);
+  const [short, long] = group.getAllByRole('row');
+  expect(within(short).getByText('短上下文 ≤ 272,000')).toBeTruthy();
+  expect(within(long).getByText('长上下文 ≥ 272,001')).toBeTruthy();
+  const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.textContent);
+  expect(cells(short).slice(0, 3)).toEqual(['1', '2', '0.1']);
+  expect(cells(long)).toEqual(['16', '60', '0.8']);
+  change(screen.getByRole('searchbox'), ' ALPH ');
+  expect(table(text.price_official).getAllByRole('row')).toHaveLength(3);
+  fireEvent.click(button(text.price_use_short));
+  expect(values()).toEqual(['1', '2', '0.1']);
+  expect(screen.getByText(/当前使用官方分档价.*≥ 272,001/)).toBeTruthy();
+  expect(read).toHaveBeenCalledOnce();
+
+  read.mockResolvedValue({ models: { alpha: zero }, ...tieredCatalog });
+  fields().forEach((field) => change(field, '0'));
+  fireEvent.click(button(cn.common.save));
+  await screen.findByText(text.price_overridden);
+  expect(patch).toHaveBeenCalledExactlyOnceWith({ alpha: zero }, request);
+  expect(table(text.saved_prices).getAllByRole('row')).toHaveLength(2);
+  expect(table(text.price_official).getByText('长上下文 ≥ 272,001')).toBeTruthy();
+  change(model(), 'Alpha');
+  expect(screen.getByText(text.price_active_custom)).toBeTruthy();
+  expect(values()).toEqual(['0', '0', '0']);
+
+  read.mockResolvedValue({ models: {}, ...tieredCatalog });
+  fireEvent.click(button(text.price_restore));
+  await screen.findByText(text.model_price_empty);
+  expect(remove).toHaveBeenCalledExactlyOnceWith('alpha', request);
+  expect(read).toHaveBeenCalledTimes(3);
+  change(model(), 'alpha');
+  expect(screen.getByText(/当前使用官方分档价.*≥ 272,001/)).toBeTruthy();
+  expect(values()).toEqual(['1', '2', '0.1']);
+  expect(screen.queryByText(text.price_overridden)).toBeNull();
+  expect(localStorage.getItem(legacyKey)).toBeNull();
+});
+
+const billing = { 'long-context': true, accelerated: false };
+const priced = {
+  ...tieredCatalog,
+  models: {},
+  billing,
+  billing_revision: 'r1',
+  fast_defaults: {
+    ALPHA: { ...rate(4, 12, 0.5), 'long-context': { ...rate(8, 24, 1), 'min-input-tokens': 1001 } },
+  },
+  ultrafast_defaults: { alpha: rate(10, 40, 0.75) },
+};
+
+it('only enables billing save for a real override or switch change', async () => {
+  await renderPrices(priced);
+  fireEvent.click(button(text.billing_title));
+  const fast = screen.getByRole('checkbox', { name: text.billing_accelerated });
+  fireEvent.click(fast);
+  expect(screen.getByText(text.billing_unsaved)).toBeTruthy();
+  fireEvent.click(fast);
+  expect(screen.queryByText(text.billing_unsaved)).toBeNull();
+  change(screen.getByRole('spinbutton', { name: text.billing_priority }), '0');
+  fireEvent.click(button(cn.common.add));
+  const row = within(screen.getByRole('group', { name: '优先级 0' }));
+  const menu = row.getByRole('combobox', { name: text.billing_accelerated });
+  expect(button(text.billing_save).hasAttribute('disabled')).toBe(true);
+  change(menu, 'off');
+  expect(button(text.billing_save).hasAttribute('disabled')).toBe(false);
+  change(menu, '');
+  expect(button(text.billing_save).hasAttribute('disabled')).toBe(true);
+  expect(screen.queryByText(text.billing_unsaved)).toBeNull();
+});
+
+it('switches catalogs, preserves the search and identifies both kinds of Standard fallback', async () => {
+  const patch = vi.spyOn(usageApi, 'patchUsagePrices').mockResolvedValue({});
+  const read = await renderPrices(priced);
+  fireEvent.click(button(new RegExp(text.price_catalog)));
+  expect(button('Standard').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(button('Fast'));
+  const catalog = () => table(text.price_catalog);
+  expect(catalog().getByText(text.price_fallback).closest('tbody')?.textContent).toContain('beta/pro');
+  change(screen.getByRole('searchbox'), 'alpha');
+  expect(catalog().getByText('短上下文 ≤ 1,000')).toBeTruthy();
+  expect(catalog().getByText('长上下文 ≥ 1,001')).toBeTruthy();
+  expect(catalog().getByText('24')).toBeTruthy();
+  fireEvent.click(button('Ultrafast'));
+  expect(catalog().queryByText('beta/pro')).toBeNull();
+  expect(catalog().getByText('40')).toBeTruthy();
+  expect(catalog().getByText(text.price_fallback).closest('tr')?.textContent).toContain('60');
+  expect(read).toHaveBeenCalledOnce();
+  fireEvent.click(button(text.price_use_short));
+  expect(values()).toEqual(['10', '40', '0.75']);
+  fireEvent.click(button(cn.common.save));
+  await waitFor(() => expect(model().value).toBe(''));
+  expect(patch).toHaveBeenCalledExactlyOnceWith({ alpha: rate(10, 40, 0.75) }, request);
+});
+
+it('edits independent priority and credential overrides, removes rules and submits the current revision', async () => {
+  const directory = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({
+    names: { a: { name: 'Fixture A', priority: 5, provider: 'test' } },
+  });
+  const initial = {
+    ...billing,
+    priorities: { 5: { accelerated: true }, 8: { 'long-context': false } },
+    credentials: { a: { 'long-context': false } },
+  };
+  const next = {
+    ...billing,
+    'long-context': false,
+    priorities: { 5: { accelerated: true }, 0: { 'long-context': true } },
+    credentials: { a: { accelerated: false } },
+  };
+  const put = vi.spyOn(apiClient, 'putAtConnection').mockResolvedValue({
+    ...priced, billing: next, billing_revision: 'r2',
+  });
+  const read = await renderPrices({ ...priced, billing: initial });
+  expect(directory).not.toHaveBeenCalled();
+  fireEvent.click(button(text.billing_title));
+  const group = (name: string) => within(screen.getByRole('group', { name }));
+  await screen.findByText('Fixture A');
+  expect(group('Fixture A').getByText('开启 · 来源为优先级 5')).toBeTruthy();
+  expect(group('Fixture A').getByTitle('a').textContent).toBe('Fixture A');
+  expect(group('Fixture A').getByText('test · 优先级 5')).toBeTruthy();
+  expect(group('Fixture A').getByText('关闭 · 来源为本凭证或渠道')).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: text.billing_long }));
+  fireEvent.click(group('优先级 8').getByText(text.billing_remove));
+  change(screen.getByRole('spinbutton', { name: text.billing_priority }), '0');
+  fireEvent.click(button(cn.common.add));
+  change(group('优先级 0').getByRole('combobox', { name: text.billing_long }), 'on');
+  change(group('Fixture A').getByRole('combobox', { name: text.billing_long }), '');
+  expect(group('Fixture A').getByText('关闭 · 来源为全局')).toBeTruthy();
+  change(group('Fixture A').getByRole('combobox', { name: text.billing_accelerated }), 'off');
+  seedCosts();
+  expect(directory).toHaveBeenCalledOnce();
+  fireEvent.click(button(text.billing_save));
+  await waitFor(() => expect(screen.queryByText(text.billing_unsaved)).toBeNull());
+  expect(put).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ timeout: 60000 }),
+    '/usage/billing',
+    { billing: next, billing_revision: 'r1' },
+    { signal: expect.any(AbortSignal) }
+  );
+  expect(useUsageStatsStore.getState().authsRefreshedAt).toBeNull();
+  expect(read).toHaveBeenCalledOnce();
+  expect(directory).toHaveBeenCalledTimes(2);
+  for (const call of directory.mock.calls) expect(call[2]).toEqual({ indexes: ['a'] });
+  await screen.findByText('Fixture A');
+  fireEvent.click(group('Fixture A').getByText(text.billing_remove));
+  fireEvent.click(button(text.billing_save));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+  expect(put.mock.calls[1][2]).toEqual({
+    billing: { ...billing, 'long-context': false, priorities: next.priorities },
+    billing_revision: 'r2',
+  });
+});
+
+it('keeps a conflicted draft until explicit reload and never replays the write', async () => {
+  const read = await renderPrices(priced);
+  const put = vi.spyOn(usageApi, 'putUsageBilling').mockRejectedValue({ status: 409 });
+  fireEvent.click(button(text.billing_title));
+  const accelerated = () => screen.getByRole<HTMLInputElement>('checkbox', { name: text.billing_accelerated });
+  expect(accelerated().checked).toBe(false);
+  fireEvent.click(accelerated());
+  fireEvent.click(button(text.billing_save));
+  await screen.findByText(text.billing_conflict);
+  expect(accelerated().checked).toBe(true);
+  expect(read).toHaveBeenCalledOnce();
+  read.mockResolvedValue({ ...priced, billing_revision: 'new' });
+  fireEvent.click(button(text.billing_reload));
+  await waitFor(() => expect(accelerated().checked).toBe(false));
+  expect(put).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it('uses fresh priorities after a reload and never labels missing priority data as global', async () => {
+  const server = {
+    ...priced,
+    billing: {
+      ...billing,
+      priorities: { 5: { accelerated: true } },
+      credentials: { a: { 'long-context': false } },
+    },
+  };
+  const post = vi.spyOn(apiClient, 'postAtConnection')
+    .mockResolvedValueOnce({ names: { a: { name: 'Current', priority: 5, provider: 'fixture' } } })
+    .mockRejectedValueOnce(new Error('missing'));
+  const put = vi.spyOn(usageApi, 'putUsageBilling').mockResolvedValue({
+    ...server, billing_revision: 'r2', billing: { ...server.billing, 'long-context': false },
+  });
+  await renderPrices(server);
+  fireEvent.click(button(text.billing_title));
+  await screen.findByText('Current');
+  fireEvent.click(screen.getByRole('checkbox', { name: text.billing_long }));
+  fireEvent.click(button(text.billing_save));
+  await screen.findByText(text.billing_unknown);
+  expect(put).toHaveBeenCalledOnce();
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('关闭 · 来源为本凭证或渠道')).toBeTruthy();
+});
+
+it('ignores a late billing result after changing connections', async () => {
+  let finish!: (response: UsagePricesResponse) => void;
+  const put = vi.spyOn(usageApi, 'putUsageBilling').mockImplementation(
+    () => new Promise((resolve) => { finish = resolve; })
+  );
+  const read = await renderPrices(priced);
+  fireEvent.click(button(text.billing_title));
+  fireEvent.click(screen.getByRole('checkbox', { name: text.billing_long }));
+  fireEvent.click(button(text.billing_save));
+  const signal = put.mock.calls[0][1].signal;
+  expect(read).toHaveBeenCalledOnce();
+  await act(async () => {
+    useAuthStore.setState((state) => ({ connectionGeneration: state.connectionGeneration + 1 }));
+  });
+  expect(signal.aborted).toBe(true);
+  expect(read).toHaveBeenCalledTimes(2);
+  await act(async () => finish({ ...priced, billing_revision: 'other' }));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(useNotificationStore.getState().showNotification).not.toHaveBeenCalled();
+});
+
+it('only requests visible rule names and lets the picker add a single channel by index', async () => {
+  const ids = Array.from({ length: 11 }, (_, i) => 'fixture' + String(i).padStart(2, '0'));
+  const credentials = Object.fromEntries(ids.map((id) => [id, { accelerated: false }]));
+  const channel = { name: 'Channel A', provider: 'fixture', priority: 0 };
+  const post = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({ names: {} });
+  const put = vi.spyOn(usageApi, 'putUsageBilling').mockResolvedValue(priced);
+  await renderPrices({ ...priced, billing: { ...billing, credentials } });
+  fireEvent.click(button(text.billing_title));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0].slice(1, 3)).toEqual([
+    '/routing/credential-options', { indexes: ids.slice(0, 10) },
+  ]);
+  fireEvent.click(button(cn.route_board.next));
+  await waitFor(() => expect(post.mock.calls[1]?.[2]).toEqual({ indexes: [ids[10]] }));
+  post.mockResolvedValue({ names: { zz: channel }, indexes: ['zz'], total: 1 });
+  fireEvent.click(button(text.billing_pick));
+  const dialog = within(await screen.findByRole('dialog'));
+  fireEvent.click(await dialog.findByRole('button', { name: /Channel A/ }));
+  const row = within(await screen.findByRole('group', { name: 'Channel A' }));
+  change(row.getByRole('combobox', { name: text.billing_accelerated }), 'on');
+  expect(post.mock.lastCall?.[2]).toEqual({ indexes: [ids[10], 'zz'] });
+  fireEvent.click(button(text.billing_save));
+  await waitFor(() => expect(put).toHaveBeenCalledExactlyOnceWith({
+    billing: { ...billing, credentials: { ...credentials, zz: { accelerated: true } } },
+    billing_revision: 'r1',
+  }, request));
+});
+
+it('keeps all fields editable after a failed billing write and removes empty overrides', async () => {
+  await renderPrices({ ...priced, billing: { ...billing, priorities: { 5: { accelerated: true } } } });
+  const put = vi.spyOn(usageApi, 'putUsageBilling').mockRejectedValueOnce({ status: 500 })
+    .mockResolvedValue(priced);
+  fireEvent.click(button(text.billing_title));
+  const group = within(screen.getByRole('group', { name: '优先级 5' }));
+  change(group.getByRole('combobox', { name: text.billing_accelerated }), '');
+  fireEvent.click(button(text.billing_save));
+  await waitFor(() => expect(useNotificationStore.getState().showNotification)
+    .toHaveBeenCalledWith(text.billing_failed, 'error'));
+  expect(put).toHaveBeenCalledExactlyOnceWith({ billing, billing_revision: 'r1' }, request);
+  expect(screen.getByText(text.billing_unsaved)).toBeTruthy();
+  fireEvent.click(button(text.billing_save));
+  await waitFor(() => expect(screen.queryByText(text.billing_unsaved)).toBeNull());
+  expect(put).toHaveBeenCalledTimes(2);
 });
 
 it('normalizes IDs, gives zero overrides priority and resets drafts only for a different model', async () => {
@@ -235,7 +509,7 @@ it.each([true, false])(
     localStorage.setItem(legacyKey, legacy);
     seedCosts();
     const patch = vi.spyOn(usageApi, 'patchUsagePrices').mockResolvedValue({});
-    const catalog = hasDefaults ? { defaults } : {};
+    const catalog = hasDefaults ? tieredCatalog : {};
     const read = await renderPrices({ models: {}, ...catalog });
     if (!hasDefaults) read.mockResolvedValueOnce({ models: {} });
     read.mockResolvedValue({ models: imported, ...catalog });
@@ -256,6 +530,10 @@ it.each([true, false])(
     );
     expect(localStorage.getItem(legacyKey)).toBeNull();
     expect(screen.queryByText(text.import_legacy_prices)).toBeNull();
+    if (hasDefaults) {
+      openCatalog();
+      expect(table(text.price_official).getByText('长上下文 ≥ 272,001')).toBeTruthy();
+    }
   }
 );
 
@@ -296,6 +574,9 @@ it.each([
   { models: {}, defaults: null },
   { models: { alpha: {} } },
   { models: { alpha: zero, ALPHA: zero } },
+  { models: {}, defaults, long_context_defaults: { alpha: zero } },
+  { models: {}, defaults, long_context_defaults: { alpha: { ...longRate, 'min-input-tokens': 0 } } },
+  { models: {}, defaults, long_context_defaults: { alpha: longRate, ALPHA: longRate } },
 ])('blocks edits and legacy import after an invalid price response %j', async (response) => {
   localStorage.setItem(legacyKey, legacy);
   vi.spyOn(usageApi, 'getUsagePrices').mockResolvedValue(response as UsagePricesResponse);
@@ -445,4 +726,216 @@ it('keeps unsaved edits after a failed override and sends all three rates for ju
   expect(patch).toHaveBeenCalledTimes(2);
   expect(patch).toHaveBeenLastCalledWith({ 'beta/pro': override }, request);
   expect(table(text.saved_prices).getByText('other')).toBeTruthy();
+});
+
+const billingSwitch = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+
+it('never submits a pending draft to a different connection with the same revision', async () => {
+  const put = vi.spyOn(usageApi, 'putUsageBilling').mockResolvedValue(priced);
+  const patch = vi.spyOn(usageApi, 'patchUsagePrices').mockResolvedValue({});
+  const read = await renderPrices(priced);
+  change(model(), 'alpha');
+  change(fields()[0], '123');
+  seedCosts();
+  fireEvent.click(button(text.billing_title));
+  fireEvent.click(billingSwitch(text.billing_accelerated));
+  expect(screen.getByText(text.billing_unsaved)).toBeTruthy();
+
+  let finish!: (value: UsagePricesResponse) => void;
+  read.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  await act(async () => {
+    useAuthStore.setState((state) => ({ connectionGeneration: state.connectionGeneration + 1 }));
+  });
+  expect(screen.queryByRole('button', { name: text.billing_save })).toBeNull();
+  fireEvent.click(button(cn.common.save));
+  expect(put).not.toHaveBeenCalled();
+  expect(screen.queryByText(text.billing_unsaved)).toBeNull();
+  expect(model().value).toBe('');
+  expect(model().disabled).toBe(true);
+  expect(useUsageStatsStore.getState().authsRefreshedAt).toBeNull();
+  expect(patch).not.toHaveBeenCalled();
+  expect(read).toHaveBeenCalledTimes(2);
+  await act(async () => finish({ ...priced, billing: { ...billing, 'long-context': false } }));
+  fireEvent.click(button(text.billing_title));
+  expect(billingSwitch(text.billing_long).checked).toBe(false);
+  expect(billingSwitch(text.billing_accelerated).checked).toBe(false);
+  expect(button(text.billing_save).hasAttribute('disabled')).toBe(true);
+});
+
+it('does not acknowledge a billing write when the server returns the old rules', async () => {
+  const read = await renderPrices(priced);
+  const put = vi.spyOn(usageApi, 'putUsageBilling').mockResolvedValue(priced);
+  fireEvent.click(button(text.billing_title));
+  fireEvent.click(billingSwitch(text.billing_accelerated));
+  fireEvent.click(button(text.billing_save));
+  await waitFor(() => expect(model().disabled).toBe(false));
+  expect(useNotificationStore.getState().showNotification).toHaveBeenCalledWith(
+    text.price_invalid_response,
+    'error'
+  );
+  expect(screen.getByText(text.billing_unsaved)).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(put).toHaveBeenCalledOnce();
+});
+
+it('invalidates cached credential costs on a billing conflict and retains the draft on read errors', async () => {
+  const read = await renderPrices(priced);
+  seedCosts();
+  const put = vi.spyOn(usageApi, 'putUsageBilling').mockRejectedValue({ status: 409 });
+  fireEvent.click(button(text.billing_title));
+  fireEvent.click(billingSwitch(text.billing_accelerated));
+  fireEvent.click(button(text.billing_save));
+  await screen.findByText(text.billing_conflict);
+  read.mockRejectedValueOnce(new Error('fixture error'));
+  fireEvent.click(button(text.billing_reload));
+  await screen.findByText('fixture error');
+  expect(screen.getByText(text.billing_unsaved)).toBeTruthy();
+  expect(useUsageStatsStore.getState().authsRefreshedAt).toBeNull();
+  read.mockResolvedValue({ ...priced, billing_revision: 'r2' });
+  fireEvent.click(button(cn.usage_workspace.retry));
+  await waitFor(() => expect(screen.queryByText(text.billing_conflict)).toBeNull());
+  expect(screen.queryByText(text.billing_unsaved)).toBeNull();
+  expect(put).toHaveBeenCalledOnce();
+});
+
+it('shows the standard tier boundary with the default billing switches', async () => {
+  await renderPrices(priced);
+  change(model(), 'alpha');
+  expect(screen.getByText(/当前使用官方分档价.*≥ 272,001/)).toBeTruthy();
+});
+
+it('keeps an untouched override row from conflicting with a later revision', async () => {
+  const read = await renderPrices(priced);
+  change(model(), 'alpha');
+  fireEvent.click(button(text.billing_title));
+  change(screen.getByRole('spinbutton', { name: text.billing_priority }), '0');
+  fireEvent.click(button(cn.common.add));
+  expect(screen.queryByText(text.billing_unsaved)).toBeNull();
+  vi.spyOn(usageApi, 'patchUsagePrices').mockResolvedValue({});
+  read.mockResolvedValue({
+    ...priced,
+    billing_revision: 'r2',
+    billing: { ...billing, accelerated: true },
+  });
+  fireEvent.click(button(cn.common.save));
+  await waitFor(() => expect(model().value).toBe(''));
+  expect(screen.queryByText(text.billing_conflict)).toBeNull();
+  expect(screen.queryByText(text.billing_unsaved)).toBeNull();
+  expect(billingSwitch(text.billing_accelerated).checked).toBe(true);
+});
+
+it('does not overwrite a newer catalog read with a delayed successful billing response', async () => {
+  const read = vi.spyOn(usageApi, 'getUsagePrices').mockResolvedValue(priced);
+  const next = { ...priced, billing_revision: 'r2', billing: { ...billing, accelerated: true } };
+  const newer = { ...next, billing_revision: 'r3', models: { concurrent: zero }, billing };
+  let finish!: (value: UsagePricesResponse) => void;
+  const put = vi.spyOn(usageApi, 'putUsageBilling').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  const { rerender } = render(<Pricing />);
+  fireEvent.click(await screen.findByRole('button', { name: text.billing_title }));
+  fireEvent.click(billingSwitch(text.billing_accelerated));
+  fireEvent.click(button(text.billing_save));
+  read.mockResolvedValue(newer);
+  rerender(<Pricing timeRange="7d" />);
+  await screen.findByText('concurrent');
+  await act(async () => finish(next));
+  expect(screen.getByText('concurrent')).toBeTruthy();
+  expect(billingSwitch(text.billing_accelerated).checked).toBe(false);
+  expect(put).toHaveBeenCalledOnce();
+});
+
+it('forgets unsupported price endpoints and old reads on a different connection', async () => {
+  const read = vi
+    .spyOn(usageApi, 'getUsagePrices')
+    .mockRejectedValueOnce({ status: 404 })
+    .mockResolvedValue(priced);
+  render(<Pricing />);
+  await screen.findByText(text.state_unsupported);
+  act(() => useAuthStore.setState({ apiBase: 'fixture-next' }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole('button', { name: text.billing_title })).toBeTruthy();
+});
+
+it('offers the speed-only rate without suggesting a free standard price', async () => {
+  const speedOnly = {
+    ...priced,
+    defaults: {},
+    long_context_defaults: {},
+    ultrafast_defaults: {},
+  };
+  const read = await renderPrices(speedOnly);
+  change(model(), 'alpha');
+  expect(values()).toEqual(['', '', '']);
+  expect(screen.queryByText(text.price_active_official)).toBeNull();
+  fireEvent.click(button(new RegExp(text.price_catalog)));
+  fireEvent.click(button('Fast'));
+  fireEvent.click(button(text.price_use_short));
+  expect(values()).toEqual(['4', '12', '0.5']);
+  vi.spyOn(usageApi, 'patchUsagePrices').mockResolvedValue({});
+  read.mockResolvedValue({ ...speedOnly, models: { alpha: rate(4, 12, 0.5) } });
+  fireEvent.click(button(cn.common.save));
+  await screen.findByText(text.price_overridden);
+  expect(button(text.price_restore)).toBeTruthy();
+});
+
+it('ignores the original price read when switching connections during loading', async () => {
+  let finish!: (value: UsagePricesResponse) => void;
+  const read = vi
+    .spyOn(usageApi, 'getUsagePrices')
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    )
+    .mockResolvedValue({ ...priced, models: { next: zero } });
+  render(<Pricing />);
+  const signal = read.mock.calls[0][0]?.signal;
+  act(() =>
+    useAuthStore.setState((state) => ({ connectionGeneration: state.connectionGeneration + 1 }))
+  );
+  expect(signal?.aborted).toBe(true);
+  await screen.findByText('next');
+  await act(async () => finish({ ...priced, models: { old: zero } }));
+  expect(screen.queryByText('old')).toBeNull();
+  expect(screen.getByText('next')).toBeTruthy();
+});
+
+it('preserves pending edits on a transient status change within the same connection', async () => {
+  await renderPrices(priced);
+  fireEvent.click(button(text.billing_title));
+  fireEvent.click(billingSwitch(text.billing_long));
+  act(() => useAuthStore.setState({ connectionStatus: originalAuth.connectionStatus }));
+  await act(async () => {
+    useAuthStore.setState({ connectionStatus: 'connected' });
+  });
+  expect(screen.getByText(text.billing_unsaved)).toBeTruthy();
+});
+
+it.each([
+  ['a new billing revision', { billing_revision: 'r2', billing: { ...billing, accelerated: true } }],
+  ['a remote custom price edit on the same revision', { models: { alpha: zero } }],
+  ['a new official catalog', { defaults_as_of: '2026-12-15', defaults: { alpha: zero } }],
+] as const)('invalidates cached credential costs after observing %s', async (_, change) => {
+  const first = { ...priced, defaults_as_of: '2026-12-14' };
+  const read = vi.spyOn(usageApi, 'getUsagePrices').mockResolvedValue(first);
+  const { rerender } = render(<Pricing />);
+  await screen.findByRole('button', { name: text.billing_title });
+  seedCosts();
+  rerender(<Pricing timeRange="7d" />);
+  await waitFor(() => expect(model().disabled).toBe(false));
+  expect(useUsageStatsStore.getState().authsRefreshedAt).not.toBeNull();
+  read.mockResolvedValue({ ...first, ...change });
+  rerender(<Pricing timeRange="24h" />);
+  await waitFor(() => expect(useUsageStatsStore.getState().authsRefreshedAt).toBeNull());
+  expect(read).toHaveBeenCalledTimes(3);
 });

@@ -10,12 +10,15 @@ import {
   formatDateTime,
   formatEffort,
   outcomeTone,
-  proof,
+  protocolLabel,
+  renewalLabel,
   retryCounts,
   shown,
   summary,
   tier,
   transportName,
+  workMode,
+  workStatus,
 } from './presentation';
 import type { RequestEventRow } from './rows';
 import styles from './Details.module.scss';
@@ -169,10 +172,18 @@ function cell(
           ) : null}
         </>
       );
-    case 'confirmation': {
-      const value = proof(r);
-      return value ? t('detail_desk.proof_' + value) : blank;
-    }
+    case 'persistent_protocol':
+      return protocolLabel(r, t) || blank;
+    case 'client_work_mode':
+      return workMode(r, 'client', t) || blank;
+    case 'outbound_work_mode':
+      return workMode(r, 'outbound', t) || blank;
+    case 'response_work_mode':
+      return workMode(r, 'response', t) || blank;
+    case 'renewal_status':
+      return renewalLabel(r, t) || blank;
+    case 'confirmation':
+      return workStatus(r, t) || blank;
     case 'deadline_at':
       return e?.deadline_at ? formatDateTime(e.deadline_at, lang) : blank;
     case 'effort_source':
@@ -183,8 +194,11 @@ function cell(
     case 'client_update':
     case 'outbound_effort':
     case 'outbound_update':
-    case 'response_effort':
       return formatEffort(e?.[key], t);
+    case 'response_effort':
+      return e?.response_effort === 'persistent'
+        ? 'persistent'
+        : formatEffort(e?.response_effort, t);
     case 'previous_effort':
       return formatEffort(r.previousEffort, t);
     case 'attempt_chain':
@@ -192,7 +206,7 @@ function cell(
       return text(
         r.attempts
           .map((step, i) => {
-            const name = r.attemptNames?.[i] || step.auth_index || blank;
+            const name = r.attemptNames?.[i] || t('detail_desk.unknown');
             return (step.number > (r.attempts?.[i - 1]?.number ?? 0) + 1 ? '… → ' : '') + name;
           })
           .join(' → ')
@@ -222,7 +236,7 @@ function cell(
       return (
         <>
           {formatDurationMs(r.latencyMs)}
-          {showContext && !columns.includes('ttft_ms') && r.ttftMs !== null && (
+          {r.ttftMs !== null && (
             <small>
               {t('detail_desk.first')} {formatDurationMs(r.ttftMs)}
             </small>
@@ -247,15 +261,11 @@ function cell(
       return (
         <>
           {shown(r.totalTokens)}
-          {showContext &&
-            r.inputTokens > 0 &&
-            r.cachedTokens > 0 &&
-            r.cachedTokens <= r.inputTokens &&
-            !columns.includes('cached_tokens') && (
-              <small>
-                {t('detail_desk.cached')} {Math.round((r.cachedTokens / r.inputTokens) * 100)}%
-              </small>
-            )}
+          {r.inputTokens > 0 && r.cachedTokens > 0 && r.cachedTokens <= r.inputTokens && (
+            <small>
+              {t('detail_desk.cached')} {Math.round((r.cachedTokens / r.inputTokens) * 100)}%
+            </small>
+          )}
         </>
       );
     default:
@@ -308,6 +318,7 @@ const DataRow = memo(function DataRow({
   };
   const hasDetails =
     !!row.evidence ||
+    !!row.persistent ||
     !!row.diagnostics.request_id ||
     Object.keys(row.execution).length > 0 ||
     Object.keys(row.media).length > 0;

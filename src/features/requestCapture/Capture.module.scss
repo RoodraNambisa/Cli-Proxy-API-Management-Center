@@ -262,6 +262,41 @@
   padding: 12px 0;
   border-top: 1px solid var(--border-color);
 }
+.panel details .grid {
+  align-items: start;
+}
+.keyPicker,
+.keyChoices {
+  display: grid;
+  gap: 5px;
+}
+.keyPicker button {
+  max-width: 100%;
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 5px 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font: inherit;
+  cursor: pointer;
+  &:hover {
+    background: var(--bg-primary);
+  }
+}
+.keyChoices {
+  max-height: 180px;
+  overflow: auto;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  button {
+    border: none;
+  }
+}
 .matrix {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

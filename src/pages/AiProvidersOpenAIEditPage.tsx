@@ -1,7 +1,8 @@
 import { useEditorEscape } from '@/features/providers/useEditorSession';
 import { useTierSupport } from '@/hooks/useTierSupport';
 import { useTierModelRows } from '@/hooks/useTierModelRows';
-import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
+import { TierEditor } from '@/components/providers/ServiceTierPolicy';
+import { modelTierSetting } from '@/components/providers/modelTierSetting';
 import type { TierFields } from '@/utils/serviceTierPolicy';
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { CredentialRequestRetryInput } from '@/components/providers/CredentialRequestRetryInput';
@@ -756,11 +757,7 @@ export function AiProvidersOpenAIEditPage() {
                 />
               )}
               <ModelInputList
-                renderModelSetting={
-                  tierSupported
-                    ? (model, index) => <TierModelSelect {...tiers} model={model} index={index} />
-                    : undefined
-                }
+                modelSetting={modelTierSetting(tiers)}
                 showDisplayName
                 showContextLength
                 showThinking
@@ -771,10 +768,6 @@ export function AiProvidersOpenAIEditPage() {
                 aliasPlaceholder={t('common.model_alias_placeholder')}
                 disabled={saving || disableControls || isTestingKeys}
                 hideAddButton
-                className={styles.modelInputList}
-                rowClassName={styles.modelInputRow}
-                inputClassName={styles.modelInputField}
-                removeButtonClassName={styles.modelRowRemoveButton}
                 removeButtonTitle={t('common.delete')}
                 removeButtonAriaLabel={t('common.delete')}
               />

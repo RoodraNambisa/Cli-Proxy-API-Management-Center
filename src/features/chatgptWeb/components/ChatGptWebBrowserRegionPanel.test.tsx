@@ -120,6 +120,46 @@ describe('ChatGPT Web region panel', () => {
     await act(async () => resolve({ ...browserRegionDefaults, language: 'ja-JP' }));
     expect((screen.getByLabelText(key('fixed_language')) as HTMLInputElement).value).toBe('');
   });
+  it('previews and refreshes the selected account by index even with identical names', async () => {
+    const indexes = ['0011aabbccddee11', '0022aabbccddee22'];
+    files.mockResolvedValue({
+      credentials: indexes.map((auth_index, i) => ({
+        name: 'Web account',
+        auth_index,
+        auth_id: 'auth-' + i,
+        provider: 'chatgpt-web',
+        bound: true,
+      })),
+    });
+    const view = render(<ChatGptWebBrowserRegionPanel connectionGenerationKey="first" />);
+    await open();
+    const option = await screen.findByRole('option', { name: 'Web account · …ddee22' });
+    expect(option.title).toBe(indexes[1]);
+    fireEvent.change(screen.getByLabelText('region_status.credential'), {
+      target: { value: indexes[1] },
+    });
+    await waitFor(() =>
+      expect(api.preview).toHaveBeenCalledWith(expect.anything(), indexes[1], expect.any(AbortSignal))
+    );
+    expect(document.body.textContent).not.toContain(indexes[1]);
+    fireEvent.click(screen.getByRole('button', { name: key('refresh') }));
+    await waitFor(() =>
+      expect(api.refresh).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        indexes[1],
+        expect.any(AbortSignal)
+      )
+    );
+    expect(files).toHaveBeenCalledOnce();
+    const firstConnection = api.preview.mock.calls[0][0];
+    view.rerender(<ChatGptWebBrowserRegionPanel connectionGenerationKey="next" />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    expect(api.get.mock.calls[1][0]).not.toBe(firstConnection);
+    for (const [connection, index] of api.preview.mock.calls) {
+      expect(connection).toBe(firstConnection);
+      expect(index).toBe(indexes[1]);
+    }
+  });
   it('keeps supported settings available when a credential disappears', async () => {
     api.preview.mockRejectedValue({ status: 404 });
     render(<ChatGptWebBrowserRegionPanel />);

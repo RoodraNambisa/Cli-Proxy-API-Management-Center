@@ -6,6 +6,7 @@ import { AiProvidersVertexEditPage } from '@/pages/AiProvidersVertexEditPage';
 import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore } from '@/stores';
+import { openModelSettings } from './openModelSettings';
 
 const mocks = vi.hoisted(() => ({ t: (key: string) => key, guard: vi.fn(() => ({ allowNextNavigation: vi.fn() })) }));
 vi.mock('react-i18next', async (original) => ({ ...(await original<typeof import('react-i18next')>()), useTranslation: () => ({ t: mocks.t }) }));
@@ -37,8 +38,9 @@ test.each(forms)('$section preserves thinking drafts on failure and round-trips 
   const mount = () => render(<MemoryRouter initialEntries={['/edit/0']}><Routes><Route path="/edit/:index" element={element} /><Route path="/ai-providers" element={<div>saved</div>} /></Routes></MemoryRouter>);
   const first = mount();
   await screen.findAllByDisplayValue('gemini-test');
+  await openModelSettings();
   expect(dirty()).toBe(false);
-  fireEvent.click(screen.getByText('model_thinking.title 1'));
+  fireEvent.click(screen.getByText('model_thinking.title'));
   fireEvent.click(screen.getByRole('checkbox', { name: 'model_thinking.levels 1: high' }));
   fireEvent.change(screen.getByRole('spinbutton', { name: 'model_thinking.min 1' }), { target: { value: '100' } });
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
@@ -55,6 +57,8 @@ test.each(forms)('$section preserves thinking drafts on failure and round-trips 
   expect(saved[0]).toMatchObject({ 'api-key': 'fixture', weight: 7, models: [{ ...model, thinking: { levels: ['high'], min: 100, max: 200, dynamic_allowed: true } }] });
   expect(saved[1]).toEqual(untouched);
   first.unmount(); const second = mount();
+  await screen.findAllByDisplayValue('gemini-test');
+  await openModelSettings();
   await waitFor(() => expect((screen.getByRole('spinbutton', { name: 'model_thinking.max 1' }) as HTMLInputElement).value).toBe('200'));
   expect(dirty()).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'model_thinking.reset' }));
@@ -64,6 +68,7 @@ test.each(forms)('$section preserves thinking drafts on failure and round-trips 
   expect(saved[0].models).toEqual([model]); expect(saved[1]).toEqual(untouched);
   second.unmount(); mount();
   await screen.findAllByDisplayValue('gemini-test');
+  await openModelSettings();
   expect(screen.getByText('model_thinking.inherit')).toBeTruthy();
   expect(dirty()).toBe(false);
 });

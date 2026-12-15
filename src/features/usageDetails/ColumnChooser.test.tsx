@@ -5,7 +5,7 @@ import { configFieldsApi } from '@/services/api/configFields';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { ColumnChooser } from './ColumnChooser';
-import { columnLabel, visibleColumns, type Column } from './columns';
+import { allColumns, columnLabel, visibleColumns, type Column } from './columns';
 import { useColumnPreferences } from './useColumnPreferences';
 
 vi.mock('@/stores', () => ({ useUsageStatsStore: vi.fn() }));
@@ -73,6 +73,28 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
 });
+
+it.each([true, false])(
+  'saves all work mode columns with the existing preferences (shared=%s)',
+  async (shared) => {
+    configure(['model', 'future_field'], shared);
+    const view = render(<Page />);
+    expect(shown()).toBe('model');
+    click('detail_desk.columns');
+    click('detail_desk.all_columns');
+    expect(shown()).toBe(allColumns.join(','));
+    await done();
+    if (shared) {
+      expect(write.mock.calls.map(([, value]) => value)).toEqual([[...allColumns, 'future_field']]);
+    } else {
+      expect(read).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+    }
+    view.unmount();
+    render(<Page />);
+    expect(shown()).toBe(allColumns.join(','));
+  }
+);
 
 it.each([true, false])(
   'keeps the draft and its original baseline after failure (shared=%s)',

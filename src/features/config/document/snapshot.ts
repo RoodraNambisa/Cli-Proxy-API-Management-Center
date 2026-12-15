@@ -1,3 +1,4 @@
+import { defaultStorage } from '@/features/config/observabilityDefaults';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import { configFileApi, type ConfigYamlEncoding } from '@/services/api/configFile';
 import type { VisualConfigValues } from '@/types/visualConfig';
@@ -17,9 +18,14 @@ export async function readConfigDocument(
   return { yaml, tag, encoding };
 }
 
-export function overlapsVisualEdits(yaml: string, baseline: VisualConfigValues, edited: string[]) {
+export function overlapsVisualEdits(
+  yaml: string,
+  baseline: VisualConfigValues,
+  edited: string[],
+  storageDefaults = defaultStorage
+) {
   if (!edited.length) return false;
-  const latest = readVisualDocument(yaml);
+  const latest = readVisualDocument(yaml, storageDefaults);
   const changed = getNextDirtyFields(new Set(), latest, latest, baseline);
   return edited.some((field) => changed.has(field));
 }

@@ -1,4 +1,12 @@
 import {
+  defaultStorage,
+  historyKeys,
+  resolveStorage,
+  type StorageDefaults,
+  type StorageFields,
+  type StorageSource,
+} from '../observabilityDefaults';
+import {
   readUsageMemoryInput,
   usageMemoryMaxDetails,
   usageMemoryRetentionDays,
@@ -82,9 +90,25 @@ function ordinaryValue({ value, source }: Scalar): unknown {
   return value === 0n && source?.startsWith('-') ? -0 : Number(value);
 }
 
-export type VisualDocumentValues = VisualConfigValues & { legacySessionAffinity?: boolean };
+export type VisualDocumentValues = VisualConfigValues & {
+  legacySessionAffinity?: boolean;
+  storageDefaults?: StorageDefaults;
+};
 
-export function readVisualDocument(yamlContent: string): VisualDocumentValues {
+export type VisualDraft = {
+  values: Omit<VisualDocumentValues, keyof StorageFields>;
+  storage: StorageSource;
+};
+
+export function readVisualDocument(
+  yamlContent: string,
+  storageDefaults = defaultStorage
+): VisualDocumentValues {
+  const { values, storage } = readVisualDraft(yamlContent);
+  return { ...values, ...resolveStorage(storage, storageDefaults), storageDefaults };
+}
+
+export function readVisualDraft(yamlContent: string): VisualDraft {
   const { doc: document, first } = parseEditableStream(yamlContent);
 
   requireSettingsRoot(document);
@@ -307,11 +331,46 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
   const requestLogRetention = asRecord(preciseParsed['request-log-retention']);
   const logLimit = (path: string, fallback: unknown) => {
     const value = readLogInteger(document, path);
-    return String(Number.isSafeInteger(value) ? value : fallback);
+    return Number.isSafeInteger(value) ? value : fallback;
   };
+  // A late /config can change both the defaults and whether camelCase keys are active.
+  // Keep only the provided scalars, including explicit false and zero, from this parse.
+  const storage: StorageSource = { explicit: {}, legacy: {} };
+  function readStorage<K extends keyof StorageFields>(
+    field: K,
+    value: unknown,
+    convert: (value: unknown) => StorageFields[K],
+    legacy?: unknown
+  ) {
+    if (value != null) storage.explicit[field] = convert(value);
+    else if (legacy != null) storage.legacy[field] = convert(legacy);
+  }
+  readStorage('requestLog', parsed['request-log'], parseBooleanValue);
+  readStorage('requestErrorLog', parsed['request-error-log'], parseBooleanValue);
+  readStorage(
+    'requestLogRetentionMaxTotalSizeMb',
+    logLimit('request-log-retention.max-total-size-mb', requestLogRetention?.['max-total-size-mb']),
+    String
+  );
+  readStorage(
+    'requestLogRetentionDays',
+    logLimit('request-log-retention.days', requestLogRetention?.days),
+    String
+  );
+  for (const [field, key] of historyKeys) {
+    if (field === 'usageStatisticsPersistenceEnabled') {
+      readStorage(field, parsed[key], parseBooleanValue, parsed[field]);
+    } else {
+      const value =
+        field === 'logsRetentionDays' || field === 'logsMaxTotalSizeMb'
+          ? logLimit(key, parsed[key])
+          : parsed[key];
+      readStorage(field, value, String, parsed[field]);
+    }
+  }
   const capture = readCaptureValues(asRecord(remoteManagement?.['request-capture']));
   for (const { field, key } of captureLimits) {
-    capture[field] = logLimit('remote-management.request-capture.' + key, capture[field]);
+    capture[field] = String(logLimit('remote-management.request-capture.' + key, capture[field]));
   }
   const liveLogs = asRecord(remoteManagement?.['live-logs'] ?? remoteManagement?.liveLogs);
   const diagnostics = asRecord(remoteManagement?.diagnostics);
@@ -322,7 +381,7 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
       : 'safe';
 
   const legacySessionAffinity = routing?.['claude-code-session-affinity'] === true;
-  const newValues: VisualDocumentValues = {
+  const newValues: VisualDraft['values'] = {
     grok: readGrokConfig(readMergedYamlField(document, ['xai'])),
     host: typeof parsed.host === 'string' ? parsed.host : '',
     port: String(parsed.port ?? ''),
@@ -364,24 +423,8 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
     debug: Boolean(parsed.debug),
     commercialMode: Boolean(parsed['commercial-mode']),
     loggingToFile: Boolean(parsed['logging-to-file']),
-    requestLog: parseBooleanValue(parsed['request-log']),
-    requestErrorLog: parseBooleanValue(parsed['request-error-log'] ?? true),
-    errorLogsMaxFiles: logLimit(
-      'error-logs-max-files',
-      preciseParsed['error-logs-max-files'] ?? 10
-    ),
-    requestLogRetentionMaxTotalSizeMb: logLimit(
-      'request-log-retention.max-total-size-mb',
-      requestLogRetention?.['max-total-size-mb'] ?? 0
-    ),
-    requestLogRetentionDays: logLimit('request-log-retention.days', requestLogRetention?.days ?? 0),
-    logsMaxTotalSizeMb: logLimit(
-      'logs-max-total-size-mb',
-      parsed['logs-max-total-size-mb'] ?? parsed.logsMaxTotalSizeMb ?? ''
-    ),
-    logsRetentionDays: logLimit(
-      'logs-retention-days',
-      parsed['logs-retention-days'] ?? parsed.logsRetentionDays ?? ''
+    errorLogsMaxFiles: String(
+      logLimit('error-logs-max-files', preciseParsed['error-logs-max-files'] ?? 10)
     ),
     usageStatisticsEnabled: Boolean(parsed['usage-statistics-enabled']),
     usageStatisticsMemoryMaxDetails: readUsageMemoryInput(document, usageMemoryMaxDetails),
@@ -392,29 +435,6 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
         .toLowerCase();
       return mode === 'raw' || mode === 'off' ? mode : 'masked';
     })(),
-    usageStatisticsPersistenceEnabled:
-      parsed['usage-statistics-persistence-enabled'] === undefined &&
-      parsed.usageStatisticsPersistenceEnabled === undefined
-        ? true
-        : parseBooleanValue(
-            parsed['usage-statistics-persistence-enabled'] ??
-              parsed.usageStatisticsPersistenceEnabled
-          ),
-    usageStatisticsPersistIntervalSeconds: String(
-      parsed['usage-statistics-persist-interval-seconds'] ??
-        parsed.usageStatisticsPersistIntervalSeconds ??
-        ''
-    ),
-    usageStatisticsDetailRetentionDays: String(
-      parsed['usage-statistics-detail-retention-days'] ??
-        parsed.usageStatisticsDetailRetentionDays ??
-        ''
-    ),
-    usageStatisticsMaxStorageMegabytes: String(
-      parsed['usage-statistics-max-storage-megabytes'] ??
-        parsed.usageStatisticsMaxStorageMegabytes ??
-        ''
-    ),
     pprofEnable: Boolean(pprof?.enable),
     pprofAddr: typeof pprof?.addr === 'string' ? pprof.addr : '',
 
@@ -899,5 +919,5 @@ export function readVisualDocument(yamlContent: string): VisualDocumentValues {
       nonstreamKeepaliveInterval: String(parsed['nonstream-keepalive-interval'] ?? ''),
     },
   };
-  return newValues;
+  return { values: newValues, storage };
 }

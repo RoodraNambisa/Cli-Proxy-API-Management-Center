@@ -4,7 +4,7 @@ import { CODEX_IMAGE_FIELD } from '@/utils/codexImageGeneration';
 import { serializeModelContextLength } from '@/utils/modelContextLength';
 import { serializeModelThinking } from '@/utils/modelThinking';
 import { serializeRequestScopedErrors } from '@/utils/requestScopedErrors';
-import type { TierFields } from '@/utils/serviceTierPolicy';
+import { tierDraftKey, type TierFields } from '@/utils/serviceTierPolicy';
 
 type Provider = ProviderKeyConfig | OpenAIProviderConfig;
 
@@ -12,6 +12,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 function tierChanges(before?: TierFields, after?: TierFields): TierFields {
   const fields: TierFields = {};
+  if (tierDraftKey(before) === tierDraftKey(after)) return fields;
   if (
     after?.['service-tier-policy'] !== undefined &&
     before?.['service-tier-policy'] !== after['service-tier-policy']

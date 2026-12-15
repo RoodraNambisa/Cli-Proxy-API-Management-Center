@@ -5,6 +5,7 @@ import { AiProvidersCodexEditPage } from '@/pages/AiProvidersCodexEditPage';
 import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore } from '@/stores';
+import { openModelSettings } from './openModelSettings';
 
 const mocks = vi.hoisted(() => ({ t: (key: string) => key, guard: vi.fn(() => ({ allowNextNavigation: vi.fn() })) }));
 vi.mock('react-i18next', async (original) => ({ ...(await original<typeof import('react-i18next')>()), useTranslation: () => ({ t: mocks.t }) }));
@@ -26,6 +27,8 @@ test('Codex label edits save, reload and clear without changing aliases or hidde
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'codex-api-key': saved }).codexApiKeys);
   const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
   const first = mount();
+  await screen.findByDisplayValue('gpt-5.5');
+  await openModelSettings();
   const field = await screen.findByRole('textbox', { name: 'common.model_display_name_label 1' });
   await waitFor(() => expect((field as HTMLInputElement).value).toBe('Before'));
   expect(dirty()).toBe(false);
@@ -41,6 +44,8 @@ test('Codex label edits save, reload and clear without changing aliases or hidde
   expect(saved[1]).toEqual(untouched);
   first.unmount();
   const second = mount();
+  await screen.findByDisplayValue('gpt-5.5');
+  await openModelSettings();
   await waitFor(() => expect((screen.getByRole('textbox', { name: 'common.model_display_name_label 1' }) as HTMLInputElement).value).toBe('After'));
   const reloaded = screen.getByRole('textbox', { name: 'common.model_display_name_label 1' });
   expect(dirty()).toBe(false);
@@ -51,6 +56,7 @@ test('Codex label edits save, reload and clear without changing aliases or hidde
   expect(saved[0].models).toEqual([{ name: 'gpt-5.5', alias: 'local-model', 'force-mapping': true, future: { keep: true } }]);
   second.unmount(); mount();
   await screen.findByDisplayValue('gpt-5.5');
+  await openModelSettings();
   const empty = screen.getByRole('textbox', { name: 'common.model_display_name_label 1' });
   expect((empty as HTMLInputElement).value).toBe('');
   expect(dirty()).toBe(false);

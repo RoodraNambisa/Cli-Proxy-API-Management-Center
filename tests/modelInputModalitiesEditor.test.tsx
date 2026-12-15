@@ -1,3 +1,4 @@
+import { openModelSettings } from './openModelSettings';
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
@@ -11,13 +12,14 @@ import zhTW from '@/i18n/locales/zh-TW.json';
 
 vi.mock('react-i18next', async (original) => ({ ...(await original<typeof import('react-i18next')>()), useTranslation: () => ({ t: (key: string) => key }) }));
 
-test('selects known modalities, distinguishes text-only, and clears back to inheritance', () => {
+test('selects known modalities, distinguishes text-only, and clears back to inheritance', async () => {
   let current: ModelEntry[] = [];
   function Form() {
     const [entries, setEntries] = useState<ModelEntry[]>([{ name: 'upstream', alias: 'local', future: 'kept' }]);
     return <ModelInputList showInputModalities entries={entries} onChange={(next) => { current = next; setEntries(next); }} />;
   }
   render(<Form />);
+  await openModelSettings();
   expect(screen.getByText('model_input_modalities.inherit')).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: 'model_input_modalities.title 1: model_input_modalities.text' }));
   expect(current[0]).toMatchObject({ inputModalities: ['text'], future: 'kept' });
@@ -33,11 +35,12 @@ test('selects known modalities, distinguishes text-only, and clears back to inhe
   expect(screen.queryByText('model_input_modalities.text_only')).toBeNull();
 });
 
-test('only opted-in forms show the control, and disabled forms cannot edit it', () => {
+test('only opted-in forms show the control, and disabled forms cannot edit it', async () => {
   const props = { entries: [{ name: 'upstream', alias: '' }], onChange: vi.fn() };
   const { rerender } = render(<ModelInputList {...props} />);
   expect(screen.queryByRole('checkbox')).toBeNull();
   rerender(<ModelInputList {...props} showInputModalities disabled />);
+  await openModelSettings();
   const choices = screen.getAllByRole('checkbox') as HTMLInputElement[];
   expect(choices).toHaveLength(4);
   expect(choices.every((choice) => choice.disabled)).toBe(true);

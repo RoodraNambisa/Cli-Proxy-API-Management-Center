@@ -30,7 +30,7 @@ export function ModelThinkingEditor({ value, onChange, index, disabled = false, 
   return (
     <details className={styles.editor} open={value !== undefined}>
       <summary>
-        <span>{t('model_thinking.title')} {ordinal}</span>
+        <span>{t('model_thinking.title')}</span>
         <span className={styles.status}>{t(value === undefined ? 'model_thinking.inherit' : 'model_thinking.custom')}</span>
       </summary>
       <div className={styles.content}>

@@ -1,5 +1,6 @@
+import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
+import { useShallow } from 'zustand/react/shallow';
 import { captureFields, supportsRequestCapture } from '@/features/config/document/requestCapture';
-import { supportsLogManagementV2 } from '@/services/api/configLogging';
 import { supportsUsageMemoryRetention, usageMemoryFields } from '@/features/config/usageMemory';
 import { supportsCredentialUsageCost } from '@/features/traffic/visibility';
 import { useConfigStore } from '@/stores/useConfigStore';
@@ -13,18 +14,21 @@ import {
   createInitialVisualConfigState,
   visualConfigReducer,
 } from '@/features/config/document/state';
-import { readVisualDocument } from '@/features/config/document/read';
+import { readVisualDraft } from '@/features/config/document/read';
 import { writeVisualDocument } from '@/features/config/document/write';
 
 export function useVisualConfig() {
-  const [state, dispatch] = useReducer(
-    visualConfigReducer,
-    undefined,
-    createInitialVisualConfigState
+  const policy = useConfigStore(
+    useShallow(({ config }) => config?.raw && storageDefaultsFor(config.raw))
   );
-  const { visualValues, baselineValues, visualParseError } = state;
+  const [state, dispatch] = useReducer(visualConfigReducer, policy, createInitialVisualConfigState);
+  const { visualValues, baselineValues, visualParseError, storageDefaults } = state;
+  // A cleared cache is not evidence of an older server. Retain this session's last policy.
+  if (policy && policy !== storageDefaults) {
+    dispatch({ type: 'storage_defaults', defaults: policy });
+  }
   const memorySupported = useConfigStore((s) => supportsUsageMemoryRetention(s.config?.raw));
-  const logManagementV2Supported = useConfigStore((s) => supportsLogManagementV2(s.config?.raw));
+  const { logManagementV2Supported } = storageDefaults;
   const captureSupported = useConfigStore((s) => supportsRequestCapture(s.config?.raw));
   const baseDirtyFields = useMemo(() => {
     if (memorySupported && logManagementV2Supported && captureSupported) return state.dirtyFields;
@@ -94,9 +98,7 @@ export function useVisualConfig() {
 
   const loadVisualValuesFromYaml = useCallback((yamlContent: string) => {
     try {
-      const newValues = readVisualDocument(yamlContent);
-
-      dispatch({ type: 'load_success', values: newValues });
+      dispatch({ type: 'load_success', ...readVisualDraft(yamlContent) });
       return { ok: true as const };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Invalid YAML';
@@ -134,6 +136,7 @@ export function useVisualConfig() {
   }, []);
 
   return {
+    storageDefaults,
     visualValues,
     baselineValues,
     visualDirty,

@@ -7,6 +7,7 @@ import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore } from '@/stores';
 import { copyModelThinking } from '@/utils/modelThinking';
 import { areModelEntriesEqual } from '@/utils/compare';
+import { openModelSettings } from './openModelSettings';
 
 const mocks = vi.hoisted(() => ({ t: (key: string) => key, guard: vi.fn(() => ({ allowNextNavigation: vi.fn() })) }));
 vi.mock('react-i18next', async (original) => ({ ...(await original<typeof import('react-i18next')>()), useTranslation: () => ({ t: mocks.t }) }));
@@ -29,8 +30,9 @@ test('Codex thinking edits save, reload and clear while failed drafts retain cre
   const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
   const first = mount();
   await screen.findByDisplayValue('gpt-5.5');
+  await openModelSettings();
   expect(dirty()).toBe(false);
-  fireEvent.click(screen.getByText('model_thinking.title 1'));
+  fireEvent.click(screen.getByText('model_thinking.title'));
   fireEvent.click(screen.getByRole('checkbox', { name: 'model_thinking.levels 1: high' }));
   expect(dirty()).toBe(true);
   fireEvent.change(screen.getByRole('spinbutton', { name: 'model_thinking.min 1' }), { target: { value: '100' } });
@@ -49,6 +51,8 @@ test('Codex thinking edits save, reload and clear while failed drafts retain cre
   expect(saved[1]).toEqual(untouched);
   first.unmount();
   const second = mount();
+  await screen.findByDisplayValue('gpt-5.5');
+  await openModelSettings();
   await waitFor(() => expect((screen.getByRole('spinbutton', { name: 'model_thinking.max 1' }) as HTMLInputElement).value).toBe('200'));
   expect(dirty()).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'model_thinking.reset' }));
@@ -58,6 +62,7 @@ test('Codex thinking edits save, reload and clear while failed drafts retain cre
   expect(saved[0].models).toEqual([model]);
   second.unmount(); mount();
   await screen.findByDisplayValue('gpt-5.5');
+  await openModelSettings();
   expect(screen.getByText('model_thinking.inherit')).toBeTruthy();
   expect(dirty()).toBe(false);
 });

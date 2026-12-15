@@ -2,6 +2,16 @@ import { tierFields } from '@/utils/usage/execution';
 import type { RequestEventRow } from './rows';
 
 // The IDs are persisted on the server. Labels, formatting, and translations can change independently.
+const persistentColumns = [
+  'persistent_protocol',
+  'client_work_mode',
+  'outbound_work_mode',
+  'response_work_mode',
+  'confirmation',
+  'renewal_status',
+  'deadline_at',
+] as const;
+
 export const groups = [
   ['tiers', [...tierFields, 'tier_summary']],
   [
@@ -32,8 +42,7 @@ export const groups = [
       'previous_effort',
       'transform',
       'response_effort',
-      'confirmation',
-      'deadline_at',
+      ...persistentColumns,
     ],
   ],
   [
@@ -94,8 +103,7 @@ export const allColumns: readonly Column[] = [
   'previous_effort',
   'transform',
   'response_effort',
-  'confirmation',
-  'deadline_at',
+  ...persistentColumns,
   ...tierFields,
   'tier_summary',
   'result',

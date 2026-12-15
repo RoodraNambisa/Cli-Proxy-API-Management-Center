@@ -1,6 +1,6 @@
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useChartData } from '@/components/usage/hooks/useChartData';
 import { useUsageData } from '@/components/usage/hooks/useUsageData';
 import { FailureSummaryCard } from '@/components/usage/FailureSummaryCard';
@@ -30,8 +30,13 @@ describe('lightweight usage management API', () => {
     },
   };
 
+  const initialStatus = useAuthStore.getState().connectionStatus;
   beforeEach(() => {
     vi.restoreAllMocks();
+    useAuthStore.setState({ connectionStatus: 'connected' });
+  });
+  afterEach(() => {
+    useAuthStore.setState({ connectionStatus: initialStatus });
   });
 
   test('uses server aggregates with the supplied snapshot range and abort signal', async () => {

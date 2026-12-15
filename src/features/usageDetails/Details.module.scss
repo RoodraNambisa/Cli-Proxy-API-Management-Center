@@ -21,10 +21,7 @@
 .filters {
   display: grid;
   align-items: start;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(
-      0,
-      0.83fr
-    );
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) repeat(2, minmax(0, 2.1fr)) minmax(0, 0.83fr);
   gap: 12px;
   margin-bottom: 14px;
 }
@@ -359,10 +356,7 @@ td[data-field='source'] .clip {
   .filters {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .field:nth-child(3) {
-    grid-column: span 2;
-  }
-  .field:nth-child(n + 4) {
+  .field:nth-child(n + 3) {
     grid-column: span 2;
   }
 }
@@ -370,9 +364,6 @@ td[data-field='source'] .clip {
   .filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-  }
-  .field:nth-child(n + 4) {
-    grid-column: span 1;
   }
   .quick button {
     font-size: 12px;

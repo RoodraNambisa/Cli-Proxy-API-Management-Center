@@ -90,6 +90,9 @@ const efforts = [
   'disabled',
   'unknown',
 ] as const;
+const fixedEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+export const isFixedEffort = (value?: string) => !!value && fixedEfforts.has(value);
+
 const executionNames = {
   client_effort: efforts,
   client_update: efforts,
@@ -127,6 +130,36 @@ export type UsageExecutionInfo = {
   credential_switches?: number;
 };
 
+const protocolSides = ['client', 'outbound', 'response'] as const;
+const persistentFlags = [
+  'sent',
+  'client_renewal',
+  'outbound_renewal',
+  'clock',
+  'client_clock',
+] as const;
+export const persistentFields = [...protocolSides, ...persistentFlags] as const;
+export type PersistentProtocol = 'codex' | 'responses' | 'explicit' | 'conflict';
+export type UsagePersistentInfo = Partial<
+  Record<(typeof protocolSides)[number], PersistentProtocol> &
+    Record<(typeof persistentFlags)[number], boolean>
+>;
+
+function readPersistent(value: unknown): UsagePersistentInfo | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+  const raw = value as Record<string, unknown>;
+  const result: UsagePersistentInfo = {};
+  for (const key of protocolSides) {
+    const mode = raw[key];
+    if (mode === 'codex' || mode === 'responses' || mode === 'explicit' || mode === 'conflict')
+      result[key] = mode;
+  }
+  for (const key of persistentFlags) {
+    if (raw[key] === true) result[key] = true;
+  }
+  if (Object.keys(result).length) return result;
+}
+
 export interface UsageAttempt {
   number: number;
   outcome: 'success' | 'failed' | 'unknown';
@@ -141,6 +174,7 @@ export interface RequestEvidence {
   attempt_details?: UsageAttempt[];
   previous_effort?: (typeof efforts)[number];
   execution?: UsageExecutionInfo;
+  persistent?: UsagePersistentInfo;
   upstream_transport?: 'http' | 'sse' | 'websocket';
 }
 
@@ -188,6 +222,8 @@ export function normalizeEvidence(record: Record<string, unknown>): RequestEvide
   const transport = record.upstream_transport;
   if (transport === 'http' || transport === 'sse' || transport === 'websocket')
     out.upstream_transport = transport;
+  const persistent = readPersistent(record.persistent);
+  if (persistent) out.persistent = persistent;
   if (!record.execution || typeof record.execution !== 'object' || Array.isArray(record.execution))
     return out;
   const raw = record.execution as Record<string, unknown>;

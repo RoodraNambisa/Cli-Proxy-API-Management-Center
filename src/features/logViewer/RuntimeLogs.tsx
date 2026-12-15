@@ -36,6 +36,7 @@ import { useFileLogs } from '@/pages/hooks/useFileLogs';
 import { useLogBuffer } from '@/pages/hooks/useLogBuffer';
 import { useLogScroller } from '@/pages/hooks/useLogScroller';
 import { matchesLiveFilters, useLiveQuery } from './liveFilters';
+import { useLogCredentialLink } from './logCredentials';
 import { LogSearch } from './LogSearch';
 import { LogFilterPanel } from './LogFilterPanel';
 import { LogRow } from './LogRow';
@@ -89,15 +90,21 @@ async function readCredentialNames(signal: AbortSignal) {
   return names;
 }
 
-export function RuntimeLogs({
+export function RuntimeLogs(props: Props) {
+  const authIndex = useLogCredentialLink('run');
+  return <RuntimeViewer key={authIndex} {...props} authIndex={authIndex} />;
+}
+
+function RuntimeViewer({
   active,
+  authIndex,
   status,
   service,
   requestId,
   onFiles,
   onPrune,
   refreshStatus,
-}: Props) {
+}: Props & { authIndex: string }) {
   const m = useLogMessages();
   const { t } = useTranslation();
   const { showNotification, showConfirmation } = useNotificationStore();
@@ -133,7 +140,7 @@ export function RuntimeLogs({
   const [hideManagement, setHideManagement] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const search = useDeferredValue(searchQuery).trim().toLowerCase();
-  const [liveFilters, setLiveFilters] = useState({ ...emptyLiveFilters, requestId });
+  const [liveFilters, setLiveFilters] = useState({ ...emptyLiveFilters, requestId, authIndex });
   const [trace, setTrace] = useState<ParsedLogLine>();
   const [originalId, setOriginalId] = useState<string>();
   const [fileNames, setFileNames] = useState<Map<string, string>>();
@@ -530,6 +537,7 @@ export function RuntimeLogs({
               filters={filters}
               liveFilters={liveFilters}
               live={usingLive}
+              disabled={!active || denied}
               onLiveChange={setLiveFilters}
               hideManagement={hideManagement}
               setHideManagement={setHideManagement}
@@ -660,7 +668,12 @@ export function RuntimeLogs({
         )
       )}
       {active && trace && (
-        <LogTraceDialog line={trace} onClose={() => setTrace(undefined)} onFiles={request} />
+        <LogTraceDialog
+          line={trace}
+          resolvedName={trace.authIndex ? credentialNames?.get(trace.authIndex) : undefined}
+          onClose={() => setTrace(undefined)}
+          onFiles={request}
+        />
       )}
       {active && originalId && (
         <OriginalLogDialog

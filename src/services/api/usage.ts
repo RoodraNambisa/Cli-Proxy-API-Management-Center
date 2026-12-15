@@ -9,6 +9,7 @@ import type {
   UsageAuthsQuery,
   UsageAuthsResponse,
   UsageAuthSummary,
+  UsageBillingUpdate,
   UsageCostsQuery,
   UsageCostsResponse,
   UsageDetailsQuery,
@@ -290,6 +291,14 @@ export const usageApi = {
           timeout: USAGE_TIMEOUT_MS,
           signal: options.signal,
         }),
+
+  putUsageBilling: (update: UsageBillingUpdate, request: UsageActionRequest) =>
+    apiClient.putAtConnection<UsagePricesResponse>(
+      actionConnection(request),
+      '/usage/billing',
+      { billing: update.billing, billing_revision: update.billing_revision },
+      { signal: request.signal }
+    ),
 
   patchUsagePrices: (
     models: Partial<UsageModelPrices>,
