@@ -1203,6 +1203,26 @@
   }
 }
 
+.priceTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+
+  :global(.form-group) {
+    flex: 1 1 220px;
+    margin: 0;
+  }
+}
+
+.priceFallback {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .priceScroll {
   max-height: min(19rem, 50vh);
   overflow: auto;
@@ -1216,6 +1236,14 @@
   font-size: 13px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+
+  caption {
+    padding-bottom: 8px;
+    text-align: left;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+  }
 
   th,
   td {
@@ -1238,16 +1266,40 @@
     color: var(--text-secondary);
   }
 
-  th:first-child {
+  thead th:first-child {
     width: 30%;
+  }
+
+  th:first-child,
+  th[scope='row'] {
     text-align: left;
   }
 
-  th:last-child {
+  thead th:last-child {
     width: 28%;
   }
 
-  tbody tr:hover {
+  &[data-tiered='true'] {
+    thead th:first-child {
+      width: 24%;
+    }
+
+    thead th:nth-child(2) {
+      width: 21%;
+      text-align: left;
+    }
+
+    thead th:last-child {
+      width: 19%;
+    }
+
+    th[scope='row'] {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+  }
+
+  tbody:hover {
     background: var(--bg-tertiary);
   }
 }
@@ -1278,7 +1330,7 @@
   }
 
   .priceTable,
-  .priceTable tbody {
+  .priceTable caption {
     display: block;
   }
 
@@ -1293,7 +1345,7 @@
       overflow: hidden;
     }
 
-    tbody tr {
+    tbody {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
@@ -1302,10 +1354,17 @@
       border-bottom: 1px solid var(--border-color);
     }
 
-    tbody th:first-child,
-    td:last-child {
+    tbody tr {
+      display: contents;
+    }
+
+    tbody th,
+    td[rowspan] {
       grid-column: 1 / -1;
-      width: auto;
+    }
+
+    td[rowspan] {
+      order: 1;
     }
 
     tbody th,

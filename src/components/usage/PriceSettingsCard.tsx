@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -6,25 +6,35 @@ import { IconChevronDown } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
 import { usageApi } from '@/services/api/usage';
 import { useNotificationStore, useUsageStatsStore } from '@/stores';
-import type { UsageModelPriceConfig, UsageModelPrices, UsagePricesResponse } from '@/types';
+import type {
+  EffectiveUsageModelPrices,
+  UsageBillingUpdate,
+  UsageModelPriceConfig,
+  UsageModelPrices,
+  UsagePricesResponse,
+} from '@/types';
 import {
   buildSharedModelPricesFromLegacy,
   loadModelPrices,
   normalizeUsageModelPrices,
   normalizeUsagePrices,
+  sameModelPrices,
   usagePriceKey,
 } from '@/utils/usage';
+import { sameBilling } from '@/utils/usage/billing';
+import { BillingRules } from './BillingRules';
 import { useUsageAction } from './hooks/useUsageAction';
-import type { UsageResource } from './hooks/useUsageData';
+import { useUsageConnectionKey, type UsageResource } from './hooks/useUsageData';
 import styles from '@/pages/UsagePage.module.scss';
 
 const LEGACY_MODEL_PRICES_KEY = 'cli-proxy-model-prices-v2';
+const emptyRates: NonNullable<UsagePricesResponse['fast_defaults']> = {};
 
 export interface PriceSettingsCardProps {
   active?: boolean;
   modelNames: string[];
   /** Effective prices. The resource keeps the custom and official maps separate. */
-  modelPrices: UsageModelPrices;
+  modelPrices: EffectiveUsageModelPrices;
   resource: UsageResource<UsagePricesResponse>;
   legacyImportAvailable: boolean;
   onChanged: (verifiedPrices?: UsagePricesResponse) => Promise<void>;
@@ -44,38 +54,42 @@ const priceFields = [
 const hasPrice = (prices: UsageModelPrices, name: string) =>
   Object.prototype.hasOwnProperty.call(prices, name);
 
-function matchesImport(expected: UsageModelPrices, actual: UsageModelPrices) {
-  const keys = Object.keys(expected);
-  return (
-    keys.length === Object.keys(actual).length &&
-    keys.every(
-      (name) =>
-        hasPrice(actual, name) &&
-        priceFields.every(([field]) => expected[name][field] === actual[name][field])
-    )
-  );
-}
-
 function PriceTable({
   title,
   rows,
+  accelerated,
+  longContextDefaults,
   overrides,
   actions,
 }: {
   title: string;
   rows: [string, UsageModelPriceConfig][];
+  accelerated?: UsagePricesResponse['fast_defaults'];
+  longContextDefaults?: UsagePricesResponse['long_context_defaults'];
   overrides?: UsageModelPrices;
-  actions: (name: string, price: UsageModelPriceConfig) => ReactNode;
+  actions: (name: string, price: UsageModelPriceConfig, tiered: boolean) => ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const format = new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 17 });
+  const showTiers = rows.some(
+    ([name]) => (longContextDefaults && hasPrice(longContextDefaults, name)) ||
+      accelerated?.[name]?.['long-context']
+  );
+  const rateCells = (price: UsageModelPriceConfig) =>
+    priceFields.map(([key, label]) => (
+      <td key={key} data-label={t(label)}>
+        {format.format(price[key])}
+      </td>
+    ));
 
   return (
     <div className={styles.priceScroll}>
-      <table className={styles.priceTable} aria-label={title}>
+      <table className={styles.priceTable} aria-label={title} data-tiered={showTiers}>
+        {showTiers && <caption>{t('usage_stats.price_tier_hint')}</caption>}
         <thead>
           <tr>
             <th scope="col">{t('usage_stats.model_name')}</th>
+            {showTiers && <th scope="col">{t('usage_stats.price_request_input')}</th>}
             {priceFields.map(([key, label]) => (
               <th key={key} scope="col">
                 {t(label)}
@@ -84,26 +98,59 @@ function PriceTable({
             <th scope="col">{t('common.action')}</th>
           </tr>
         </thead>
-        <tbody>
-          {rows.map(([name, price]) => (
-            <tr key={name}>
-              <th scope="row">
-                {name}
-                {overrides && hasPrice(overrides, name) && (
-                  <span className={styles.priceOverride}>{t('usage_stats.price_overridden')}</span>
+        {rows.map(([name, standard]) => {
+          const standardLong =
+            longContextDefaults && hasPrice(longContextDefaults, name)
+              ? longContextDefaults[name]
+              : undefined;
+          const speedPrice = accelerated && hasPrice(accelerated, name) ? accelerated[name] : undefined;
+          const price = speedPrice ?? standard;
+          const long = speedPrice?.['long-context'] ?? standardLong;
+          const fallback = accelerated && !speedPrice;
+          const longFallback = accelerated && long && !speedPrice?.['long-context'];
+          const span = long ? 2 : 1;
+          return (
+            <tbody key={name}>
+              <tr>
+                <th scope={showTiers ? 'rowgroup' : 'row'} rowSpan={span}>
+                  {name}
+                  {overrides && hasPrice(overrides, name) && (
+                    <span className={styles.priceOverride}>{t('usage_stats.price_overridden')}</span>
+                  )}
+                  {fallback && (
+                    <span className={styles.priceFallback}>{t('usage_stats.price_fallback')}</span>
+                  )}
+                </th>
+                {showTiers && (
+                  <th scope="row">
+                    {long
+                      ? t('usage_stats.price_short_context', {
+                          max: format.format(long['min-input-tokens'] - 1),
+                        })
+                      : t('usage_stats.price_all_contexts')}
+                  </th>
                 )}
-              </th>
-              {priceFields.map(([key, label]) => (
-                <td key={key} data-label={t(label)}>
-                  {format.format(price[key] ?? 0)}
+                {rateCells(price)}
+                <td rowSpan={span}>
+                  <div className={styles.priceActions}>{actions(name, price, Boolean(long))}</div>
                 </td>
-              ))}
-              <td>
-                <div className={styles.priceActions}>{actions(name, price)}</div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
+              </tr>
+              {long && (
+                <tr>
+                  <th scope="row">
+                    {t('usage_stats.price_long_context', {
+                      min: format.format(long['min-input-tokens']),
+                    })}
+                    {longFallback && !fallback && (
+                      <span className={styles.priceFallback}>{t('usage_stats.price_fallback')}</span>
+                    )}
+                  </th>
+                  {rateCells(long)}
+                </tr>
+              )}
+            </tbody>
+          );
+        })}
       </table>
     </div>
   );
@@ -111,12 +158,18 @@ function PriceTable({
 
 function OfficialPrices({
   defaults,
+  longContextDefaults,
+  fast,
+  ultrafast,
   asOf,
   overrides,
   disabled,
   onSelect,
 }: {
   defaults: UsageModelPrices;
+  longContextDefaults?: UsagePricesResponse['long_context_defaults'];
+  fast?: UsagePricesResponse['fast_defaults'];
+  ultrafast?: UsagePricesResponse['ultrafast_defaults'];
   asOf?: string;
   overrides: UsageModelPrices;
   disabled: boolean;
@@ -126,9 +179,23 @@ function OfficialPrices({
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   const [search, setSearch] = useState('');
-  const entries = useMemo(
-    () => Object.entries(defaults).sort(([a], [b]) => a.localeCompare(b)),
-    [defaults]
+  const [speed, setSpeed] = useState<'Standard' | 'Fast' | 'Ultrafast'>('Standard');
+  const hasSpeeds = fast !== undefined || ultrafast !== undefined;
+  const selected = hasSpeeds ? speed : 'Standard';
+  const accelerated =
+    selected === 'Standard' ? undefined : (selected === 'Fast' ? fast : ultrafast) ?? emptyRates;
+  const title = t(hasSpeeds ? 'usage_stats.price_catalog' : 'usage_stats.price_official');
+  const entries = useMemo<[string, UsageModelPriceConfig][]>(
+    () => {
+      const rows = Object.entries(defaults);
+      if (accelerated) {
+        for (const [name, price] of Object.entries(accelerated)) {
+          if (!hasPrice(defaults, name)) rows.push([name, price]);
+        }
+      }
+      return rows.sort(([a], [b]) => a.localeCompare(b));
+    },
+    [defaults, accelerated]
   );
   const query = usagePriceKey(search);
   const rows = query ? entries.filter(([name]) => name.toLowerCase().includes(query)) : entries;
@@ -143,7 +210,7 @@ function OfficialPrices({
           aria-controls={id}
           onClick={() => setExpanded(!expanded)}
         >
-          {t('usage_stats.price_official')} ({entries.length})
+          {title} ({entries.length})
           <IconChevronDown size={14} />
         </button>
         {asOf && <time dateTime={asOf}>{t('usage_stats.price_updated', { date: asOf })}</time>}
@@ -152,27 +219,46 @@ function OfficialPrices({
       <div id={id} hidden={!expanded}>
         {expanded && (
           <>
-            <Input
-              type="search"
-              aria-label={t('usage_stats.price_search')}
-              placeholder={t('usage_stats.price_search')}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+            <div className={styles.priceTools}>
+              <Input
+                type="search"
+                aria-label={t('usage_stats.price_search')}
+                placeholder={t('usage_stats.price_search')}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              {hasSpeeds && (
+                <div className={styles.segment} role="group" aria-label={t('usage_stats.price_speed')}>
+                  {(['Standard', 'Fast', 'Ultrafast'] as const).map((tier) => (
+                    <button
+                      type="button"
+                      key={tier}
+                      aria-pressed={selected === tier}
+                      onClick={() => setSpeed(tier)}
+                    >
+                      {tier}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {accelerated && <p className={styles.formHint}>{t('usage_workspace.estimated_hint')}</p>}
             {rows.length ? (
               <PriceTable
-                key={query}
-                title={t('usage_stats.price_official')}
+                key={selected + query}
+                title={title}
                 rows={rows}
+                accelerated={accelerated}
+                longContextDefaults={longContextDefaults}
                 overrides={overrides}
-                actions={(name, price) => (
+                actions={(name, price, tiered) => (
                   <Button
                     variant="secondary"
                     size="sm"
                     disabled={disabled}
                     onClick={() => onSelect(name, price)}
                   >
-                    {t('usage_stats.price_use_official')}
+                    {t(tiered ? 'usage_stats.price_use_short' : 'usage_stats.price_use_official')}
                   </Button>
                 )}
               />
@@ -188,7 +274,12 @@ function OfficialPrices({
   );
 }
 
-export function PriceSettingsCard({
+export function PriceSettingsCard(props: PriceSettingsCardProps) {
+  const connection = useUsageConnectionKey();
+  return <PriceEditor key={connection} {...props} />;
+}
+
+function PriceEditor({
   active = true,
   modelNames,
   modelPrices,
@@ -196,7 +287,7 @@ export function PriceSettingsCard({
   legacyImportAvailable,
   onChanged,
 }: PriceSettingsCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const beginAction = useUsageAction();
   const showNotification = useNotificationStore((state) => state.showNotification);
   const showConfirmation = useNotificationStore((state) => state.showConfirmation);
@@ -206,8 +297,13 @@ export function PriceSettingsCard({
   const [model, setModel] = useState('');
   const [draft, setDraft] = useState<Partial<Record<keyof UsageModelPriceConfig, string>>>({});
   const [saving, setSaving] = useState(false);
+  const [savingBilling, setSavingBilling] = useState(false);
   const [deletingModel, setDeletingModel] = useState('');
   const [importingLegacy, setImportingLegacy] = useState(false);
+  const latestResource = useRef(resource);
+  useLayoutEffect(() => {
+    latestResource.current = resource;
+  }, [resource]);
 
   const suggestions = useMemo(
     () =>
@@ -222,14 +318,31 @@ export function PriceSettingsCard({
   const controlsDisabled =
     !['ready', 'empty'].includes(resource.status) ||
     saving ||
+    savingBilling ||
     importingLegacy ||
     Boolean(deletingModel);
   const custom = resource.data?.models ?? {};
   const defaults = resource.data?.defaults ?? {};
-  const hasDefaults = Object.keys(defaults).length > 0;
+  const hasDefaults =
+    Object.keys(defaults).length > 0 ||
+    Boolean(resource.data?.fast_defaults || resource.data?.ultrafast_defaults);
+  const hasOfficialPrice = (name: string) =>
+    hasPrice(defaults, name) ||
+    hasPrice(resource.data?.fast_defaults ?? emptyRates, name) ||
+    hasPrice(resource.data?.ultrafast_defaults ?? emptyRates, name);
+  const billing = resource.data?.billing;
+  const standardTiers =
+    !billing ||
+    (billing['long-context'] &&
+      !billing.accelerated &&
+      !billing.priorities &&
+      !billing.credentials);
   const customRows = Object.entries(custom);
   const normalizedModel = usagePriceKey(model);
-  const current = hasPrice(modelPrices, normalizedModel) ? modelPrices[normalizedModel] : undefined;
+  const current =
+    hasPrice(custom, normalizedModel) || hasPrice(defaults, normalizedModel)
+      ? modelPrices[normalizedModel]
+      : undefined;
   const fieldValue = (key: keyof UsageModelPriceConfig) =>
     draft[key] ?? String(current?.[key] ?? '');
 
@@ -242,6 +355,37 @@ export function PriceSettingsCard({
     setModel(name);
     setDraft(Object.fromEntries(priceFields.map(([key]) => [key, String(price[key] ?? 0)])));
     formRef.current?.querySelector<HTMLInputElement>('input[type="number"]')?.focus();
+  };
+
+  const saveBilling = async (update: UsageBillingUpdate) => {
+    const action = beginAction();
+    if (!action || controlsDisabled) return;
+    setSavingBilling(true);
+    try {
+      const result = await usageApi.putUsageBilling(update, action.request);
+      if (!action.current()) return;
+      invalidateUsageAuths();
+      const verified = normalizeUsagePrices(result);
+      if (!verified?.billing || !sameBilling(update.billing, verified.billing)) {
+        showNotification(t('usage_stats.price_invalid_response'), 'error');
+        await onChanged().catch(() => {});
+        return 'failed' as const;
+      }
+      showNotification(t('usage_stats.billing_saved'), 'success');
+      // A concurrent refresh can already have observed a later revision or price edit.
+      await onChanged(latestResource.current === resource ? verified : undefined).catch(() => {});
+      return 'saved' as const;
+    } catch (error: unknown) {
+      if (!action.current()) return;
+      if ((error as { status?: number })?.status === 409) {
+        invalidateUsageAuths();
+        return 'conflict' as const;
+      }
+      showNotification(t('usage_stats.billing_failed'), 'error');
+      return 'failed' as const;
+    } finally {
+      setSavingBilling(false);
+    }
   };
 
   const savePrice = async () => {
@@ -293,7 +437,7 @@ export function PriceSettingsCard({
       if (!action.current()) return;
       invalidateUsageAuths();
       showNotification(
-        t(hasPrice(defaults, name) ? 'usage_stats.price_restored' : 'usage_stats.price_deleted'),
+        t(hasOfficialPrice(name) ? 'usage_stats.price_restored' : 'usage_stats.price_deleted'),
         'success'
       );
       if (normalizedModel === name) resetForm();
@@ -393,7 +537,7 @@ export function PriceSettingsCard({
       if (!action.current()) return;
       if (
         after &&
-        matchesImport(models, after.models) &&
+        sameModelPrices(models, after.models) &&
         localStorage.getItem(LEGACY_MODEL_PRICES_KEY) === snapshot
       ) {
         localStorage.removeItem(LEGACY_MODEL_PRICES_KEY);
@@ -446,6 +590,16 @@ export function PriceSettingsCard({
                 {t('usage_workspace.retry')}
               </Button>
             </div>
+          )}
+          {resource.data?.billing && resource.data.billing_revision !== undefined && (
+            <BillingRules
+              billing={resource.data.billing}
+              billing_revision={resource.data.billing_revision}
+              disabled={controlsDisabled}
+              saving={savingBilling}
+              onSave={saveBilling}
+              onReload={onChanged}
+            />
           )}
           {legacyImportAvailable && !customRows.length && (
             <div className={styles.legacyImportRow}>
@@ -508,11 +662,15 @@ export function PriceSettingsCard({
             <div className={styles.formHint}>
               {current && (
                 <strong>
-                  {t(
-                    hasPrice(custom, normalizedModel)
-                      ? 'usage_stats.price_active_custom'
-                      : 'usage_stats.price_active_official'
-                  )}
+                  {current.longContext && standardTiers
+                    ? t('usage_stats.price_active_tiered', {
+                        min: current.longContext['min-input-tokens'].toLocaleString(i18n.language),
+                      })
+                    : t(
+                        hasPrice(custom, normalizedModel)
+                          ? 'usage_stats.price_active_custom'
+                          : 'usage_stats.price_active_official'
+                      )}
                 </strong>
               )}
               {t('usage_stats.model_price_exact_hint')}
@@ -523,6 +681,9 @@ export function PriceSettingsCard({
           {hasDefaults && (
             <OfficialPrices
               defaults={defaults}
+              longContextDefaults={resource.data?.long_context_defaults}
+              fast={resource.data?.fast_defaults}
+              ultrafast={resource.data?.ultrafast_defaults}
               asOf={resource.data?.defaults_as_of}
               overrides={custom}
               disabled={controlsDisabled}
@@ -552,7 +713,7 @@ export function PriceSettingsCard({
                 title={t('usage_stats.saved_prices')}
                 rows={customRows}
                 actions={(name, price) => {
-                  const restore = hasPrice(defaults, name);
+                  const restore = hasOfficialPrice(name);
                   return (
                     <>
                       <Button

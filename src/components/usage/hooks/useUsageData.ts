@@ -13,15 +13,15 @@ import { useTranslation } from 'react-i18next';
 import { usageApi } from '@/services/api/usage';
 import { useUsageAction } from './useUsageAction';
 import { credentialName, matchesCredential } from '@/features/usageDetails/credentialLabels';
-import { useNotificationStore, useUsageStatsStore } from '@/stores';
+import { useAuthStore, useNotificationStore, useUsageStatsStore } from '@/stores';
 import type {
+  EffectiveUsageModelPrices,
   UsageAuthsQuery,
   UsageAuthSummary,
   UsageCostsResponse,
   UsageFailureSummary,
   UsageHealthResponse,
   UsageMeta,
-  UsageModelPrices,
   UsagePricesResponse,
   UsageRangeQuery,
   UsageRatesResponse,
@@ -30,8 +30,10 @@ import type {
 import { downloadBlob } from '@/utils/download';
 import {
   buildUsageRangeForTimeRange,
+  effectiveUsageModelPrices,
   loadModelPrices,
   normalizeUsagePrices,
+  sameModelPrices,
   type UsageTimeRange,
 } from '@/utils/usage';
 
@@ -261,7 +263,7 @@ export interface UseUsageDataReturn {
   ) => void;
   error: string;
   lastRefreshedAt: Date | null;
-  modelPrices: UsageModelPrices;
+  modelPrices: EffectiveUsageModelPrices;
   legacyPriceImportAvailable: boolean;
   loadUsage: (verifiedPrices?: UsagePricesResponse) => Promise<void>;
   handleExport: () => Promise<void>;
@@ -278,8 +280,14 @@ export interface UseUsageDataOptions {
   timeRange: UsageTimeRange;
 }
 
+export function useUsageConnectionKey() {
+  return useAuthStore((state) => `${state.connectionGeneration}:${state.apiBase}`);
+}
+
 export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataReturn {
   const { t } = useTranslation();
+  const connection = useUsageConnectionKey();
+  const connected = useAuthStore((state) => state.connectionStatus === 'connected');
   const beginAction = useUsageAction();
   const showNotification = useNotificationStore((state) => state.showNotification);
   const showConfirmation = useNotificationStore((state) => state.showConfirmation);
@@ -341,11 +349,38 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
   const querySnapshotRef = useRef(querySnapshot);
   const usageAvailableRef = useRef(false);
   const unsupportedCapabilitiesRef = useRef<Set<UsageCapability>>(new Set());
+  const lastPricesRef = useRef<UsagePricesResponse | null>(null);
   const summaryCacheRef = useRef<{
     version: string;
     rangeKey: string;
     data: UsagePayload;
   } | null>(null);
+
+  // Never carry a snapshot or a cached 404 across connections, even if both
+  // servers use the same billing revision.
+  const previousConnection = useRef(connection);
+  useLayoutEffect(() => {
+    if (previousConnection.current === connection) return;
+    previousConnection.current = connection;
+    requestControllerRef.current?.abort();
+    authRequestControllerRef.current?.abort();
+    usageAvailableRef.current = false;
+    unsupportedCapabilitiesRef.current.clear();
+    lastPricesRef.current = null;
+    summaryCacheRef.current = null;
+    useUsageStatsStore.getState().invalidateUsageAuths();
+    setUsageMeta(null);
+    setLastRefreshedAt(null);
+    setSummaryResource(emptyResource());
+    setAuthResource(emptyResource());
+    setHealthResource(emptyResource());
+    setFailureResource(emptyResource());
+    setRatesResource(emptyResource());
+    setTokensResource(emptyResource());
+    setCostsResource(emptyResource());
+    setPricesResource(emptyResource());
+    setLegacyPriceImportAvailable(false);
+  }, [connection]);
 
   const requestResource = useCallback(
     async <T>(
@@ -528,13 +563,33 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
           return prices;
         },
         (response) =>
+          !response.billing &&
           Object.keys(response.models).length === 0 &&
-          Object.keys(response.defaults ?? {}).length === 0,
+          Object.keys(response.defaults ?? {}).length === 0 &&
+          Object.keys(response.fast_defaults ?? {}).length === 0 &&
+          Object.keys(response.ultrafast_defaults ?? {}).length === 0,
         controller.signal
       )
         .then((pricesResult) => {
           if (controller.signal.aborted) return;
-          setPricesResource(pricesResult);
+          const next = pricesResult.data;
+          const previous = lastPricesRef.current;
+          if (
+            !verifiedPrices &&
+            next &&
+            previous &&
+            (previous.billing_revision !== next.billing_revision ||
+              previous.defaults_as_of !== next.defaults_as_of ||
+              !sameModelPrices(previous.models ?? {}, next.models))
+          ) {
+            useUsageStatsStore.getState().invalidateUsageAuths();
+          }
+          if (next) lastPricesRef.current = next;
+          setPricesResource((current) =>
+            pricesResult.status === 'error' && current.data?.billing
+              ? { ...pricesResult, data: current.data }
+              : pricesResult
+          );
           setLegacyPriceImportAvailable(
             pricesResult.data !== null &&
               Object.keys(pricesResult.data.models).length === 0 &&
@@ -725,6 +780,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
               ),
             (response) =>
               Number(response.total?.amount_micros) === 0 &&
+              !response.coverage?.estimated &&
               (response.coverage?.calculated_requests ??
                 response.coverage?.priced_requests ??
                 0) === 0 &&
@@ -766,6 +822,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
   }, []);
 
   useEffect(() => {
+    if (!connected) return;
     void refresh(false).catch((error: unknown) => {
       if (!isAbortError(error)) {
         setSummaryResource({ status: 'error', data: null, error: errorMessage(error) });
@@ -775,7 +832,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
       requestControllerRef.current?.abort();
       authRequestControllerRef.current?.abort();
     };
-  }, [refresh]);
+  }, [connected, connection, refresh]);
 
   const handleExport = async () => {
     const action = beginAction();
@@ -897,7 +954,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
   const authUsage = authResource.data ?? [];
   // Keep the response separate so edits and imports only touch custom prices.
   const modelPrices = useMemo(
-    () => ({ ...pricesResource.data?.defaults, ...pricesResource.data?.models }),
+    () => effectiveUsageModelPrices(pricesResource.data),
     [pricesResource.data]
   );
   const loading = summaryResource.status === 'loading';

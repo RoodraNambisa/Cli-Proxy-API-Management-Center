@@ -7,7 +7,7 @@ import type {
 } from '@/types';
 import { formatCost, readUsdAmount } from './trend';
 
-export type CostStatus = 'unpriced' | 'partial';
+export type CostStatus = 'unpriced' | 'partial' | 'estimated' | 'partial-estimated';
 export type DetailCost = { amount: number | null; status?: CostStatus };
 
 // Auxiliary rows and image attempts contribute tokens without a primary request.
@@ -39,6 +39,7 @@ function coveredCost(
   if (amount == null || amount < 0) return { amount: null };
   // A zero-token request may be covered while all billable tokens lack a breakdown.
   if (amount === 0 && tokens > 0 && calculatedTokens === 0) return { amount: null };
+  if (coverage?.estimated) return { amount, status: partial ? 'partial-estimated' : 'estimated' };
   return partial ? { amount, status: 'partial' } : { amount };
 }
 
@@ -65,7 +66,9 @@ export function bucketCost(
     { ...item, coverage: item.coverage ?? fallback },
     { requireCoverage: true }
   );
-  if (requests === 0 && (tokens ?? 0) === 0 && point.amount === null) return undefined;
+  // Range-wide coverage cannot turn an idle interval into a calculated zero.
+  const idle = requests === 0 && (tokens ?? 0) === 0;
+  if (idle && (point.amount === null || (point.amount === 0 && !item.coverage))) return undefined;
   return point;
 }
 
@@ -79,6 +82,7 @@ export function costBreakdown(costs: UsageCostsResponse | null) {
   for (const item of costs?.by_model ?? []) {
     if (!item.model) continue;
     const coverage = {
+      estimated: item.estimated,
       calculated_requests: item.calculated_requests,
       calculated_tokens: item.calculated_tokens,
     };
@@ -103,6 +107,11 @@ export function formatDetailCost(
 ) {
   if (status === 'unpriced') return t('usage_workspace.unpriced');
   if (value == null || !Number.isFinite(value)) return '—';
-  const amount = formatCost(value, locale);
-  return status === 'partial' ? t('usage_workspace.partial_cost', { amount }) : amount;
+  let amount = formatCost(value, locale);
+  if (status === 'partial' || status === 'partial-estimated') {
+    amount = t('usage_workspace.partial_cost', { amount });
+  }
+  return status === 'estimated' || status === 'partial-estimated'
+    ? t('usage_workspace.estimated_cost', { amount })
+    : amount;
 }

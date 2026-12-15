@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UsageCostCoverage } from '@/types';
-import { costBreakdown } from './costs';
+import { bucketCost, costBreakdown, totalCost } from './costs';
 
 const zero = { amount_micros: 0 };
 const paid = { amount_micros: 5_000 };
@@ -95,5 +95,22 @@ describe('usage cost coverage', () => {
     expect(byModel.get('mixed')).toEqual({ amount: 0.005, status: 'partial' });
     expect(byModel.get('unknown')).toEqual({ amount: null });
     expect(byModel.get('unpriced')).toEqual({ amount: null, status: 'unpriced' });
+  });
+});
+
+it('keeps range estimates out of explicitly idle buckets', () => {
+  const coverage = { ...mixed, estimated: true };
+  expect(totalCost({ total: paid, coverage })).toEqual({
+    amount: 0.005,
+    status: 'partial-estimated',
+  });
+  expect(bucketCost({ requests: 0, total_tokens: 0, cost: zero }, coverage)).toBeUndefined();
+  expect(bucketCost({ requests: 0, cost: paid }, coverage)).toEqual({
+    amount: 0.005,
+    status: 'partial-estimated',
+  });
+  expect(bucketCost({ requests: 1, total_tokens: 10, cost: paid }, coverage)).toEqual({
+    amount: 0.005,
+    status: 'partial-estimated',
   });
 });

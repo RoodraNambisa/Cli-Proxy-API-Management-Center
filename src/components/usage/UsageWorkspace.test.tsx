@@ -994,6 +994,44 @@ describe('usage workspace', () => {
     expect(downloadBlob).not.toHaveBeenCalled();
   });
 
+  it('refreshes server costs and credential usage after billing changes without fetching details', async () => {
+    const { summary, costs, auths, details } = mockUsage();
+    const billing = { 'long-context': true, accelerated: false };
+    const prices = { models: {}, billing, billing_revision: 'v1' };
+    vi.mocked(usageApi.getUsagePrices).mockResolvedValue(prices);
+    const next = { ...billing, accelerated: true };
+    const put = vi.spyOn(usageApi, 'putUsageBilling').mockResolvedValue({
+      ...prices, billing: next, billing_revision: 'v2',
+    });
+    const total = { amount_micros: 123456 };
+    costs.mockResolvedValueOnce({ total: { amount: 1 } }).mockResolvedValue({
+      total,
+      coverage: { estimated: true, calculated_requests: 8 },
+      by_model: [{ model: 'alpha', cost: total, estimated: true }],
+      by_api: [{ api: 'endpoint', cost: total, coverage: { estimated: true } }],
+    });
+    render(<UsagePage />);
+    await screen.findByRole('slider', { name: cn.usage_stats.requests_trend });
+    fireEvent.click(button(cn.usage_stats.model_price_title));
+    fireEvent.click(button(cn.usage_stats.billing_title));
+    fireEvent.click(screen.getByRole('checkbox', { name: cn.usage_stats.billing_accelerated }));
+    fireEvent.click(button(cn.usage_stats.billing_save));
+    const formatted = formatCost(0.123456, 'zh-CN');
+    await screen.findByTitle(formatted);
+    expect(put).toHaveBeenCalledExactlyOnceWith({ billing: next, billing_revision: 'v1' }, scopedRequest);
+    expect(usageApi.getUsagePrices).toHaveBeenCalledOnce();
+    for (const api of [summary, costs, auths]) expect(api).toHaveBeenCalledTimes(2);
+    expect(details).not.toHaveBeenCalled();
+    expect(button(/预估费用/).textContent).toContain(cn.usage_workspace.estimated);
+    fireEvent.click(button(/预估费用/));
+    expect(history().getByText(cn.usage_workspace.estimated_hint)).toBeTruthy();
+    fireEvent.click(tab('模型与 API'));
+    expect(history().getByText(cn.usage_workspace.estimated_hint)).toBeTruthy();
+    const label = formatted + '（部分估算）';
+    expect(within(history().getByRole('table')).getByText(label)).toBeTruthy();
+    expect(button(/endpoint/).textContent).toContain(label);
+  });
+
   it('shows server costs after restoring an official price and keeps missing breakdowns distinct from zero', async () => {
     const { costs } = mockUsage();
     const defaults = { alpha: { ...zeroPrice, 'input-per-million': 2.5 } };

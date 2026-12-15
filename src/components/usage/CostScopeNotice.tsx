@@ -20,7 +20,7 @@ export function CostScopeNotice({ resource }: { resource: UsageResource<UsageCos
   }
   if (resource.status !== 'ready' && resource.status !== 'empty') return null;
   const costs = resource.data;
-  if (!costs?.truncated) return null;
+  if (!costs?.truncated && !costs?.coverage?.estimated) return null;
 
   const from = parseTimestamp(costs.from);
   const to = parseTimestamp(costs.to);
@@ -36,9 +36,14 @@ export function CostScopeNotice({ resource }: { resource: UsageResource<UsageCos
   });
   return (
     <p role="status" className={styles.costNotice}>
-      {from && to && from < to
-        ? t('usage_workspace.cost_window', { from: date.format(from), to: date.format(to) })
-        : t('usage_workspace.cost_truncated')}
+      {costs.truncated && (
+        <span>
+          {from && to && from < to
+            ? t('usage_workspace.cost_window', { from: date.format(from), to: date.format(to) })
+            : t('usage_workspace.cost_truncated')}
+        </span>
+      )}{' '}
+      {costs.coverage?.estimated && <span>{t('usage_workspace.estimated_hint')}</span>}
     </p>
   );
 }
