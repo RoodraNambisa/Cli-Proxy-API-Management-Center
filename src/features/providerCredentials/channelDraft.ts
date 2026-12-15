@@ -1,5 +1,6 @@
-import type { ModelEntry } from '@/components/ui/modelInputListUtils';
+import { modelEntryForSave, modelRow, type ModelEntry } from '@/components/ui/modelInputListUtils';
 import { normalizeModelAliases } from '@/services/api/transformers';
+import { tierDraftKey } from '@/utils/serviceTierPolicy';
 import { isValidModelThinking } from '@/utils/modelThinking';
 import type { CredentialDetail, CredentialValues, ProviderKind } from './api';
 
@@ -7,7 +8,7 @@ export const initialValues: CredentialValues = { 'models-mode': 'selected', mode
 
 // Compare structured values without treating property insertion order as an edit.
 // Array order, explicit false/zero, invalid numbers and unknown fields are significant.
-function equalDraft(a: unknown, b: unknown): boolean {
+export function equalDraft(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   if (Array.isArray(a) || Array.isArray(b)) {
@@ -49,13 +50,12 @@ function comparable(entry: ModelEntry) {
     ...entry,
     name: entry.name.trim(),
     alias: entry.alias.trim(),
-    isCompat: entry.isCompat === true,
-    'support-configuration-update': entry['support-configuration-update'] === true,
   };
 }
 
 function channelModel(entry: ModelEntry) {
-  const result: Record<string, unknown> = { ...entry, name: entry.name.trim() };
+  const result: Record<string, unknown> = { ...entry };
+  if (!entry.alias) delete result.alias;
   for (const [from, to] of [
     ['displayName', 'display-name'],
     ['maxContextLength', 'max-context-length'],
@@ -78,31 +78,29 @@ export function modelEdits(
   original: ModelEntry[],
   raw: Record<string, unknown>[]
 ) {
+  const saved = new Map(original.map((entry, index) => [entry, raw[index]]));
   const next: Record<string, unknown>[] = [];
-  let changed = false;
   for (const entry of entries) {
-    if (!entry.name.trim() && !entry.alias.trim() && equalDraft(comparable(entry), emptyEntry))
-      continue;
-    const index = next.length;
-    const before = original[index];
-    if (entry === before || (before && equalDraft(comparable(before), comparable(entry)))) {
-      next.push(raw[index]);
+    const before = modelRow(entry).original;
+    const source = saved.get(before);
+    if (source && entry === before) {
+      next.push(source);
       continue;
     }
-    const model = channelModel(entry);
-    if (before?.isCompat == null && model['is-compat'] === false) delete model['is-compat'];
-    if (
-      before?.['support-configuration-update'] == null &&
-      model['support-configuration-update'] === false
-    )
-      delete model['support-configuration-update'];
-    next.push(model);
-    changed = true;
+    const model = comparable(modelEntryForSave(entry));
+    if (equalDraft(model, { name: '', alias: '' })) continue;
+    if (source && equalDraft(comparable(before), model)) {
+      next.push(source);
+      continue;
+    }
+    const result = channelModel(model);
+    if (source?.thinking !== undefined && equalDraft(before.thinking, model.thinking)) {
+      result.thinking = source.thinking;
+    }
+    next.push(result);
   }
-  return changed || next.length !== original.length ? next : undefined;
+  return equalDraft(next, raw) ? undefined : next;
 }
-
-const emptyEntry = comparable({ name: '', alias: '' });
 
 export function hasChannelChanges(
   detail: CredentialDetail | undefined,
@@ -111,6 +109,7 @@ export function hasChannelChanges(
 ) {
   if (kind !== (detail?.kind ?? 'codex')) return true;
   const original = detail?.values ?? initialValues;
+  if (tierDraftKey(values) !== tierDraftKey(original)) return true;
   return Object.entries(values).some(([field, value]) => {
     const previous = field === 'api-key' ? '' : original[field];
     if (value === previous) return false;
@@ -124,7 +123,7 @@ export function hasChannelChanges(
     if (field === 'models-mode' && !detail?.parent) {
       return (value || 'default') !== (previous || 'default');
     }
-    if (field === 'service-tier-models') return !equalDraft(value ?? {}, previous ?? {});
+    if (field === 'service-tier-policy' || field === 'service-tier-models') return false;
     return !equalDraft(value, previous);
   });
 }

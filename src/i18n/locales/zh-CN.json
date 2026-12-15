@@ -1017,6 +1017,13 @@
       "continue-and-cooldown": "继续并冷却"
     }
   },
+  "model_row": {
+    "name": "上游模型",
+    "alias": "别名（可选）",
+    "settings": "设置",
+    "configured": "已设置",
+    "compaction_cost": "触发对话压缩时会额外调用一次模型，可能消耗额度。"
+  },
   "model_compatibility": {
     "compaction_hint": "开启后，完整对话末尾的 compaction_trigger 会额外调用一次该模型生成摘要，可能消耗额度。服务重启后需重发完整历史。独立的 /responses/compact 仍沿用原有处理方式。",
     "label": "思考历史兼容模式",

@@ -1,0 +1,233 @@
+// The model fields stay editable while the optional controls are collapsed.
+.list {
+  container-type: inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.model {
+  --control-height: 38px;
+  --remove-size: 32px;
+  --option-size: 7.6em;
+  --gap: 8px;
+  min-width: 0;
+  position: relative;
+  font-size: 13px;
+}
+
+.mapping {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap);
+  padding-inline-end: calc(var(--remove-size) + var(--gap));
+
+  .model[data-options='true'] & {
+    padding-inline-end: calc(var(--remove-size) + var(--option-size) + 2 * var(--gap));
+  }
+
+  :global(.input) {
+    min-width: 0;
+    height: var(--control-height);
+    font-size: 14px;
+    padding: 7px 10px;
+  }
+}
+
+.arrow {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.model button.remove {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: var(--remove-size);
+  height: var(--control-height);
+  min-height: 0;
+  padding: 0;
+  color: var(--text-secondary);
+
+  &:not(:disabled):hover {
+    color: var(--failure-badge-text);
+    background: var(--bg-error-light);
+  }
+  > span {
+    display: flex;
+  }
+}
+
+.options {
+  min-width: 0;
+  > summary {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: calc(var(--remove-size) + var(--gap));
+    width: var(--option-size);
+    height: var(--control-height);
+    display: flex;
+    gap: 5px;
+    > svg {
+      flex: none;
+    }
+    > svg:first-child {
+      display: none;
+    }
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 550;
+    border-radius: 7px;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--primary-active);
+      outline-offset: -2px;
+    }
+  }
+
+  &[open] > summary {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+    > svg:last-child {
+      transform: rotate(180deg);
+    }
+  }
+
+  &[data-configured='true'] > summary {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
+  &[data-invalid='true'] > summary {
+    color: var(--failure-badge-text);
+    background: var(--bg-error-light);
+  }
+}
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-block: 8px 4px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  > * {
+    min-width: 0;
+  }
+  > div:first-child {
+    margin-block: 0;
+  }
+  :global(.form-group) {
+    margin: 0;
+    min-width: 0;
+  }
+  :global(.input) {
+    min-width: 0;
+  }
+}
+
+.fields,
+.switches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+  > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  > label {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    min-width: 0;
+    &:has(input:focus-visible) {
+      outline: 2px solid var(--primary-active);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+  }
+  > div {
+    flex: none;
+  }
+}
+
+.cost {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.add {
+  align-self: flex-start;
+}
+
+@container (max-width: 640px) {
+  .model {
+    --option-size: 42px;
+    --gap: 5px;
+  }
+  .options > summary {
+    gap: 2px;
+    > svg:first-child {
+      display: block;
+    }
+    > span {
+      display: none;
+    }
+  }
+  .fields,
+  .switches {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 436px) {
+  .model {
+    --control-height: 40px;
+    --remove-size: 36px;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 8px;
+  }
+  .model .mapping,
+  .model[data-options='true'] .mapping {
+    padding-inline-end: 0;
+    grid-template-columns: auto minmax(0, 1fr);
+    > :first-child {
+      grid-column: 1 / -1;
+      width: calc(100% - var(--remove-size) - var(--gap));
+    }
+  }
+  .model[data-options='true'] .mapping > :first-child {
+    width: calc(100% - var(--remove-size) - var(--option-size) - 2 * var(--gap));
+  }
+  .arrow {
+    padding-inline-start: 4px;
+  }
+  .panel {
+    padding: 10px;
+  }
+}

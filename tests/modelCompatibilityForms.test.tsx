@@ -11,6 +11,7 @@ import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { useClaudeEditDraftStore } from '@/stores/useClaudeEditDraftStore';
 import { areModelEntriesEqual } from '@/utils/compare';
+import { openModelSettings } from './openModelSettings';
 
 const mocks = vi.hoisted(() => ({ t: (key: string) => key, guard: vi.fn(() => ({ allowNextNavigation: vi.fn() })) }));
 vi.mock('react-i18next', async (original) => ({ ...(await original<typeof import('react-i18next')>()), useTranslation: () => ({ t: mocks.t }) }));
@@ -51,6 +52,7 @@ test.each(forms)('$kind compatibility alone becomes dirty, survives rejection an
   </Routes></MemoryRouter>);
   const first = mount();
   await screen.findAllByDisplayValue('upstream');
+  await openModelSettings();
   const toggle = () => screen.getByRole('checkbox', { name: 'model_compatibility.label 1' }) as HTMLInputElement;
   expect(toggle().checked).toBe(false);
   expect(dirty()).toBe(false);
@@ -66,6 +68,8 @@ test.each(forms)('$kind compatibility alone becomes dirty, survives rejection an
   expect(saved[0]).toMatchObject({ 'api-key': 'fixture', weight: 7, models: [{ ...model, 'is-compat': true }] });
   expect(saved[1]).toEqual(untouched);
   first.unmount(); const second = mount();
+  await screen.findAllByDisplayValue('upstream');
+  await openModelSettings();
   await waitFor(() => expect(toggle().checked).toBe(true));
   expect(dirty()).toBe(false);
   fireEvent.click(toggle()); expect(dirty()).toBe(true);
@@ -74,6 +78,7 @@ test.each(forms)('$kind compatibility alone becomes dirty, survives rejection an
   expect(saved[0].models).toEqual([{ ...model, 'is-compat': false }]);
   second.unmount(); mount();
   await screen.findAllByDisplayValue('upstream');
+  await openModelSettings();
   expect(toggle().checked).toBe(false); expect(dirty()).toBe(false);
 });
 
@@ -81,4 +86,36 @@ test('compatibility dirty comparison treats missing and false as the same defaul
   const base = { name: 'upstream', alias: '' };
   expect(areModelEntriesEqual([base], [{ ...base, isCompat: false }])).toBe(true);
   expect(areModelEntriesEqual([base], [{ ...base, isCompat: true }])).toBe(false);
+});
+
+test.each(forms)('$kind keeps the editor open on help Escape and rejects an alias without a model', async ({ kind, section, field, element }) => {
+  const source = [{ 'api-key': 'fixture', 'base-url': 'https://example.invalid', models: [{ name: 'upstream', alias: 'local' }] }];
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ [section]: source });
+  vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
+  vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ [section]: source })[field]);
+  const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
+  const put = vi.spyOn(apiClient, 'put').mockResolvedValue({});
+  const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue({});
+  render(<MemoryRouter initialEntries={['/ai-providers/' + kind + '/0']}><Routes>
+    <Route path={`/ai-providers/${kind}/:index`} element={element}>{kind === 'claude' && <Route index element={<AiProvidersClaudeEditPage />} />}</Route>
+    <Route path="/ai-providers" element={<div>left editor</div>} />
+  </Routes></MemoryRouter>);
+  await screen.findByDisplayValue('upstream');
+  const panel = await openModelSettings();
+  const help = panel.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
+  fireEvent.click(help);
+  const dialog = screen.getByRole('dialog');
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.queryByText('left editor')).toBeNull();
+  const provider = kind === 'interactions' ? 'gemini' : kind;
+  fireEvent.click(screen.getByText(`ai_providers.${provider}_models_add_btn`));
+  fireEvent.change(screen.getByLabelText('model_row.alias 2'), { target: { value: 'partial' } });
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+  expect(notify).toHaveBeenCalledWith('notification.openai_model_name_required', 'error');
+  expect(put).not.toHaveBeenCalled();
+  expect(patch).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue('partial')).toBeTruthy();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await screen.findByText('left editor');
 });

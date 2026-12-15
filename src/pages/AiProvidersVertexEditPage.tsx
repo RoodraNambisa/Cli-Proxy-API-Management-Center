@@ -14,7 +14,13 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
 import { CompatibleModelInputList } from '@/components/config/CompatibleModelInputList';
-import { modelsToEntries, type ModelEntry } from '@/components/ui/modelInputListUtils';
+import {
+  missingModelName,
+  modelEntryForSave,
+  modelsToEntries,
+  type ModelEntry,
+} from '@/components/ui/modelInputListUtils';
+import { useEditorEscape } from '@/features/providers/useEditorSession';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
@@ -131,15 +137,7 @@ export function AiProvidersVertexEditPage() {
 
   const swipeRef = useEdgeSwipeBack({ onBack: handleBack });
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleBack();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleBack]);
+  useEditorEscape(handleBack, saving);
 
   useEffect(() => {
     let cancelled = false;
@@ -249,6 +247,10 @@ export function AiProvidersVertexEditPage() {
   });
 
   const handleSave = useCallback(async () => {
+    if (form.modelEntries.some(missingModelName)) {
+      showNotification(t('notification.openai_model_name_required'), 'error');
+      return;
+    }
     if (form.modelEntries.some((entry) => !isValidModelThinking(entry.thinking))) {
       showNotification(t('model_thinking.invalid'), 'error');
       return;
@@ -297,7 +299,7 @@ export function AiProvidersVertexEditPage() {
             const name = entry.name.trim();
             const alias = entry.alias.trim();
             if (!name || !alias) return null;
-            return { ...entry, name, alias };
+            return { ...modelEntryForSave(entry), name, alias };
           })
           .filter(Boolean) as ProviderKeyConfig['models'],
         excludedModels: parseExcludedModels(form.excludedText),

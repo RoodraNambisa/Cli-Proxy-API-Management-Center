@@ -1,3 +1,4 @@
+import { openModelSettings } from '../../../tests/openModelSettings';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -115,10 +116,10 @@ it('adds a manual model row and saves its mapping', async () => {
   render(<ProviderCredentialEditor id="stable-id" onClose={vi.fn()} onSaved={vi.fn()} />);
   await screen.findByDisplayValue('Primary');
   fireEvent.click(screen.getByText('api_credentials.add_model'));
-  const inputs = screen.getAllByPlaceholderText('model-name');
+  const inputs = screen.getAllByPlaceholderText('model_row.name');
   expect(inputs).toHaveLength(2);
   fireEvent.change(inputs[1], { target: { value: 'manual-upstream' } });
-  fireEvent.change(screen.getAllByPlaceholderText('alias (optional)')[1], {
+  fireEvent.change(screen.getAllByPlaceholderText('model_row.alias')[1], {
     target: { value: 'manual-alias' },
   });
   fireEvent.click(screen.getByText('common.save'));
@@ -271,7 +272,9 @@ it('keeps unfinished reasoning budgets editable and saves the corrected Codex de
     <ProviderCredentialEditor id="stable-id" workModesSupported onClose={vi.fn()} onSaved={vi.fn()} />
   );
   await screen.findByDisplayValue('upstream');
-  expect(screen.getByText('model_compatibility.compaction_hint')).toBeTruthy();
+  await openModelSettings();
+  expect(screen.getByText('model_row.compaction_cost')).toBeTruthy();
+  expect(screen.getByText(/model_compatibility.compaction_hint/)).toBeTruthy();
   const [min, max] = container.querySelectorAll('details input[type="number"]');
   fireEvent.change(min, { target: { value: '1' } });
   expect(screen.getByRole('alert').textContent).toContain('model_thinking.invalid');

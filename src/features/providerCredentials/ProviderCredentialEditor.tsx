@@ -7,7 +7,8 @@ import layout from '@/features/credentialEditor/CredentialEditorSection.module.s
 import { ProviderCredentialEditorCatalog } from './ProviderCredentialEditorCatalog';
 import { useTierSupport } from '@/hooks/useTierSupport';
 import { useTierModelRows } from '@/hooks/useTierModelRows';
-import { TierEditor, TierModelSelect } from '@/components/providers/ServiceTierPolicy';
+import { TierEditor } from '@/components/providers/ServiceTierPolicy';
+import { modelTierSetting } from '@/components/providers/modelTierSetting';
 import { readTierFields, type TierFields } from '@/utils/serviceTierPolicy';
 import { isValidModelThinking, serializeModelThinking } from '@/utils/modelThinking';
 import { useChannelProviders } from '@/hooks/useChannelProviders';
@@ -16,7 +17,6 @@ import { CodexImageGenerationSelect } from '@/components/providers/CodexImageGen
 import { CODEX_IMAGE_FIELD } from '@/utils/codexImageGeneration';
 import {
   useEffect,
-  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -31,8 +31,14 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { ModelInputList } from '@/components/ui/ModelInputList';
-import type { ModelEntry } from '@/components/ui/modelInputListUtils';
-import { channelModelEntries, hasChannelChanges, initialValues, modelEdits } from './channelDraft';
+import { missingModelName, type ModelEntry } from '@/components/ui/modelInputListUtils';
+import {
+  channelModelEntries,
+  equalDraft,
+  hasChannelChanges,
+  initialValues,
+  modelEdits,
+} from './channelDraft';
 import { apiClient } from '@/services/api/client';
 import { authFilesApi, type ModelProbeResult } from '@/services/api/authFiles';
 import type { ApiError } from '@/types';
@@ -75,7 +81,6 @@ export function ProviderCredentialEditor(props: EditorProps) {
 function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: EditorProps) {
   const { t } = useTranslation();
   const controlsId = useId();
-  const titleRef = useRef<HTMLSpanElement>(null);
   const confirming = useNotificationStore((state) => state.confirmation.isOpen);
   const pending = useRef<(() => void) | null>(null);
   const vertexArguments = useConfigStore(
@@ -104,7 +109,10 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
   const [kind, setKind] = useState<ProviderKind>('codex');
   const tierSupported = useTierSupport() || detail?.capabilities?.service_tier_policy === true;
   const [fields, setValues] = useState<CredentialValues>(initialValues);
-  const [editedModels, setEditedModels] = useState<ModelEntry[]>();
+  const [editedModels, setEditedModels] = useState<{
+    entries: ModelEntry[];
+    defaultSelection?: Record<string, unknown>[];
+  }>();
   const [loading, setLoading] = useState(Boolean(id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -119,19 +127,32 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
   // Keep the user's explicit scope separate from automatic selection while editing.
   const baseModels = fields.models ?? detail?.parent?.models ?? emptyModels;
   const originalEntries = useMemo(() => channelModelEntries(baseModels), [baseModels]);
-  const modelEntries = editedModels ?? originalEntries;
+  const modelEntries = editedModels?.entries ?? originalEntries;
   const selection = useMemo(
-    () => editedModels && modelEdits(editedModels, originalEntries, baseModels),
+    () => editedModels && modelEdits(editedModels.entries, originalEntries, baseModels),
     [editedModels, originalEntries, baseModels]
   );
   const values: CredentialValues = selection
-    ? { ...fields, models: selection, 'models-mode': 'selected' }
+    ? {
+        ...fields,
+        models: selection,
+        'models-mode': equalDraft(selection, editedModels?.defaultSelection) ? 'default' : 'selected',
+      }
     : fields;
   const modelInherited = inherited && values.models == null;
   const models = values.models ?? baseModels;
-  const setScope = (mode: string | null, next: CredentialValues['models']) => {
-    setEditedModels(undefined);
-    setValues((current) => ({ ...current, models: next, 'models-mode': mode }));
+  const setScope = (mode: string | null, entries = modelEntries) => {
+    // Remember which draft the user chose as default without replacing the saved rows.
+    setEditedModels(
+      mode === null
+        ? undefined
+        : { entries, defaultSelection: mode === 'default' ? selection : undefined }
+    );
+    setValues((current) => ({
+      ...current,
+      models: mode === null ? null : baseModels,
+      'models-mode': mode,
+    }));
   };
   const rows = useTierModelRows(
     tierSupported && (kind === 'codex' || kind === 'openai'),
@@ -224,8 +245,10 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
       if (!abort.signal.aborted) setBusy(false);
     }
   };
+  const missingName = modelEntries.some(missingModelName);
   const save = () =>
     execute(async (signal) => {
+      if (missingName) throw new Error(t('notification.openai_model_name_required'));
       if (
         values['models-mode'] === 'selected' &&
         !values.models?.some((m) => String(m.name ?? '').trim())
@@ -307,13 +330,13 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
     // The catalog selects upstream names. A single name may have several aliases
     // with different settings, and the order of existing entries is significant.
     const discovered = new Set(catalog.map((item) => item.name));
-    const next = models.filter((model) => {
-      const name = String(model.name ?? '').trim();
+    const next = modelEntries.filter((model) => {
+      const name = model.name.trim();
       return !discovered.has(name) || chosen.has(name);
     });
-    const existing = new Set(next.map((model) => String(model.name ?? '').trim()));
+    const existing = new Set(next.map((model) => model.name.trim()));
     for (const name of discovered) {
-      if (chosen.has(name) && !existing.has(name)) next.push({ name });
+      if (chosen.has(name) && !existing.has(name)) next.push({ name, alias: '' });
     }
     setScope('selected', next);
   };
@@ -389,37 +412,11 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
     if (next && next !== targetId) guard('switch', () => setTargetId(next));
   };
 
-  // Modal starts its close animation before onClose. Ask first, after nested controls
-  // have handled Escape, and leave the confirmation's own keyboard handling intact.
-  const guardDismiss = useEffectEvent((event: Event) => {
-    if (busy || confirming || event.defaultPrevented || !hasDraft()) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+  const beforeClose = () => {
+    if (!hasDraft()) return true;
     requestClose();
-  });
-  useLayoutEffect(() => {
-    const dialog = titleRef.current?.closest('[role="dialog"]');
-    if (!dialog) return;
-    const close = dialog.querySelector('.modal-close-floating');
-    const onCloseClick = (event: Event) => guardDismiss(event);
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[role="dialog"]') &&
-        !dialog.contains(event.target)
-      )
-        return;
-      if (event.isComposing) event.stopImmediatePropagation();
-      else guardDismiss(event);
-    };
-    close?.addEventListener('click', onCloseClick, true);
-    document.addEventListener('keydown', onEscape);
-    return () => {
-      close?.removeEventListener('click', onCloseClick, true);
-      document.removeEventListener('keydown', onEscape);
-    };
-  }, []);
+    return false;
+  };
 
   const modelCount = models.filter((model) => String(model.name ?? '').trim()).length;
   const modelScope = modelInherited
@@ -428,6 +425,7 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
       ? t('credential_editor.model_count', { count: modelCount })
       : t('api_credentials.default_models');
   const invalidModels =
+    missingName ||
     (kind === 'codex' &&
       workModesSupported &&
       models.some(
@@ -445,10 +443,9 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
     <Modal
       className={layout.dialog}
       open
-      title={
-        <span ref={titleRef}>{t(targetId ? 'api_credentials.edit' : 'api_credentials.add')}</span>
-      }
-      onClose={requestClose}
+      title={t(targetId ? 'api_credentials.edit' : 'api_credentials.add')}
+      onBeforeClose={beforeClose}
+      onClose={onClose}
       width={900}
       closeDisabled={busy || confirming}
       footer={
@@ -666,7 +663,7 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
                       { value: 'selected', label: t('api_credentials.selected_models') },
                       { value: 'default', label: t('api_credentials.default_models') },
                     ]}
-                    onChange={(value) => setScope(value, models)}
+                    onChange={(value) => setScope(value)}
                     disabled={busy}
                   />
                 </div>
@@ -684,7 +681,7 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setScope(null, null)}
+                      onClick={() => setScope(null)}
                       disabled={busy}
                     >
                       {t('api_credentials.inherit_models')}
@@ -712,8 +709,8 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
                       disabled={busy || models.some((m) => m.name === 'gemini-nano-banana-3')}
                       onClick={() =>
                         setScope('selected', [
-                          ...models.filter((m) => String(m.name ?? '').trim()),
-                          { name: 'gemini-nano-banana-3' },
+                          ...modelEntries,
+                          { name: 'gemini-nano-banana-3', alias: '' },
                         ])
                       }
                     >
@@ -723,17 +720,13 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
                   </div>
                 )}
                 <ModelInputList
-                  renderModelSetting={
-                    tiers
-                      ? (model, index) => <TierModelSelect {...tiers} model={model} index={index} />
-                      : undefined
-                  }
+                  modelSetting={modelTierSetting(tiers)}
                   showThinking={kind === 'codex' && workModesSupported}
                   showCompatibility={kind === 'codex' && workModesSupported}
                   compactionSupported={compactionSupported}
                   showCodexOptions={kind === 'codex' && workModesSupported}
                   entries={modelEntries}
-                  onChange={setEditedModels}
+                  onChange={(entries) => setEditedModels((draft) => ({ ...draft, entries }))}
                   disabled={busy}
                   addLabel={t('api_credentials.add_model')}
                 />

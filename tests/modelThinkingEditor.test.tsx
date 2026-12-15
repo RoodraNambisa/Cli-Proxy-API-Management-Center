@@ -23,7 +23,7 @@ const renderEditor = (initial?: ModelThinking, disabled = false) => {
 test('reasoning editor uses multiselect levels, constrained budgets and inherited defaults', () => {
   const changes = renderEditor();
   expect(screen.getByText('model_thinking.inherit')).toBeTruthy();
-  fireEvent.click(screen.getByText('model_thinking.title 1'));
+  fireEvent.click(screen.getByText('model_thinking.title'));
   fireEvent.click(screen.getByRole('checkbox', { name: 'model_thinking.levels 1: high' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'model_thinking.levels 1: none' }));
   expect(changes.mock.lastCall?.[0]).toEqual({ levels: ['none', 'high'] });

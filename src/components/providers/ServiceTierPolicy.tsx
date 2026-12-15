@@ -83,7 +83,7 @@ export function TierModelSelect({
   return (
     <div className={styles.row}>
       <span title={name}>
-        {t('tier_policy.model')} · {name}
+        {t('tier_policy.model')}{index === undefined && ' · ' + name}
       </span>
       <TierSelect
         id={row?.id}

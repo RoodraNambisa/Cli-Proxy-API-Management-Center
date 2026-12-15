@@ -16,7 +16,11 @@ import type { ModelEntry, ProviderFormState } from '@/components/providers/types
 import { buildHeaderObject, headersToEntries, normalizeHeaderEntries } from '@/utils/headers';
 import { areKeyValueEntriesEqual, areModelEntriesEqual, areStringArraysEqual } from '@/utils/compare';
 import { excludedModelsToText, parseExcludedModels } from '@/components/providers/utils';
-import { modelsToEntries } from '@/components/ui/modelInputListUtils';
+import {
+  missingModelName,
+  modelEntryForSave,
+  modelsToEntries,
+} from '@/components/ui/modelInputListUtils';
 import type { ClaudeEditBaseline } from '@/stores/useClaudeEditDraftStore';
 
 type LocationState = { fromAiProviders?: boolean } | null;
@@ -379,21 +383,19 @@ export function AiProvidersClaudeEditLayout() {
 
       let addedCount = 0;
       setForm((prev) => {
-        const mergedMap = new Map<string, ModelEntry>();
-        prev.modelEntries.forEach((entry) => {
-          const name = entry.name.trim();
-          if (!name) return;
-          mergedMap.set(name, { ...entry, name, alias: entry.alias?.trim() || '' });
-        });
+        const mergedEntries = prev.modelEntries.filter(
+          (entry) => entry.name.trim() || entry.alias.trim()
+        );
+        const existing = new Set(mergedEntries.map((entry) => entry.name.trim()));
 
         selectedModels.forEach((model) => {
           const name = model.name.trim();
-          if (!name || mergedMap.has(name)) return;
-          mergedMap.set(name, { name, alias: model.alias ?? '' });
+          if (!name || existing.has(name)) return;
+          existing.add(name);
+          mergedEntries.push({ name, alias: model.alias ?? '' });
           addedCount += 1;
         });
 
-        const mergedEntries = Array.from(mergedMap.values());
         return {
           ...prev,
           modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
@@ -408,6 +410,10 @@ export function AiProvidersClaudeEditLayout() {
   );
 
   const handleSave = useCallback(async () => {
+    if (form.modelEntries.some(missingModelName)) {
+      showNotification(t('notification.openai_model_name_required'), 'error');
+      return;
+    }
     if (form.modelEntries.some((entry) => !isValidModelThinking(entry.thinking))) {
       showNotification(t('model_thinking.invalid'), 'error');
       return;
@@ -451,7 +457,7 @@ export function AiProvidersClaudeEditLayout() {
             const name = entry.name.trim();
             if (!name) return null;
             const alias = entry.alias.trim();
-            return { ...entry, name, alias: alias || name };
+            return { ...modelEntryForSave(entry), name, alias: alias || name };
           })
           .filter(Boolean) as ProviderKeyConfig['models'],
         excludedModels: parseExcludedModels(form.excludedText),

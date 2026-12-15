@@ -3,10 +3,28 @@ import { act, renderHook } from '@testing-library/react';
 import { parse } from 'yaml';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { buildAuthFileFieldsPatch } from '@/features/authFiles/hooks/useAuthFilesPrefixProxyEditor';
-import { inheritedTier, setModelTier, validTierModel, readTierFields } from './serviceTierPolicy';
+import {
+  tierDraftKey,
+  inheritedTier,
+  setModelTier,
+  validTierModel,
+  readTierFields,
+} from './serviceTierPolicy';
 import { normalizeExecution, executionColumns, formatExecutionValue } from './usage/execution';
 
 describe('service tier overrides', () => {
+  it('treats reset and reordered overrides as clean without changing the patch', () => {
+    const draft = setModelTier(setModelTier({}, 'model', 'force-fast'), 'model', 'inherit');
+    expect(tierDraftKey(draft)).toBe(tierDraftKey(undefined));
+    expect(draft).toEqual({ 'service-tier-models': null });
+    const a = setModelTier(setModelTier({}, 'a', 'force-fast'), 'b', 'force-standard');
+    const b = setModelTier(setModelTier({}, 'b', 'force-standard'), 'a', 'force-fast');
+    expect(tierDraftKey(a)).toBe(tierDraftKey(b));
+    expect(tierDraftKey({ ...a, 'service-tier-policy': 'force-standard' })).not.toBe(
+      tierDraftKey(b)
+    );
+    expect(tierDraftKey(setModelTier(a, 'b', 'inherit'))).not.toBe(tierDraftKey(a));
+  });
   it('uses the effective priority, then parent model and child defaults', () => {
     const routing = {
       'service-tier-policy': 'default-fast',

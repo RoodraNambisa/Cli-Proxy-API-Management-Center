@@ -1017,6 +1017,13 @@
       "continue-and-cooldown": "Continue and cool down"
     }
   },
+  "model_row": {
+    "name": "Upstream model",
+    "alias": "Alias (optional)",
+    "settings": "Settings",
+    "configured": "Custom",
+    "compaction_cost": "Conversation compaction makes an extra model call and may consume quota."
+  },
   "model_compatibility": {
     "compaction_hint": "On this model, a final compaction_trigger with full conversation history also makes one billable summary request. Resend the full history after a server restart. The separate /responses/compact endpoint keeps its current behavior.",
     "label": "Reasoning history compatibility",

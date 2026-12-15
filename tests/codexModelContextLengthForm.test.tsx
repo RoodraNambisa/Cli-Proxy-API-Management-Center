@@ -5,6 +5,7 @@ import { AiProvidersCodexEditPage } from '@/pages/AiProvidersCodexEditPage';
 import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore } from '@/stores';
+import { openModelSettings } from './openModelSettings';
 
 const mocks = vi.hoisted(() => ({ t: (key: string) => key, guard: vi.fn(() => ({ allowNextNavigation: vi.fn() })) }));
 vi.mock('react-i18next', async (original) => ({ ...(await original<typeof import('react-i18next')>()), useTranslation: () => ({ t: mocks.t }) }));
@@ -26,6 +27,8 @@ test('Codex capacity edits validate, save, reload and clear without changing ali
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'codex-api-key': saved }).codexApiKeys);
   const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
   const first = mount();
+  await screen.findByDisplayValue('gpt-5.5');
+  await openModelSettings();
   const field = await screen.findByRole('spinbutton', { name: 'common.model_context_length_label 1' });
   await waitFor(() => expect((field as HTMLInputElement).value).toBe('131072'));
   expect(dirty()).toBe(false);
@@ -47,6 +50,8 @@ test('Codex capacity edits validate, save, reload and clear without changing ali
   expect(saved[1]).toEqual(untouched);
   first.unmount();
   const second = mount();
+  await screen.findByDisplayValue('gpt-5.5');
+  await openModelSettings();
   await waitFor(() => expect((screen.getByRole('spinbutton', { name: 'common.model_context_length_label 1' }) as HTMLInputElement).value).toBe('1048576'));
   const reloaded = screen.getByRole('spinbutton', { name: 'common.model_context_length_label 1' });
   expect(dirty()).toBe(false);
@@ -57,6 +62,7 @@ test('Codex capacity edits validate, save, reload and clear without changing ali
   expect(saved[0].models).toEqual([{ name: 'gpt-5.5', alias: 'local-model', 'display-name': 'Label', 'force-mapping': true, future: { keep: true } }]);
   second.unmount(); mount();
   await screen.findByDisplayValue('gpt-5.5');
+  await openModelSettings();
   const empty = screen.getByRole('spinbutton', { name: 'common.model_context_length_label 1' });
   expect((empty as HTMLInputElement).value).toBe('');
   expect(dirty()).toBe(false);
