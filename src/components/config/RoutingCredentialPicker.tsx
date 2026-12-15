@@ -3,6 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { StateValuePicker } from './StateValuePicker';
 import { apiClient } from '@/services/api/client';
 import { useAuthStore } from '@/stores';
+import {
+  credentialHints,
+  readableName,
+  shortCredentialId,
+} from '@/features/authFiles/components/credentialLabels';
+import { useCredentialNames } from '@/features/credentialNames';
 import { validRoutingCredential } from '@/utils/routingCredentials';
 
 type CredentialOption = {
@@ -71,16 +77,41 @@ export function RoutingCredentialPicker({
     }
   };
   const entries = result?.scope === scope ? result.credentials : [];
-  const choices = entries
-    .filter(
-      (item) =>
-        priority.trim() === '' || item.priority === Number(priority) || value.includes(item.id)
-    )
-    .map((item) => ({
-      value: item.id,
-      label: item.name,
-      detail: `${item.provider} · ${t('routing_credentials.priority')} ${item.priority} · ID ${item.id}${item.disabled ? ' · ' + t('codex_state.disabled') : ''}`,
-    }));
+  const selected = new Set(value);
+  const missing = useCredentialNames(
+    entries.length ? [] : value.filter((id) => /^[a-f0-9]{16}$/i.test(id))
+  );
+  const visible = entries.filter(
+    (item) => priority.trim() === '' || item.priority === Number(priority) || selected.has(item.id)
+  );
+  const rows = visible.map((item) => ({
+    id: item.id,
+    label: readableName(item.name, item.id) || item.provider || shortCredentialId(item.id),
+  }));
+  const hints = credentialHints(rows);
+  const choices = visible.map((item, i) => ({
+    value: item.id,
+    label: [rows[i].label, hints[i]].filter(Boolean).join(' · '),
+    hideValue: true,
+    detail: [
+      item.provider,
+      t('routing_credentials.priority') + ' ' + item.priority,
+      item.disabled ? t('codex_state.disabled') : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  }));
+  const available = new Set(choices.map((item) => item.value));
+  for (const id of selected) {
+    if (!available.has(id) && /^[a-f0-9]{16}$/i.test(id)) {
+      choices.push({
+        value: id,
+        label: missing.get(id) || shortCredentialId(id),
+        detail: '',
+        hideValue: true,
+      });
+    }
+  }
   return (
     <>
       <StateValuePicker

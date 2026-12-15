@@ -6570,6 +6570,11 @@
     "allowed-returned-models_hint": "填寫完整模型 ID，精確匹配。認可模型不會跳過 State 長度檢查；空列表表示只認可實際請求的上游模型。",
     "models_empty": "没有額外認可的模型",
     "lengths": "State 長度列表",
+  "credential_picker": {
+    "search": "搜尋帳號、檔名、渠道或 ID",
+    "clear": "清除{{label}}",
+    "exact": "使用指定 ID {{id}}"
+  },
     "lengths_hint": "不內置任何長度限制。顯式空列表關閉長度檢查；填寫時範圍為 1–8192。",
     "lengths_empty": "不限制長度",
     "length-mode": "State 長度檢查",

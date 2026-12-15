@@ -6522,6 +6522,11 @@
     "allowed-returned-models_hint": "Exact returned model IDs. Accepting a model never bypasses the State length check. An empty list accepts only the requested upstream model.",
     "models_empty": "No additional accepted models",
     "lengths": "State lengths",
+  "credential_picker": {
+    "search": "Search by account, file, channel or ID",
+    "clear": "Clear {{label}}",
+    "exact": "Use exact ID {{id}}"
+  },
     "lengths_hint": "No built-in length restrictions. An explicit empty list disables length checking. Values must be 1–8192.",
     "lengths_empty": "No length restriction",
     "length-mode": "State length check",

@@ -6522,6 +6522,11 @@
     "allowed-returned-models_hint": "填写完整模型 ID，精确匹配。认可模型不会跳过 State 长度检查；空列表表示只认可实际请求的上游模型。",
     "models_empty": "没有额外认可的模型",
     "lengths": "State 长度列表",
+  "credential_picker": {
+    "search": "搜索账号、文件名、渠道或 ID",
+    "clear": "清除{{label}}",
+    "exact": "使用指定 ID {{id}}"
+  },
     "lengths_hint": "不内置任何长度限制。显式空列表关闭长度检查；填写时范围为 1–8192。",
     "lengths_empty": "不限制长度",
     "length-mode": "State 长度检查",

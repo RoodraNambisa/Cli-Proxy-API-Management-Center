@@ -170,10 +170,10 @@ test('selects all providers at the current priority and saves the stable ID, wit
   fireEvent.click(
     screen.getByRole('button', { name: 'codex_state.picker_choose: routing_credentials.label' })
   );
-  await screen.findByRole('checkbox', { name: 'grok.json (short-xai)' });
-  expect(screen.getByRole('checkbox', { name: 'codex.json (short-codex)' })).toBeTruthy();
-  expect(screen.queryByRole('checkbox', { name: 'outside.json (outside)' })).toBeNull();
-  fireEvent.click(screen.getByRole('checkbox', { name: 'grok.json (short-xai)' }));
+  await screen.findByRole('checkbox', { name: 'grok.json' });
+  expect(screen.getByRole('checkbox', { name: 'codex.json' })).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: 'outside.json' })).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'grok.json' }));
   fireEvent.click(screen.getByRole('button', { name: 'common.confirm' }));
   expect(screen.getByTestId('value').textContent).toBe('["short-xai"]');
   const input = screen.getByRole('textbox', { name: 'routing_credentials.label' });
