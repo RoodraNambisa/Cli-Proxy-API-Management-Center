@@ -1,4 +1,18 @@
 {
+  "throughput": {
+    "reasoning_subset": "输出中用于思考",
+    "partial": "部分历史",
+    "partial_hint": "时间边界落在已归档的统计段内，仅计算可确定归属的记录。",
+    "tps": "TPS",
+    "average": "平均 TPS",
+    "global": "全局平均 TPS",
+    "highest": "平均 TPS 最高",
+    "unit": "Token/秒",
+    "samples": "有效请求 {{count}} 次",
+    "hint": "成功请求的输出 Token 总数 ÷ 对应执行秒数。包含首字等待，思考 Token 已计入输出，不重复相加。",
+    "current_range": "当前时段",
+    "all_time": "全部时间"
+  },
   "console_find": {
     "navigation": "主导航",
     "sources": "接入管理",
