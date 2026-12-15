@@ -26,7 +26,7 @@ Press `Cmd K` or `Ctrl K` from the console. Use the arrow keys, Enter and Escape
 | Check remaining quota | Open **Credentials**. Each row and card has a status switch. Expand a credential for quota observations and reset times. |
 | Set the number of credentials to try per round | Search for `max-retry-credentials`. A blank priority override inherits the global value. Zero allows all available credentials in that priority. |
 | Review usage | Choose a window for live traffic independently of the history range. Inspect request details, models, credentials, failures and costs. |
-| Manage providers and maintenance | Use the provider and OAuth pages for connections. System information includes version checks, storage and maintenance tasks. The logs page appears when file or live logging is enabled. |
+| Manage providers and maintenance | Use the provider and OAuth pages for connections. System information includes version checks, storage and maintenance tasks. Use temporary in-memory capture in Logs to inspect request contents. |
 
 The form and YAML editor share a draft. Review the masked diff before saving. For a client key, use **Save limits** for concurrency, RPM and queue changes. Pending limits survive filters, pagination and section changes. Access changes save immediately. Save any manual source edits before updating key settings separately. On a version conflict, choose **Compare YAML** to review the server and draft in a read-only diff. Keep a copy of any edits before reloading. For servers without strong ETags, a final read narrows the race between review and submission. Atomic protection requires conditional writes on the server.
 
@@ -37,6 +37,16 @@ In **Usage**, refreshing request details keeps the filters and returns to the fi
 Usage by credential follows the selected date range. Expand a row to fetch all-time model totals and their reported input, output, cached and other token counts.
 
 Historical collection and persistence are independent. Live counters and queues reset on process restart. Supported instances store model prices through `/usage/prices`.
+
+### Finding credentials and reviewing estimates
+
+Search session bindings by name, email, channel or model. Check the account and scope before unbinding. Diagnostics and request capture use the same credential references. Older servers may require an exact ID.
+
+In **Usage → Request details**, choose persistent protocol, outgoing mode, reported mode, deadline and renewal columns as needed. A successful send or echoed field alone cannot establish an active deadline.
+
+Under **Usage → Model prices**, turn long-context billing and accelerated billing on or off independently. Long-context rates are on by default. Fast and Ultrafast share one switch, off by default, and use the actual outbound tier. Each option checks credential or API channel overrides, current priority and then global settings. Saving recalculates retained history. Custom prices are flat across tiers.
+
+New server defaults disable request file logging and automatic Usage persistence. Explicitly enable Usage persistence to restore history across restarts.
 
 ## Develop and verify
 
