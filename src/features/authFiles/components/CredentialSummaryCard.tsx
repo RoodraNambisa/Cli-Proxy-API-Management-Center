@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { ReactNode, Ref } from 'react';
 import { IconChevronDown } from '@/components/ui/icons';
 import { codexPlanLabel, type CredentialRow } from '../credentialPresentation';
-import type { TrafficSnapshot } from '@/features/traffic/types';
+import type { CredentialQuotaSource, TrafficSnapshot } from '@/features/traffic/types';
 import { formatCompactNumber } from '@/utils/usage';
 import { resolveCodexPlanType } from '@/utils/quota';
 import {
@@ -23,6 +23,7 @@ type Props = {
   showCost: boolean;
   live: boolean;
   point?: TrafficSnapshot;
+  quota: CredentialQuotaSource;
   selection: ReactNode;
   toggle: ReactNode;
   actions: ReactNode;
@@ -42,6 +43,7 @@ export function CredentialSummaryCard({
   showCost,
   live,
   point,
+  quota,
   selection,
   toggle,
   actions,
@@ -134,7 +136,7 @@ export function CredentialSummaryCard({
       {showCost && <CredentialUsageCost cost={summary?.cost} />}
       <div className={styles.quotaLine}>
         <span>{t('credential_desk.remaining')}</span>
-        <CredentialQuota file={file} asOf={asOf} inline={compact} />
+        <CredentialQuota file={file} source={quota} asOf={asOf} inline={compact} />
       </div>
       {!compact && (
         <div className={styles.proxy}>

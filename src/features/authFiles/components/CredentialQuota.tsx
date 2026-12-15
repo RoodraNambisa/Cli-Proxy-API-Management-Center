@@ -2,20 +2,23 @@ import { memo } from 'react';
 import { IconTimer } from '@/components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import type { AuthFileItem } from '@/types';
+import type { CredentialQuotaSource } from '@/features/traffic/types';
 import { useCredentialQuota } from '../hooks/useCredentialQuota';
 import styles from './CredentialSummary.module.scss';
 
 export const CredentialQuota = memo(function CredentialQuota({
   file,
+  source,
   asOf,
   inline = false,
 }: {
   file: AuthFileItem;
+  source: CredentialQuotaSource;
   asOf: number;
   inline?: boolean;
 }) {
   const { t } = useTranslation();
-  const items = useCredentialQuota(file, asOf);
+  const items = useCredentialQuota(file, asOf, source);
   return (
     <span className={styles.quota} data-inline={inline}>
       {!items.length ? (

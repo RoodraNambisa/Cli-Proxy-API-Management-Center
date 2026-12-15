@@ -10,6 +10,8 @@ import { useCredentialDesk } from '@/features/authFiles/hooks/useCredentialDesk'
 import { useCredentialResults } from '@/features/authFiles/hooks/useCredentialResults';
 import { FillOrderModal } from '@/features/authFiles/components/FillOrderModal';
 import { readCredentialUsageCost, supportsCredentialUsageCost } from '@/features/traffic/visibility';
+import { isQuotaVersion } from '@/features/traffic/quotaSnapshots';
+import type { CredentialQuotaSource } from '@/features/traffic/types';
 import { useTrafficBatch } from '@/features/traffic/useTraffic';
 import { hasCredentialConcurrencySummary } from '@/features/traffic/credentialSummary';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -547,17 +549,26 @@ export function AuthFilesPage() {
     isCurrentLayer ? (showCost ? CREDENTIAL_COST_REFRESH_MS : 240_000) : null
   );
 
-  const currentPageAuthIndexes = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          pageItems
-            .map((file) => normalizeAuthIndex(file['auth_index'] ?? file.authIndex))
-            .filter((value): value is string => Boolean(value))
-        )
-      ),
-    [pageItems]
-  );
+  const { currentPageAuthIndexes, quotaVersions } = useMemo(() => {
+    const indexes = new Set<string>();
+    const versions: Record<string, string> = Object.create(null);
+    for (const file of pageItems) {
+      const index = normalizeAuthIndex(file.auth_index ?? file.authIndex);
+      if (!index) continue;
+      // A duplicate index stays ambiguous even if one row disappears on the server.
+      if (indexes.has(index)) {
+        delete versions[index];
+        continue;
+      }
+      indexes.add(index);
+      const version = file.quota_observation_version;
+      if (isQuotaVersion(version)) versions[index] = version;
+    }
+    return {
+      currentPageAuthIndexes: Array.from(indexes),
+      quotaVersions: Object.keys(versions).length ? versions : undefined,
+    };
+  }, [pageItems]);
   const pageIndexesKey = useMemo(
     () => JSON.stringify([...currentPageAuthIndexes].sort()),
     [currentPageAuthIndexes]
@@ -577,6 +588,7 @@ export function AuthFilesPage() {
   const traffic = useTrafficBatch('auth-files', currentPageAuthIndexes, isCurrentLayer, {
     ids: concurrencyFallbackIds,
     revision: pageItems,
+    quotaVersions,
   });
 
   useEffect(() => {
@@ -965,7 +977,7 @@ export function AuthFilesPage() {
         credentialIdentity(file) === credentialIdentity(reauthorization.file)
     );
 
-  const renderCard = (file: AuthFileItem) =>
+  const renderCard = (file: AuthFileItem, quota: CredentialQuotaSource) =>
     file.entry_kind === 'api' && !file.config_ref ? (
       <div className={styles.fileCard}>{t('common.quota_update_required')}</div>
     ) : file.config_ref ? (
@@ -976,6 +988,7 @@ export function AuthFilesPage() {
         compact={false}
         readOnly={!apiCredentialsSupported || !isBatchSelectableAuthFile(file)}
         disabled={apiActionsDisabled(file)}
+        quotaSource={quota}
         traffic={traffic.items[normalizeAuthIndex(file.auth_index ?? file.authIndex) ?? '']}
         trafficStale={traffic.stale}
         trafficVisible={traffic.visible}
@@ -992,6 +1005,7 @@ export function AuthFilesPage() {
     ) : (
       <AuthFileCard
         onReorder={fillOrderSupported ? setReorderFile : undefined}
+        quotaSource={quota}
         traffic={traffic.items[normalizeAuthIndex(file.auth_index ?? file.authIndex) ?? '']}
         trafficStale={traffic.stale}
         trafficUnsupported={traffic.unsupported}

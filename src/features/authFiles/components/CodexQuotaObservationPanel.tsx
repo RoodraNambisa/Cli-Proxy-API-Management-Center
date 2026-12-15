@@ -1,12 +1,19 @@
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AuthFileItem } from '@/types/authFile';
+import type { CredentialQuotaSource } from '@/features/traffic/types';
 import { codexObservedQuotaWindows, normalizeCodexQuotaObservation } from '@/utils/codexQuotaObservation';
 import { formatShanghaiDateTime } from '@/utils/quota';
 import { QuotaProgressBar } from './QuotaProgressBar';
 import styles from '@/pages/AuthFilesPage.module.scss';
 import panelStyles from './CodexQuotaObservationPanel.module.scss';
 
-export function CodexQuotaObservationPanel({ file, compact }: { file: AuthFileItem; compact: boolean }) {
+export const CodexQuotaObservationPanel = memo(function CodexQuotaObservationPanel({
+  file,
+  compact,
+}: {
+  file: CredentialQuotaSource;
+  compact: boolean;
+}) {
   const { t } = useTranslation();
   if (file.quota_observation_enabled === false) return null;
   const observation = normalizeCodexQuotaObservation(file.quota_observation);
@@ -92,4 +99,4 @@ export function CodexQuotaObservationPanel({ file, compact }: { file: AuthFileIt
       ) : <div className={styles.quotaMessage}>{t('codex_quota_observation.empty')}</div>}
     </section>
   );
-}
+});

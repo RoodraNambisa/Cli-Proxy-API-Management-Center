@@ -146,6 +146,48 @@ test('uses the main pool clock and a separate source for each window, including 
   expect(store().codexQuota[item.name].observedAtMs).toBe(start + minute);
 });
 
+test('compares active refresh and live quota by the observation time of each pool', () => {
+  store().reconcileFiles([file]);
+  store().setCodexQuota({ [file.name]: activeQuota(start + minute, windowData(10)) });
+  const live = (observedAt: number): CodexQuotaObservation => ({
+    source: 'http',
+    observed_at: iso(start + 4 * minute),
+    signals: {},
+    pools: [{ id: 'codex', observed_at: iso(observedAt), source: 'websocket', signals }],
+  });
+  const { result, rerender } = renderHook(
+    (input: CodexQuotaObservation | null) =>
+      useCredentialQuota(file, start + 4 * minute, { quota_observation: input ?? undefined }),
+    { initialProps: live(start) as CodexQuotaObservation | null }
+  );
+  expect(result.current[0].value).toBe('90%');
+  rerender(live(start + 3 * minute));
+  expect(result.current[0].value).toBe('47%');
+  expect(result.current[0].title).toContain('WebSocket');
+  rerender(null);
+  expect(result.current[0].value).toBe('90%');
+  expect(store().codexQuota[file.name].observedAtMs).toBe(start + minute);
+});
+
+test('a newer event advances freshness without replacing the main pool clock', () => {
+  store().reconcileFiles([file]);
+  store().setCodexQuota({
+    [file.name]: activeQuota(start + 1000, { ...windowData(60), resetAtMs: start + 10000 }),
+  });
+  const { result } = renderHook(() =>
+    useCredentialQuota(file, start, {
+      quota_observation: {
+        source: 'http',
+        observed_at: iso(start + 20000),
+        signals: {},
+        pools: [{ id: 'codex', observed_at: at, source: 'websocket', signals }],
+      },
+    })
+  );
+  expect(result.current[0].value).toBe('47%');
+  expect(result.current[0].stale).toBeFalsy();
+});
+
 test('prefers an unexpired reading and never converts stale data to a full window', () => {
   store().reconcileFiles([base]);
   store().setCodexQuota({

@@ -2,7 +2,7 @@ import { TierSummary } from '@/components/providers/ServiceTierPolicy';
 import { CodexImageGenerationSummary } from '@/components/providers/CodexImageGeneration';
 import { CodexIdentityPreview } from '@/features/codexIdentity/CodexIdentityPreview';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
-import type { TrafficSnapshot } from '@/features/traffic/types';
+import type { CredentialQuotaSource, TrafficSnapshot } from '@/features/traffic/types';
 import { AuthFileStateStatus } from './AuthFileStateStatus';
 import { CodexRenewal, type CodexRenewalActions } from './CodexRenewal';
 import { codexRenewalIssue } from '../codexRenewal';
@@ -74,6 +74,7 @@ const PREMIUM_CODEX_PLAN_TYPES = new Set(['plus', 'team', 'pro', 'prolite']);
 export type AuthFileCardProps = {
   onReorder?: (file: AuthFileItem) => void;
   traffic?: TrafficSnapshot;
+  quotaSource?: CredentialQuotaSource;
   trafficStale?: boolean;
   trafficUnsupported?: boolean;
   trafficVisible?: boolean;
@@ -1144,7 +1145,9 @@ export function AuthFileCard(props: AuthFileCardProps) {
             compact={compact}
           />
 
-          {providerKey === 'codex' && <CodexQuotaObservationPanel file={file} compact={compact} />}
+          {providerKey === 'codex' && (
+            <CodexQuotaObservationPanel file={props.quotaSource ?? file} compact={compact} />
+          )}
 
           {showQuotaLayout && quotaType && (
             <AuthFileQuotaSection
