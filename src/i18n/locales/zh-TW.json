@@ -371,6 +371,8 @@
     "proxy_check_invalid_sample": "抽樣數量應為 1 至 100",
     "proxy_check_create_failed": "無法建立代理檢查工作",
     "usage_prune_in_progress": "正在清理使用記錄",
+    "usage_history_not_loaded": "磁碟上有尚未還原的歷史。請開啟使用統計和歷史寫入，等還原完成後再清理。",
+    "usage_history_changed": "歷史檔案已變更，請重新整理儲存狀態後再清理。",
     "usage_restore_in_progress": "正在還原使用記錄，完成後再清理",
     "usage_prune_failed": "使用記錄清理失敗",
     "usage_prune_canceled": "已取消清理使用記錄",
