@@ -1,4 +1,18 @@
 {
+  "throughput": {
+    "reasoning_subset": "Reasoning (included in output)",
+    "partial": "Partial history",
+    "partial_hint": "The time range cuts through an archived interval. Only records known to be in range are included.",
+    "tps": "TPS",
+    "average": "Avg TPS",
+    "global": "Overall avg TPS",
+    "highest": "Highest avg TPS",
+    "unit": "tokens/s",
+    "samples": "Valid requests: {{count}}",
+    "hint": "Output tokens from successful requests divided by their combined execution time in seconds, including the wait for the first token. Reasoning tokens count once.",
+    "current_range": "Selected period",
+    "all_time": "All time"
+  },
   "console_find": {
     "navigation": "Main navigation",
     "sources": "Access",

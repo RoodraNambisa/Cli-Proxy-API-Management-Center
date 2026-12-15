@@ -5,12 +5,13 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { CredentialUsageTable } from './CredentialUsageTable';
-import type { UsageAuthSummary } from '@/types';
+import type { UsageAuthSummary, UsageRangeQuery } from '@/types';
 import styles from '@/pages/UsagePage.module.scss';
 import type { UsageAuthPagination, UsageAuthQueryState } from './hooks/useUsageData';
 
 export interface CredentialStatsCardProps {
   authUsage: UsageAuthSummary[];
+  range?: UsageRangeQuery;
   loading: boolean;
   error?: string;
   query: UsageAuthQueryState;
@@ -26,6 +27,7 @@ export interface CredentialStatsCardProps {
 
 export function CredentialStatsCard({
   authUsage,
+  range,
   loading,
   error = '',
   query,
@@ -45,15 +47,18 @@ export function CredentialStatsCard({
     return () => window.clearTimeout(timer);
   }, [onSearchChange, query.search, searchInput]);
 
+  const supportsTps =
+    pagination.tpsSupported || query.sortBy === 'tps' || rows.some((row) => row.performance?.tps);
   const sortOptions = useMemo(
     () => [
       { value: 'total_requests:desc', label: t('usage_stats.credential_sort_requests_desc') },
       { value: 'total_tokens:desc', label: t('usage_stats.credential_sort_tokens_desc') },
+      ...(supportsTps ? [{ value: 'tps:desc', label: t('throughput.highest') }] : []),
       { value: 'last_used_at:desc', label: t('usage_stats.credential_sort_recent') },
       { value: 'name:asc', label: t('usage_stats.credential_sort_name') },
       { value: 'auth_index:asc', label: t('usage_stats.credential_sort_index') },
     ],
-    [t]
+    [supportsTps, t]
   );
   const pageSizeOptions = useMemo(
     () =>
@@ -111,7 +116,7 @@ export function CredentialStatsCard({
       {error && !rows.length ? null : loading && rows.length === 0 ? (
         <div className={styles.hint}>{t('common.loading')}</div>
       ) : rows.length > 0 ? (
-        <CredentialUsageTable rows={rows} loading={loading} />
+        <CredentialUsageTable rows={rows} loading={loading} range={range} />
       ) : (
         <div className={styles.hint}>{t('usage_stats.no_data')}</div>
       )}

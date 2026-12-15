@@ -14,6 +14,7 @@ import type {
   UsagePricesResponse,
 } from '@/types/usage';
 import { billingSetting, normalizeBilling } from './usage/billing';
+import type { UsagePerformance } from '@/types/usage';
 import type { LatencyAccumulator, LatencyStats } from './usage/latency';
 import { normalizeUsageResponseMetrics, type UsageResponseMetrics } from './usage/responseMetrics';
 import { normalizeUsageFailureDetails, type UsageFailureDetails } from './usage/failureDetails';
@@ -96,6 +97,7 @@ export interface UsageDetailWithEndpoint extends UsageDetail {
 }
 
 export interface ApiStats {
+  performance?: UsagePerformance;
   endpoint: string;
   totalRequests: number;
   successCount: number;
@@ -111,11 +113,13 @@ export interface ApiStats {
       failureCount: number;
       hasOutcomeCounts: boolean;
       tokens: number;
+      performance?: UsagePerformance;
     }
   >;
 }
 
 export interface ModelStatsSummary {
+  performance?: UsagePerformance;
   model: string;
   requests: number;
   successCount: number;
@@ -1148,6 +1152,9 @@ export function saveModelPrices(prices: Record<string, ModelPrice>): void {
   }
 }
 
+const readPerformance = (summary: unknown): UsagePerformance | undefined =>
+  isRecord(summary) && isRecord(summary.performance) ? summary.performance : undefined;
+
 /**
  * 获取 API 统计数据
  */
@@ -1158,16 +1165,7 @@ export function getApiStats(usageData: unknown, modelPrices: CostPrices): ApiSta
 
   Object.entries(apis).forEach(([endpoint, apiData]) => {
     if (!isRecord(apiData)) return;
-    const models: Record<
-      string,
-      {
-        requests: number;
-        successCount: number;
-        failureCount: number;
-        hasOutcomeCounts: boolean;
-        tokens: number;
-      }
-    > = {};
+    const models: ApiStats['models'] = {};
     let derivedSuccessCount = 0;
     let derivedFailureCount = 0;
     let totalCost = 0;
@@ -1209,6 +1207,7 @@ export function getApiStats(usageData: unknown, modelPrices: CostPrices): ApiSta
       }
 
       models[modelName] = {
+        performance: readPerformance(modelData),
         requests: Number(modelData.total_requests) || 0,
         successCount,
         failureCount,
@@ -1232,6 +1231,7 @@ export function getApiStats(usageData: unknown, modelPrices: CostPrices): ApiSta
 
     result.push({
       endpoint: maskUsageSensitiveValue(endpoint) || endpoint,
+      performance: readPerformance(apiData),
       totalRequests: Number(apiData.total_requests) || 0,
       successCount,
       failureCount,
@@ -1252,6 +1252,7 @@ export function getModelStats(usageData: unknown, modelPrices: CostPrices): Mode
   const apis = getApisRecord(usageData);
   if (!apis) return [];
 
+  const summaries = isRecord(usageData) && isRecord(usageData.models) ? usageData.models : {};
   const modelMap = new Map<
     string,
     {
@@ -1331,6 +1332,8 @@ export function getModelStats(usageData: unknown, modelPrices: CostPrices): Mode
 
   return Array.from(modelMap.entries())
     .map(([model, stats]) => {
+      // Summary responses have no detail arrays. Legacy inline snapshots still do.
+      const performance = readPerformance(summaries[model]);
       const latencyStats = finalizeLatencyStats(stats.latency);
       return {
         model,
@@ -1340,9 +1343,10 @@ export function getModelStats(usageData: unknown, modelPrices: CostPrices): Mode
         hasOutcomeCounts: stats.hasOutcomeCounts,
         tokens: stats.tokens,
         cost: stats.cost,
-        averageLatencyMs: latencyStats.averageMs,
-        totalLatencyMs: latencyStats.totalMs,
-        latencySampleCount: latencyStats.sampleCount,
+        performance,
+        averageLatencyMs: performance?.average_latency_ms ?? latencyStats.averageMs,
+        totalLatencyMs: performance?.total_latency_ms ?? latencyStats.totalMs,
+        latencySampleCount: performance?.latency_samples ?? latencyStats.sampleCount,
       };
     })
     .sort((a, b) => b.requests - a.requests);

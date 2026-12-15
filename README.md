@@ -34,7 +34,9 @@ The credentials page uses the latest available observations and manual quota che
 
 In **Usage**, refreshing request details keeps the filters and returns to the first page with a new time window. With an updated server, subsequent pages exclude requests that finished after page one. Refresh to include them.
 
-Usage by credential follows the selected date range. Expand a row to fetch all-time model totals and their reported input, output, cached and other token counts.
+Usage by credential follows the selected date range. Expand a credential to compare its models for that period or switch to all time. Older servers return only all-time totals.
+
+The history header, credentials, models and API breakdowns show average output tokens per second (TPS). Turn on the TPS column for individual requests. Log details show it when a matching usage record is available. TPS divides the sum of eligible output tokens by the sum of their execution times in seconds, including the wait for the first token. Reasoning tokens count once as part of output. Missing measurements do not lower the average.
 
 Historical collection and persistence are independent. Live counters and queues reset on process restart. Supported instances store model prices through `/usage/prices`.
 

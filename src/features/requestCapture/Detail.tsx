@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { IconCopy, IconDownload, IconRefreshCw, IconX } from '@/components/ui/icons';
+import { RequestTps } from '@/features/logViewer/LogTps';
 import { copyToClipboard } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
 import { statusOf, type CaptureApi } from './api';
@@ -154,6 +155,7 @@ export function Detail({ api, session, summary, keyLabels, invalidate, close }: 
           {summary.model} · {summary.protocol}
           {summary.turn !== undefined && ' #' + summary.turn} · {summary.duration_ms} ms ·{' '}
           {bytes(summary.bytes)}
+          <RequestTps request={{ ...summary, auth_index: authIndex }} />
         </small>
       </div>
       {!!keyRefs?.length && (

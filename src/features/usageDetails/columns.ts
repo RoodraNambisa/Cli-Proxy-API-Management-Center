@@ -64,6 +64,7 @@ export const groups = [
     'metrics',
     [
       'latency',
+      'tps',
       'ttft_ms',
       'first_packet_ms',
       'input_tokens',
@@ -120,6 +121,7 @@ export const allColumns: readonly Column[] = [
   'stream',
   'generate',
   'latency',
+  'tps',
   'ttft_ms',
   'first_packet_ms',
   'input_tokens',
@@ -142,6 +144,7 @@ export const commonColumns: readonly Column[] = [
   ...tierFields,
   'result',
   'latency',
+  'tps',
   'total_tokens',
 ];
 export const compactColumns: readonly Column[] = [
@@ -188,8 +191,10 @@ const existing: Partial<Record<Column, string>> = {
   error_code: 'error_details.code',
   upstream_request_id: 'error_details.upstream_id',
 };
-export const columnLabel = (key: Column) =>
-  existing[key] ? 'usage_stats.' + existing[key] : 'detail_desk.' + key;
+export function columnLabel(key: Column) {
+  if (key === 'tps') return 'throughput.tps';
+  return existing[key] ? 'usage_stats.' + existing[key] : 'detail_desk.' + key;
+}
 
 // Older servers only report a subset. Preserve their familiar metrics until
 // the administrator chooses a specific set. A user's selection always wins.

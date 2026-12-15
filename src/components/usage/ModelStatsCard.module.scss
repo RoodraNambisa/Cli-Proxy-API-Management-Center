@@ -1,0 +1,10 @@
+table.compact {
+  th,
+  td {
+    padding-inline: 8px;
+  }
+
+  th:first-child {
+    min-width: 8rem;
+  }
+}

@@ -9,6 +9,7 @@ import { useConfigStore } from '@/stores/useConfigStore';
 import { copyToClipboard } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
 import { tierFields, normalizeEvidence } from '@/utils/usage/execution';
+import { formatTps } from '@/utils/usage/throughput';
 import { RequestEventsDetailsCard } from './RequestHistory';
 import {
   allColumns,
@@ -64,6 +65,15 @@ const base = {
   },
   tokens: { input_tokens: 10, cached_tokens: 7, output_tokens: 4, reasoning_tokens: 1 },
 };
+const measured = {
+  ...base,
+  latency_ms: 16_000,
+  ttft_ms: 650,
+  tps: 12.3125,
+  tokens: { ...base.tokens, output_tokens: 197, reasoning_tokens: 91 },
+};
+const excluded = { ...measured, tps: null };
+const slow = { ...base, latency_ms: 1_000_000, tps: 0.004 };
 const workColumns = [
   'persistent_protocol',
   'client_work_mode',
@@ -121,6 +131,9 @@ test('keeps a single ordered set of column IDs, four independent tier columns an
   expect(new Set(allColumns).size).toBe(allColumns.length);
   expect(allColumns.length).toBeLessThanOrEqual(64);
   expect(visibleColumns(workColumns, commonColumns)).toEqual(workColumns);
+  for (const fields of [allColumns, initialColumns(false, []), initialColumns(true, [])]) {
+    expect(fields[fields.indexOf('latency') + 1]).toBe('tps');
+  }
   for (const defaults of [initialColumns(false, []), initialColumns(true, []), compactColumns]) {
     for (const key of workColumns) expect(defaults).not.toContain(key);
   }
@@ -131,8 +144,7 @@ test('keeps a single ordered set of column IDs, four independent tier columns an
   ).toEqual(['model', 'response_service_tier']);
   expect(visibleColumns(['future_id'], commonColumns)).toEqual(commonColumns);
   for (const lang of ['en', 'zh-CN', 'zh-TW', 'ru']) {
-    for (const field of allColumns) {
-      const k = columnLabel(field);
+    for (const k of [...allColumns.map(columnLabel), 'throughput.unit', 'throughput.hint']) {
       expect(i18n.getResource(lang, 'translation', k), k + ' ' + lang).toBeTruthy();
     }
     const desk = i18n.getResource('zh-CN', 'translation', 'detail_desk');
@@ -260,6 +272,42 @@ test('does not mistake request history replay for a switch and never guesses fro
   expect(body().getByText('沿用前次会话更新')).toBeTruthy();
 });
 
+test('shows request TPS with its unit and full-duration hint, omitting unavailable details', async () => {
+  const unavailable = [
+    excluded,
+    { ...measured, tps: 0 },
+    { ...base, failed: true, latency_ms: 1500, ttft_ms: 650 },
+    { ...base, latency_ms: 0 },
+  ];
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(paged([measured, ...unavailable, slow]));
+  render(<RequestEventsDetailsCard {...props} />);
+  const table = await screen.findByRole('table');
+  const label = i18n.t('throughput.tps');
+  const hint = i18n.t('throughput.hint');
+  const unit = i18n.t('throughput.unit');
+  const formatted = formatTps(measured.tps, i18n.language);
+  expect(formatted).not.toBe('—');
+  const header = body().getByRole('columnheader', { name: label });
+  expect(header.previousElementSibling?.getAttribute('data-field')).toBe('latency');
+  expect(header.title).toBe(hint);
+  const cells = table.querySelectorAll<HTMLTableCellElement>('td[data-field="tps"]');
+  expect(Array.from(cells, (cell) => cell.textContent)).toEqual([
+    formatted,
+    ...unavailable.map(() => '—'),
+    formatTps(slow.tps, i18n.language),
+  ]);
+  expect(within(cells[0]).getByTitle(unit).textContent).toBe(formatted);
+  const notes = screen.getByText(i18n.t('usage_workspace.field_notes'));
+  fireEvent.click(notes);
+  expect(notes.closest('details')?.open).toBe(true);
+  expect(notes.parentElement?.textContent).toContain(hint);
+  const dialog = await open();
+  expect(dialog.getByText(label)).toBeTruthy();
+  expect(dialog.getByTitle('197 Token ÷ 16 s · ' + hint).textContent).toBe(formatted + ' ' + unit);
+  fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(dialog.queryByText(label)).toBeNull();
+});
+
 test('keeps inline timing and cache share while previewing custom columns', async () => {
   columns(['model', 'latency', 'attempts', 'credential_switches', 'total_tokens']);
   const load = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
@@ -269,6 +317,7 @@ test('keeps inline timing and cache share while previewing custom columns', asyn
         response_model: 'hidden-model',
         latency_ms: 123,
         ttft_ms: 80,
+        tps: 32.52,
         execution: { attempts: 0, credential_switches: 0 },
       },
     ])
@@ -276,6 +325,7 @@ test('keeps inline timing and cache share while previewing custom columns', asyn
   render(<RequestEventsDetailsCard {...props} />);
   await screen.findByRole('table');
   expect(body().queryByText('hidden-model')).toBeNull();
+  expect(body().queryByRole('columnheader', { name: i18n.t('throughput.tps') })).toBeNull();
   const checkSummaries = () => {
     const table = screen.getByRole('table');
     const latency = table.querySelector('td[data-field="latency"]')!;
@@ -292,13 +342,14 @@ test('keeps inline timing and cache share while previewing custom columns', asyn
   expect(chooser.getAllByRole('checkbox')).toHaveLength(allColumns.length);
   fireEvent.click(chooser.getByRole('checkbox', { name: '响应 Service Tier' }));
   expect(body().getByText('priority')).toBeTruthy();
-  for (const field of ['ttft_ms', 'cached_tokens'] as const) {
+  for (const field of ['tps', 'ttft_ms', 'cached_tokens'] as const) {
     fireEvent.click(chooser.getByRole('checkbox', { name: i18n.t(columnLabel(field)) }));
     expect(screen.getByRole('table').querySelector('td[data-field="' + field + '"]')).toBeTruthy();
     checkSummaries();
   }
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(body().queryByText('priority')).toBeNull();
+  expect(body().queryByRole('columnheader', { name: i18n.t('throughput.tps') })).toBeNull();
   checkSummaries();
   expect(load).toHaveBeenCalledOnce();
 });
@@ -330,6 +381,31 @@ test('keeps compound cells alongside separately saved metrics and skips unavaila
   const only = await screen.findByRole('table');
   expect(only.querySelector('td[data-field="latency"],td[data-field="total_tokens"]')).toBeNull();
   expect(body().queryByText(/首字 |缓存 70%/)).toBeNull();
+});
+
+test('exports unrounded numeric TPS even when hidden and leaves missing values empty', async () => {
+  columns(['model']);
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(paged([measured, excluded, slow]));
+  render(<RequestEventsDetailsCard {...props} />);
+  const table = await screen.findByRole('table');
+  expect(table.querySelector('[data-field="tps"]')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '导出 CSV' }));
+  const [header, first, missing, tiny] = (await fileContents())
+    .split('\n')
+    .map((line) => line.split(','));
+  const index = header.indexOf('tps');
+  expect(index).toBe(header.indexOf('latency_ms') + 1);
+  expect(header[index + 1]).toBe('ttft_ms');
+  expect(first).toHaveLength(header.length);
+  expect(missing).toHaveLength(header.length);
+  expect(first[index]).toBe('"' + measured.tps + '"');
+  expect(missing[index]).toBe('""');
+  expect(tiny[index]).toBe('"0.004"');
+  fireEvent.click(screen.getByRole('button', { name: '导出 JSON' }));
+  const json = JSON.parse(await fileContents());
+  expect(json[0]).toMatchObject({ latency_ms: 16_000, tps: measured.tps, ttft_ms: 650 });
+  expect(json[1]).not.toHaveProperty('tps');
+  expect(json[2].tps).toBe(slow.tps);
 });
 
 test('renders a retry path and round trips only bounded protocol fields on each export', async () => {
@@ -372,6 +448,7 @@ test('renders a retry path and round trips only bounded protocol fields on each 
     expect(file).not.toMatch(/private payload|fixture-auth|attempt_auth_labels/);
     if (type === 'json') {
       const [row] = JSON.parse(file);
+      expect(row).not.toHaveProperty('tps');
       expect(row.attempt_details).toHaveLength(2);
       expect(row.credential_selected).toBe(false);
       expect(row.attempt_details[0]).toMatchObject({
@@ -380,6 +457,7 @@ test('renders a retry path and round trips only bounded protocol fields on each 
         error_code: 'server_error',
       });
     } else {
+      expect(file.split('\n')[0].split(',')).not.toContain('tps');
       expect(file).toContain("'=formula");
       expect(file).toContain('upstream-id');
       for (const key of [

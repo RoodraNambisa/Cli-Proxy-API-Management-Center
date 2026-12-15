@@ -321,6 +321,49 @@ describe('usage workspace', () => {
     expect(healthGrid.getAttribute('aria-valuetext')).toContain('50.0%');
   });
 
+  it('shows the window average without fetching request pages and bounds the all-time model drilldown', async () => {
+    localStorage.setItem(rangeKey, 'all');
+    const { summary, auths, models, details } = mockUsage();
+    summary.mockResolvedValue({
+      usage: { total_requests: 5, performance: { tps: 99.55, tps_samples: 2 } },
+    });
+    render(<UsagePage />);
+    expect(await screen.findByText('99.55')).toBeTruthy();
+    expect(screen.getByText('99.55').title).toContain(i18n.t('throughput.samples', { count: 2 }));
+    fireEvent.click(tab('凭证'));
+    await screen.findByText('Demo 1');
+    fireEvent.click(button(cn.usage_stats.credential_models_show));
+    await screen.findByText('alpha');
+    const { from, to } = auths.mock.lastCall?.[0] ?? {};
+    expect(from).toBe(new Date(0).toISOString());
+    expect(to).toBeTruthy();
+    expect(models.mock.lastCall?.[2]).toEqual({ from, to });
+    expect(screen.queryByText(cn.throughput.current_range)).toBeNull();
+    expect(details).not.toHaveBeenCalled();
+  });
+
+  it('sorts a full legacy response even when only the next page has measured speed', async () => {
+    const { auths } = mockUsage();
+    auths.mockResolvedValue({
+      auths: [
+        ...Array.from({ length: 50 }, (_, i) => ({
+          auth_index: 'row-' + i,
+          name: 'Unmeasured ' + i,
+          total_requests: 10,
+        })),
+        { auth_index: 'extra', name: 'Measured', total_requests: 1, performance: { tps: 55.52 } },
+      ],
+    });
+    render(<UsagePage />);
+    fireEvent.click(tab('凭证'));
+    await screen.findByText('Unmeasured 0');
+    expect(screen.queryByText('Measured')).toBeNull();
+    fireEvent.click(button(cn.usage_stats.credential_sort_label));
+    fireEvent.click(screen.getByRole('option', { name: cn.throughput.highest }));
+    await screen.findByText('Measured');
+    expect(screen.getAllByRole('row')[1].textContent).toContain('55.52');
+  });
+
   it('searches hidden file names and old IDs on legacy pages and keeps index sorting exact', async () => {
     const { auths } = mockUsage();
     const first = '000123456789abcd';

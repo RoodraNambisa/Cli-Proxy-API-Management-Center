@@ -1,4 +1,18 @@
 {
+  "throughput": {
+    "reasoning_subset": "輸出中用於思考",
+    "partial": "部分歷史",
+    "partial_hint": "時間邊界落在已封存的統計區間內，僅計算可確定歸屬的紀錄。",
+    "tps": "TPS",
+    "average": "平均 TPS",
+    "global": "全域平均 TPS",
+    "highest": "平均 TPS 最高",
+    "unit": "Token/秒",
+    "samples": "有效請求 {{count}} 次",
+    "hint": "成功請求的輸出 Token 總數 ÷ 對應執行秒數。包含首字等待，思考 Token 已計入輸出，不重複相加。",
+    "current_range": "目前時段",
+    "all_time": "全部時間"
+  },
   "console_find": {
     "navigation": "主導覽",
     "sources": "連線管理",

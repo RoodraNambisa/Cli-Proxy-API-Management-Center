@@ -15,6 +15,7 @@ import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer'
 import { Button } from '@/components/ui/Button';
 import { IconChevronDown, IconDownload, IconRefreshCw, IconUpload } from '@/components/ui/icons';
 import { TrafficCards } from '@/features/traffic/TrafficCards';
+import { AverageTps } from '@/components/usage/AverageTps';
 import { RecentRates } from '@/components/usage/RecentRates';
 import { UsageTrends } from '@/components/usage/UsageTrends';
 import { costBreakdown } from '@/utils/usage/costs';
@@ -378,7 +379,32 @@ function UsageWorkspace() {
       <section className={styles.history} aria-labelledby={`${id}-history`}>
         <header className={styles.historyHeader}>
           <div>
-            <h2 id={`${id}-history`}>{t('usage_workspace.history')}</h2>
+            <div className={styles.historyTitle}>
+              <h2 id={`${id}-history`}>{t('usage_workspace.history')}</h2>
+              {usage?.performance?.tps != null && (
+                <span>
+                  {t('throughput.global')}{' '}
+                  <strong>
+                    <AverageTps performance={usage.performance} />
+                  </strong>
+                  {range.to !== querySnapshot.range.to && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      {t('usage_workspace.as_of', {
+                        time: new Date(querySnapshot.asOf).toLocaleString(
+                          i18n.language,
+                          dateFormat
+                        ),
+                      })}
+                    </>
+                  )}
+                </span>
+              )}
+              {usage?.truncated && (
+                <span title={t('throughput.partial_hint')}>{t('throughput.partial')}</span>
+              )}
+            </div>
             <div className={styles.snapshot}>
               {showStart && (
                 <>
@@ -544,6 +570,7 @@ function UsageWorkspace() {
                   ) : (
                     <CredentialStatsCard
                       key={querySnapshot.asOf}
+                      range={querySnapshot.range}
                       authUsage={authUsage}
                       loading={authUsageLoading}
                       error={

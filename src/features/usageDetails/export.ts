@@ -12,6 +12,7 @@ const encodeCsv = (value: string | number): string => {
 // Export only the current page and keep machine-readable fields independent of column visibility.
 export function exportEventCsv(rows: RequestEventRow[]) {
   const hasLatencyData = rows.some((row) => row.latencyMs !== null);
+  const hasTpsData = rows.some((row) => row.record.tps !== undefined);
   const hasStreamData = rows.some((row) => row.stream !== undefined);
   const hasGenerateData = rows.some((row) => row.generate !== undefined);
   const hasTTFTData = rows.some((row) => row.ttftMs !== null);
@@ -75,6 +76,7 @@ export function exportEventCsv(rows: RequestEventRow[]) {
     ...(hasStreamData ? ['stream'] : []),
     ...(hasGenerateData ? ['generate'] : []),
     ...(hasLatencyData ? ['latency_ms'] : []),
+    ...(hasTpsData ? ['tps'] : []),
     ...(hasTTFTData ? ['ttft_ms'] : []),
     ...(hasFirstPacketData ? ['first_packet_ms'] : []),
     ...columns.tiers,
@@ -108,6 +110,7 @@ export function exportEventCsv(rows: RequestEventRow[]) {
       ...(hasStreamData ? [row.stream === undefined ? '' : String(row.stream)] : []),
       ...(hasGenerateData ? [row.generate === undefined ? '' : String(row.generate)] : []),
       ...(hasLatencyData ? [row.latencyMs ?? ''] : []),
+      ...(hasTpsData ? [row.record.tps ?? ''] : []),
       ...(hasTTFTData ? [row.ttftMs ?? ''] : []),
       ...(hasFirstPacketData ? [row.firstPacketMs ?? ''] : []),
       ...columns.tiers.map((field) => row.execution[field] ?? ''),
@@ -154,6 +157,7 @@ export function exportEventJson(rows: RequestEventRow[]) {
     ...(row.stream !== undefined ? { stream: row.stream } : {}),
     ...(row.generate !== undefined ? { generate: row.generate } : {}),
     ...(row.latencyMs !== null ? { latency_ms: row.latencyMs } : {}),
+    ...(row.record.tps !== undefined ? { tps: row.record.tps } : {}),
     ...(row.ttftMs !== null ? { ttft_ms: row.ttftMs } : {}),
     ...(row.firstPacketMs !== null ? { first_packet_ms: row.firstPacketMs } : {}),
     ...row.execution,

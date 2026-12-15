@@ -74,6 +74,24 @@ afterEach(() => {
   localStorage.clear();
 });
 
+it('adds and removes TPS independently of the saved timing columns', async () => {
+  const saved = ['model', 'latency', 'ttft_ms', 'future_field'];
+  const withTps = ['model', 'latency', 'tps', 'ttft_ms', 'future_field'];
+  configure(saved);
+  render(<Page />);
+  expect(shown()).toBe('model,latency,ttft_ms');
+  click('detail_desk.columns');
+  toggle('tps');
+  await done();
+  expect(shown()).toBe('model,latency,tps,ttft_ms');
+  read.mockResolvedValue(snapshot(withTps));
+  click('detail_desk.columns');
+  toggle('tps');
+  await done();
+  expect(shown()).toBe('model,latency,ttft_ms');
+  expect(write.mock.calls.map(([, value]) => value)).toEqual([withTps, saved]);
+});
+
 it.each([true, false])(
   'saves all work mode columns with the existing preferences (shared=%s)',
   async (shared) => {

@@ -24,6 +24,17 @@ export interface ModelUsage {
 }
 
 // 使用统计数据
+/** The TPS numerator and denominator always refer to the same set of requests. */
+export interface UsagePerformance {
+  tps?: number;
+  tps_samples?: number;
+  tps_output_tokens?: number;
+  tps_duration_ms?: number;
+  latency_samples?: number;
+  average_latency_ms?: number;
+  total_latency_ms?: number;
+}
+
 export interface UsageStats {
   overview: {
     totalRequests: number;
@@ -182,6 +193,7 @@ export interface UsageAuthsQuery extends UsageRangeQuery {
     | 'status'
     | 'total_requests'
     | 'total_tokens'
+    | 'tps'
     | 'last_used_at'
     | string;
   sort_order?: 'asc' | 'desc' | string;
@@ -195,6 +207,8 @@ export interface UsageAuthCost {
 }
 
 export interface UsageAuthSummary {
+  truncated?: boolean;
+  performance?: UsagePerformance;
   cost?: UsageAuthCost;
   auth_index?: string | number | null;
   authIndex?: string | number | null;
@@ -219,6 +233,7 @@ export interface UsageAuthSummary {
 }
 
 export interface UsageAuthsResponse {
+  tps_supported?: boolean;
   auths?: UsageAuthSummary[];
   total?: number;
   pagination?: {
@@ -250,6 +265,8 @@ export interface UsageFacetsResponse {
 }
 
 export interface UsageAuthModelsResponse {
+  truncated?: boolean;
+  range_supported?: boolean;
   models?: UsageAuthSummary[];
   [key: string]: unknown;
 }
@@ -324,6 +341,9 @@ export interface UsageRateItem {
 }
 
 export interface UsageRatesResponse {
+  truncated?: boolean;
+  sparkline_truncated?: boolean;
+  performance?: UsagePerformance;
   as_of?: string;
   window_minutes?: number;
   sparkline_minutes?: number;

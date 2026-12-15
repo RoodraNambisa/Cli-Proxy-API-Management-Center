@@ -4,6 +4,7 @@ import { Modal } from '@/components/ui/Modal';
 import { IconChevronDown, IconChevronUp, IconX, IconCheck } from '@/components/ui/icons';
 import { formatDurationMs } from '@/utils/usage';
 import { mediaRows, formatExecutionValue, tierFields } from '@/utils/usage/execution';
+import { formatTps, tpsCalculation } from '@/utils/usage/throughput';
 import type { RequestEventRow } from './rows';
 import { Correlation } from './Correlation';
 import { AttemptHistory } from './AttemptHistory';
@@ -242,7 +243,12 @@ const TokenUsage = memo(function TokenUsage({ row: r }: { row: RequestEventRow }
             t(columnLabel('cached_tokens')),
             !eligible && r.cachedTokens > 0 && shown(r.cachedTokens),
           ],
-          [t(columnLabel('reasoning_tokens')), r.reasoningTokens > 0 && shown(r.reasoningTokens)],
+          [
+            r.outputTokens >= r.reasoningTokens
+              ? t('throughput.reasoning_subset')
+              : t(columnLabel('reasoning_tokens')),
+            r.reasoningTokens > 0 && shown(r.reasoningTokens),
+          ],
           [
             t(columnLabel('cache_creation_tokens')),
             r.cacheCreationTokens > 0 && shown(r.cacheCreationTokens),
@@ -280,7 +286,7 @@ const TokenUsage = memo(function TokenUsage({ row: r }: { row: RequestEventRow }
   );
 });
 function Body({ row: r, onSession, session, onDiagnostics }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const x = r.execution,
     e = r.evidence,
     d = r.diagnostics;
@@ -378,6 +384,21 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
             [t(columnLabel('retries')), counts?.retries],
             [t(columnLabel('credential_switches')), counts?.switches],
             [t(columnLabel('latency')), r.latencyMs !== null && formatDurationMs(r.latencyMs)],
+            [
+              t(columnLabel('tps')),
+              r.record.tps !== undefined && (
+                <span
+                  title={[
+                    tpsCalculation(r.outputTokens, r.latencyMs, i18n.language, r.record.tps),
+                    t('throughput.hint'),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                >
+                  {formatTps(r.record.tps, i18n.language)} {t('throughput.unit')}
+                </span>
+              ),
+            ],
             [t(columnLabel('ttft_ms')), r.ttftMs !== null && formatDurationMs(r.ttftMs)],
             [
               t(columnLabel('first_packet_ms')),

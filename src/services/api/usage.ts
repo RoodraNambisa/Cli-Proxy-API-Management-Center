@@ -350,10 +350,14 @@ export const usageApi = {
   /**
    * 获取单个凭证的模型维度汇总
    */
-  getUsageAuthModels: (authIndex: string | number, signal?: AbortSignal) =>
+  getUsageAuthModels: (authIndex: string | number, signal?: AbortSignal, range?: UsageRangeQuery) =>
     apiClient.get<UsageAuthModelsResponse>(
       `/usage/auths/${encodeURIComponent(String(authIndex))}/models`,
-      { timeout: USAGE_TIMEOUT_MS, signal }
+      {
+        timeout: USAGE_TIMEOUT_MS,
+        signal,
+        ...(range && { params: normalizeRangeQuery(range) }),
+      }
     ),
 
   /**

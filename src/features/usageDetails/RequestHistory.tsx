@@ -252,6 +252,9 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
                     <div>
                       <p>{t('usage_stats.request_path_hint')}</p>
                       <p>{t('usage_stats.response_timing_hint')}</p>
+                      <p>
+                        {t('throughput.tps')} ({t('throughput.unit')}) · {t('throughput.hint')}
+                      </p>
                       <p>{t('detail_desk.evidence_hint')}</p>
                       <p>{t('detail_desk.export_page')}</p>
                     </div>

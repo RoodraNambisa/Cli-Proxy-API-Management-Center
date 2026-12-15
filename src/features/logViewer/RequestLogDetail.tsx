@@ -14,6 +14,7 @@ import { formatUnixTimestamp } from '@/utils/format';
 import { logBytes, logErrorStatus, logFailure, useLogResource } from './logData';
 import { logCredentialIndex } from './logCredentials';
 import { useLogMessages, type LogMessage } from './logMessages';
+import { RequestTps } from './LogTps';
 import styles from './RequestLogs.module.scss';
 
 interface DialogActions {
@@ -318,6 +319,7 @@ export function RequestLogDetailDialog({
           ]
             .filter(Boolean)
             .join(' · ')}
+          {data && <RequestTps request={data.item} />}
         </div>
         {index && (
           <div>

@@ -7,6 +7,7 @@ import { useTraceResolver } from '@/pages/hooks/useTraceResolver';
 import type { ParsedLogLine } from '@/pages/hooks/logTypes';
 import { logCredentialIndex, useLogCredentials } from './logCredentials';
 import { useLogMessages } from './logMessages';
+import { LogTps } from './LogTps';
 import styles from '@/pages/LogsPage.module.scss';
 
 interface Props {
@@ -124,6 +125,7 @@ export function LogTraceDialog({ line, resolvedName, onClose, onFiles }: Props) 
                       })}
                     </span>
                   )}
+                  <LogTps tps={candidate.tps} className={styles.traceDelta} />
                 </div>
                 <div className={styles.traceCandidateGrid}>
                   {info('endpoint', candidate.endpoint)}
