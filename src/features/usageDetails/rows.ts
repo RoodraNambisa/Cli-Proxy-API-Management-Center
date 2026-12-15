@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { CredentialInfo } from '@/types/sourceInfo';
 import { buildSourceInfoMap, resolveSourceDisplay } from '@/utils/sourceResolver';
 import { parseTimestampMs } from '@/utils/timestamp';
-import { extractLatencyMs, normalizeAuthIndex, type UsageDetail } from '@/utils/usage';
+import { extractLatencyMs, type UsageDetail } from '@/utils/usage';
 import {
   normalizeExecution,
   normalizeModalities,
@@ -24,6 +24,15 @@ import type {
 } from '@/types';
 import type { UsageResourceStatus } from '@/components/usage/hooks/useUsageData';
 import { persistentState } from './persistent';
+import {
+  channelNames,
+  credentialIndex,
+  credentialName,
+  distinctNames,
+  readableName,
+  sourceText,
+  unnamedCredential,
+} from './credentialLabels';
 
 const EMPTY_DETAILS: UsageDetail[] = [];
 
@@ -41,7 +50,6 @@ export type RequestEventRow = {
   requestPath: string;
   sourceKey: string;
   sourceRaw: string;
-  sourceFilterKey: string;
   sourceFilterValue: string;
   source: string;
   sourceType: string;
@@ -105,33 +113,24 @@ export function useEventRows(
   }: RequestEventsDetailsCardProps,
   items: UsageDetail[] | undefined,
   showDetails: boolean,
-  attemptLabels?: Record<string, string>
+  attemptLabels?: Record<string, string>,
+  selectedAuth?: { value: string; label: string }
 ) {
-  const { i18n } = useTranslation();
-  const authFileMap = useMemo(() => {
-    const map = new Map<string, CredentialInfo>();
-    if (!showDetails) return map;
-    authSummaries.forEach((auth) => {
-      const key = normalizeAuthIndex(auth.auth_index ?? auth.authIndex);
-      if (!key) return;
-      map.set(key, {
-        name: auth.label?.trim() || auth.name || auth.email || auth.account || key,
-        type: String(auth.type || auth.provider || ''),
-      });
-    });
-    return map;
-  }, [authSummaries, showDetails]);
-
-  const sourceInfoMap = useMemo(() => {
+  const { t, i18n } = useTranslation();
+  const fallback = t('usage_stats.credential_name');
+  const sourceFallback = t('usage_stats.request_events_source');
+  const providers = useMemo(() => {
     if (!showDetails) return null;
-    return buildSourceInfoMap({
+    const config = {
       geminiApiKeys: geminiKeys,
       interactionsApiKeys: interactionsKeys,
       claudeApiKeys: claudeConfigs,
       codexApiKeys: codexConfigs,
       vertexApiKeys: vertexConfigs,
       openaiCompatibility: openaiProviders,
-    });
+    };
+    const sources = buildSourceInfoMap(config);
+    return { sources, channels: channelNames(config, sources) };
   }, [
     claudeConfigs,
     codexConfigs,
@@ -143,6 +142,40 @@ export function useEventRows(
   ]);
 
   const details = items ?? EMPTY_DETAILS;
+
+  const sourceInfoMap = providers?.sources;
+  const authFileMap = useMemo(() => {
+    const map = new Map<string, CredentialInfo>();
+    if (!providers) return map;
+    const { sources, channels } = providers;
+    const register = (id: string, auth?: UsageAuthSummary) => {
+      const provider = sources.byAuthIndex.get(id);
+      const name =
+        channels.get(id) ||
+        (auth && credentialName(auth)) ||
+        readableName(attemptLabels?.[id], id) ||
+        (selectedAuth?.value === id && readableName(selectedAuth.label, id)) ||
+        readableName(provider?.displayName, id);
+      if (name) {
+        map.set(id, {
+          name,
+          type: readableName(auth?.type || auth?.provider || provider?.type),
+        });
+      }
+    };
+    authSummaries.forEach((auth) => {
+      const id = credentialIndex(auth.auth_index ?? auth.authIndex);
+      if (id) register(id, auth);
+    });
+    details.forEach((detail) => {
+      const id = credentialIndex(detail.auth_index);
+      if (id && !map.has(id)) register(id);
+      detail.attempt_details?.forEach((step) => {
+        if (step.auth_index && !map.has(step.auth_index)) register(step.auth_index);
+      });
+    });
+    return map;
+  }, [attemptLabels, authSummaries, details, providers, selectedAuth]);
 
   const rows = useMemo<RequestEventRow[]>(() => {
     if (!sourceInfoMap) return [];
@@ -169,16 +202,18 @@ export function useEventRows(
           : null;
       const sourceRaw = String(detail.source ?? '').trim();
       const sourceFilterValue = String(detail.__sourceFilterValue ?? '').trim();
-      const sourceFilterKey = sourceRaw || `source-${index}`;
-      const authIndexRaw = detail.auth_index as unknown;
-      const authIndex =
-        authIndexRaw === null || authIndexRaw === undefined || authIndexRaw === ''
-          ? '-'
-          : String(authIndexRaw);
-      const sourceInfo = resolveSourceDisplay(sourceRaw, authIndexRaw, sourceInfoMap, authFileMap);
-      const source = sourceInfo.displayName;
-      const sourceKey = sourceInfo.identityKey ?? `source:${sourceRaw || source}`;
-      const sourceType = sourceInfo.type;
+      const id = credentialIndex(detail.auth_index);
+      const authIndex = id ?? '-';
+      const sourceInfo = resolveSourceDisplay(sourceRaw, id, sourceInfoMap, authFileMap);
+      const credential = id && authFileMap.get(id);
+      const text = sourceText(sourceRaw, sourceInfoMap);
+      const source =
+        (credential && credential.name) ||
+        readableName(sourceInfoMap.bySource.get(sourceRaw)?.displayName, id) ||
+        text ||
+        (id ? unnamedCredential(id, fallback) : sourceRaw ? sourceFallback : '-');
+      const sourceKey = id ?? 'source:' + sourceRaw;
+      const sourceType = (credential && credential.type) || readableName(sourceInfo.type);
       const model = String(detail.__modelName ?? '').trim() || '-';
       const inputTokens = Math.max(toNumber(detail.tokens?.input_tokens), 0);
       const outputTokens = Math.max(toNumber(detail.tokens?.output_tokens), 0);
@@ -207,8 +242,7 @@ export function useEventRows(
         requestMethod: detail.request_method ?? '',
         requestPath: detail.request_path ?? '',
         sourceKey,
-        sourceRaw: sourceRaw || '-',
-        sourceFilterKey,
+        sourceRaw: sourceRaw.startsWith('t:') && !text ? '-' : sourceRaw || '-',
         sourceFilterValue,
         source,
         sourceType,
@@ -231,36 +265,35 @@ export function useEventRows(
         persistent: persistentState(detail),
         previousEffort: detail.previous_effort,
         attempts: detail.attempt_details,
-        attemptNames: detail.attempt_details?.map((step) => {
-          const id = step.auth_index;
-          if (!id) return '';
-          const label = attemptLabels?.[id];
-          if (typeof label === 'string' && label.length <= 256 && label.trim()) return label.trim();
-          return authFileMap.get(id)?.name || sourceInfoMap.byAuthIndex.get(id)?.displayName || '';
-        }),
         transport: detail.upstream_transport,
         media: normalizeModalities(detail.tokens ?? {}),
       };
     });
 
-    const sourceLabelKeyMap = new Map<string, Set<string>>();
+    const names = new Map<string, string>();
+    const anonymous = new Map<string, string>();
     baseRows.forEach((row) => {
-      const keys = sourceLabelKeyMap.get(row.source) ?? new Set<string>();
-      keys.add(row.sourceFilterKey);
-      sourceLabelKeyMap.set(row.source, keys);
-    });
-
-    return baseRows.map((row) => {
-      const labelKeyCount = sourceLabelKeyMap.get(row.source)?.size ?? 0;
-      if (labelKeyCount <= 1) return row;
-      if (row.authIndex !== '-') return { ...row, source: `${row.source} · ${row.authIndex}` };
-      if (row.sourceRaw !== '-' && row.sourceRaw !== row.source) {
-        return { ...row, source: `${row.source} · ${row.sourceRaw}` };
+      if (row.authIndex === '-') {
+        // Never derive a visible suffix from a source which may be an API key.
+        if (!anonymous.has(row.sourceKey)) anonymous.set(row.sourceKey, '#' + (anonymous.size + 1));
+        row.sourceKey = anonymous.get(row.sourceKey)!;
       }
-      if (row.sourceType) return { ...row, source: `${row.source} · ${row.sourceType}` };
-      return { ...row, source: `${row.source} · ${row.sourceKey}` };
+      names.set(row.sourceKey, row.source);
+      row.attempts?.forEach(({ auth_index: id }) => {
+        if (id && !names.has(id)) {
+          names.set(id, authFileMap.get(id)?.name || unnamedCredential(id, fallback));
+        }
+      });
     });
-  }, [attemptLabels, authFileMap, details, i18n.language, sourceInfoMap]);
+    const labels = distinctNames(names);
+    return baseRows.map((row) => ({
+      ...row,
+      source: names.get(row.sourceKey) === row.source ? labels.get(row.sourceKey)! : row.source,
+      attemptNames: row.attempts?.map(({ auth_index: id }) =>
+        id ? labels.get(id) ?? '' : ''
+      ),
+    }));
+  }, [authFileMap, details, fallback, i18n.language, sourceFallback, sourceInfoMap]);
 
-  return { rows, sourceInfoMap, authFileMap };
+  return { rows, sourceInfoMap, authFileMap, channels: providers?.channels };
 }

@@ -2,15 +2,20 @@ import { useMemo, useEffect, useState } from 'react';
 import type { UsageRangeQuery, UsageExecutionFilter } from '@/types';
 import { ALL_FILTER, buildUsageDetailsQuery } from './requestDetailsQuery';
 
+type Choice = { value: string; label: string };
+
 export function useDetailFilters(range: UsageRangeQuery) {
   const [modelFilter, setModelFilter] = useState(ALL_FILTER);
   const [pathSearch, setPathSearch] = useState('');
   const [pathFilter, setPathFilter] = useState('');
-  const [sourceFilter, setSourceFilter] = useState(ALL_FILTER);
+  const [selectedSource, setSelectedSource] = useState<Choice & { raw: string }>();
   const [sourceSearch, setSourceSearch] = useState('');
-  const [authIndexFilter, setAuthIndexFilter] = useState(ALL_FILTER);
+  const [selectedAuth, setSelectedAuth] = useState<Choice>();
+  const [authSearch, setAuthSearch] = useState('');
+  const authIndexFilter = selectedAuth?.value ?? ALL_FILTER;
+  const sourceFilter = selectedSource?.value ?? ALL_FILTER;
   const [resultFilter, setResultFilter] = useState(ALL_FILTER);
-  const [sourceValue, setSourceValue] = useState<string>();
+  const sourceValue = selectedSource?.raw;
   // Each refresh supplies a new range, even when the clock returns the same millisecond.
 
   const [execution, setExecution] = useState<UsageExecutionFilter>('all');
@@ -52,6 +57,7 @@ export function useDetailFilters(range: UsageRangeQuery) {
   const active = !!(
     session ||
     sourceSearch ||
+    authSearch ||
     pathSearch ||
     pathFilter ||
     modelFilter !== ALL_FILTER ||
@@ -64,10 +70,10 @@ export function useDetailFilters(range: UsageRangeQuery) {
     setPathSearch('');
     setPathFilter('');
     setModelFilter(ALL_FILTER);
-    setSourceFilter(ALL_FILTER);
-    setSourceValue(undefined);
+    setSelectedSource(undefined);
     setSourceSearch('');
-    setAuthIndexFilter(ALL_FILTER);
+    setSelectedAuth(undefined);
+    setAuthSearch('');
     setResultFilter(ALL_FILTER);
     setSession(undefined);
     setExecution('all');
@@ -86,15 +92,17 @@ export function useDetailFilters(range: UsageRangeQuery) {
       setPathSearch('');
       setPathFilter('');
     },
-    sourceFilter,
-    setSourceFilter,
+    selectedSource,
+    setSelectedSource,
     sourceSearch,
     setSourceSearch,
     authIndexFilter,
-    setAuthIndexFilter,
+    selectedAuth,
+    setSelectedAuth,
+    authSearch,
+    setAuthSearch,
     resultFilter,
     setResultFilter,
-    setSourceValue,
     execution,
     setExecution,
     session,

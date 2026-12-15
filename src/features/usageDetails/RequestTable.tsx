@@ -206,7 +206,7 @@ function cell(
       return text(
         r.attempts
           .map((step, i) => {
-            const name = r.attemptNames?.[i] || step.auth_index || blank;
+            const name = r.attemptNames?.[i] || t('detail_desk.unknown');
             return (step.number > (r.attempts?.[i - 1]?.number ?? 0) + 1 ? '… → ' : '') + name;
           })
           .join(' → ')

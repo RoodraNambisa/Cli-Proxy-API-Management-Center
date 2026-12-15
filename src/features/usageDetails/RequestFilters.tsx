@@ -4,8 +4,17 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { IconX } from '@/components/ui/icons';
 import { usageApi } from '@/services/api/usage';
-import { resolveSourceDisplay } from '@/utils/sourceResolver';
-import { normalizeUsageSourceId, normalizeAuthIndex } from '@/utils/usage';
+import type { UsageAuthSummary } from '@/types';
+import { normalizeUsageSourceId } from '@/utils/usage';
+import {
+  credentialIndex,
+  credentialName,
+  distinctNames,
+  matchesCredential,
+  readableName,
+  sourceText,
+  unnamedCredential,
+} from './credentialLabels';
 import { ALL_FILTER, FAILED_FILTER, SUCCESS_FILTER } from './requestDetailsQuery';
 import type { RequestEventsDetailsCardProps, useEventRows } from './rows';
 import type { useDetailFilters } from './useDetailFilters';
@@ -26,6 +35,7 @@ export function RequestFilters({
   rows,
   sourceInfoMap,
   authFileMap,
+  channels,
   pathSupported,
   loaded,
   filtersSupported,
@@ -34,7 +44,9 @@ export function RequestFilters({
   const { range, availableModels, availableSources, authSummaries } = data;
   const {
     modelFilter,
-    sourceFilter,
+    selectedSource,
+    selectedAuth,
+    authSearch,
     authIndexFilter,
     sourceSearch,
     resultFilter,
@@ -48,7 +60,11 @@ export function RequestFilters({
     : execution === 'all'
       ? []
       : (['all', execution] as const);
-  const [remoteSources, setRemoteSources] = useState<string[]>([]);
+  const [remoteSources, setRemoteSources] = useState<{
+    range: typeof range;
+    initial: string[];
+    matches: string[];
+  }>();
   const [sourceFacetsLoading, setSourceFacetsLoading] = useState(false);
   const [sourceFacetsUnsupported, setSourceFacetsUnsupported] = useState(false);
   const sourceFacetsControllerRef = useRef<AbortController | null>(null);
@@ -67,9 +83,16 @@ export function RequestFilters({
         )
         .then((response) => {
           if (controller.signal.aborted) return;
-          setRemoteSources(
-            (response.items ?? []).map((item) => String(item.value ?? '').trim()).filter(Boolean)
-          );
+          const values = (response.items ?? [])
+            .map((item) => String(item.value ?? '').trim())
+            .filter(Boolean);
+          // The server searches source values. Keep the initial page to search
+          // locally resolved account and channel names as well.
+          setRemoteSources((previous) => ({
+            range,
+            initial: !sourceSearch.trim() ? values : previous?.range === range ? previous.initial : [],
+            matches: sourceSearch.trim() ? values : [],
+          }));
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
@@ -92,6 +115,28 @@ export function RequestFilters({
     };
   }, [range, sourceFacetsUnsupported, sourceSearch]);
 
+  const authQuery = useMemo(() => {
+    const q = authSearch.trim();
+    return q ? { ...range, q, paged: true, page: 1, page_size: 50 } : null;
+  }, [authSearch, range]);
+  const [matches, setMatches] = useState<{ query: typeof authQuery; rows: UsageAuthSummary[] }>();
+  useEffect(() => {
+    if (!authQuery) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      const result = await usageApi
+        .getUsageAuths(authQuery, { signal: controller.signal })
+        .catch(() => null);
+      if (!controller.signal.aborted) {
+        setMatches({ query: authQuery, rows: result?.auths?.slice(0, authQuery.page_size) ?? [] });
+      }
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [authQuery]);
+
   const modelOptions = useMemo(() => {
     const values = new Set(
       [...availableModels, ...rows.map((row) => row.model)]
@@ -105,64 +150,117 @@ export function RequestFilters({
     ];
   }, [availableModels, modelFilter, rows, t]);
 
-  const { sourceOptions, sourceValues } = useMemo(() => {
-    const sourceValues = new Map<string, string>();
-    if (!sourceInfoMap) return { sourceOptions: [], sourceValues };
-    const optionMap = new Map<string, string>();
-    [...availableSources, ...remoteSources].forEach((source) => {
-      const sourceFilterValue = source.trim();
-      const sourceFilterKey = normalizeUsageSourceId(sourceFilterValue);
-      if (!sourceFilterValue || !sourceFilterKey) return;
-      sourceValues.set(sourceFilterKey, sourceFilterValue);
-      const sourceInfo = resolveSourceDisplay(sourceFilterKey, null, sourceInfoMap, authFileMap);
-      optionMap.set(sourceFilterKey, sourceInfo.displayName);
-    });
-    rows.forEach((row) => {
-      if (row.sourceFilterValue) {
-        sourceValues.set(row.sourceFilterKey, row.sourceFilterValue);
-      }
-      if (row.sourceFilterValue && row.sourceFilterKey && !optionMap.has(row.sourceFilterKey)) {
-        optionMap.set(row.sourceFilterKey, row.source);
-      }
-    });
-    if (sourceFilter !== ALL_FILTER && !optionMap.has(sourceFilter)) {
-      optionMap.set(sourceFilter, sourceFilter);
+  const { sourceOptions, sourceValues, sourceFilter } = useMemo(() => {
+    const search = sourceSearch.trim().toLowerCase();
+    const names = new Map<string, string>();
+    const bySource = new Map<string, string | null>();
+    const matchingRows = new Set<string>();
+    for (const row of rows) {
+      const raw = row.sourceFilterValue;
+      if (!raw) continue;
+      const previous = bySource.get(raw);
+      bySource.set(raw, previous === undefined || previous === row.source ? row.source : null);
+      if (row.authIndex.toLowerCase().includes(search)) matchingRows.add(raw);
     }
-
-    const labelCounts = new Map<string, number>();
-    optionMap.forEach((label) => labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1));
-
+    const remote = remoteSources?.range === range ? remoteSources : undefined;
+    const sources = new Set([
+      ...availableSources.map((source) => source.trim()),
+      ...(remote?.initial ?? []),
+      ...(remote?.matches ?? []),
+      ...bySource.keys(),
+    ]);
+    if (selectedSource) sources.add(selectedSource.raw);
+    const sourceValues = new Map<string, string>();
+    let sourceFilter = ALL_FILTER;
+    for (const raw of sources) {
+      if (!raw || !sourceInfoMap) continue;
+      const key = normalizeUsageSourceId(raw);
+      const selected = selectedSource?.raw === raw;
+      const text = sourceText(key, sourceInfoMap);
+      const label =
+        bySource.get(raw) ||
+        readableName(sourceInfoMap.bySource.get(key)?.displayName) ||
+        (selected && selectedSource.label) ||
+        text ||
+        t('usage_stats.request_events_source');
+      if (
+        !selected &&
+        !matchingRows.has(raw) &&
+        ![label, key, text].some((value) => value.toLowerCase().includes(search))
+      )
+        continue;
+      // Different original values can normalize to the same masked source.
+      // Keep the exact value private and use a page-local token in the select.
+      const value = '#' + (sourceValues.size + 1);
+      sourceValues.set(value, raw);
+      names.set(value, label);
+      if (selected) sourceFilter = value;
+    }
     const sourceOptions = [
       { value: ALL_FILTER, label: t('usage_stats.filter_all') },
-      ...Array.from(optionMap.entries()).map(([value, label]) => ({
-        value,
-        label: (labelCounts.get(label) ?? 0) > 1 ? `${label} · ${value}` : label,
-      })),
+      ...Array.from(distinctNames(names), ([value, label]) => ({ value, label })),
     ];
-    return { sourceOptions, sourceValues };
-  }, [authFileMap, availableSources, remoteSources, rows, sourceFilter, sourceInfoMap, t]);
+    return { sourceOptions, sourceValues, sourceFilter };
+  }, [availableSources, range, remoteSources, rows, selectedSource, sourceInfoMap, sourceSearch, t]);
 
   const authIndexOptions = useMemo(() => {
-    const values = new Set(
-      [
-        ...authSummaries.map((auth) => auth.auth_index ?? auth.authIndex ?? ''),
-        ...rows.map((row) => row.authIndex),
-      ]
-        .map((authIndex) => normalizeAuthIndex(authIndex))
-        .filter((authIndex): authIndex is string => Boolean(authIndex) && authIndex !== '-')
-    );
-    if (authIndexFilter !== ALL_FILTER) values.add(authIndexFilter);
+    const search = authSearch.trim().toLowerCase();
+    const names = new Map<string, string>();
+    const matching = new Set<string>();
+    const fallback = t('usage_stats.credential_name');
+    const summaries =
+      matches?.query === authQuery ? [...authSummaries, ...matches.rows] : authSummaries;
+    for (const auth of summaries) {
+      const id = credentialIndex(auth.auth_index ?? auth.authIndex);
+      if (!id) continue;
+      const name = channels?.get(id) || credentialName(auth) || authFileMap.get(id)?.name;
+      if (name || !names.has(id)) names.set(id, name || '');
+      if (matchesCredential(auth, search)) matching.add(id);
+    }
+    for (const row of rows) {
+      const id = credentialIndex(row.authIndex);
+      if (!id) continue;
+      const name = names.get(id) || authFileMap.get(id)?.name;
+      const hasAccount = row.source.includes('@') || /\.json$/i.test(row.source);
+      const useSource = !!row.sourceType || hasAccount || id.length > 8;
+      names.set(id, name || (useSource ? row.source : unnamedCredential(id, fallback)));
+      if (row.source.toLowerCase().includes(search)) matching.add(id);
+    }
+    if (search) {
+      channels?.forEach((name, id) => {
+        if (name && (name.toLowerCase().includes(search) || id.toLowerCase().includes(search))) {
+          names.set(id, name);
+        }
+      });
+    }
+    if (selectedAuth && !names.get(selectedAuth.value)) {
+      names.set(selectedAuth.value, selectedAuth.label);
+    }
+    names.forEach((name, id) => {
+      if (!name) names.set(id, unnamedCredential(id, fallback));
+    });
     return [
       { value: ALL_FILTER, label: t('usage_stats.filter_all') },
-      ...Array.from(values, (authIndex) => {
-        const name = authFileMap.get(authIndex)?.name;
-        return {
-          value: authIndex,
-          label: name && name !== authIndex ? name + ' · ' + authIndex : authIndex,
-        };
-      }),
+      ...Array.from(distinctNames(names), ([value, label]) => ({ value, label })).filter(
+        ({ value, label }) =>
+          value === authIndexFilter ||
+          matching.has(value) ||
+          value.toLowerCase().includes(search) ||
+          label.toLowerCase().includes(search)
+      ),
     ];
-  }, [authFileMap, authIndexFilter, authSummaries, rows, t]);
+  }, [
+    authFileMap,
+    authIndexFilter,
+    authQuery,
+    authSearch,
+    authSummaries,
+    channels,
+    matches,
+    rows,
+    selectedAuth,
+    t,
+  ]);
 
   const resultOptions = useMemo(
     () => [
@@ -221,14 +319,36 @@ export function RequestFilters({
               options={sourceOptions}
               ariaLabel={t('usage_stats.request_events_filter_source')}
               onChange={(key) => {
-                filters.setSourceFilter(key);
-                filters.setSourceValue(sourceValues.get(key));
+                const raw = sourceValues.get(key);
+                const option = sourceOptions.find(({ value }) => value === key);
+                filters.setSelectedSource(raw && option ? { ...option, raw } : undefined);
               }}
               fullWidth
             />
           </div>
         </div>
-        {select('auth_index', authIndexFilter, authIndexOptions, filters.setAuthIndexFilter)}
+        <div className={styles.field}>
+          <span>{t('usage_stats.request_events_filter_auth_index')}</span>
+          <div className={styles.source} aria-busy={!!authQuery && matches?.query !== authQuery}>
+            <Input
+              value={authSearch}
+              onChange={(ev) => filters.setAuthSearch(ev.target.value)}
+              aria-label={t('usage_stats.request_events_credential_search')}
+              placeholder={t('usage_stats.request_events_credential_search')}
+            />
+            <Select
+              value={authIndexFilter}
+              options={authIndexOptions}
+              ariaLabel={t('usage_stats.request_events_filter_auth_index')}
+              onChange={(id) =>
+                filters.setSelectedAuth(
+                  id === ALL_FILTER ? undefined : authIndexOptions.find((option) => option.value === id)
+                )
+              }
+              fullWidth
+            />
+          </div>
+        </div>
         {select('result', resultFilter, resultOptions, filters.setResultFilter)}
       </div>
       {(executionOptions.length > 0 || session) && (

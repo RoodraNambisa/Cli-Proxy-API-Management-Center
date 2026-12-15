@@ -321,6 +321,35 @@ describe('usage workspace', () => {
     expect(healthGrid.getAttribute('aria-valuetext')).toContain('50.0%');
   });
 
+  it('searches hidden file names and old IDs on legacy pages and keeps index sorting exact', async () => {
+    const { auths } = mockUsage();
+    const first = '000123456789abcd';
+    const last = 'ffff23456789abcd';
+    auths.mockResolvedValue({
+      auths: [
+        { auth_index: last, label: 'Alpha', name: 'other.json' },
+        { auth_index: first, label: 'Zebra', name: 'staff.json' },
+      ],
+    });
+    render(<UsagePage />);
+    fireEvent.click(tab('凭证'));
+    await screen.findByText('Zebra');
+    fireEvent.click(button(cn.usage_stats.credential_sort_label));
+    fireEvent.click(screen.getByRole('option', { name: cn.usage_stats.credential_sort_index }));
+    await waitFor(() =>
+      expect(auths.mock.lastCall?.[0]).toMatchObject({ sort_by: 'auth_index', sort_order: 'asc' })
+    );
+    expect(screen.getAllByRole('row')[1].textContent).toContain('Zebra');
+    const input = screen.getByRole('textbox', { name: cn.usage_stats.credential_search_label });
+    fireEvent.change(input, { target: { value: 'staff.json' } });
+    await waitFor(() => expect(screen.queryByText('Alpha')).toBeNull());
+    expect(screen.getByText('Zebra')).toBeTruthy();
+    fireEvent.change(input, { target: { value: last } });
+    await waitFor(() => expect(screen.queryByText('Zebra')).toBeNull());
+    expect(screen.getByText('Alpha')).toBeTruthy();
+    expect(auths.mock.lastCall?.[0]).toMatchObject({ q: last, page: 1, paged: true });
+  });
+
   it('opens request details on demand, retains pages, and exports service tier provenance', async () => {
     const { providers, details, summary, models, auths } = mockUsage();
     const normalize = vi.spyOn(execution, 'normalizeExecution');

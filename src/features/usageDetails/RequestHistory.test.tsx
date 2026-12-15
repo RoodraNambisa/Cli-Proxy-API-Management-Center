@@ -400,6 +400,77 @@ test('renders a retry path and round trips only bounded protocol fields on each 
   expect(read).toHaveBeenCalledOnce();
 });
 
+test('shows the exact channel and OAuth account in attempts while retaining the optional index', async () => {
+  columns(['model', 'source', 'auth_index', 'attempt_chain']);
+  const unknown = 'eeeeeeeeeeeed00d';
+  const key = 'sk-test-usage-channel';
+  const attempts = [first, unknown, last].map((auth_index, i) => ({
+    number: i + 1,
+    auth_index,
+    outcome: i === 2 ? 'success' : 'failed',
+  }));
+  const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({
+    ...paged([{
+      ...base,
+      source: 'person@example.invalid',
+      execution: { attempts: 3, credential_switches: 2 },
+      attempt_details: attempts,
+    }]),
+    attempt_auth_labels: { [first]: 'Parent', [unknown]: key, [last]: masked },
+  });
+  render(
+    <RequestEventsDetailsCard
+      {...props}
+      openaiProviders={[{
+        name: 'Parent',
+        prefix: 'legacy',
+        baseUrl: 'https://example.invalid',
+        apiKeyEntries: [{ apiKey: key, authIndex: first, channelName: 'Fast lane' }],
+      }]}
+      authSummaries={[{ auth_index: last, label: last, name: 'person.json', email: 'person@example.invalid' }]}
+    />
+  );
+  const table = await screen.findByRole('table');
+  expect(table.querySelector('[data-field="auth_index"] span')?.textContent).toBe(last);
+  expect(table.querySelector('[data-field="source"] span')?.textContent).toBe('person@example.invalid');
+  expect(table.querySelector('[data-field="attempt_chain"] span')?.textContent).toBe(
+    'Fast lane → 凭证 · …d00d → person@example.invalid'
+  );
+  expect(table.innerHTML).not.toContain(key);
+  const trace = (await open()).getByRole('list', { name: i18n.t('detail_desk.attempt_detail') });
+  expect(trace.textContent).not.toMatch(/123456789abcdef0|fedcba0987654321|eeeeeeeeeeeed00d|sha256/);
+  expect(trace.innerHTML).not.toContain(key);
+  expect(within(trace).getByText('Fast lane').title).toBe(first);
+  expect(within(trace).getByText('person@example.invalid').title).toBe(last);
+  expect(read).toHaveBeenCalledOnce();
+});
+
+test('keeps non-standard API keys out of source cells and both exports', async () => {
+  const key = 'tiny/key';
+  const other = 'sk-secret-fixture-key';
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(paged([
+    { ...base, source: key, auth_index: undefined },
+    { ...base, source: other, auth_index: first },
+  ]));
+  render(
+    <RequestEventsDetailsCard
+      {...props}
+      codexConfigs={[{ apiKey: key, channelName: 'Cloud', prefix: 'old' }]}
+      authSummaries={[{ auth_index: first, name: first, label: other, account_type: 'api_key', account: other }]}
+    />
+  );
+  const table = await screen.findByRole('table');
+  expect(body().getByText('Cloud')).toBeTruthy();
+  expect(table.innerHTML).not.toMatch(/tiny\/key|sk-secret-fixture-key|k:[\da-f]{16}/);
+  for (const name of ['导出 CSV', '导出 JSON']) {
+    fireEvent.click(screen.getByRole('button', { name }));
+    const file = await fileContents();
+    expect(file).not.toContain(key);
+    expect(file).not.toContain(other);
+    expect(file).toContain(first);
+  }
+});
+
 test('never keeps an oversized, disordered, unrelated, or arbitrary trace', () => {
   const execution = { attempts: 2 };
   for (const steps of [

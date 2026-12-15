@@ -12,6 +12,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { usageApi } from '@/services/api/usage';
 import { useUsageAction } from './useUsageAction';
+import { credentialName, matchesCredential } from '@/features/usageDetails/credentialLabels';
 import { useNotificationStore, useUsageStatsStore } from '@/stores';
 import type {
   UsageAuthsQuery,
@@ -160,7 +161,7 @@ const readAuthIndex = (auth: UsageAuthSummary): string =>
   String(auth.auth_index ?? auth.authIndex ?? auth.id ?? '');
 
 const readAuthLabel = (auth: UsageAuthSummary): string =>
-  String(auth.label ?? auth.name ?? auth.email ?? auth.account ?? readAuthIndex(auth));
+  credentialName(auth) || readAuthIndex(auth);
 
 const readAuthStatus = (auth: UsageAuthSummary): string => {
   if (auth.stale) return 'stale';
@@ -206,19 +207,9 @@ const paginateLegacyAuths = (
 ): { auths: UsageAuthSummary[]; pagination: UsageAuthPagination } => {
   const search = query.search.trim().toLowerCase();
   const filtered = search
-    ? auths.filter((auth) =>
-        [
-          readAuthIndex(auth),
-          readAuthLabel(auth),
-          auth.provider,
-          auth.type,
-          auth.account_type ?? auth.accountType,
-          readAuthStatus(auth),
-        ].some((value) =>
-          String(value ?? '')
-            .toLowerCase()
-            .includes(search)
-        )
+    ? auths.filter(
+        (auth) =>
+          matchesCredential(auth, search) || readAuthStatus(auth).toLowerCase().includes(search)
       )
     : [...auths];
   filtered.sort((left, right) => {

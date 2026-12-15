@@ -38,7 +38,13 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
   });
   const { page, loading, filtersSupported, unsupported, offset } = history;
   const open = opened && available && !unsupported;
-  const data = useEventRows(props, page?.details, open, page?.attemptAuthLabels);
+  const data = useEventRows(
+    props,
+    page?.details,
+    open,
+    page?.attemptAuthLabels,
+    filters.selectedAuth
+  );
   const { rows } = data;
   const preferences = useColumnPreferences();
   const [preview, setPreview] = useState<readonly string[]>();

@@ -40,10 +40,7 @@ export function AttemptHistory({ row }: { row: RequestEventRow }) {
               <li className={styles.attempt} data-result={step.outcome} value={step.number}>
                 <span aria-hidden="true">{step.number}</span>
                 <div>
-                  <b>{name || step.auth_index || t('detail_desk.unknown')}</b>
-                  {name && step.auth_index && name !== step.auth_index && (
-                    <code>{step.auth_index}</code>
-                  )}
+                  <b title={step.auth_index}>{name || t('detail_desk.unknown')}</b>
                   <small>
                     <strong>
                       {status} {step.status_code}

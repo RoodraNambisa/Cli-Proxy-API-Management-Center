@@ -371,12 +371,7 @@
   }
   b {
     font-weight: 590;
-  }
-  code {
-    display: block;
-    color: var(--text-secondary);
-    font-size: 11px;
-    margin-block: 1px 3px;
+    overflow-wrap: anywhere;
   }
   small {
     display: flex;
