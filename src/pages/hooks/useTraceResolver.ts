@@ -1,8 +1,11 @@
 import { useCallback } from 'react';
 import { useLogResource } from '@/features/logViewer/logData';
-import { usageApi } from '@/services/api/usage';
-import { normalizeUsageDetail } from '@/stores/useUsageStatsStore';
-import type { UsageDetailsQuery } from '@/types';
+import {
+  LOG_USAGE_WINDOW_MS,
+  logTps,
+  normalizeLogPath,
+  readLogUsage,
+} from '@/features/logViewer/logUsage';
 import { parseTimestampMs } from '@/utils/timestamp';
 import type { ParsedLogLine } from './logTypes';
 
@@ -17,52 +20,34 @@ const traceablePaths = new Set([
   '/v1/images/edits',
   '/v1/realtime',
 ]);
-const normalizePath = (path?: string) =>
-  (path ?? '')
-    .trim()
-    .replace(/^"+|"+$/g, '')
-    .split(/[?#]/)[0]
-    .replace(/\/+$/, '');
 export const isTraceableRequestPath = (path?: string) => {
-  const value = normalizePath(path);
+  const value = normalizeLogPath(path);
   return traceablePaths.has(value) || value.startsWith('/v1beta/models/');
 };
 
-const WINDOW_MS = 60_000;
 const TRACE_LIMIT = 50;
 
 async function traceUsage(line: ParsedLogLine, signal: AbortSignal) {
   const requestId = line.requestId?.trim();
   const time = parseTimestampMs(line.timestamp);
-  const path = normalizePath(line.path);
+  const path = normalizeLogPath(line.path);
   const model = line.message.match(/\bmodel[=:]\s*"?([\w.\-/]+)/i)?.[1]?.toLowerCase();
   if (!requestId && (!isTraceableRequestPath(path) || !Number.isFinite(time))) {
     return { candidates: [], unverifiedFilter: false };
   }
 
-  const query: UsageDetailsQuery & { request_id?: string } = requestId
-    ? { request_id: requestId, image_aggregation_role: 'all', limit: TRACE_LIMIT }
-    : {
-        request_path: path,
-        from: new Date(time - WINDOW_MS).toISOString(),
-        to: new Date(time + WINDOW_MS).toISOString(),
-        limit: TRACE_LIMIT,
-      };
-  const response = await usageApi.getUsageDetails(query, { signal });
-  const rows = response.items ?? response.details;
-  const unverifiedFilter = !!requestId && response.request_id_supported !== true;
-  if (!Array.isArray(rows)) return { candidates: [], unverifiedFilter };
-
-  // Older servers can silently ignore request_id. Check the untruncated local ID,
-  // including when image deliveries or multiple WS turns share the same ID.
-  const candidates = rows
-    .slice(0, TRACE_LIMIT)
-    .filter(
-      (row) =>
-        !requestId ||
-        (row && typeof row === 'object' && 'request_id' in row && row.request_id === requestId)
-    )
-    .map(normalizeUsageDetail)
+  const { details, unverifiedFilter } = await readLogUsage(
+    requestId
+      ? { request_id: requestId, image_aggregation_role: 'all', limit: TRACE_LIMIT }
+      : {
+          request_path: path,
+          from: new Date(time - LOG_USAGE_WINDOW_MS).toISOString(),
+          to: new Date(time + LOG_USAGE_WINDOW_MS).toISOString(),
+          limit: TRACE_LIMIT,
+        },
+    signal
+  );
+  const candidates = details
     .flatMap((detail) => {
       const delta =
         Number.isFinite(time) && detail.__timestampMs
@@ -71,12 +56,12 @@ async function traceUsage(line: ParsedLogLine, signal: AbortSignal) {
       const modelMatched = !!model && model === detail.__modelName?.toLowerCase();
       if (
         !requestId &&
-        (normalizePath(detail.request_path) !== path ||
+        (normalizeLogPath(detail.request_path) !== path ||
           (line.method && detail.request_method && line.method !== detail.request_method) ||
           (line.authIndex && String(detail.auth_index) !== line.authIndex) ||
           (model && detail.__modelName && !modelMatched) ||
           delta === null ||
-          delta > WINDOW_MS)
+          delta > LOG_USAGE_WINDOW_MS)
       )
         return [];
       // Retain only display metadata. No raw sources, sessions, or error bodies.
@@ -91,6 +76,7 @@ async function traceUsage(line: ParsedLogLine, signal: AbortSignal) {
           timestamp: detail.timestamp,
           failed: detail.failed,
           status: detail.status_code,
+          tps: requestId ? logTps(detail) : undefined,
           attempts: detail.attempt_details,
           attemptCount: detail.execution?.attempts,
         },

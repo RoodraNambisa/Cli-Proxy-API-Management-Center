@@ -141,6 +141,7 @@ beforeEach(async () => {
     );
   });
   vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({ items: [] });
+  vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({ names: {} });
   vi.spyOn(authFilesApi, 'list').mockResolvedValue({ files: [] });
   vi.spyOn(download, 'downloadBlob').mockImplementation(() => {});
 });
@@ -231,7 +232,7 @@ test('browses historical files with writes disabled, filters with local dates, a
   const to = '2026-12-14T14:10';
   change('Keyword', ' query ');
   change('Model', 'model-1');
-  vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({
+  vi.mocked(apiClient.postAtConnection).mockResolvedValue({
     names: { 'auth-1': { name: 'North team', priority: 5, provider: 'codex' } },
     total: 1,
     indexes: ['auth-1'],
@@ -363,6 +364,33 @@ test('carries the lookup ID even when the directory is unavailable', async () =>
   click('Request capture');
   expect(onCapture).toHaveBeenCalledWith(item.request_id);
   expect(logsApi.requests).not.toHaveBeenCalled();
+});
+
+test('loads one exact TPS on opening a file and reuses it across sections', async () => {
+  vi.mocked(usageApi.getUsageDetails).mockResolvedValue({
+    has_more: false,
+    next_offset: 2,
+    details: [
+      { request_id: item.request_id + '-other', tps: 95.25 },
+      { request_id: item.request_id, request_path: item.path, model: item.model, tps: 12.25 },
+    ],
+  });
+  show();
+  const file = await screen.findByText(item.request_id);
+  expect(usageApi.getUsageDetails).not.toHaveBeenCalled();
+  fireEvent.click(file);
+  const metric = await modal().findByTitle(i18n.t('throughput.hint'));
+  expect(metric.textContent).toBe(i18n.t('throughput.tps') + ' 12.25');
+  expect(usageApi.getUsageDetails).toHaveBeenCalledWith(
+    { request_id: item.request_id, image_aggregation_role: 'all', limit: 2 },
+    { signal: expect.any(AbortSignal) }
+  );
+  expect(logsApi.part).not.toHaveBeenCalled();
+  modalClick(/Incoming/);
+  await screen.findByText('safe fragment');
+  modalClick(/Outgoing/);
+  await screen.findByText('safe fragment');
+  expect(usageApi.getUsageDetails).toHaveBeenCalledOnce();
 });
 
 test('loads the directory first, uses server offsets, discards old segments and downloads only the selected redacted file', async () => {
@@ -706,10 +734,11 @@ test('matches only full local IDs across turns and opens request files by the sa
     items: [
       { ...detail, request_id: '84f99a2a', upstream_request_id: localId, model: 'wrong-upstream' },
       { ...detail, request_id: undefined, client_request_id: localId, model: 'wrong-client' },
-      { ...detail, request_id: localId + '-other', model: 'wrong-prefix' },
-      { ...detail, model: 'second-turn', timestamp: '2026-12-14T01:00:03Z' },
+      { ...detail, request_id: localId + '-other', model: 'wrong-prefix', tps: 91.25 },
+      { ...detail, model: 'second-turn', timestamp: '2026-12-14T01:00:03Z', tps: 14.75 },
       {
         ...detail,
+        tps: 12.25,
         execution: { attempts: 2 },
         attempt_details: [
           { number: 1, outcome: 'failed', status_code: 503, error_code: 'unavailable' },
@@ -723,6 +752,12 @@ test('matches only full local IDs across turns and opens request files by the sa
   await screen.findByText('right-model');
   expect(modal().getAllByText('Exact request ID')).toHaveLength(2);
   expect(modal().getByText('second-turn')).toBeTruthy();
+  const speeds = modal().getAllByTitle(i18n.t('throughput.hint'));
+  expect(speeds.map((node) => node.textContent)).toEqual([
+    i18n.t('throughput.tps') + ' 12.25',
+    i18n.t('throughput.tps') + ' 14.75',
+  ]);
+  expect(usageApi.getUsageDetails).toHaveBeenCalledOnce();
   expect(modal().queryByText(/wrong-/)).toBeNull();
   expect(modal().getByText(/#1 · 503/)).toBeTruthy();
   expect(usageApi.getUsageDetails).toHaveBeenCalledWith(
@@ -769,6 +804,7 @@ test('estimates missing IDs only with an exact normalized path, matching metadat
   fireEvent.click(await screen.findByRole('button', { name: 'Trace' }));
   await screen.findByText('right-model');
   expect(modal().getByText(/Possible matches by path and time/)).toBeTruthy();
+  expect(modal().queryByTitle(i18n.t('throughput.hint'))).toBeNull();
   expect(modal().queryByText(/unrelated/)).toBeNull();
   expect(modal().queryByRole('button', { name: 'Find request logs' })).toBeNull();
   expect(usageApi.getUsageDetails).toHaveBeenCalledWith(
@@ -827,6 +863,7 @@ test('a details failure cannot open an original download and large previews are 
   show();
   fireEvent.click(await screen.findByText(item.request_id));
   await screen.findByText(/Record expired/);
+  expect(usageApi.getUsageDetails).not.toHaveBeenCalled();
   expect(modal().getByRole('button', { name: 'Download redacted copy' })).toHaveProperty(
     'disabled',
     true

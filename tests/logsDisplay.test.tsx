@@ -109,6 +109,7 @@ beforeEach(async () => {
   });
   vi.spyOn(logsApi, 'clearLogs').mockResolvedValue(undefined);
   vi.spyOn(apiClient, 'postAtConnection').mockRejectedValue({ status: 404 });
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({ items: [] });
 });
 
 afterEach(() => {
@@ -296,15 +297,16 @@ test('shares one trace lookup across matches and retries, preferring the recorde
     },
   });
   const request_id = 'a5c2bae8';
-  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({
+  vi.mocked(usageApi.getUsageDetails).mockResolvedValue({
     items: [
-      { request_id: 'unrelated', auth_index: 'ignored' },
+      { request_id: 'unrelated', auth_index: 'ignored', tps: 900 },
       { request_id, auth_index: 'sk-fixture-private' },
       { request_id, auth_index: 42 },
       {
         request_id,
         auth_index: firstId,
         execution: { attempts: 3 },
+        tps: 87.5,
         attempt_details: [
           { number: 1, outcome: 'failed', auth_index: secondId, status_code: 503 },
           { number: 2, outcome: 'failed', auth_index: missingId, status_code: 429 },
@@ -327,6 +329,8 @@ test('shares one trace lookup across matches and retries, preferring the recorde
     />
   );
   await screen.findByText('Old account');
+  expect(screen.getByText('TPS 87.5')).toBeTruthy();
+  expect(screen.queryByText('TPS 900')).toBeNull();
   expect(directory.mock.calls.map(([, url, data]) => [url, data])).toEqual([
     [lookupUrl, { indexes: [secondId, missingId, '42'] }],
   ]);
@@ -422,7 +426,7 @@ test('revokes full rows, pending events and details before a verified safe recon
     .mockReturnValueOnce(check.promise);
   const names = deferred<NamePage>();
   vi.mocked(authFilesApi.listPaged).mockReturnValueOnce(names.promise);
-  const trace = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({ items: [] });
+  const trace = vi.mocked(usageApi.getUsageDetails);
   const save = vi.spyOn(download, 'downloadBlob').mockImplementation(() => {});
   const [, old] = await renderLive();
   sendEvent(90, 'detail from full');

@@ -3,6 +3,7 @@ import { MemoryRouter, useSearchParams } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import i18n from '@/i18n';
 import { apiClient } from '@/services/api/client';
+import { usageApi } from '@/services/api/usage';
 import { authFilesApi } from '@/services/api/authFiles';
 import { useAuthStore, useConfigStore } from '@/stores';
 import * as download from '@/utils/download';
@@ -226,6 +227,7 @@ function mockServer(capture: Session = session) {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({ items: [] });
   apiClient.setConfig({ apiBase: 'http://fixture.invalid', managementKey: '' });
   useAuthStore.setState({
     isAuthenticated: true,
@@ -369,6 +371,72 @@ test('requires explicit creation and confirmation, maps exact filters, and never
   expect(window.location.href).toBe(oldLocation);
   expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(key);
   expect(server.paths()).not.toContain(detail);
+});
+
+test('looks up TPS only for the open capture, without reading content or repeating on refresh', async () => {
+  const server = mockServer();
+  server.data.parts = [];
+  vi.mocked(usageApi.getUsageDetails).mockResolvedValue({
+    request_id_supported: true,
+    items: [{ request_id: row.request_id, tps: 28.75 }],
+  });
+  render(<RequestCapturePanel active />);
+  await start();
+  expect(usageApi.getUsageDetails).not.toHaveBeenCalled();
+  click(/demo-model/);
+  const metric = await screen.findByTitle(i18n.t('throughput.hint'));
+  expect(metric.textContent).toBe(i18n.t('throughput.tps') + ' 28.75');
+  expect(usageApi.getUsageDetails).toHaveBeenCalledWith(
+    { request_id: row.request_id, image_aggregation_role: 'all', limit: 2 },
+    { signal: expect.any(AbortSignal) }
+  );
+  click('Refresh details');
+  await screen.findByText('Summary only. No message content captured.');
+  expect(server.paths().some((url) => url.includes('/parts/'))).toBe(false);
+  expect(usageApi.getUsageDetails).toHaveBeenCalledOnce();
+});
+
+test('does not show TPS when the capture directory identifies a different credential', async () => {
+  const server = mockServer();
+  server.results.items = [{ ...row, auth_index: undefined }];
+  server.data.record = { ...row, auth_index: 'credential-two' };
+  server.data.parts = [];
+  vi.mocked(usageApi.getUsageDetails).mockResolvedValue({
+    request_id_supported: true,
+    items: [{ request_id: row.request_id, auth_index: 'credential-one', tps: 87.55 }],
+  });
+  render(<RequestCapturePanel active />);
+  await start();
+  click(/demo-model/);
+  await screen.findByText('Summary only. No message content captured.');
+  expect(usageApi.getUsageDetails).toHaveBeenCalledOnce();
+  expect(screen.queryByTitle(i18n.t('throughput.hint'))).toBeNull();
+});
+
+test('does not assign a connection-wide request ID to a numbered capture turn', async () => {
+  const server = mockServer();
+  const turn: Summary = { ...row, protocol: 'WS', turn: 2 };
+  server.results.items = [turn];
+  server.data.record = turn;
+  server.data.parts = [];
+  render(<RequestCapturePanel active />);
+  await start();
+  click(/demo-model/);
+  await screen.findByText('Summary only. No message content captured.');
+  expect(usageApi.getUsageDetails).not.toHaveBeenCalled();
+});
+
+test('unavailable usage leaves the captured detail open without an alert', async () => {
+  const server = mockServer();
+  server.data.parts = [];
+  vi.mocked(usageApi.getUsageDetails).mockRejectedValue({ status: 403 });
+  render(<RequestCapturePanel active />);
+  await start();
+  click(/demo-model/);
+  await screen.findByText('Summary only. No message content captured.');
+  expect(usageApi.getUsageDetails).toHaveBeenCalledOnce();
+  expect(screen.queryByTitle(i18n.t('throughput.hint'))).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 test('keeps a stopped owner session readable, and confirms clear and destroy separately', async () => {
