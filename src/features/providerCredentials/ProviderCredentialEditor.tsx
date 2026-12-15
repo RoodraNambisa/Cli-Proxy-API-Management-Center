@@ -32,7 +32,7 @@ import { Select } from '@/components/ui/Select';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { ModelInputList } from '@/components/ui/ModelInputList';
 import type { ModelEntry } from '@/components/ui/modelInputListUtils';
-import { normalizeModelAliases } from '@/services/api/transformers';
+import { channelModelEntries, hasChannelChanges, initialValues, modelEdits } from './channelDraft';
 import { apiClient } from '@/services/api/client';
 import { authFilesApi, type ModelProbeResult } from '@/services/api/authFiles';
 import type { ApiError } from '@/types';
@@ -48,6 +48,8 @@ import { PoolEditor } from '@/features/network/PoolEditor';
 import { useNetworkSupport } from '@/features/network/useNetworkSupport';
 import { validPool } from '@/features/network/settings';
 import styles from './ProviderCredentialEditor.module.scss';
+
+const emptyModels: Record<string, unknown>[] = [];
 
 const baseKinds: ProviderKind[] = [
   'codex',
@@ -65,34 +67,6 @@ type EditorProps = {
   onClose: () => void;
   onSaved: () => void;
 };
-
-const initialValues: CredentialValues = { 'models-mode': 'selected', models: [] };
-
-// The model editor fills in missing aliases with an empty string.
-const draftField = (key: string, value: unknown) =>
-  key === 'alias' && value === '' ? undefined : value;
-
-// Compare on exit only. Optional fields can be absent until first edited.
-function hasChannelChanges(
-  detail: CredentialDetail | undefined,
-  kind: ProviderKind,
-  values: CredentialValues
-) {
-  if (kind !== (detail?.kind ?? 'codex')) return true;
-  const original = detail?.values ?? initialValues;
-  return Object.entries(values).some(([field, value]) => {
-    const previous = field === 'api-key' ? '' : original[field];
-    if (value === previous) return false;
-    if (previous == null) {
-      if (value == null || value === '') return false;
-      if (field === 'priority' && !detail?.parent && value === 0) return false;
-      if ((field === 'disabled' || field === 'stream-function-call-arguments') && value === false)
-        return false;
-    }
-    if (value === null || typeof value !== 'object') return true;
-    return JSON.stringify(value, draftField) !== JSON.stringify(previous, draftField);
-  });
-}
 
 export function ProviderCredentialEditor(props: EditorProps) {
   return <ChannelEditor key={props.id} {...props} />;
@@ -129,7 +103,8 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
     useCodexImageSupport() || detail?.capabilities?.disable_image_generation === true;
   const [kind, setKind] = useState<ProviderKind>('codex');
   const tierSupported = useTierSupport() || detail?.capabilities?.service_tier_policy === true;
-  const [values, setValues] = useState<CredentialValues>(initialValues);
+  const [fields, setValues] = useState<CredentialValues>(initialValues);
+  const [editedModels, setEditedModels] = useState<ModelEntry[]>();
   const [loading, setLoading] = useState(Boolean(id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -141,9 +116,27 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
   const [testResult, setTestResult] = useState<ModelProbeResult>();
   const [targetId, setTargetId] = useState(id);
   const inherited = Boolean(detail?.parent);
+  // Keep the user's explicit scope separate from automatic selection while editing.
+  const baseModels = fields.models ?? detail?.parent?.models ?? emptyModels;
+  const originalEntries = useMemo(() => channelModelEntries(baseModels), [baseModels]);
+  const modelEntries = editedModels ?? originalEntries;
+  const selection = useMemo(
+    () => editedModels && modelEdits(editedModels, originalEntries, baseModels),
+    [editedModels, originalEntries, baseModels]
+  );
+  const values: CredentialValues = selection
+    ? { ...fields, models: selection, 'models-mode': 'selected' }
+    : fields;
   const modelInherited = inherited && values.models == null;
-  const models = (modelInherited ? detail?.parent?.models : values.models) ?? [];
-  const rows = useTierModelRows(tierSupported && (kind === 'codex' || kind === 'openai'), models);
+  const models = values.models ?? baseModels;
+  const setScope = (mode: string | null, next: CredentialValues['models']) => {
+    setEditedModels(undefined);
+    setValues((current) => ({ ...current, models: next, 'models-mode': mode }));
+  };
+  const rows = useTierModelRows(
+    tierSupported && (kind === 'codex' || kind === 'openai'),
+    modelEntries
+  );
   const tiers =
     tierSupported && (kind === 'codex' || kind === 'openai')
       ? {
@@ -164,6 +157,7 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
     controller.current = abort;
     setLoading(true);
     setDetail(undefined);
+    setEditedModels(undefined);
     setNewKey('');
     setNewKeyName('');
     setTestModel('');
@@ -321,7 +315,7 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
     for (const name of discovered) {
       if (chosen.has(name) && !existing.has(name)) next.push({ name });
     }
-    setValues((current) => ({ ...current, models: next, 'models-mode': 'selected' }));
+    setScope('selected', next);
   };
   const test = () =>
     execute(async (signal) => {
@@ -672,13 +666,7 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
                       { value: 'selected', label: t('api_credentials.selected_models') },
                       { value: 'default', label: t('api_credentials.default_models') },
                     ]}
-                    onChange={(value) =>
-                      setValues((current) => ({
-                        ...current,
-                        'models-mode': value,
-                        models: current.models ?? models,
-                      }))
-                    }
+                    onChange={(value) => setScope(value, models)}
                     disabled={busy}
                   />
                 </div>
@@ -696,13 +684,7 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() =>
-                        setValues((current) => ({
-                          ...current,
-                          models: null,
-                          'models-mode': null,
-                        }))
-                      }
+                      onClick={() => setScope(null, null)}
                       disabled={busy}
                     >
                       {t('api_credentials.inherit_models')}
@@ -729,14 +711,10 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
                       size="sm"
                       disabled={busy || models.some((m) => m.name === 'gemini-nano-banana-3')}
                       onClick={() =>
-                        setValues((current) => ({
-                          ...current,
-                          'models-mode': 'selected',
-                          models: [
-                            ...models.filter((m) => String(m.name ?? '').trim()),
-                            { name: 'gemini-nano-banana-3' },
-                          ],
-                        }))
+                        setScope('selected', [
+                          ...models.filter((m) => String(m.name ?? '').trim()),
+                          { name: 'gemini-nano-banana-3' },
+                        ])
                       }
                     >
                       {t('nano_banana.add')}
@@ -754,43 +732,8 @@ function ChannelEditor({ id, workModesSupported = false, onClose, onSaved }: Edi
                   showCompatibility={kind === 'codex' && workModesSupported}
                   compactionSupported={compactionSupported}
                   showCodexOptions={kind === 'codex' && workModesSupported}
-                  entries={
-                    models.map((model) => {
-                      // A draft may temporarily have a minimum but no maximum.
-                      // Keep normalizing the other aliases while the budget is invalid.
-                      const draft = !isValidModelThinking(model.thinking);
-                      const fields = draft ? { ...model, thinking: undefined } : model;
-                      const normalized = normalizeModelAliases([fields])[0] ?? fields;
-                      return {
-                        ...normalized,
-                        ...(draft ? { thinking: model.thinking } : {}),
-                        name: String(model.name ?? ''),
-                        alias: String(model.alias ?? ''),
-                      };
-                    }) as ModelEntry[]
-                  }
-                  onChange={(entries) =>
-                    setValues((current) => ({
-                      ...current,
-                      models: entries.map((m) => {
-                        const result: Record<string, unknown> = { ...m, name: m.name.trim() };
-                        for (const [from, to] of [
-                          ['displayName', 'display-name'],
-                          ['maxContextLength', 'max-context-length'],
-                          ['inputModalities', 'input-modalities'],
-                          ['isCompat', 'is-compat'],
-                          ['testModel', 'test-model'],
-                        ]) {
-                          if (from in result) {
-                            result[to] = result[from];
-                            delete result[from];
-                          }
-                        }
-                        return result;
-                      }),
-                      'models-mode': 'selected',
-                    }))
-                  }
+                  entries={modelEntries}
+                  onChange={setEditedModels}
                   disabled={busy}
                   addLabel={t('api_credentials.add_model')}
                 />

@@ -277,3 +277,182 @@ it('does not treat an empty model alias as a change after reverting a draft', as
   click('common.cancel');
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+const codex: CredentialDetail = {
+  id: 'codex',
+  kind: 'codex',
+  revision: 'version',
+  values: {
+    'channel-name': 'Codex',
+    'models-mode': 'selected',
+    models: [
+      {
+        name: 'astra',
+        alias: 'public',
+        'force-mapping': true,
+        'display-name': 'Astra',
+        thinking: { levels: ['medium'], dynamic_allowed: true },
+        unknown: { flag: false },
+      },
+      { name: 'other', alias: '', 'is-compat': true },
+    ],
+  },
+};
+
+async function editCodex(values: CredentialDetail['values'] = codex.values) {
+  const detail = { ...codex, values };
+  vi.mocked(providerCredentialsApi.get).mockResolvedValue(detail);
+  const editor = mount('codex');
+  editor.update('codex');
+  await screen.findByDisplayValue('astra');
+  fireEvent.click(screen.getByText('credential_editor.routing'));
+  return editor;
+}
+
+it.each(['codex_work.update', 'model_compatibility.label'])(
+  'keeps real changes to %s protected but closes directly after reverting',
+  async (label) => {
+    const { onClose } = await editCodex();
+    const toggle = screen.getByLabelText(label + ' 1');
+    fireEvent.click(toggle);
+    click('common.cancel');
+    stay();
+    fireEvent.click(toggle);
+    click('common.cancel');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(providerCredentialsApi.save).not.toHaveBeenCalled();
+    expect(useNotificationStore.getState().confirmation.isOpen).toBe(false);
+  }
+);
+
+it('restores an omitted model scope and preserves the original model data on an unrelated save', async () => {
+  const values = { 'channel-name': 'Codex', models: codex.values.models };
+  const { onClose } = await editCodex(values);
+  const toggle = screen.getByLabelText('codex_work.update 1');
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  change(screen.getByDisplayValue('Codex'), 'Renamed');
+  click('common.cancel');
+  stay();
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  const saved = vi.mocked(providerCredentialsApi.save).mock.calls[0][1];
+  expect(saved['models-mode']).toBeUndefined();
+  expect(saved.models).toStrictEqual(values.models);
+});
+
+it('keeps explicit off when a supported option was enabled originally', async () => {
+  const { onClose } = await editCodex();
+  fireEvent.click(screen.getByLabelText('model_compatibility.label 2'));
+  click('common.cancel');
+  stay();
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  const saved = vi.mocked(providerCredentialsApi.save).mock.calls[0][1];
+  expect(saved.models?.[1]?.['is-compat']).toBe(false);
+  expect(saved.models?.[0]).toStrictEqual(codex.values.models?.[0]);
+});
+
+it('restores parent model inheritance when a child alias edit is undone', async () => {
+  vi.mocked(providerCredentialsApi.get).mockResolvedValue({
+    ...child,
+    parent: codex.values,
+    values: { ...child.values, 'models-mode': null },
+  });
+  const { onClose } = mount('child');
+  const alias = await screen.findByDisplayValue('public');
+  fireEvent.click(screen.getByText('credential_editor.routing'));
+  change(alias, 'local');
+  click('common.cancel');
+  stay();
+  change(alias, 'public');
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('does not prompt when returning to the original service tier rules in a different key order', async () => {
+  settings.tiers = true;
+  const { onClose } = await editCodex({
+    ...codex.values,
+    'service-tier-models': { astra: 'force-fast', other: 'force-standard' },
+  });
+  const tier = screen.getByLabelText('tier_policy.title · astra');
+  fireEvent.click(tier);
+  fireEvent.click(await screen.findByRole('option', { name: 'tier_policy.follow_global' }));
+  click('common.cancel');
+  stay();
+  fireEvent.click(tier);
+  fireEvent.click(await screen.findByRole('option', { name: 'tier_policy.force-fast' }));
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('leaves a manually picked scope intact after a model switch round trip', async () => {
+  const { onClose } = await editCodex({ ...codex.values, 'models-mode': 'default' });
+  click('api_credentials.model_mode');
+  fireEvent.click(await screen.findByRole('option', { name: 'api_credentials.selected_models' }));
+  const toggle = screen.getByLabelText('codex_work.update 1');
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  click('common.cancel');
+  stay();
+  expect(onClose).not.toHaveBeenCalled();
+  click('api_credentials.model_mode');
+  fireEvent.click(await screen.findByRole('option', { name: 'api_credentials.default_models' }));
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('keeps an empty new row out of an inherited list and protects a partial alias', async () => {
+  vi.mocked(providerCredentialsApi.get).mockResolvedValue({
+    ...child,
+    parent: codex.values,
+    values: { ...child.values, 'models-mode': null },
+  });
+  const { onClose } = mount('child');
+  await screen.findByDisplayValue('public');
+  fireEvent.click(screen.getByText('credential_editor.routing'));
+  click('api_credentials.add_model');
+  const alias = screen.getAllByPlaceholderText('alias (optional)')[2];
+  change(alias, 'unfinished');
+  click('common.cancel');
+  stay();
+  change(alias, '');
+  change(screen.getByDisplayValue('Child'), 'Renamed child');
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(vi.mocked(providerCredentialsApi.save).mock.calls[0][1]).toMatchObject({
+    models: null,
+    'models-mode': null,
+    'channel-name': 'Renamed child',
+  });
+});
+
+it('saves an alias change without writing a reverted option or rewriting untouched rows', async () => {
+  const { onClose } = await editCodex();
+  const toggle = screen.getByLabelText('codex_work.update 1');
+  change(screen.getByDisplayValue('public'), 'renamed');
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  click('common.save');
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  const models = vi.mocked(providerCredentialsApi.save).mock.calls[0][1].models;
+  expect(models?.[0]).toEqual({ ...codex.values.models?.[0], alias: 'renamed' });
+  expect(models?.[1]).toStrictEqual(codex.values.models?.[1]);
+});
+
+it('treats a default model scope with an empty list like an omitted one', async () => {
+  vi.mocked(providerCredentialsApi.get).mockResolvedValue({
+    ...codex,
+    values: { 'channel-name': 'Empty' },
+  });
+  const { onClose } = mount('codex');
+  await screen.findByDisplayValue('Empty');
+  fireEvent.click(screen.getByText('credential_editor.routing'));
+  for (const target of ['selected_models', 'default_models']) {
+    click('api_credentials.model_mode');
+    fireEvent.click(await screen.findByRole('option', { name: 'api_credentials.' + target }));
+  }
+  click('common.cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+});
