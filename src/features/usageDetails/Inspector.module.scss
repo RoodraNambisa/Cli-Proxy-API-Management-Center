@@ -166,9 +166,14 @@
 .problem {
   color: var(--failure-badge-text);
 }
-.note {
+.note,
+.warning {
   margin: 12px 0 0;
   line-height: 1.65;
+}
+.warning {
+  color: var(--warning-text);
+  font-size: 12px;
 }
 .steps,
 .pairs {
@@ -244,6 +249,9 @@
   }
   &[data-proof='exceeded'] {
     color: var(--failure-badge-text);
+  }
+  &[data-proof='mismatch'] {
+    color: var(--warning-text);
   }
 }
 .meter,

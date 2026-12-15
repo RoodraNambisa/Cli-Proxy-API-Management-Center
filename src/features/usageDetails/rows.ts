@@ -23,6 +23,7 @@ import type {
   UsageRangeQuery,
 } from '@/types';
 import type { UsageResourceStatus } from '@/components/usage/hooks/useUsageData';
+import { persistentState } from './persistent';
 
 const EMPTY_DETAILS: UsageDetail[] = [];
 
@@ -61,6 +62,7 @@ export type RequestEventRow = {
   execution: UsageExecution;
   media: UsageModalities;
   evidence?: UsageExecutionInfo;
+  persistent?: ReturnType<typeof persistentState>;
   transport?: UsageDetail['upstream_transport'];
   previousEffort?: UsageDetail['previous_effort'];
   attempts?: UsageDetail['attempt_details'];
@@ -226,6 +228,7 @@ export function useEventRows(
         totalTokens,
         execution: normalizeExecution({ ...detail }),
         evidence: detail.execution,
+        persistent: persistentState(detail),
         previousEffort: detail.previous_effort,
         attempts: detail.attempt_details,
         attemptNames: detail.attempt_details?.map((step) => {

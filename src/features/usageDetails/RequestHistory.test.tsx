@@ -16,6 +16,7 @@ import {
   commonColumns,
   compactColumns,
   columnLabel,
+  initialColumns,
   visibleColumns,
 } from './columns';
 import type { RequestEventsDetailsCardProps } from './rows';
@@ -63,6 +64,15 @@ const base = {
   },
   tokens: { input_tokens: 10, cached_tokens: 7, output_tokens: 4, reasoning_tokens: 1 },
 };
+const workColumns = [
+  'persistent_protocol',
+  'client_work_mode',
+  'outbound_work_mode',
+  'response_work_mode',
+  'confirmation',
+  'renewal_status',
+  'deadline_at',
+] as const;
 const paged = (items: unknown[]) => ({
   items,
   execution_filters_supported: true,
@@ -109,6 +119,11 @@ test('keeps a single ordered set of column IDs, four independent tier columns an
   expect(new Set(ids)).toEqual(new Set(allColumns));
   expect(new Set(ids).size).toBe(allColumns.length);
   expect(new Set(allColumns).size).toBe(allColumns.length);
+  expect(allColumns.length).toBeLessThanOrEqual(64);
+  expect(visibleColumns(workColumns, commonColumns)).toEqual(workColumns);
+  for (const defaults of [initialColumns(false, []), initialColumns(true, []), compactColumns]) {
+    for (const key of workColumns) expect(defaults).not.toContain(key);
+  }
   expect(compactColumns).toHaveLength(7);
   expect(commonColumns.filter((c) => tierFields.some((k) => k === c))).toEqual([...tierFields]);
   expect(
@@ -118,7 +133,16 @@ test('keeps a single ordered set of column IDs, four independent tier columns an
   for (const lang of ['en', 'zh-CN', 'zh-TW', 'ru']) {
     for (const field of allColumns) {
       const k = columnLabel(field);
-      expect(i18n.t(k, { lng: lang }), k + ' ' + lang).not.toBe(k);
+      expect(i18n.getResource(lang, 'translation', k), k + ' ' + lang).toBeTruthy();
+    }
+    const desk = i18n.getResource('zh-CN', 'translation', 'detail_desk');
+    for (const key of Object.keys(desk)) {
+      if (/^(proof_|protocol_|mode_|issue_|renewal_|check_work_mode)/.test(key)) {
+        expect(
+          i18n.getResource(lang, 'translation', 'detail_desk.' + key),
+          key + ' ' + lang
+        ).toBeTruthy();
+      }
     }
   }
 });
@@ -445,6 +469,185 @@ test('persistent mode preserves a separate update level without claiming upstrea
   expect(body().getByText('仅见请求')).toBeTruthy();
   expect(body().getByText('沿用前次截止时间')).toBeTruthy();
   expect(body().getByText('上游已确认')).toBeTruthy();
+});
+
+test('shows mode evidence alongside raw effort and reserves the check for a direct deadline', async () => {
+  columns(['model', 'response_effort', ...workColumns]);
+  const deadline_at = 1800000123;
+  const persistent = {
+    client: 'responses',
+    outbound: 'responses',
+    response: 'responses',
+    client_clock: true,
+    clock: true,
+    sent: true,
+  };
+  const execution = { response_effort: 'high', response_persistent: true };
+  const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      { ...base, persistent, execution },
+      {
+        ...base,
+        persistent,
+        execution: { ...execution, deadline_at, deadline_reason: 'turn_start' },
+      },
+      { ...base, persistent, execution: { ...execution, deadline_at, deadline_reason: 'updated' } },
+      { ...base, execution: { deadline_at, deadline_reason: 'inherited' } },
+      { ...base, execution: { response_persistent: true } },
+      { ...base, execution: { response_effort: 'disabled' } },
+      { ...base, execution: { response_effort: 'persistent' } },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  const table = await screen.findByRole('table');
+  const cells = (row: number) =>
+    Object.fromEntries(
+      Array.from(table.querySelectorAll('tbody tr')[row].querySelectorAll('td[data-field]')).map(
+        (td) => [td.getAttribute('data-field')!, td.textContent ?? '']
+      )
+    );
+  expect(cells(0)).toMatchObject({
+    persistent_protocol: '公开 Responses',
+    client_work_mode: '24h · clock',
+    outbound_work_mode: '24h · clock',
+    response_work_mode: '24h',
+    response_effort: 'high',
+    confirmation: '响应参数一致',
+    renewal_status: '—',
+    deadline_at: '—',
+  });
+  expect(cells(1)).toMatchObject({
+    confirmation: '上游已确认新回合',
+    renewal_status: '—',
+    deadline_at: new Date(deadline_at * 1000).toLocaleString('zh-CN'),
+  });
+  expect(cells(2)).toMatchObject({ confirmation: '已确认续期', renewal_status: '已确认续期' });
+  expect(cells(3)).toMatchObject({ confirmation: '沿用前次截止时间', response_work_mode: '—' });
+  expect(cells(4)).toMatchObject({ confirmation: '参数回显', persistent_protocol: '—' });
+  for (const key of workColumns) expect(cells(5)[key]).toBe('—');
+  expect(cells(5).response_effort).toBe('disabled');
+  expect(cells(6)).toMatchObject({
+    response_effort: 'persistent',
+    response_work_mode: 'persistent',
+    confirmation: '参数回显',
+  });
+
+  const dialog = await open();
+  const next = () => fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(dialog.getByText('响应参数一致').querySelector('svg')).toBeNull();
+  expect(dialog.getByText('high')).toBeTruthy();
+  expect(dialog.getByText('CPA 出站 · 已发送')).toBeTruthy();
+  next();
+  expect(dialog.getByText('上游已确认新回合').querySelector('svg')).toBeTruthy();
+  expect(dialog.queryByText(/续期/)).toBeNull();
+  expect(dialog.getByText(cells(1).deadline_at).getAttribute('datetime')).toBe(
+    new Date(deadline_at * 1000).toISOString()
+  );
+  next();
+  expect(dialog.getByText('已确认续期').querySelector('svg')).toBeTruthy();
+  next();
+  expect(dialog.getByText('沿用前次截止时间').querySelector('svg')).toBeNull();
+  next();
+  expect(dialog.getByText('参数回显').querySelector('svg')).toBeNull();
+  next();
+  expect(dialog.queryByText(/持续工作/)).toBeNull();
+  expect(read).toHaveBeenCalledOnce();
+});
+
+test('surfaces changes and lost tools without asserting dispatch for unsent requests', async () => {
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      {
+        model: 'astra',
+        status_code: 200,
+        persistent: { client: 'explicit', outbound: 'codex', sent: false },
+      },
+      {
+        ...base,
+        failed: true,
+        execution: { renewal_requested: true },
+        persistent: {
+          client: 'conflict',
+          outbound: 'responses',
+          sent: true,
+          client_renewal: true,
+          client_clock: true,
+        },
+      },
+      {
+        ...base,
+        execution: { renewal_requested: true },
+        persistent: { client_renewal: true, outbound_renewal: true, sent: true },
+      },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByRole('table');
+  expect(body().getByText('无法确认 · 需检查')).toBeTruthy();
+  expect(body().getByText('已发送 · 需检查')).toBeTruthy();
+  const dialog = await open();
+  expect(dialog.getByText('persistent')).toBeTruthy();
+  expect(dialog.getByText('disabled')).toBeTruthy();
+  expect(dialog.getByText(/Codex 用 disabled 表示持续工作/)).toBeTruthy();
+  expect(dialog.getByText('字面 persistent → Codex 原生')).toBeTruthy();
+  expect(dialog.getByText('出站工作模式已改写')).toBeTruthy();
+  expect(dialog.queryByText(/已发送|已确认/)).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(dialog.getByText(/顶层固定档位与 24h 截止设置冲突/)).toBeTruthy();
+  expect(dialog.getByText(/出站未保留续期/)).toBeTruthy();
+  expect(dialog.getByText(/出站未保留客户端的 clock 工具/)).toBeTruthy();
+  fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(dialog.getByText('续期已发送')).toBeTruthy();
+  expect(dialog.queryByText(/clock|已确认/)).toBeNull();
+});
+
+test('exports only reported persistent fields on the current page, independent of visibility', async () => {
+  columns(['model']);
+  const persistent = {
+    client: 'explicit',
+    outbound: 'responses',
+    response: 'responses',
+    sent: true,
+    client_renewal: true,
+    outbound_renewal: true,
+    clock: true,
+    client_clock: true,
+  };
+  const execution = { response_effort: 'high', renewal_requested: true, response_persistent: true };
+  const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      { ...base, persistent: { ...persistent, tools: 'private-tool' }, execution },
+      {
+        ...base,
+        persistent: { sent: false, client: 'private-client' },
+        work_mode: 'persistent',
+        execution: { outbound_update: 'disabled', response_effort: 'disabled' },
+      },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByRole('table');
+  expect(body().queryByText('持续工作协议')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '导出 CSV' }));
+  const csv = await fileContents();
+  const [header, first, second] = csv.split('\n');
+  expect(csv).not.toMatch(/private-tool|private-client/);
+  const fields = header.split(',');
+  const values = first.split(','),
+    legacy = second.split(',');
+  expect(values).toHaveLength(fields.length);
+  for (const [key, value] of Object.entries(persistent)) {
+    const index = fields.indexOf('persistent_' + key);
+    expect(values[index]).toBe('"' + value + '"');
+    expect(legacy[index]).toBe('""');
+  }
+  expect(legacy[fields.indexOf('execution_response_effort')]).toBe('"disabled"');
+  fireEvent.click(screen.getByRole('button', { name: '导出 JSON' }));
+  const json = JSON.parse(await fileContents());
+  expect(json[0].persistent).toEqual(persistent);
+  expect(json[0].execution).toEqual(execution);
+  expect(json[1]).not.toHaveProperty('persistent');
+  expect(read).toHaveBeenCalledOnce();
 });
 
 test('a changed filter cannot reopen a request with the same visible cells from another session', async () => {
