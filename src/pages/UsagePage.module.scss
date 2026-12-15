@@ -344,6 +344,23 @@
   }
 }
 
+.historyTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+
+  > span {
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 .snapshot {
   margin-top: 4px;
 

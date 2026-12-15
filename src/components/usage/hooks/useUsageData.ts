@@ -22,6 +22,7 @@ import type {
   UsageFailureSummary,
   UsageHealthResponse,
   UsageMeta,
+  UsagePerformance,
   UsagePricesResponse,
   UsageRangeQuery,
   UsageRatesResponse,
@@ -38,6 +39,8 @@ import {
 } from '@/utils/usage';
 
 export interface UsagePayload {
+  truncated?: boolean;
+  performance?: UsagePerformance;
   version?: string | number;
   enabled?: boolean;
   available?: boolean;
@@ -82,6 +85,7 @@ export interface UsageAuthQueryState {
 }
 
 export interface UsageAuthPagination {
+  tpsSupported?: boolean;
   serverSide: boolean;
   page: number;
   pageSize: number;
@@ -189,6 +193,8 @@ const compareAuths = (
       return readAuthStatus(left).localeCompare(readAuthStatus(right));
     case 'total_requests':
       return numberValue(left.total_requests) - numberValue(right.total_requests);
+    case 'tps':
+      return numberValue(left.performance?.tps) - numberValue(right.performance?.tps);
     case 'total_tokens':
       return numberValue(left.total_tokens) - numberValue(right.total_tokens);
     case 'last_used_at': {
@@ -215,6 +221,10 @@ const paginateLegacyAuths = (
       )
     : [...auths];
   filtered.sort((left, right) => {
+    if (query.sortBy === 'tps') {
+      const missing = Number(!left.performance?.tps) - Number(!right.performance?.tps);
+      if (missing) return missing;
+    }
     const comparison = compareAuths(left, right, query.sortBy);
     if (comparison !== 0) return query.sortOrder === 'desc' ? -comparison : comparison;
     return readAuthIndex(left).localeCompare(readAuthIndex(right));
@@ -227,6 +237,7 @@ const paginateLegacyAuths = (
     auths: filtered.slice(start, start + query.pageSize),
     pagination: {
       serverSide: false,
+      tpsSupported: auths.some((row) => (row.performance?.tps ?? 0) > 0),
       page,
       pageSize: query.pageSize,
       total,
@@ -453,7 +464,14 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
           const total = Math.max(0, Number(result.data.total) || 0);
           const totalPages = Math.max(0, Number(serverPagination.total_pages) || 0);
           setAuthResource(resourceStatusForData(rows, (items) => items.length === 0));
-          setAuthPagination({ serverSide: true, page, pageSize, total, totalPages });
+          setAuthPagination({
+            serverSide: true,
+            tpsSupported: result.data.tps_supported === true,
+            page,
+            pageSize,
+            total,
+            totalPages,
+          });
           if (page !== authQueryRef.current.page) {
             authQueryRef.current = { ...authQueryRef.current, page };
             setAuthQuery(authQueryRef.current);

@@ -1,9 +1,12 @@
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
+import { getTps } from '@/utils/usage/throughput';
+import { AverageTps } from '@/components/usage/AverageTps';
 import { formatCompactNumber, type ApiStats } from '@/utils/usage';
 import { formatDetailCost, type CostStatus } from '@/utils/usage/costs';
 import styles from '@/pages/UsagePage.module.scss';
+import apiStyles from './ApiDetailsCard.module.scss';
 
 export interface ApiDetailsCardProps {
   apiStats: (Omit<ApiStats, 'totalCost'> & {
@@ -14,14 +17,16 @@ export interface ApiDetailsCardProps {
   hasPrices: boolean;
 }
 
-type ApiSortKey = 'endpoint' | 'requests' | 'tokens' | 'cost';
+type ApiSortKey = 'endpoint' | 'requests' | 'tokens' | 'tps' | 'cost';
 type SortDir = 'asc' | 'desc';
 
 export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardProps) {
   const { t, i18n } = useTranslation();
   const [expandedApis, setExpandedApis] = useState<Set<string>>(new Set());
-  const [sortKey, setSortKey] = useState<ApiSortKey>('requests');
+  const [selectedKey, setSortKey] = useState<ApiSortKey>('requests');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const hasTpsData = apiStats.some((api) => getTps(api) !== null);
+  const sortKey = selectedKey === 'tps' && !hasTpsData ? 'requests' : selectedKey;
 
   const toggleExpand = (endpoint: string) => {
     setExpandedApis((prev) => {
@@ -36,10 +41,10 @@ export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardP
   };
 
   const handleSort = (key: ApiSortKey) => {
+    setSortKey(key);
     if (sortKey === key) {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     } else {
-      setSortKey(key);
       setSortDir(key === 'endpoint' ? 'asc' : 'desc');
     }
   };
@@ -55,10 +60,14 @@ export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardP
           return dir * (a.totalRequests - b.totalRequests);
         case 'tokens':
           return dir * (a.totalTokens - b.totalTokens);
-        case 'cost':
-          if (a.totalCost == null) return b.totalCost == null ? 0 : 1;
-          if (b.totalCost == null) return -1;
-          return dir * (a.totalCost - b.totalCost);
+        case 'tps':
+        case 'cost': {
+          const left = sortKey === 'tps' ? getTps(a) : a.totalCost;
+          const right = sortKey === 'tps' ? getTps(b) : b.totalCost;
+          if (left == null) return right == null ? 0 : 1;
+          if (right == null) return -1;
+          return dir * (left - right);
+        }
         default:
           return 0;
       }
@@ -95,6 +104,7 @@ export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardP
                 ['endpoint', 'usage_stats.api_endpoint'],
                 ['requests', 'usage_stats.requests_count'],
                 ['tokens', 'usage_stats.tokens_count'],
+                ...(hasTpsData ? [['tps', 'throughput.average']] : []),
                 ...(hasPrices ? [['cost', 'usage_stats.total_cost']] : []),
               ] as [ApiSortKey, string][]
             ).map(([key, labelKey]) => (
@@ -102,6 +112,7 @@ export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardP
                 key={key}
                 type="button"
                 aria-pressed={sortKey === key}
+                title={key === 'tps' ? t('throughput.hint') : undefined}
                 className={`${styles.apiSortBtn} ${sortKey === key ? styles.apiSortBtnActive : ''}`}
                 onClick={() => handleSort(key)}
               >
@@ -115,6 +126,8 @@ export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardP
               {sorted.map((api, index) => {
                 const isExpanded = expandedApis.has(api.endpoint);
                 const panelId = `api-models-${index}`;
+                const models = isExpanded ? Object.entries(api.models) : [];
+                const hasModelTps = models.some(([, stats]) => getTps(stats) !== null);
 
                 return (
                   <div key={api.endpoint} className={styles.apiItem}>
@@ -144,6 +157,12 @@ export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardP
                           <span className={styles.apiBadge}>
                             {t('usage_stats.tokens_count')}: {formatCompactNumber(api.totalTokens)}
                           </span>
+                          {hasTpsData && (
+                            <span className={styles.apiBadge}>
+                              {t('throughput.average')}:{' '}
+                              <AverageTps performance={api.performance} />
+                            </span>
+                          )}
                           {hasPrices && (
                             <span className={styles.apiBadge}>
                               {t('usage_stats.total_cost')}:{' '}
@@ -155,8 +174,13 @@ export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardP
                       <span className={styles.expandIcon}>{isExpanded ? '▼' : '▶'}</span>
                     </button>
                     {isExpanded && (
-                      <div id={panelId} className={styles.apiModels}>
-                        {Object.entries(api.models).map(([model, stats]) => (
+                      <div
+                        id={panelId}
+                        className={
+                          hasModelTps ? `${styles.apiModels} ${apiStyles.models}` : styles.apiModels
+                        }
+                      >
+                        {models.map(([model, stats]) => (
                           <div key={model} className={styles.modelRow}>
                             <span className={styles.modelName}>{model}</span>
                             <span className={styles.modelStat}>
@@ -172,6 +196,12 @@ export function ApiDetailsCard({ apiStats, loading, hasPrices }: ApiDetailsCardP
                             <span className={styles.modelStat}>
                               {formatCompactNumber(stats.tokens)}
                             </span>
+                            {hasModelTps && (
+                              <span className={styles.modelStat}>
+                                {t('throughput.average')}{' '}
+                                <AverageTps performance={stats.performance} />
+                              </span>
+                            )}
                           </div>
                         ))}
                       </div>

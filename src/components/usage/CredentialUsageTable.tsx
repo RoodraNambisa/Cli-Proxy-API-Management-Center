@@ -2,8 +2,9 @@ import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconChevronDown, IconChevronUp } from '@/components/ui/icons';
+import { AverageTps } from '@/components/usage/AverageTps';
 import { usageApi } from '@/services/api/usage';
-import type { UsageAuthSummary } from '@/types';
+import type { UsageAuthModelsResponse, UsageAuthSummary, UsageRangeQuery } from '@/types';
 import { formatCompactNumber } from '@/utils/usage';
 import { useConfigStore } from '@/stores/useConfigStore';
 import {
@@ -66,6 +67,7 @@ function useMetricsFormat() {
       success: t('stats.success'),
       failure: t('stats.failure'),
       requests_count: t('usage_stats.requests_count'),
+      averageTps: t('throughput.average'),
       success_rate: t('usage_stats.success_rate'),
     };
   }, [t, i18n.language]);
@@ -135,6 +137,9 @@ function Metrics({ row, format }: MetricsProps) {
         )}
       </td>
       <TokenCounts row={row} format={format} />
+      <td className={styles.tps} data-label={format.averageTps}>
+        <AverageTps performance={row.performance} />
+      </td>
       <td className={styles.rate} data-label={format.success_rate}>
         <span className={rateStyle}>{rate === null ? '—' : rate.toFixed(1) + '%'}</span>
       </td>
@@ -142,42 +147,54 @@ function Metrics({ row, format }: MetricsProps) {
   );
 }
 
-type Cache = WeakMap<UsageAuthSummary, UsageAuthSummary[]>;
+type ModelResults = { current?: UsageAuthModelsResponse; all?: UsageAuthModelsResponse };
+type Cache = WeakMap<UsageAuthSummary, ModelResults>;
 
 function Models({
   record,
   index,
   cache,
+  range,
   id,
 }: {
   record: UsageAuthSummary;
   index: string;
   cache: Cache;
+  range?: UsageRangeQuery;
   id: string;
 }) {
   const { t } = useTranslation();
   const format = useMetricsFormat();
-  const [models, setModels] = useState<UsageAuthSummary[]>();
+  const [scope, setScope] = useState<keyof ModelResults>(range ? 'current' : 'all');
+  const [results, setResults] = useState<ModelResults>(() => cache.get(record) ?? {});
   const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
+  const response = results[scope];
+  const models = Array.isArray(response?.models) ? response.models : [];
+  // A successful response alone doesn't mean the server applied the requested bounds.
+  const supportsRange = results.current?.range_supported === true;
+  const historyOnly =
+    !range || range.from === new Date(0).toISOString() || (results.current && !supportsRange);
 
   useEffect(() => {
-    const cached = cache.get(record);
+    if (response || error) return;
     const controller = new AbortController();
     const load = async () => {
       try {
-        const data = cached ?? (await usageApi.getUsageAuthModels(index, controller.signal)).models;
+        const data =
+          scope === 'current'
+            ? await usageApi.getUsageAuthModels(index, controller.signal, range)
+            : await usageApi.getUsageAuthModels(index, controller.signal);
         if (controller.signal.aborted) return;
-        const rows = Array.isArray(data) ? data : [];
-        cache.set(record, rows);
-        setModels(rows);
+        const next = { ...results, [scope]: data ?? {} };
+        cache.set(record, next);
+        setResults(next);
       } catch (e) {
         if (controller.signal.aborted) return;
         const status = (e as { status?: number } | null)?.status;
         setError(
           status === 404
             ? t('usage_stats.credential_not_found')
-            : e instanceof Error
+            : e instanceof Error && e.message
               ? e.message
               : t('usage_stats.loading_error')
         );
@@ -185,29 +202,49 @@ function Models({
     };
     void load();
     return () => controller.abort();
-  }, [cache, index, record, retry, t]);
+  }, [cache, error, index, range, record, response, results, scope, t]);
 
   return (
     <>
       <tr className={styles.modelHeading} id={id}>
-        <td colSpan={5}>
+        <td colSpan={6}>
           <div>
-            <strong>{t('usage_workspace.auth_models_all')}</strong>
+            <strong>
+              {t(historyOnly ? 'usage_workspace.auth_models_all' : 'usage_stats.credential_models')}
+            </strong>
+            {!historyOnly && (
+              <div
+                className={shared.segment}
+                role="group"
+                aria-label={t('usage_stats.credential_models')}
+              >
+                {(['current', 'all'] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={scope === value && (value === 'all' || supportsRange)}
+                    onClick={() => {
+                      if (scope === value) return;
+                      setError('');
+                      setScope(value);
+                    }}
+                  >
+                    {t(value === 'current' ? 'throughput.current_range' : 'throughput.all_time')}
+                  </button>
+                ))}
+              </div>
+            )}
+            {response?.truncated && (
+              <span title={t('throughput.partial_hint')}>{t('throughput.partial')}</span>
+            )}
             {error ? (
               <span role="alert">
                 {error}{' '}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setError('');
-                    setRetry((value) => value + 1);
-                  }}
-                >
+                <Button size="sm" variant="ghost" onClick={() => setError('')}>
                   {t('usage_workspace.retry')}
                 </Button>
               </span>
-            ) : !models ? (
+            ) : !response ? (
               <span role="status">{t('common.loading')}</span>
             ) : !models.length ? (
               <span>{t('usage_stats.credential_models_empty')}</span>
@@ -215,7 +252,7 @@ function Models({
           </div>
         </td>
       </tr>
-      {models?.map((model, i) => {
+      {models.map((model, i) => {
         const name = String(model.model ?? model.name ?? model.label ?? '—');
         return (
           <tr className={styles.model} key={name + '-' + i}>
@@ -232,9 +269,11 @@ function Models({
 export function CredentialUsageTable({
   rows,
   loading,
+  range,
 }: {
   rows: UsageAuthSummary[];
   loading: boolean;
+  range?: UsageRangeQuery;
 }) {
   const { t } = useTranslation();
   const format = useMetricsFormat();
@@ -253,9 +292,16 @@ export function CredentialUsageTable({
     });
     return distinctNames(names);
   }, [channels, rows, t]);
-  // A page or range refresh replaces the records. The old page and its
-  // details can be collected without retaining an ever-growing index.
-  const [cache] = useState<Cache>(() => new WeakMap());
+  // Scope both caches to the parent bounds, even when it reuses the same record.
+  const { from, to } = range ?? {};
+  const details = useMemo(
+    () => ({
+      key: JSON.stringify([from, to]),
+      range: from || to ? { from, to } : undefined,
+      cache: new WeakMap<UsageAuthSummary, ModelResults>(),
+    }),
+    [from, to]
+  );
   const [expanded, setExpanded] = useState<UsageAuthSummary | null>(null);
   return (
     <div
@@ -270,6 +316,9 @@ export function CredentialUsageTable({
             <th scope="col">{t('usage_stats.credential_name')}</th>
             <th scope="col">{t('usage_stats.requests_count')}</th>
             <th scope="col">{t('usage_workspace.tokens')}</th>
+            <th scope="col" title={t('throughput.hint')}>
+              {format.averageTps}
+            </th>
             <th scope="col">{t('usage_stats.success_rate')}</th>
             <th scope="col">{t('usage_stats.credential_models')}</th>
           </tr>
@@ -289,6 +338,9 @@ export function CredentialUsageTable({
                   <td className={styles.name}>
                     <strong title={index ?? undefined}>{name}</strong>
                     {source && <span>{source}</span>}
+                    {row.truncated && (
+                      <span title={t('throughput.partial_hint')}>{t('throughput.partial')}</span>
+                    )}
                     {row.stale && (
                       <span className={styles.stale}>{t('usage_stats.credential_stale')}</span>
                     )}
@@ -310,7 +362,16 @@ export function CredentialUsageTable({
                     </Button>
                   </td>
                 </tr>
-                {open && index && <Models record={row} index={index} cache={cache} id={id} />}
+                {open && index && (
+                  <Models
+                    key={details.key}
+                    record={row}
+                    index={index}
+                    cache={details.cache}
+                    range={details.range}
+                    id={id}
+                  />
+                )}
               </Fragment>
             );
           })}

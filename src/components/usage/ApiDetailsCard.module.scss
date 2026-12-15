@@ -1,0 +1,20 @@
+.models {
+  container: api-models / inline-size;
+
+  > div {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    align-items: baseline;
+    gap: 3px 10px;
+  }
+}
+
+@container api-models (width < 420px) {
+  .models > div {
+    display: flex;
+    flex-wrap: wrap;
+
+    > :first-child {
+      flex-basis: 100%;
+    }
+  }
+}

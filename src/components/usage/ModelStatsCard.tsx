@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
+import { getTps } from '@/utils/usage/throughput';
+import { AverageTps } from '@/components/usage/AverageTps';
 import {
   LATENCY_SOURCE_FIELD,
   formatCompactNumber,
@@ -9,6 +11,7 @@ import {
 } from '@/utils/usage';
 import { formatDetailCost, type CostStatus } from '@/utils/usage/costs';
 import styles from '@/pages/UsagePage.module.scss';
+import tableStyles from './ModelStatsCard.module.scss';
 
 export type ModelStat = Omit<ModelStatsSummary, 'cost'> & {
   cost: number | null;
@@ -25,6 +28,7 @@ type SortKey =
   | 'model'
   | 'requests'
   | 'tokens'
+  | 'tps'
   | 'cost'
   | 'successRate'
   | 'averageLatencyMs'
@@ -33,22 +37,25 @@ type SortDir = 'asc' | 'desc';
 
 interface ModelStatWithRate extends ModelStat {
   successRate: number;
+  tps: number | null;
 }
 
 export function ModelStatsCard({ modelStats, loading, hasPrices }: ModelStatsCardProps) {
   const { t, i18n } = useTranslation();
-  const [sortKey, setSortKey] = useState<SortKey>('requests');
+  const [selectedKey, setSortKey] = useState<SortKey>('requests');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const hasTpsData = modelStats.some((stat) => getTps(stat) !== null);
+  const sortKey = selectedKey === 'tps' && !hasTpsData ? 'requests' : selectedKey;
   const latencyHint = t('usage_stats.latency_unit_hint', {
     field: LATENCY_SOURCE_FIELD,
     unit: t('usage_stats.duration_unit_ms'),
   });
 
   const handleSort = (key: SortKey) => {
+    setSortKey(key);
     if (sortKey === key) {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     } else {
-      setSortKey(key);
       setSortDir(key === 'model' ? 'asc' : 'desc');
     }
   };
@@ -56,6 +63,7 @@ export function ModelStatsCard({ modelStats, loading, hasPrices }: ModelStatsCar
   const sorted = useMemo((): ModelStatWithRate[] => {
     const list: ModelStatWithRate[] = modelStats.map((s) => ({
       ...s,
+      tps: getTps(s),
       successRate:
         s.hasOutcomeCounts && s.requests > 0 ? (s.successCount / s.requests) * 100 : Number.NaN,
     }));
@@ -78,7 +86,6 @@ export function ModelStatsCard({ modelStats, loading, hasPrices }: ModelStatsCar
   const arrow = (key: SortKey) => (sortKey === key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : '');
   const ariaSort = (key: SortKey): 'none' | 'ascending' | 'descending' =>
     sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
-  const hasLatencyData = sorted.some((stat) => stat.latencySampleCount > 0);
   const renderOutcomeBreakdown = (stat: ModelStatWithRate) => {
     if (!stat.hasOutcomeCounts) {
       return <span className={styles.requestBreakdown}>(--)</span>;
@@ -97,10 +104,16 @@ export function ModelStatsCard({ modelStats, loading, hasPrices }: ModelStatsCar
         <div className={styles.hint}>{t('common.loading')}</div>
       ) : sorted.length > 0 ? (
         <>
-          {hasLatencyData && <div className={styles.detailsNote}>{latencyHint}</div>}
           <div className={styles.detailsScroll}>
-            <div className={styles.tableWrapper} role="region" tabIndex={0} aria-label={t('usage_stats.models')}>
-              <table className={styles.table}>
+            <div
+              className={styles.tableWrapper}
+              role="region"
+              tabIndex={0}
+              aria-label={t('usage_stats.models')}
+            >
+              <table
+                className={hasTpsData ? `${styles.table} ${tableStyles.compact}` : styles.table}
+              >
                 <thead>
                   <tr>
                     <th className={styles.sortableHeader} aria-sort={ariaSort('model')}>
@@ -133,6 +146,19 @@ export function ModelStatsCard({ modelStats, loading, hasPrices }: ModelStatsCar
                         {arrow('tokens')}
                       </button>
                     </th>
+                    {hasTpsData && (
+                      <th className={styles.sortableHeader} aria-sort={ariaSort('tps')}>
+                        <button
+                          type="button"
+                          className={styles.sortHeaderButton}
+                          onClick={() => handleSort('tps')}
+                          title={t('throughput.hint')}
+                        >
+                          {t('throughput.average')}
+                          {arrow('tps')}
+                        </button>
+                      </th>
+                    )}
                     <th className={styles.sortableHeader} aria-sort={ariaSort('averageLatencyMs')}>
                       <button
                         type="button"
@@ -190,6 +216,11 @@ export function ModelStatsCard({ modelStats, loading, hasPrices }: ModelStatsCar
                         </span>
                       </td>
                       <td>{formatCompactNumber(stat.tokens)}</td>
+                      {hasTpsData && (
+                        <td className={styles.durationCell}>
+                          <AverageTps performance={stat.performance} />
+                        </td>
+                      )}
                       <td className={styles.durationCell}>
                         {formatDurationMs(stat.averageLatencyMs)}
                       </td>

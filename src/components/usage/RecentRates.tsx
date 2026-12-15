@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AverageTps } from '@/components/usage/AverageTps';
 import { formatPerMinuteValue } from '@/utils/usage';
 import type { UsageRatesResponse } from '@/types';
 import { useSparklines } from './hooks/useSparklines';
@@ -28,6 +29,7 @@ export function RecentRates({ resource }: { resource: UsageResource<UsageRatesRe
   if (!rates || resource.status === 'disabled') return null;
   const rpmValue = rates.rpm == null ? '—' : formatPerMinuteValue(rates.rpm);
   const tpmValue = rates.tpm == null ? '—' : formatPerMinuteValue(rates.tpm);
+  const tps = rates.performance?.tps ?? 0;
   return (
     <details className={styles.rates} onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary>
@@ -38,6 +40,17 @@ export function RecentRates({ resource }: { resource: UsageResource<UsageRatesRe
         <span>
           TPM <b>{tpmValue}</b>
         </span>
+        {Number.isFinite(tps) && tps > 0 && (
+          <span>
+            {t('throughput.average')}{' '}
+            <b>
+              <AverageTps performance={rates.performance} />
+            </b>
+          </span>
+        )}
+        {rates.truncated && (
+          <span title={t('throughput.partial_hint')}>{t('throughput.partial')}</span>
+        )}
         {rates.as_of && (
           <time dateTime={rates.as_of}>
             {t('usage_workspace.as_of', {
@@ -57,6 +70,7 @@ export function RecentRates({ resource }: { resource: UsageResource<UsageRatesRe
               {rates.token_count?.toLocaleString(i18n.language) ?? '—'}
             </span>
           </div>
+          {rates.sparkline_truncated && <p>{t('throughput.partial_hint')}</p>}
           {[rpm, tpm].some((series) => series.datasets[0].data.some(Boolean)) && (
             <>
               <p>
