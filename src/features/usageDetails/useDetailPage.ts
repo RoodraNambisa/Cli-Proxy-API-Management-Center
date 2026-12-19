@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUsageStatsStore, type UsageDetailsPage } from '@/stores';
-import { requiresExecutionFilters } from '@/stores/useUsageStatsStore';
+import { supportsExecutionFilters } from '@/stores/useUsageStatsStore';
 import type { UsageDetailsQuery } from '@/types';
 
 type Options = {
@@ -68,10 +68,12 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
   const context = useRef<Pick<Options, 'query' | 'onRefresh'> | null>(null);
   const size = query.limit ?? 200;
   const filtersSupported = loaded?.page.executionFiltersSupported === true;
+  const websocketFiltersSupported = loaded?.page.websocketFiltersSupported === true;
   // Keep the selection visible, but never replay it until all unsupported filters are removed.
   const pathSupported = loaded?.page.requestPathSupported === true;
   const pathUnavailable = !!loaded && !pathSupported && !!query.request_path;
-  const executionUnavailable = !!loaded && !filtersSupported && requiresExecutionFilters(query);
+  const executionUnavailable =
+    !!loaded && !supportsExecutionFilters(query, filtersSupported, websocketFiltersSupported);
   const filtersUnavailable = executionUnavailable || pathUnavailable;
   const enabled = active && !pending && !unsupported && !filtersUnavailable;
   const page = !filtersUnavailable && loaded?.query === query ? loaded.page : null;
@@ -188,6 +190,7 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
           : null,
     pathSupported,
     filtersSupported,
+    websocketFiltersSupported,
     filtersUnavailable,
     offset: page?.offset ?? 0,
     next,

@@ -17,7 +17,7 @@ import {
   shown,
   summary,
   tier,
-  transportName,
+  transportLabel,
   workMode,
   workStatus,
 } from './presentation';
@@ -151,8 +151,12 @@ function cell(
         : t(
             r.generate ? 'usage_stats.generation_requested' : 'usage_stats.generation_not_requested'
           );
+    case 'client_transport':
     case 'upstream_transport':
-      return transportName(r.transport) || blank;
+    case 'ws_transfer':
+    case 'ws_connection':
+    case 'ws_recovery':
+      return text(transportLabel(r, key, t));
     case 'reasoning': {
       const value = summary(r, t);
       if (value.title === blank && !value.note) return blank;

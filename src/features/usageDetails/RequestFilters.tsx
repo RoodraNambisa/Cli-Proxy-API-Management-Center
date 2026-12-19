@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { IconX } from '@/components/ui/icons';
 import { usageApi } from '@/services/api/usage';
-import type { UsageAuthSummary } from '@/types';
+import type { UsageAuthSummary, UsageExecutionFilter } from '@/types';
 import { normalizeUsageSourceId } from '@/utils/usage';
 import {
   credentialIndex,
@@ -26,9 +26,11 @@ interface Props extends ReturnType<typeof useEventRows> {
   pathSupported: boolean;
   loaded: boolean;
   filtersSupported: boolean;
+  websocketFiltersSupported: boolean;
 }
 const quick = ['all', 'persistent', 'updates', 'switched', 'changed', 'retried', 'issues'] as const;
-const more = ['compatibility', 'echoed', 'unreported'] as const;
+const extra = ['compatibility', 'echoed', 'unreported'] as const;
+const websocket = ['websocket', 'ws_recovery'] as const;
 export function RequestFilters({
   data,
   filters,
@@ -39,6 +41,7 @@ export function RequestFilters({
   pathSupported,
   loaded,
   filtersSupported,
+  websocketFiltersSupported,
 }: Props) {
   const { t } = useTranslation();
   const { range, availableModels, availableSources, authSummaries } = data;
@@ -54,12 +57,17 @@ export function RequestFilters({
     execution,
     session,
   } = filters;
+  const more = [
+    ...(filtersSupported ? extra : []),
+    ...(websocketFiltersSupported ? websocket : []),
+  ];
   const moreFilter = more.find((item) => item === execution);
-  const executionOptions = filtersSupported
-    ? quick
-    : execution === 'all'
-      ? []
-      : (['all', execution] as const);
+  const executionOptions: UsageExecutionFilter[] = filtersSupported ? [...quick] : [];
+  if (!filtersSupported && (websocketFiltersSupported || execution !== 'all')) {
+    executionOptions.push('all');
+    if (execution !== 'all' && !websocket.some((item) => item === execution))
+      executionOptions.push(execution);
+  }
   const [remoteSources, setRemoteSources] = useState<{
     range: typeof range;
     initial: string[];
@@ -364,7 +372,7 @@ export function RequestFilters({
               {t('detail_desk.filter_' + item)}
             </button>
           ))}
-          {filtersSupported && (
+          {more.length > 0 && (
             <Select
               value={moreFilter ?? ''}
               fullWidth={false}

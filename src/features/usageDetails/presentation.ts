@@ -1,12 +1,28 @@
 import type { TFunction } from 'i18next';
+import type { transportColumns } from './columns';
 import type { RequestEventRow } from './rows';
 import { formatExecutionValue, isFixedEffort } from '@/utils/usage/execution';
 
 export const formatDateTime = (unix: number, lang: string) =>
   new Date(unix * 1000).toLocaleString(lang);
 export const shown = (n: number) => n.toLocaleString();
-export const transportName = (value: RequestEventRow['transport']) =>
+const transportName = (value: RequestEventRow['transport']) =>
   value === 'websocket' ? 'WebSocket' : value?.toUpperCase();
+export function transportLabel(
+  row: RequestEventRow,
+  field: (typeof transportColumns)[number],
+  t: TFunction
+) {
+  const e = row.evidence;
+  if (field === 'client_transport') return transportName(e?.client_transport);
+  if (field === 'upstream_transport') {
+    // A WebSocket fallback can report both HTTP transport and an SSE response.
+    if (e?.upstream_transport === 'http' && row.transport === 'sse') return 'HTTP (SSE)';
+    return transportName(e?.upstream_transport ?? row.transport);
+  }
+  const value = e?.[field];
+  return value && t('detail_desk.' + field + '_' + value);
+}
 export function completedStatus(row: RequestEventRow, t: TFunction) {
   const status = row.evidence?.status;
   if (status === 'incomplete' || status === 'disconnected' || status === 'cancelled')

@@ -138,7 +138,7 @@ export interface UsageSummaryQuery extends UsageRangeQuery {
 
 export type UsageExecutionFilter =
   | 'all' | 'persistent' | 'updates' | 'switched' | 'issues' | 'changed' | 'retried'
-  | 'echoed' | 'unreported' | 'compatibility';
+  | 'echoed' | 'unreported' | 'compatibility' | 'websocket' | 'ws_recovery';
 
 export interface UsageDetailsQuery extends UsageRangeQuery {
   execution_filter?: UsageExecutionFilter;
@@ -164,6 +164,7 @@ export interface UsageDetailsQuery extends UsageRangeQuery {
 export interface UsageDetailsResponse {
   attempt_auth_labels?: Record<string,string>;
   execution_filters_supported?: boolean;
+  websocket_filters_supported?: boolean;
   snapshot?: string;
   request_path_supported?: boolean;
   items?: unknown[];

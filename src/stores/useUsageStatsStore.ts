@@ -55,6 +55,7 @@ type UsageStatsSnapshot = Record<string, unknown>;
 export type UsageDetailsPage = {
   attemptAuthLabels?: Record<string,string>;
   executionFiltersSupported?: boolean;
+  websocketFiltersSupported?: boolean;
   snapshot?: string;
   requestPathSupported?: boolean;
   details: UsageDetail[];
@@ -66,8 +67,18 @@ export type UsageDetailsPage = {
   totalMatched: number | null;
 };
 
-export const requiresExecutionFilters = (query: UsageDetailsQuery) =>
-  Boolean(query.session_id || (query.execution_filter && query.execution_filter !== 'all'));
+export function supportsExecutionFilters(
+  query: UsageDetailsQuery,
+  executionSupported?: boolean,
+  websocketSupported?: boolean
+) {
+  if (query.session_id && executionSupported !== true) return false;
+  const filter = query.execution_filter;
+  if (!filter || filter === 'all') return true;
+  return filter === 'websocket' || filter === 'ws_recovery'
+    ? websocketSupported === true
+    : executionSupported === true;
+}
 
 type UsageStatsState = {
   usage: UsageStatsSnapshot | null;
@@ -324,6 +335,7 @@ const buildDetailsPage = (
   ...(response.attempt_auth_labels && typeof response.attempt_auth_labels === 'object'
     ? { attemptAuthLabels: response.attempt_auth_labels } : {}),
   ...(response.execution_filters_supported === true ? { executionFiltersSupported: true } : {}),
+  ...(response.websocket_filters_supported === true ? { websocketFiltersSupported: true } : {}),
   ...(response.request_path_supported === true ? { requestPathSupported: true } : {}),
   details,
   offset: Math.max(toNumber(response.offset ?? requestedOffset), 0),
@@ -546,7 +558,11 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
           : [];
       // An older server may silently ignore both the session header and execution filter.
       const verified =
-        (response.execution_filters_supported === true || !requiresExecutionFilters(query)) &&
+        supportsExecutionFilters(
+          query,
+          response.execution_filters_supported,
+          response.websocket_filters_supported
+        ) &&
         (response.request_path_supported === true || !query.request_path);
       const page = verified
         ? buildDetailsPage(response, detailsRaw.map(normalizeUsageDetail), query.offset)
@@ -554,6 +570,7 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
             {
               request_path_supported: response.request_path_supported,
               execution_filters_supported: response.execution_filters_supported,
+              websocket_filters_supported: response.websocket_filters_supported,
             },
             [],
             query.offset
