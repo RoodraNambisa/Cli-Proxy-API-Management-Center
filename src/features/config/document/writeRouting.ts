@@ -1,8 +1,10 @@
 import { readTrafficVisibility } from '@/features/traffic/visibility';
-import { preserveRoutingOverrideNodes } from '@/utils/routingYaml';
+import { copyMergedYamlMap, preserveRoutingOverrideNodes, readCooldownMap } from '@/utils/routingYaml';
 import { detachErrorRuleAliases, readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
-import { isMap, isAlias, isSeq } from 'yaml';
+import { isMap, isAlias, isScalar, isSeq } from 'yaml';
+import { logPolicyNode } from './logPolicyYaml';
 import { defaultRoutingAdmission } from '@/features/traffic/types';
+import { COOLDOWN_STATUS_PATH, normalizeCooldownStatusCode } from '@/types/config';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import {
   asRecord,
@@ -22,10 +24,65 @@ function prepareSection({ doc, currentYaml }: WriteContext, key: string) {
   const node = doc.getIn([key], true);
   if (currentYaml.includes('&')) detachErrorRuleAliases(doc, node);
   if (isAlias(node) || (isMap(node) && node.has('<<')) || (!node && doc.hasIn(['<<']))) {
-    const inherited = asRecord(readMergedYamlField(doc, [key]));
-    if (inherited) doc.setIn([key], doc.createNode(inherited));
+    const source = logPolicyNode(doc, key);
+    if (key === 'routing' && isMap(source)) {
+      doc.setIn([key], copyMergedYamlMap(doc, source));
+    } else {
+      const inherited = asRecord(readMergedYamlField(doc, [key]));
+      if (inherited) doc.setIn([key], doc.createNode(inherited));
+    }
   }
   ensureMapInDoc(doc, [key]);
+}
+
+// YAMLMap.setIn only recognizes literal keys. Resolve aliases along the edited
+// path before writing so an existing key cannot be added a second time.
+function resolveCooldownKeys(doc: WriteContext['doc']) {
+  let map: unknown = doc.contents;
+  for (const name of COOLDOWN_STATUS_PATH.split('.')) {
+    if (!isMap(map)) return;
+    if (!map.has(name)) {
+      for (const pair of map.items) {
+        if (!isAlias(pair.key)) continue;
+        const key = pair.key.resolve(doc);
+        if (isScalar(key) && key.value === name) {
+          pair.key = doc.createNode(name);
+          break;
+        }
+      }
+    }
+    map = map.get(name, true);
+  }
+}
+
+function writeCooldownStatus({ doc, values }: WriteContext) {
+  const input = values.routingCooldownStatusCode.trim();
+  const code = normalizeCooldownStatusCode(input ? parseIntegerString(input) : 0);
+  const path = COOLDOWN_STATUS_PATH.split('.');
+  const parent = path.slice(0, -1);
+  const source = readCooldownMap(doc);
+  if (source && !isMap(doc.getIn(parent, true))) {
+    doc.setIn(parent, copyMergedYamlMap(doc, source));
+  } else {
+    ensureMapInDoc(doc, parent);
+  }
+
+  const previous = doc.getIn(path, true);
+  if (!code) {
+    doc.deleteIn(path);
+    // A merged override must be shadowed, or the old status returns on reload.
+    if (logPolicyNode(doc, COOLDOWN_STATUS_PATH) === undefined) {
+      deleteIfMapEmpty(doc, parent);
+      return;
+    }
+  }
+  const replacement = doc.createNode(code);
+  if (isScalar(previous) || isAlias(previous)) {
+    replacement.comment = previous.comment;
+    replacement.commentBefore = previous.commentBefore;
+    replacement.spaceBefore = previous.spaceBefore;
+  }
+  doc.setIn(path, replacement);
 }
 
 function writeAdmission(context: WriteContext) {
@@ -125,6 +182,9 @@ export function writeRouting(context: WriteContext) {
         values.trafficVisibility.credentialTraffic
       );
   }
+  if (dirtyFields.has('routingCooldownStatusCode') && context.currentYaml.includes('*')) {
+    resolveCooldownKeys(doc);
+  }
   if (dirtyFields.has('routingAdmission')) writeAdmission(context);
   if (
     ![...dirtyFields].some((field) => field.startsWith('routing') && field !== 'routingAdmission')
@@ -132,6 +192,7 @@ export function writeRouting(context: WriteContext) {
     return;
   prepareSection(context, 'routing');
 
+  if (dirtyFields.has('routingCooldownStatusCode')) writeCooldownStatus(context);
   if (dirtyFields.has('routingStrategy'))
     doc.setIn(['routing', 'strategy'], values.routingStrategy);
   if (dirtyFields.has('routingRebind'))

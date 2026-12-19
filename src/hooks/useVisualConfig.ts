@@ -21,7 +21,38 @@ export function useVisualConfig() {
   const policy = useConfigStore(
     useShallow(({ config }) => config?.raw && storageDefaultsFor(config.raw))
   );
-  const [state, dispatch] = useReducer(visualConfigReducer, policy, createInitialVisualConfigState);
+  const [draft, dispatch] = useReducer(visualConfigReducer, policy, createInitialVisualConfigState);
+  const mediaSupported = useConfigStore(
+    (s) => s.config?.raw?.['media-settings-supported'] === true
+  );
+  // Apply the same field comparisons to preview, validation and save. Keep
+  // voice, ICE and capacity edits even when the bitrate control disappears.
+  const state = useMemo(() => {
+    const { dirtyFields, baselineValues, visualValues } = draft;
+    if (
+      mediaSupported ||
+      ![
+        'routingCooldownStatusCode',
+        'multimediaCodexVideo',
+        'multimediaLiveSessions',
+        'codexLiveMediaRelay',
+      ].some((field) => dirtyFields.has(field))
+    )
+      return draft;
+
+    return visualConfigReducer(draft, {
+      type: 'set_values',
+      values: {
+        routingCooldownStatusCode: baselineValues.routingCooldownStatusCode,
+        multimediaCodexVideo: baselineValues.multimediaCodexVideo,
+        multimediaLiveSessions: baselineValues.multimediaLiveSessions,
+        codexLiveMediaRelay: {
+          ...visualValues.codexLiveMediaRelay,
+          maxVideoKbps: baselineValues.codexLiveMediaRelay.maxVideoKbps,
+        },
+      },
+    });
+  }, [draft, mediaSupported]);
   const { visualValues, baselineValues, visualParseError, storageDefaults } = state;
   // A cleared cache is not evidence of an older server. Retain this session's last policy.
   if (policy && policy !== storageDefaults) {

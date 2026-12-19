@@ -1,4 +1,5 @@
 import { parseDocument, type Document } from 'yaml';
+import { readYamlInteger } from '@/utils/yamlScalar';
 import type { CodexLiveMediaConfig, CodexLiveMediaVisualConfig, CodexLiveMediaValidationCode } from '@/types/codexLiveMedia';
 import { readMergedYamlField, detachErrorRuleAliases } from './requestScopedErrorsYaml';
 
@@ -9,7 +10,28 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 export const codexMediaField = (value: Record<string, unknown> | undefined, name: string, alias: string) =>
   value && Object.prototype.hasOwnProperty.call(value, name) ? value[name] : value?.[alias];
 
-export function normalizeCodexLiveMedia(value: unknown, yamlIntegers = false): CodexLiveMediaConfig {
+export function normalizeMultimedia(value: unknown, format: 'json' | 'yaml' = 'json') {
+  const source = value == null ? {} : record(value);
+  if (!source) throw new Error('multimedia must be an object');
+  const flag = (name: string, alias: string) => {
+    const raw = format === 'yaml' ? source[name] : codexMediaField(source, name, alias);
+    if (raw != null && typeof raw !== 'boolean') throw new Error(`multimedia.${name} must be a boolean`);
+    return raw ?? false;
+  };
+  return {
+    codexVideo: flag('codex-video', 'codexVideo'),
+    liveSessions: flag('live-sessions', 'liveSessions'),
+  };
+}
+
+export function validVideoKbps(value: number) {
+  return value === 0 || (Number.isInteger(value) && value >= 64 && value <= 100000);
+}
+
+export function normalizeCodexLiveMedia(
+  value: unknown,
+  yaml?: { doc: Document; path: string }
+): CodexLiveMediaConfig {
   const source = value == null ? {} : record(value);
   if (!source) throw new Error('codex.live-media-relay must be an object');
   const boolean = (name: string, alias = name): boolean => {
@@ -17,23 +39,32 @@ export function normalizeCodexLiveMedia(value: unknown, yamlIntegers = false): C
     if (raw != null && typeof raw !== 'boolean') throw new Error(`codex.live-media-relay.${name} must be a boolean`);
     return raw ?? false;
   };
-  const integer = (name: string, alias: string, max: number): number => {
-    const raw = codexMediaField(source, name, alias);
-    if (raw == null) return 0;
-    if (yamlIntegers && typeof raw !== 'bigint') throw new Error(`codex.live-media-relay.${name} must be a YAML integer`);
-    if ((typeof raw !== 'number' && typeof raw !== 'bigint') || !Number.isSafeInteger(Number(raw)) || Number(raw) < 0 || Number(raw) > max)
+  const integer = (name: string, alias: string | undefined, max: number): number => {
+    const key = !alias || Object.prototype.hasOwnProperty.call(source, name) ? name : alias;
+    if (source[key] == null) return 0;
+    // Read the original scalar so YAML octal and grouped digits match the server.
+    const raw = yaml ? readYamlInteger(yaml.doc, yaml.path + '.' + key) : source[key];
+    if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 0 || raw > max)
       throw new Error(`codex.live-media-relay.${name} is outside its integer range`);
-    return Number(raw);
+    return raw;
   };
   const string = (raw: unknown, field: string): string => {
     if (raw == null) return '';
     if (typeof raw !== 'string') throw new Error(`codex.live-media-relay.${field} must be a string`);
     return raw;
   };
+  // The new bitrate is effective only at its canonical YAML path. Legacy relay
+  // fields and JSON responses still support their camel-case names.
+  const maxVideoKbps =
+    yaml && yaml.path !== 'codex.live-media-relay'
+      ? 0
+      : integer('max-video-kbps', yaml ? undefined : 'maxVideoKbps', 100000);
+  if (!validVideoKbps(maxVideoKbps))
+    throw new Error('codex.live-media-relay.max-video-kbps must be 0 or 64–100000');
   const ice = codexMediaField(source, 'ice-servers', 'iceServers');
   if (ice != null && !Array.isArray(ice)) throw new Error('codex.live-media-relay.ice-servers must be an array');
   return {
-    enabled: boolean('enabled'), maxSessions: integer('max-sessions', 'maxSessions', 2147483647),
+    enabled: boolean('enabled'), maxSessions: integer('max-sessions', 'maxSessions', 2147483647), maxVideoKbps,
     disablePrivateRemoteIps: boolean('disable-private-remote-ips', 'disablePrivateRemoteIps'),
     publicIp: string(codexMediaField(source, 'public-ip', 'publicIp'), 'public-ip'),
     udpPortMin: integer('udp-port-min', 'udpPortMin', 65535), udpPortMax: integer('udp-port-max', 'udpPortMax', 65535),
@@ -47,18 +78,21 @@ export function normalizeCodexLiveMedia(value: unknown, yamlIntegers = false): C
 }
 
 export function readCodexLiveMediaYaml(content: string): CodexLiveMediaVisualConfig {
-  const doc = parseDocument(content, { intAsBigInt: true });
-  return readLiveMedia(record(readMergedYamlField(doc, ['codex'])) ?? null);
+  const doc = parseDocument(content, { intAsBigInt: true, merge: true });
+  return readLiveMedia(doc);
 }
 
 export function readLiveMedia(
-  codex: Record<string, unknown> | null
+  doc: Document,
+  root: Record<string, unknown> = doc.toJS() ?? {}
 ): CodexLiveMediaVisualConfig {
-  const raw = codexMediaField(codex ?? undefined, 'live-media-relay', 'liveMediaRelay');
-  const media = normalizeCodexLiveMedia(raw, true);
+  const codex = record(root.codex);
+  const key = codex && 'live-media-relay' in codex ? 'live-media-relay' : 'liveMediaRelay';
+  const media = normalizeCodexLiveMedia(codex?.[key], { doc, path: 'codex.' + key });
   return {
     ...media,
     maxSessions: String(media.maxSessions),
+    maxVideoKbps: String(media.maxVideoKbps),
     udpPortMin: String(media.udpPortMin),
     udpPortMax: String(media.udpPortMax),
     iceServers: media.iceServers.map((server, index) => ({
@@ -94,6 +128,8 @@ export function codexLiveMediaErrors(value: CodexLiveMediaVisualConfig): Record<
   const field = (name: string, error: CodexLiveMediaValidationCode) => { errors[`codexLiveMediaRelay.${name}`] = error; };
   const integer = (raw: string, max: number) => raw.trim() === '' || (/^\d+$/.test(raw.trim()) && Number(raw) <= max);
   if (!integer(value.maxSessions, 2147483647)) field('maxSessions', 'codex_media_capacity');
+  if (!/^\d*$/.test(value.maxVideoKbps.trim()) || !validVideoKbps(Number(value.maxVideoKbps)))
+    field('maxVideoKbps', 'codex_media_video_kbps');
   const low = Number(value.udpPortMin), high = Number(value.udpPortMax);
   if (!integer(value.udpPortMin, 65535) || !integer(value.udpPortMax, 65535) || ((low === 0) !== (high === 0)) || low > high || (low > 0 && high - low + 1 < (Number(value.maxSessions) || 32) * 2)) {
     field('udpPortMin', 'codex_media_ports'); field('udpPortMax', 'codex_media_ports');
@@ -108,8 +144,15 @@ export function codexLiveMediaErrors(value: CodexLiveMediaVisualConfig): Record<
   return errors;
 }
 
+// Compare the effective rate even when a different relay field is being saved.
+export function comparableLiveMedia(value: CodexLiveMediaVisualConfig) {
+  const rate = value.maxVideoKbps.trim();
+  if (!/^\d*$/.test(rate)) return value;
+  return { ...value, maxVideoKbps: String(Number(rate) || 4000) };
+}
+
 export function codexLiveMediaEqual(a: CodexLiveMediaVisualConfig, b: CodexLiveMediaVisualConfig): boolean {
-  const comparable = (value: CodexLiveMediaVisualConfig) => JSON.stringify(value, (key, field: unknown) => key === 'id' ? undefined : field);
+  const comparable = (value: CodexLiveMediaVisualConfig) => JSON.stringify(comparableLiveMedia(value), (key, field: unknown) => key === 'id' ? undefined : field);
   return comparable(a) === comparable(b);
 }
 
@@ -120,6 +163,7 @@ export function writeCodexLiveMediaYaml(doc: Document, value: CodexLiveMediaVisu
   const previousServers = codexMediaField(original, 'ice-servers', 'iceServers');
   const result: Record<string, unknown> = { ...original,
     enabled: value.enabled, 'max-sessions': Number(value.maxSessions) || 0,
+    'max-video-kbps': Number(value.maxVideoKbps),
     'disable-private-remote-ips': value.disablePrivateRemoteIps, 'public-ip': value.publicIp.trim(),
     'udp-port-min': Number(value.udpPortMin) || 0, 'udp-port-max': Number(value.udpPortMax) || 0,
     'ice-servers': value.iceServers.map((server) => ({
@@ -127,7 +171,7 @@ export function writeCodexLiveMediaYaml(doc: Document, value: CodexLiveMediaVisu
       urls: server.urls.split('\n').map((url) => url.trim()).filter(Boolean), username: server.username, credential: server.credential,
     })),
   };
-  for (const alias of ['maxSessions', 'disablePrivateRemoteIps', 'publicIp', 'udpPortMin', 'udpPortMax', 'iceServers']) delete result[alias];
+  for (const alias of ['maxSessions', 'maxVideoKbps', 'disablePrivateRemoteIps', 'publicIp', 'udpPortMin', 'udpPortMax', 'iceServers']) delete result[alias];
   detachErrorRuleAliases(doc, doc.getIn(['codex', 'live-media-relay'], true));
   detachErrorRuleAliases(doc, doc.getIn(['codex', 'liveMediaRelay'], true));
   doc.setIn(['codex', 'live-media-relay'], doc.createNode(result));

@@ -85,6 +85,7 @@ export function useCachedSettingsCapabilities(admission?: boolean) {
     spilloverSupported,
     rebindSupported,
     cooldownSupported,
+    mediaSettingsSupported: clientRaw?.['media-settings-supported'] === true,
     credentialImagesSupported,
     credentialUsageCostSupported: supportsCredentialUsageCost(clientRaw),
     logManagementV2Supported: supportsLogManagementV2(clientRaw),

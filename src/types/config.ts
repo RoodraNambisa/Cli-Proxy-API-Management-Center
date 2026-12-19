@@ -63,6 +63,22 @@ export interface RequestBodyReleaseConfig {
   minBodyBytes: number;
 }
 
+export const COOLDOWN_STATUS_PATH = 'routing.cooldown.status-code';
+
+export function validCooldownStatusCode(value: unknown): value is number {
+  return (
+    value === 0 ||
+    (typeof value === 'number' && Number.isInteger(value) && value >= 400 && value <= 599)
+  );
+}
+
+export function normalizeCooldownStatusCode(value: unknown): number {
+  if (!validCooldownStatusCode(value)) {
+    throw new Error(COOLDOWN_STATUS_PATH + ' must be 0 or an integer from 400 to 599');
+  }
+  return value;
+}
+
 export type RoutingStrategy = 'round-robin' | 'fill-first' | 'random' | 'weighted-round-robin';
 
 export interface RoutingSubscriptionOverrideConfig {
@@ -363,6 +379,7 @@ export interface Config {
   forceModelPrefix?: boolean;
   remoteManagement?: RemoteManagementConfig;
   codex?: CodexConfig;
+  multimedia?: { codexVideo: boolean; liveSessions: boolean };
   codexFingerprint?: CodexFingerprintConfig;
   codexHeaderDefaults?: CodexHeaderDefaultsConfig;
   pprof?: PprofConfig;
@@ -370,6 +387,7 @@ export interface Config {
   images?: ImagesConfig;
   streaming?: StreamingConfig;
   routingStrategy?: string;
+  routingCooldownStatusCode?: number;
   routingFillFirstRange?: number;
   routingFillFirstPerAuthRpm?: number;
   routingPerAuthRequestLimit?: number;

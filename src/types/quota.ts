@@ -175,6 +175,25 @@ export interface AntigravityQuotaState extends QuotaSnapshot {
   errorStatus?: number;
 }
 
+export interface GoogleUltraQuotaGroup {
+  id: string;
+  label: string;
+  buckets: {
+    id: string;
+    label: string;
+    remainingFraction: number;
+    resetTime?: string;
+    resetAtMs: number | null;
+  }[];
+}
+
+export interface GoogleUltraQuotaState extends QuotaSnapshot {
+  status: 'idle' | 'loading' | 'success' | 'error';
+  groups: GoogleUltraQuotaGroup[];
+  error?: string;
+  errorStatus?: number;
+}
+
 export interface CodexQuotaWindow {
   resetAtMs?: number;
   windowMinutes?: number;

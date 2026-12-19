@@ -61,6 +61,7 @@ export type VisualConfigFieldPath =
   | 'requestRetry'
   | 'maxRetryCredentials'
   | 'maxRetryInterval'
+  | 'routingCooldownStatusCode'
   | 'codexFingerprintSessionIdentityPoolSize'
   | 'cooldownSeconds'
   | 'noCooldownStatusCodes'
@@ -439,6 +440,8 @@ export type VisualConfigValues = CaptureValues & {
   codexServiceTierRules: CodexServiceTierRule[];
   codexUpstreamRequestCompression: CodexRequestCompression;
   codexLiveEnabled: boolean;
+  multimediaCodexVideo: boolean;
+  multimediaLiveSessions: boolean;
   codexLiveMediaRelay: CodexLiveMediaVisualConfig;
   codexPassthroughPromptCacheKey: boolean;
   codexStreamBootstrapBuffering: boolean;
@@ -519,6 +522,7 @@ export type VisualConfigValues = CaptureValues & {
   requestRetry: string;
   maxRetryCredentials: string;
   maxRetryInterval: string;
+  routingCooldownStatusCode: string;
   routingRebind: 'any' | 'quota' | 'never';
   routingNeverModels: string;
   cooldownPersist: boolean;
@@ -617,6 +621,8 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   network: defaultNetwork,
   codexUpstreamRequestCompression: 'off',
   codexLiveEnabled: false,
+  multimediaCodexVideo: false,
+  multimediaLiveSessions: false,
   codexLiveMediaRelay: DEFAULT_CODEX_LIVE_MEDIA,
   codexPassthroughPromptCacheKey: false,
   codexStreamBootstrapBuffering: false,
@@ -697,6 +703,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   requestRetry: '',
   maxRetryCredentials: '',
   maxRetryInterval: '',
+  routingCooldownStatusCode: '',
   routingRebind: 'any',
   routingNeverModels: '',
   cooldownPersist: false,

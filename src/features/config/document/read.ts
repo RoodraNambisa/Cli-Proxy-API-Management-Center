@@ -12,7 +12,7 @@ import {
   usageMemoryRetentionDays,
 } from '../usageMemory';
 import { requireSettingsRoot } from './yaml';
-import { readLogInteger } from './logPolicyYaml';
+import { logPolicyNode, readLogInteger } from './logPolicyYaml';
 import { captureLimits, readCaptureValues } from './requestCapture';
 import { parseEditableStream } from './stream';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
@@ -40,15 +40,18 @@ import { readCodexQuotaAutoDisable } from '@/utils/codexQuotaAutoDisable';
 import { readGrokConfig } from '@/utils/grokConfig';
 import { readResponseModelRewrite } from '@/utils/responseModelRewrite';
 import { normalizeClientApiKeyGroups } from '@/utils/apiKeyGroups';
-import { readLiveMedia } from '@/utils/codexLiveMedia';
+import { normalizeMultimedia, readLiveMedia } from '@/utils/codexLiveMedia';
+import { readCooldownMap } from '@/utils/routingYaml';
 import { readCodexStreamTimeout } from '@/utils/codexStreamTimeout';
 import { readCodexBooleanPolicy, readCodexRequestCompression } from '@/utils/codexPolicy';
 import { readMergedYamlField, readOAuthErrorRulesYaml } from '@/utils/requestScopedErrorsYaml';
 import { normalizeOAuthRequestScopedErrors } from '@/utils/requestScopedErrors';
-import { isAlias, isMap, isSeq, type Scalar, visit } from 'yaml';
+import { isAlias, isMap, isScalar, isSeq, type Scalar, visit } from 'yaml';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import {
+  COOLDOWN_STATUS_PATH,
+  normalizeCooldownStatusCode,
   normalizeCodexFingerprintMode,
   normalizeCodexSessionIdentityPoolSize,
   normalizeCodexTurnStatePolicy,
@@ -126,7 +129,13 @@ export function readVisualDraft(yamlContent: string): VisualDraft {
   }
   // Capture precision-sensitive values before switching this local tree to ordinary numbers.
   const preciseParsed = asRecord(document.toJS()) ?? {};
-  const preciseCodex = asRecord(readMergedYamlField(document, ['codex']));
+  const codexLiveMediaRelay = readLiveMedia(document, preciseParsed);
+  const status = readCooldownMap(document) && logPolicyNode(document, COOLDOWN_STATUS_PATH);
+  const cooldownCode =
+    status === undefined || (isScalar(status) && status.value === null)
+      ? 0
+      : normalizeCooldownStatusCode(readLogInteger(document, COOLDOWN_STATUS_PATH));
+  const multimedia = normalizeMultimedia(preciseParsed.multimedia, 'yaml');
   visit(document, {
     Scalar(_, node) {
       if (typeof node.value === 'bigint') node.value = ordinaryValue(node);
@@ -455,7 +464,9 @@ export function readVisualDraft(yamlContent: string): VisualDraft {
     network: readNetwork(document, preciseParsed, codex ?? undefined),
     codexUpstreamRequestCompression,
     codexLiveEnabled: codexLiveEnabled ?? false,
-    codexLiveMediaRelay: readLiveMedia(preciseCodex),
+    multimediaCodexVideo: multimedia.codexVideo,
+    multimediaLiveSessions: multimedia.liveSessions,
+    codexLiveMediaRelay,
     codexPassthroughPromptCacheKey: codexPassthroughPromptCacheKey ?? false,
     codexStreamBootstrapBuffering: codexStreamBootstrapBuffering ?? false,
     codexStreamBootstrapTimeout: readCodexStreamTimeout(codex) ?? '',
@@ -700,6 +711,7 @@ export function readVisualDraft(yamlContent: string): VisualDraft {
     requestRetry: String(parsed['request-retry'] ?? ''),
     maxRetryCredentials: String(parsed['max-retry-credentials'] ?? ''),
     maxRetryInterval: String(parsed['max-retry-interval'] ?? ''),
+    routingCooldownStatusCode: cooldownCode ? String(cooldownCode) : '',
     routingRebind:
       routing?.['session-affinity-rebind-on'] === 'never'
         ? 'never'

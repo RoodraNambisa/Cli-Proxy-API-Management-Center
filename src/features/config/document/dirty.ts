@@ -78,6 +78,8 @@ const scalarFields = new Set<keyof VisualConfigValues>([
   'codexObserveQuota',
   'codexOrphanDelegationCompatibility',
   'codexLiveEnabled',
+  'multimediaCodexVideo',
+  'multimediaLiveSessions',
   'codexOptimizeMultiAgentV2',
   'codexTurnStatePolicy',
   'codexEnforceSoftwareIdentity',
@@ -181,6 +183,17 @@ export function getNextDirtyFields(
       return value === 0 ? defaultValue : (value ?? input);
     };
     updateDirty(field, effective(nextValues[field]) === effective(baselineValues[field]));
+  }
+  if (patch.routingCooldownStatusCode !== undefined) {
+    const effective = (input: string) => {
+      const text = input.trim();
+      return /^\d*$/.test(text) ? Number(text) : text;
+    };
+    updateDirty(
+      'routingCooldownStatusCode',
+      effective(nextValues.routingCooldownStatusCode) ===
+        effective(baselineValues.routingCooldownStatusCode)
+    );
   }
   if (patch.videoBindingTTL !== undefined) {
     updateDirty('videoBindingTTL', nextValues.videoBindingTTL === baselineValues.videoBindingTTL);

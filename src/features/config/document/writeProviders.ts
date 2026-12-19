@@ -6,7 +6,9 @@ import { writeResponseGuard } from '@/utils/codexResponseGuard';
 import { writeCodexState } from '@/utils/codexStateOverride';
 import { writeCodexQuotaAutoDisable } from '@/utils/codexQuotaAutoDisable';
 import { writeGrokConfig } from '@/utils/grokConfig';
-import { writeCodexLiveMediaYaml } from '@/utils/codexLiveMedia';
+import { comparableLiveMedia, writeCodexLiveMediaYaml } from '@/utils/codexLiveMedia';
+import { copyMergedYamlMap } from '@/utils/routingYaml';
+import { logPolicyNode } from './logPolicyYaml';
 import { detachErrorRuleAliases, readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
 import {
   asRecord,
@@ -18,6 +20,21 @@ import {
 } from '@/features/config/document/yaml';
 import { catalogSourceFields } from '@/features/config/document/modelCatalog';
 import type { WriteContext } from '@/features/config/document/writeContext';
+
+// YAMLMap.setIn matches literal keys only. Detach just the edited key, leaving
+// its anchor and other consumers intact.
+function resolveMediaKey(doc: YamlDocument, parent: string[], name: string) {
+  const map = doc.getIn(parent, true);
+  if (!isMap(map) || map.has(name)) return;
+  for (const pair of map.items) {
+    if (!isAlias(pair.key)) continue;
+    const key = pair.key.resolve(doc);
+    if (isScalar(key) && key.value === name) {
+      pair.key = doc.createNode(name);
+      return;
+    }
+  }
+}
 
 // Rename only an edited legacy key, keeping the pair and its comments in place.
 function canonicalKey(doc: YamlDocument, parent: string[], key: string, alias: string) {
@@ -46,11 +63,19 @@ function expandMerge(doc: YamlDocument, map: YAMLMap, inherited: unknown) {
 function prepareMap(doc: YamlDocument, key: string, alias?: string) {
   if (alias && !doc.hasIn([key])) canonicalKey(doc, [], key, alias);
   const node = doc.getIn([key], true);
+  if (
+    key === 'codex' &&
+    (isAlias(node) || (isMap(node) && node.has('<<')) || (!node && doc.has('<<')))
+  ) {
+    const source = logPolicyNode(doc, key);
+    if (isMap(source)) {
+      detachErrorRuleAliases(doc, node);
+      doc.setIn([key], copyMergedYamlMap(doc, source));
+      return;
+    }
+  }
   if (isMap(node)) {
     if (node.anchor) detachErrorRuleAliases(doc, node);
-    if (key === 'codex' && node.has('<<')) {
-      expandMerge(doc, node, readMergedYamlField(doc, [key]));
-    }
     return;
   }
   const inherited = isAlias(node) || doc.hasIn(['<<']) ? readMergedYamlField(doc, [key]) : null;
@@ -99,6 +124,19 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
     }
   }
 
+  for (const [field, key, alias] of [
+    ['multimediaCodexVideo', 'codex-video', 'codexVideo'],
+    ['multimediaLiveSessions', 'live-sessions', 'liveSessions'],
+  ] as const) {
+    if (!dirtyFields.has(field)) continue;
+    resolveMediaKey(doc, [], 'multimedia');
+    prepareMap(doc, 'multimedia');
+    resolveMediaKey(doc, ['multimedia'], key);
+    canonicalKey(doc, ['multimedia'], key, alias);
+    doc.setIn(scalarPath('multimedia', key), values[field]);
+  }
+
+  if (dirtyFields.has('codexLiveMediaRelay')) resolveMediaKey(doc, [], 'codex');
   let codexReady = false;
   const prepareCodex = () => {
     if (!codexReady) prepareMap(doc, 'codex');
@@ -127,10 +165,22 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
   // YAML nodes (including comments) for fields the user did not edit.
   function writeSection<T extends object>(key: string, before: T, after: T, write: () => void) {
     prepareCodex();
-    if (key === 'live-media-relay' && !doc.hasIn(['codex', key]))
-      canonicalKey(doc, ['codex'], key, 'liveMediaRelay');
+    if (key === 'live-media-relay') {
+      resolveMediaKey(doc, ['codex'], key);
+      if (!doc.hasIn(['codex', key])) canonicalKey(doc, ['codex'], key, 'liveMediaRelay');
+    }
     const path = ['codex', key];
-    const original = doc.getIn(path, true);
+    const node = doc.getIn(path, true);
+    const source = key === 'live-media-relay' && isAlias(node) ? node.resolve(doc) : undefined;
+    let original = node;
+    if (isMap(source)) {
+      // Keep an inherited bitrate linked to its defaults. Expanding it into an
+      // explicit override would require media support even for a capacity edit.
+      original =
+        source.has('<<') && !source.has('max-video-kbps')
+          ? doc.createNode({ '<<': node })
+          : copyMergedYamlMap(doc, source);
+    }
     const inherited =
       isAlias(original) || (isMap(original) && original.has('<<'))
         ? asRecord(readMergedYamlField(doc, ['codex']))?.[key]
@@ -147,12 +197,21 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
         continue;
       const yamlKey =
         key === 'live-media-relay' ? name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) : name;
+      if (key === 'live-media-relay') resolveMediaKey(doc, path, yamlKey);
       if (name !== yamlKey) canonicalKey(doc, path, yamlKey, name);
       const value = isMap(converted) ? converted.get(yamlKey) : asRecord(converted)?.[yamlKey];
       if (value === undefined) {
         if (isMap(original) && original.has('<<')) expandMerge(doc, original, inherited);
         doc.deleteIn([...path, yamlKey]);
-      } else doc.setIn([...path, yamlKey], value);
+      } else {
+        // setIn reuses scalar nodes. A stale octal spelling such as 0100
+        // would otherwise be reused when the user enters decimal 100.
+        if (key === 'live-media-relay' && typeof value === 'number') {
+          const previous = doc.getIn([...path, yamlKey], true);
+          if (isScalar(previous)) delete previous.source;
+        }
+        doc.setIn([...path, yamlKey], value);
+      }
     }
     deleteIfMapEmpty(doc, path);
   }
@@ -221,8 +280,8 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
   if (dirtyFields.has('codexLiveMediaRelay')) {
     writeSection(
       'live-media-relay',
-      baselineValues.codexLiveMediaRelay,
-      values.codexLiveMediaRelay,
+      comparableLiveMedia(baselineValues.codexLiveMediaRelay),
+      comparableLiveMedia(values.codexLiveMediaRelay),
       () => writeCodexLiveMediaYaml(doc, values.codexLiveMediaRelay)
     );
   }

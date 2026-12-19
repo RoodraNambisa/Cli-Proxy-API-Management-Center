@@ -35,15 +35,18 @@ vi.mock('@/components/config/DiffModal', () => ({
     open,
     modified,
     onConfirm,
+    onCancel,
   }: {
     open: boolean;
     modified: string;
     onConfirm: () => void;
+    onCancel: () => void;
   }) =>
     open ? (
       <div>
         <pre data-testid="pending">{modified}</pre>
         <button onClick={onConfirm}>Confirm YAML</button>
+        <button onClick={onCancel}>Cancel YAML</button>
       </div>
     ) : null,
 }));
@@ -751,4 +754,83 @@ test('switching strategy cannot bypass a bad priority range or discard the rule 
     { priority: 3, strategy: 'random', 'fill-first-range': 0, keep: false },
   ]);
   expect(configFileApi.saveConfigYaml).not.toHaveBeenCalled();
+});
+
+test('searches, previews, cancels, saves and reloads a cooldown override without touching other policies', async () => {
+  const raw = { 'media-settings-supported': true };
+  useConfigStore.setState({ config: { raw } });
+  vi.mocked(useConfigStore.getState().fetchConfig).mockImplementation(async () => {
+    useConfigStore.setState({ config: { raw } });
+    return { raw };
+  });
+  yaml = initial + 'routing:\n  cooldown:\n    status-code: 0\n    future: 5 # keep\n' + extra;
+  const original = yaml;
+  await mount();
+  await jump('routing.cooldown.status-code');
+  const status = () => document.getElementById('config-cooldown-status-code') as HTMLInputElement;
+  await waitFor(() => expect(document.activeElement).toBe(status()));
+  expect(status().value).toBe('');
+  edit(status(), '399');
+  expect(button('save').disabled).toBe(true);
+  edit(status(), '429');
+  fireEvent.click(button('save'));
+  const overridden = original.replace('status-code: 0', 'status-code: 429');
+  expect(await pending()).toBe(overridden);
+  fireEvent.click(screen.getByText('Cancel YAML'));
+  expect(configFileApi.saveConfigYaml).not.toHaveBeenCalled();
+  expect(status().value).toBe('429');
+  edit(status(), '0');
+  expect(status().value).toBe('');
+  expect(button('save').disabled).toBe(true);
+  edit(status(), '429');
+  fireEvent.click(button('save'));
+  await pending();
+  fireEvent.click(screen.getByText('Confirm YAML'));
+  await waitFor(() => expect(yaml).toBe(overridden));
+  await waitFor(() => expect(button('tabs.source').disabled).toBe(false));
+  expect(status().value).toBe('429');
+  expect(button('save').disabled).toBe(true);
+  fireEvent.click(button('tabs.source'));
+  const manual = overridden.replace('status-code: 429', 'status-code: 503');
+  edit(source(), manual);
+  fireEvent.click(button('tabs.visual'));
+  expect(status().value).toBe('503');
+  fireEvent.click(button('save'));
+  expect(await pending()).toBe(manual);
+  fireEvent.click(screen.getByText('Confirm YAML'));
+  await waitFor(() => expect(yaml).toBe(manual));
+  await waitFor(() => expect(button('tabs.source').disabled).toBe(false));
+  expect(status().value).toBe('503');
+  edit(status(), '');
+  fireEvent.click(button('save'));
+  expect(await pending()).toBe(manual.replace('    status-code: 503\n', ''));
+  fireEvent.click(screen.getByText('Confirm YAML'));
+  await waitFor(() => expect(configFileApi.saveConfigYaml).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(button('tabs.source').disabled).toBe(false));
+  expect(status().value).toBe('');
+  expect(button('save').disabled).toBe(true);
+});
+
+test('a legacy server keeps existing cooldown settings when support disappears during editing', async () => {
+  tag = undefined;
+  useConfigStore.setState({ config: { raw: { 'media-settings-supported': true } } });
+  yaml = initial + 'routing:\n  cooldown:\n    status-code: 503\n    other: keep\n';
+  await mount('visual', 'config-cooldown-status-code');
+  const field = document.getElementById('config-cooldown-status-code')!;
+  edit(field, '');
+  act(() => useConfigStore.setState({ config: { raw: {} } }));
+  expect(document.getElementById('config-cooldown-status-code')).toBeNull();
+  expect(button('save').disabled).toBe(true);
+  edit(document.getElementById('config-request-retry')!, '3');
+  yaml += extra;
+  const latest = yaml;
+  fireEvent.click(button('save'));
+  expect(await pending()).toBe(latest.replace('request-retry: 1', 'request-retry: 3'));
+  fireEvent.click(screen.getByText('Confirm YAML'));
+  await waitFor(() =>
+    expect(configFileApi.saveConfigYaml).toHaveBeenCalledWith(
+      latest.replace('request-retry: 1', 'request-retry: 3'),
+      expect.objectContaining({ expectedContent: latest, previousContent: latest })
+    )
+  );
 });
