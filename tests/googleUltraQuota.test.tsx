@@ -148,6 +148,33 @@ test('one authenticated usage request renders a localized shared balance and res
   expect(screen.getByText('剩余 99.9%')).toBeTruthy();
 });
 
+test('distinguishes positive sub-hundredth balances from zero in every locale', async () => {
+  vi.mocked(apiCallApi.request)
+    .mockResolvedValueOnce(response({ remainingPercentage: 0.004 }))
+    .mockResolvedValueOnce(response({ remainingPercentage: 0.0099 }))
+    .mockResolvedValueOnce(response({ remainingPercentage: 0.01 }))
+    .mockResolvedValueOnce(response({ remainingPercentage: 0 }));
+  mount();
+  fireEvent.click(await refreshButton());
+  await screen.findByText('<0.01% remaining');
+  for (const [lang, expected] of [
+    ['zh-CN', '剩余 <0.01%'],
+    ['zh-TW', '剩餘 <0.01%'],
+    ['ru', 'Осталось <0.01%'],
+    ['en', '<0.01% remaining'],
+  ]) {
+    await act(async () => {
+      await i18n.changeLanguage(lang);
+    });
+    await screen.findByText(expected);
+  }
+  for (const label of ['<0.01% remaining', '0.01% remaining', '0% remaining']) {
+    fireEvent.click(await refreshButton());
+    await screen.findByText(label);
+  }
+  expect(apiCallApi.request).toHaveBeenCalledTimes(4);
+});
+
 test('empty responses and upstream errors remain distinct from exhausted quota', async () => {
   vi.mocked(apiCallApi.request)
     .mockResolvedValueOnce(response({}))

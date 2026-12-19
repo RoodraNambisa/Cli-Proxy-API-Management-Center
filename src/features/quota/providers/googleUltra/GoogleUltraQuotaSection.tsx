@@ -16,7 +16,9 @@ function GoogleUltraQuotaBody({
   const { t, i18n } = useTranslation();
   return quota.groups.map((group) =>
     group.buckets.map((bucket) => {
-      const percent = Number((bucket.remainingFraction * 100).toFixed(2));
+      const rawPercent = bucket.remainingFraction * 100;
+      const percent = Number(rawPercent.toFixed(2));
+      const displayPercent = rawPercent > 0 && rawPercent < 0.01 ? '<0.01' : percent;
       return (
         <div key={bucket.id} className={styles.quotaRow}>
           <div className={styles.quotaRowHeader}>
@@ -27,7 +29,7 @@ function GoogleUltraQuotaBody({
             </span>
             <div className={styles.quotaMeta}>
               <span className={styles.quotaPercent}>
-                {t('google_ultra_quota.remaining', { percent })}
+                {t('google_ultra_quota.remaining', { percent: displayPercent })}
               </span>
               {bucket.resetTime && bucket.resetAtMs !== null && (
                 <time className={styles.quotaReset} dateTime={bucket.resetTime}>
