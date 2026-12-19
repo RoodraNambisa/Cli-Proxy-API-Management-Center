@@ -1736,6 +1736,7 @@
     "filter_gemini": "Gemini",
     "filter_gemini-cli": "GeminiCLI",
     "filter_kimi": "Kimi",
+    "filter_google-ultra": "Google AI Ultra",
     "filter_xai": "Grok",
     "filter_aistudio": "AIStudio",
     "filter_claude": "Claude",
@@ -2157,6 +2158,21 @@
     "chatgpt_web_conversion_cancel_failed": "Failed to cancel conversion task: {{message}}",
     "chatgpt_web_conversion_completed": "Conversion completed for {{count}} Web copies",
     "chatgpt_web_conversion_completed_with_errors": "Conversion completed: {{succeeded}} succeeded, {{failed}} failed, {{canceled}} canceled"
+  },
+  "google_ultra_quota": {
+    "title": "Google AI Ultra Quota",
+    "reset": "Resets {{time}}",
+    "config_required": "Set the Google AI Ultra client version before checking quota.",
+    "empty_data": "Monthly quota is unavailable.",
+    "model_item": "Model quota ({{type}})",
+    "monthly": "Shared monthly quota",
+    "empty_title": "No Google AI Ultra OAuth Files",
+    "empty_desc": "Log in with Google AI Ultra OAuth to view quota.",
+    "idle": "Check quota",
+    "loading": "Loading quota...",
+    "load_failed": "Failed to load quota: {{message}}",
+    "remaining": "{{percent}}% remaining",
+    "missing_auth_index": "Auth file missing auth_index"
   },
   "antigravity_quota": {
     "title": "Antigravity Quota",

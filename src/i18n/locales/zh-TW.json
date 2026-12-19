@@ -1782,6 +1782,7 @@
     "filter_gemini": "Gemini",
     "filter_gemini-cli": "GeminiCLI",
     "filter_kimi": "Kimi",
+    "filter_google-ultra": "Google AI Ultra",
     "filter_xai": "Grok",
     "filter_aistudio": "AIStudio",
     "filter_claude": "Claude",
@@ -2203,6 +2204,21 @@
     "chatgpt_web_conversion_cancel_failed": "取消轉換任務失敗：{{message}}",
     "chatgpt_web_conversion_completed": "轉換完成，已處理 {{count}} 個 Web 副本",
     "chatgpt_web_conversion_completed_with_errors": "轉換完成：成功 {{succeeded}} 個，失敗 {{failed}} 個，取消 {{canceled}} 個"
+  },
+  "google_ultra_quota": {
+    "title": "Google AI Ultra 配額",
+    "reset": "{{time}} 重設",
+    "config_required": "請先設定 Google AI Ultra 用戶端版本。",
+    "empty_data": "暫無可用的月配額資料。",
+    "model_item": "模型配額（{{type}}）",
+    "monthly": "每月共用額度",
+    "empty_title": "暫無 Google AI Ultra OAuth 驗證",
+    "empty_desc": "使用 Google AI Ultra OAuth 登入後即可查看配額。",
+    "idle": "查詢配額",
+    "loading": "正在載入配額…",
+    "load_failed": "配額取得失敗：{{message}}",
+    "remaining": "剩餘 {{percent}}%",
+    "missing_auth_index": "驗證檔案缺少 auth_index"
   },
   "antigravity_quota": {
     "title": "Antigravity 配額",

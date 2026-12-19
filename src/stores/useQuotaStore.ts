@@ -10,6 +10,7 @@ import type {
   AuthFileItem,
   ClaudeQuotaState,
   CodexQuotaState,
+  GoogleUltraQuotaState,
   KimiQuotaState,
   XaiQuotaState,
 } from '@/types';
@@ -26,11 +27,13 @@ interface QuotaStoreState {
   antigravityQuota: Record<string, AntigravityQuotaState>;
   claudeQuota: Record<string, ClaudeQuotaState>;
   codexQuota: Record<string, CodexQuotaState>;
+  googleUltraQuota: Record<string, GoogleUltraQuotaState>;
   kimiQuota: Record<string, KimiQuotaState>;
   xaiQuota: Record<string, XaiQuotaState>;
   setAntigravityQuota: (updater: QuotaUpdater<Record<string, AntigravityQuotaState>>) => void;
   setClaudeQuota: (updater: QuotaUpdater<Record<string, ClaudeQuotaState>>) => void;
   setCodexQuota: (updater: QuotaUpdater<Record<string, CodexQuotaState>>) => void;
+  setGoogleUltraQuota: (updater: QuotaUpdater<Record<string, GoogleUltraQuotaState>>) => void;
   setKimiQuota: (updater: QuotaUpdater<Record<string, KimiQuotaState>>) => void;
   setXaiQuota: (updater: QuotaUpdater<Record<string, XaiQuotaState>>) => void;
   clearQuotaCache: () => void;
@@ -63,6 +66,7 @@ export const useQuotaStore = create<QuotaStoreState>((set, get) => {
           antigravityQuota: keep(state.antigravityQuota),
           claudeQuota: keep(state.claudeQuota),
           codexQuota: keep(state.codexQuota),
+          googleUltraQuota: keep(state.googleUltraQuota),
           kimiQuota: keep(state.kimiQuota),
           xaiQuota: keep(state.xaiQuota),
         };
@@ -74,6 +78,7 @@ export const useQuotaStore = create<QuotaStoreState>((set, get) => {
       antigravityQuota: {},
       claudeQuota: {},
       codexQuota: {},
+      googleUltraQuota: {},
       kimiQuota: {},
       xaiQuota: {},
       setAntigravityQuota: (updater) =>
@@ -82,6 +87,8 @@ export const useQuotaStore = create<QuotaStoreState>((set, get) => {
         update((state) => ({ claudeQuota: resolveUpdater(updater, state.claudeQuota) })),
       setCodexQuota: (updater) =>
         update((state) => ({ codexQuota: resolveUpdater(updater, state.codexQuota) })),
+      setGoogleUltraQuota: (updater) =>
+        update((state) => ({ googleUltraQuota: resolveUpdater(updater, state.googleUltraQuota) })),
       setKimiQuota: (updater) =>
         update((state) => ({ kimiQuota: resolveUpdater(updater, state.kimiQuota) })),
       setXaiQuota: (updater) =>

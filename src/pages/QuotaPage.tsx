@@ -20,6 +20,8 @@ import {
 } from '@/components/quota';
 import type { QuotaStatusState } from '@/components/quota/QuotaCard';
 import type { QuotaSectionProps } from '@/components/quota/QuotaSection';
+import { GOOGLE_ULTRA_CONFIG } from '@/features/quota/providers/googleUltra/data';
+import { GoogleUltraQuotaSection } from '@/features/quota/providers/googleUltra/GoogleUltraQuotaSection';
 import { matchesQuotaSearch } from '@/features/quota/quotaSearch';
 import type { AuthFileItem } from '@/types';
 import styles from './QuotaPage.module.scss';
@@ -41,6 +43,12 @@ const providers = [
   quotaProvider(CODEX_CONFIG),
   quotaProvider(KIMI_CONFIG),
   quotaProvider(XAI_CONFIG),
+  {
+    type: GOOGLE_ULTRA_CONFIG.type,
+    i18nPrefix: GOOGLE_ULTRA_CONFIG.i18nPrefix,
+    filter: GOOGLE_ULTRA_CONFIG.filterFn,
+    Section: GoogleUltraQuotaSection,
+  },
 ];
 
 export function QuotaPage() {

@@ -1736,6 +1736,7 @@
     "filter_gemini": "Gemini",
     "filter_gemini-cli": "GeminiCLI",
     "filter_kimi": "Kimi",
+    "filter_google-ultra": "Google AI Ultra",
     "filter_xai": "Grok",
     "filter_aistudio": "AIStudio",
     "filter_claude": "Claude",
@@ -2157,6 +2158,21 @@
     "chatgpt_web_conversion_cancel_failed": "取消转换任务失败：{{message}}",
     "chatgpt_web_conversion_completed": "转换完成，已处理 {{count}} 个 Web 副本",
     "chatgpt_web_conversion_completed_with_errors": "转换完成：成功 {{succeeded}} 个，失败 {{failed}} 个，取消 {{canceled}} 个"
+  },
+  "google_ultra_quota": {
+    "title": "Google AI Ultra 额度",
+    "reset": "{{time}} 重置",
+    "config_required": "请先配置 Google AI Ultra 客户端版本。",
+    "empty_data": "暂无可用的月额度数据。",
+    "model_item": "模型额度（{{type}}）",
+    "monthly": "每月共享额度",
+    "empty_title": "暂无 Google AI Ultra OAuth 认证",
+    "empty_desc": "使用 Google AI Ultra OAuth 登录后即可查看额度。",
+    "idle": "查询额度",
+    "loading": "正在加载额度…",
+    "load_failed": "额度加载失败：{{message}}",
+    "remaining": "剩余 {{percent}}%",
+    "missing_auth_index": "认证文件缺少 auth_index"
   },
   "antigravity_quota": {
     "title": "Antigravity 额度",

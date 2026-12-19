@@ -1784,6 +1784,7 @@
     "filter_gemini": "Gemini",
     "filter_gemini-cli": "GeminiCLI",
     "filter_kimi": "Kimi",
+    "filter_google-ultra": "Google AI Ultra",
     "filter_xai": "Grok",
     "filter_aistudio": "AIStudio",
     "filter_claude": "Claude",
@@ -2208,6 +2209,21 @@
     "chatgpt_web_conversion_cancel_failed": "Не удалось отменить задачу преобразования: {{message}}",
     "chatgpt_web_conversion_completed": "Преобразование {{count}} Web-копий завершено",
     "chatgpt_web_conversion_completed_with_errors": "Преобразование завершено: успешно {{succeeded}}, ошибок {{failed}}, отменено {{canceled}}"
+  },
+  "google_ultra_quota": {
+    "title": "Квота Google AI Ultra",
+    "reset": "Сброс {{time}}",
+    "config_required": "Укажите версию клиента Google AI Ultra для проверки квоты.",
+    "empty_data": "Данные о месячной квоте недоступны.",
+    "model_item": "Квота модели ({{type}})",
+    "monthly": "Общая месячная квота",
+    "empty_title": "Файлы авторизации Google AI Ultra OAuth отсутствуют",
+    "empty_desc": "Войдите через Google AI Ultra OAuth, чтобы увидеть квоту.",
+    "idle": "Проверить квоту",
+    "loading": "Загрузка квоты…",
+    "load_failed": "Не удалось загрузить квоту: {{message}}",
+    "remaining": "Осталось {{percent}}%",
+    "missing_auth_index": "В файле авторизации отсутствует auth_index"
   },
   "antigravity_quota": {
     "title": "Квота Antigravity",
