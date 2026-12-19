@@ -12,6 +12,14 @@ const persistentColumns = [
   'deadline_at',
 ] as const;
 
+export const transportColumns = [
+  'client_transport',
+  'upstream_transport',
+  'ws_transfer',
+  'ws_connection',
+  'ws_recovery',
+] as const;
+
 export const groups = [
   ['tiers', [...tierFields, 'tier_summary']],
   [
@@ -23,11 +31,11 @@ export const groups = [
       'response_model',
       'source',
       'auth_index',
-      'upstream_transport',
       'stream',
       'generate',
     ],
   ],
+  ['transport', transportColumns],
   [
     'reasoning',
     [
@@ -117,7 +125,7 @@ export const allColumns: readonly Column[] = [
   'attempt_chain',
   'failure_stage',
   'error_code',
-  'upstream_transport',
+  ...transportColumns,
   'stream',
   'generate',
   'latency',
@@ -186,7 +194,6 @@ const existing: Partial<Record<Column, string>> = {
   parent_session_id: 'parent_session_id',
   client_request_id: 'client_request_id',
   request_id: 'log_request_id',
-  status_code: 'error_details.status',
   failure_stage: 'error_details.stage',
   error_code: 'error_details.code',
   upstream_request_id: 'error_details.upstream_id',

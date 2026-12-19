@@ -3,12 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { IconChevronDown, IconChevronUp, IconX, IconCheck } from '@/components/ui/icons';
 import { formatDurationMs } from '@/utils/usage';
-import { mediaRows, formatExecutionValue, tierFields } from '@/utils/usage/execution';
+import {
+  mediaRows,
+  formatExecutionValue,
+  hasWebSocketEvidence,
+  tierFields,
+} from '@/utils/usage/execution';
 import { formatTps, tpsCalculation } from '@/utils/usage/throughput';
 import type { RequestEventRow } from './rows';
 import { Correlation } from './Correlation';
 import { AttemptHistory } from './AttemptHistory';
-import { columnLabel } from './columns';
+import { columnLabel, transportColumns } from './columns';
 import {
   formatDateTime,
   formatEffort,
@@ -18,7 +23,7 @@ import {
   retryCounts,
   shown,
   summary,
-  transportName,
+  transportLabel,
   completedStatus,
   outcomeTone,
   workMode,
@@ -291,6 +296,9 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
     e = r.evidence,
     d = r.diagnostics;
   const counts = r.attempts?.length ? undefined : retryCounts(r);
+  const hasTransportDetails = hasWebSocketEvidence(e);
+  const waitingForReplay =
+    e?.ws_transfer === 'replay_required' && e.ws_recovery === 'replay_requested';
   const problemText = problem(r, t);
   const canGroup =
     x.session_id &&
@@ -310,7 +318,7 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
           </div>
         )}
         <div className={styles.byline}>
-          <span>{[r.source, r.timestampLabel].filter(Boolean).join(' · ')}</span>
+          <span>{[r.source === '-' ? null : r.source, r.timestampLabel].filter(Boolean).join(' · ')}</span>
           {canGroup && (
             <button type="button" onClick={() => onSession?.(session ? '' : x.session_id!)}>
               {t(session ? 'detail_desk.stop_session' : 'detail_desk.show_session')}
@@ -332,6 +340,18 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
           </div>
         )}
       </section>
+      {hasTransportDetails && (
+        <section>
+          <h4>{t('detail_desk.group_transport')}</h4>
+          <Pairs
+            values={transportColumns.map((key) => [
+              t(columnLabel(key)),
+              // The recovery message already asks for a full resend.
+              key === 'ws_transfer' && waitingForReplay ? null : transportLabel(r, key, t),
+            ])}
+          />
+        </section>
+      )}
       <AttemptHistory row={r} />
       <Reasoning row={r} />
       {tierFields.some((key) => !!x[key]) && (
@@ -348,7 +368,9 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
       <section>
         <h4>
           {t('detail_desk.execution')}
-          <b>{transportName(r.transport)}</b>
+          {!hasTransportDetails && r.transport && (
+            <b>{transportLabel(r, 'upstream_transport', t)}</b>
+          )}
         </h4>
         <Pairs
           values={[

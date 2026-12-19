@@ -93,6 +93,7 @@ const efforts = [
 const fixedEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 export const isFixedEffort = (value?: string) => !!value && fixedEfforts.has(value);
 
+const transports = ['http', 'websocket'] as const;
 const executionNames = {
   client_effort: efforts,
   client_update: efforts,
@@ -109,6 +110,11 @@ const executionNames = {
     'content_filter',
     'other',
   ],
+  client_transport: transports,
+  upstream_transport: transports,
+  ws_transfer: ['full', 'incremental', 'replay', 'replay_required'],
+  ws_connection: ['new', 'reused'],
+  ws_recovery: ['switched', 'reconnected', 'fallback', 'replay_requested'],
 } as const;
 const executionKeys = Object.keys(executionNames) as (keyof typeof executionNames)[];
 export const evidenceFields = [
@@ -129,6 +135,16 @@ export type UsageExecutionInfo = {
   attempts?: number;
   credential_switches?: number;
 };
+
+export function hasWebSocketEvidence(e?: UsageExecutionInfo) {
+  return !!(
+    e?.client_transport === 'websocket' ||
+    e?.upstream_transport === 'websocket' ||
+    e?.ws_transfer ||
+    e?.ws_connection ||
+    e?.ws_recovery
+  );
+}
 
 const protocolSides = ['client', 'outbound', 'response'] as const;
 const persistentFlags = [
@@ -232,6 +248,11 @@ export function normalizeEvidence(record: Record<string, unknown>): RequestEvide
     const value = raw[key];
     const names: readonly string[] = executionNames[key];
     if (typeof value === 'string' && names.includes(value)) values[key] = value;
+  }
+  // HTTP alone does not identify a WebSocket exchange. An explicit fallback does.
+  if (!hasWebSocketEvidence(values)) {
+    delete values.client_transport;
+    delete values.upstream_transport;
   }
   for (const key of ['response_persistent', 'renewal_requested']) {
     if (typeof raw[key] === 'boolean') values[key] = raw[key];

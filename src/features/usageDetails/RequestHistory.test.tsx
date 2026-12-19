@@ -3,6 +3,7 @@ import { beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '@/i18n';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { apiClient } from '@/services/api/client';
 import { usageApi } from '@/services/api/usage';
 import { normalizeUsageDetail, useUsageStatsStore } from '@/stores/useUsageStatsStore';
 import { useConfigStore } from '@/stores/useConfigStore';
@@ -18,6 +19,7 @@ import {
   compactColumns,
   columnLabel,
   initialColumns,
+  transportColumns,
   visibleColumns,
 } from './columns';
 import type { RequestEventsDetailsCardProps } from './rows';
@@ -135,7 +137,7 @@ test('keeps a single ordered set of column IDs, four independent tier columns an
     expect(fields[fields.indexOf('latency') + 1]).toBe('tps');
   }
   for (const defaults of [initialColumns(false, []), initialColumns(true, []), compactColumns]) {
-    for (const key of workColumns) expect(defaults).not.toContain(key);
+    for (const key of [...workColumns, ...transportColumns]) expect(defaults).not.toContain(key);
   }
   expect(compactColumns).toHaveLength(7);
   expect(commonColumns.filter((c) => tierFields.some((k) => k === c))).toEqual([...tierFields]);
@@ -149,7 +151,10 @@ test('keeps a single ordered set of column IDs, four independent tier columns an
     }
     const desk = i18n.getResource('zh-CN', 'translation', 'detail_desk');
     for (const key of Object.keys(desk)) {
-      if (/^(proof_|protocol_|mode_|issue_|renewal_|check_work_mode)/.test(key)) {
+      if (
+        /^(proof_|protocol_|mode_|issue_|renewal_|check_work_mode)/.test(key) ||
+        /^(group_transport|ws_|filter_ws|filter_websocket)/.test(key)
+      ) {
         expect(
           i18n.getResource(lang, 'translation', 'detail_desk.' + key),
           key + ' ' + lang
@@ -157,6 +162,278 @@ test('keeps a single ordered set of column IDs, four independent tier columns an
       }
     }
   }
+});
+
+test('only accepts observed WebSocket fields and keeps ordinary HTTP and retries separate', () => {
+  const legacy = { attempts: 2, credential_switches: 1, status: 'disconnected' };
+  expect(
+    normalizeEvidence({
+      stream: true,
+      upstream_transport: 'sse',
+      ws_recovery: 'switched',
+      execution: {
+        ...legacy,
+        client_transport: 'http',
+        upstream_transport: 'http',
+        ws_transfer: ['replay'],
+        ws_connection: 'unknown',
+        ws_recovery: { type: 'switched' },
+      },
+    })
+  ).toEqual({ upstream_transport: 'sse', execution: legacy });
+  expect(normalizeEvidence({ execution: { client_transport: 'http' } })).toEqual({});
+  for (const execution of [
+    { client_transport: 'websocket' },
+    { upstream_transport: 'websocket' },
+    { ws_connection: 'reused' },
+    { ws_transfer: 'incremental' },
+    { ws_recovery: 'reconnected' },
+    { client_transport: 'http', upstream_transport: 'http', ws_recovery: 'fallback' },
+  ]) {
+    expect(normalizeEvidence({ execution })).toEqual({ execution });
+  }
+});
+
+test('shows the two protocols once and only reports observed transfer, connection and recovery', async () => {
+  columns(['model', ...transportColumns]);
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      {
+        model: 'astra',
+        upstream_transport: 'sse',
+        execution: {
+          client_transport: 'http',
+          upstream_transport: 'websocket',
+          ws_transfer: 'replay',
+          ws_connection: 'new',
+          ws_recovery: 'switched',
+        },
+      },
+      { execution: { ws_transfer: 'replay_required', ws_recovery: 'replay_requested' } },
+      { upstream_transport: 'sse', execution: { attempts: 2, credential_switches: 1 } },
+      {
+        upstream_transport: 'sse',
+        execution: {
+          client_transport: 'websocket',
+          upstream_transport: 'http',
+          ws_recovery: 'fallback',
+        },
+      },
+      {
+        execution: {
+          ws_transfer: 'incremental',
+          ws_connection: 'reused',
+          ws_recovery: 'reconnected',
+        },
+      },
+      { execution: { ws_transfer: 'full' } },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  const table = await screen.findByRole('table');
+  expect(body().getByRole('columnheader', { name: '上游协议' })).toBeTruthy();
+  const cells = Array.from(table.querySelectorAll('tbody tr'), (row) =>
+    transportColumns.map((key) => row.querySelector(`td[data-field="${key}"]`)?.textContent)
+  );
+  expect(cells).toEqual([
+    ['HTTP', 'WebSocket', 'CPA 补全历史后重发', '新建', '已切换凭证'],
+    ['—', '—', '需客户端重发', '—', '等待客户端完整重发'],
+    ['—', 'SSE', '—', '—', '—'],
+    ['WebSocket', 'HTTP (SSE)', '—', '—', '回退 HTTP'],
+    ['—', '—', '增量', '复用', '上游重连'],
+    ['—', '—', '全量', '—', '—'],
+  ]);
+  const dialog = await open();
+  const next = () => fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(dialog.getByText('上游协议').nextElementSibling?.textContent).toBe('WebSocket');
+  expect(dialog.getByText('WebSocket')).toBeTruthy();
+  expect(dialog.queryByText('SSE')).toBeNull();
+  expect(dialog.getByText('已切换凭证')).toBeTruthy();
+  next();
+  expect(dialog.getByText('等待客户端完整重发')).toBeTruthy();
+  expect(dialog.queryByText('需客户端重发')).toBeNull();
+  for (const label of ['客户端协议', '上游协议', '上游 WS 连接']) {
+    expect(dialog.queryByText(label)).toBeNull();
+  }
+  next();
+  expect(dialog.queryByText('传输与 WebSocket')).toBeNull();
+  expect(dialog.getByText('SSE')).toBeTruthy();
+  next();
+  expect(dialog.getByText('上游协议').nextElementSibling?.textContent).toBe('HTTP (SSE)');
+  expect(dialog.getByText('回退 HTTP')).toBeTruthy();
+});
+
+test('exports only the reported WS enums, leaving legacy protocols in their original location', async () => {
+  const execution = {
+    client_transport: 'websocket',
+    upstream_transport: 'http',
+    ws_transfer: 'replay',
+    ws_connection: 'reused',
+    ws_recovery: 'fallback',
+  };
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      { execution: { ...execution, connection_id: 'private-id', input: 'private-content' } },
+      {
+        upstream_transport: 'sse',
+        execution: { upstream_transport: 'sse', ws_transfer: 'private-text' },
+      },
+      { upstream_transport: 'sse', execution },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  const table = await screen.findByRole('table');
+  for (const key of transportColumns)
+    expect(table.querySelector(`[data-field="${key}"]`)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '导出 CSV' }));
+  const csv = await fileContents();
+  expect(csv).not.toContain('private-');
+  const [fields, current, legacy, both] = csv.split('\n').map((line) => line.split(','));
+  expect(new Set(fields).size).toBe(fields.length);
+  expect(current[fields.indexOf('upstream_transport')]).toBe('""');
+  expect(legacy[fields.indexOf('upstream_transport')]).toBe('"sse"');
+  expect(both[fields.indexOf('upstream_transport')]).toBe('"sse"');
+  expect(both[fields.indexOf('execution_upstream_transport')]).toBe('"http"');
+  for (const key of transportColumns) {
+    const i = fields.indexOf('execution_' + key);
+    expect(current[i]).toBe('"' + execution[key] + '"');
+    expect(legacy[i]).toBe('""');
+  }
+  fireEvent.click(screen.getByRole('button', { name: '导出 JSON' }));
+  const json = JSON.parse(await fileContents());
+  expect(json[0].execution).toEqual(execution);
+  expect(json[0]).not.toHaveProperty('upstream_transport');
+  expect(json[1].upstream_transport).toBe('sse');
+  expect(json[1]).not.toHaveProperty('execution');
+  expect(json[2]).toMatchObject({ upstream_transport: 'sse', execution });
+});
+
+test('uses one server execution filter for WS pagination, export and switching filters', async () => {
+  columns(['model']);
+  const supported = { execution_filters_supported: true, websocket_filters_supported: true };
+  const snapshot = '100.0.201';
+  const read = vi
+    .spyOn(apiClient, 'get')
+    .mockResolvedValueOnce({ ...supported, items: [{ model: 'ordinary' }], total: 400 })
+    .mockResolvedValueOnce({
+      ...supported,
+      items: Array.from({ length: 200 }, () => ({ model: 'first' })),
+      total: 201,
+      next_offset: 200,
+      snapshot,
+    })
+    .mockResolvedValueOnce({ ...supported, items: [{ model: 'last' }], total: 201 })
+    .mockResolvedValueOnce({ ...supported, items: [], total: 0 })
+    .mockResolvedValueOnce({ ...supported, items: [{ model: 'reset' }] });
+  render(<RequestEventsDetailsCard {...props} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const choose = (name: string) => {
+    click('更多筛选');
+    fireEvent.click(screen.getByRole('option', { name }));
+  };
+  await screen.findByText('ordinary');
+  choose('WebSocket 请求');
+  await screen.findByText('第 1–200 条，共 201 条');
+  click('下一页');
+  await screen.findByText('last');
+  expect(screen.getByText('第 201–201 条，共 201 条')).toBeTruthy();
+  click('导出 JSON');
+  expect(JSON.parse(await fileContents())).toMatchObject([{ model: 'last' }]);
+  choose('WS 恢复记录');
+  await screen.findByText('没有匹配结果');
+  expect(screen.getByText('WS 恢复记录')).toBeTruthy();
+  click('全部');
+  await screen.findByText('reset');
+  const params = read.mock.calls.map(([, config]) => config?.params);
+  expect(params[1]).toMatchObject({ execution_filter: 'websocket', offset: 0 });
+  expect(params[2]).toMatchObject({ execution_filter: 'websocket', offset: 200, snapshot });
+  expect(params[3]).toMatchObject({ execution_filter: 'ws_recovery', offset: 0 });
+  expect(params[3]).not.toHaveProperty('snapshot');
+  expect(params[4]).not.toHaveProperty('execution_filter');
+});
+
+test.each([undefined, false, 'true'])('hides WS filters for flag %j', async (flag) => {
+  vi.spyOn(apiClient, 'get').mockResolvedValue({
+    ...paged([{ execution: { ws_recovery: 'fallback' } }, { model: 'ordinary' }]),
+    websocket_filters_supported: flag,
+  });
+  render(<RequestEventsDetailsCard {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: '更多筛选' }));
+  expect(screen.getByRole('option', { name: '兼容转换' })).toBeTruthy();
+  expect(screen.queryByRole('option', { name: /WebSocket|WS 恢复/ })).toBeNull();
+});
+
+test('blocks unverified rows and exports when only the WS capability disappears', async () => {
+  const read = vi
+    .spyOn(usageApi, 'getUsageDetails')
+    .mockResolvedValueOnce({ items: [], websocket_filters_supported: true })
+    .mockResolvedValueOnce(paged([{ model: 'unfiltered' }]))
+    .mockResolvedValueOnce(paged([{ model: 'reset' }]));
+  render(<RequestEventsDetailsCard {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: '更多筛选' }));
+  fireEvent.click(screen.getByRole('option', { name: 'WS 恢复记录' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(useUsageStatsStore.getState().usageDetails).toEqual([]);
+  for (const name of ['导出 JSON', '导出 CSV']) {
+    expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
+  }
+  fireEvent.click(screen.getByRole('button', { name: '清空筛选' }));
+  await screen.findByText('reset');
+  expect(read.mock.calls[2][0]).not.toHaveProperty('execution_filter');
+});
+
+test('keeps local transport columns across legacy pages without offering execution filters', async ({
+  onTestFinished,
+}) => {
+  const { isAuthenticated, connectionStatus, serverIdMismatch } = useAuthStore.getState();
+  onTestFinished(() => {
+    useAuthStore.setState({ isAuthenticated, connectionStatus, serverIdMismatch });
+    localStorage.clear();
+  });
+  useAuthStore.setState({
+    isAuthenticated: true,
+    connectionStatus: 'connected',
+    serverIdMismatch: false,
+  });
+  useConfigStore.setState({ config: { raw: {} } });
+  const firstPage = {
+    items: [{ model: 'first', upstream_transport: 'http' }],
+    total: 3,
+    next_offset: 2,
+  };
+  const read = vi
+    .spyOn(usageApi, 'getUsageDetails')
+    .mockResolvedValueOnce(firstPage)
+    .mockResolvedValueOnce({
+      items: [{ model: 'second', upstream_transport: 'websocket' }],
+      total: 3,
+    })
+    .mockResolvedValueOnce(firstPage);
+  const view = render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByText('first');
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  expect(screen.queryByRole('button', { name: '更多筛选' })).toBeNull();
+  click('切换列');
+  expect(screen.getByText('仅此浏览器')).toBeTruthy();
+  for (const name of ['上游协议', 'WS 恢复']) {
+    fireEvent.click(screen.getByRole('checkbox', { name }));
+  }
+  click('完成');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(body().getByText('HTTP')).toBeTruthy();
+  click('下一页');
+  await screen.findByText('second');
+  expect(body().getByText('WebSocket')).toBeTruthy();
+  expect(body().getByRole('columnheader', { name: 'WS 恢复' })).toBeTruthy();
+  view.unmount();
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByText('first');
+  expect(body().getByText('HTTP')).toBeTruthy();
+  const recovery = screen.getByRole('table').querySelector('td[data-field="ws_recovery"]');
+  expect(recovery?.textContent).toBe('—');
+  expect(read.mock.calls.map(([query]) => query?.offset)).toEqual([0, 2, 0]);
+  for (const [query] of read.mock.calls) expect(query).not.toHaveProperty('execution_filter');
 });
 
 test('distinguishes the baseline, update and previous turn and copies the complete stored ID', async () => {

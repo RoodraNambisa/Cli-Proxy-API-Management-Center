@@ -216,6 +216,7 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
             pathSupported={history.pathSupported}
             loaded={!!page}
             filtersSupported={filtersSupported}
+            websocketFiltersSupported={history.websocketFiltersSupported}
           />
           {preferences.notice && (
             <div role="alert" className={styles.alert}>
