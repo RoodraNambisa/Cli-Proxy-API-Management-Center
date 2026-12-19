@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { ToggleRow } from '@/features/config/SettingsLayout';
+import { SettingInput, ToggleRow } from '@/features/config/SettingsLayout';
 import { ConfigHelp } from './ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
 import type { CodexLiveMediaVisualConfig, CodexLiveICEVisualEntry } from '@/types/codexLiveMedia';
@@ -10,7 +10,13 @@ import { makeClientId } from '@/types/visualConfig';
 import { codexLiveMediaErrors } from '@/utils/codexLiveMedia';
 import styles from './VisualConfigEditor.module.scss';
 
-export function CodexLiveMediaEditor({ value, onChange, disabled }: {
+export function CodexLiveMediaEditor({
+  value,
+  onChange,
+  disabled,
+  mediaSettingsSupported,
+}: {
+  mediaSettingsSupported?: boolean;
   value: CodexLiveMediaVisualConfig;
   onChange: (value: CodexLiveMediaVisualConfig) => void;
   disabled?: boolean;
@@ -31,23 +37,77 @@ export function CodexLiveMediaEditor({ value, onChange, disabled }: {
     <div className={styles.blockStack}>
       <ToggleRow
         title={text('enabled')}
-        description={text('enabled_desc')}
+        description={text(mediaSettingsSupported ? 'shared_enabled_desc' : 'enabled_desc')}
         checked={value.enabled}
         disabled={disabled}
         onChange={(enabled) => patch({ enabled })}
       />
       <div className={styles.sectionGrid}>
-        <Input label={text('max_sessions')} hint={text('max_sessions_hint')} type="number" min={0} max={2147483647} step={1}
-          value={value.maxSessions} disabled={disabled} error={error('maxSessions')}
-          onChange={(event) => patch({ maxSessions: event.target.value })} />
-        <Input label={text('public_ip')} hint={text('public_ip_hint')} value={value.publicIp} disabled={disabled}
-          error={error('publicIp')} onChange={(event) => patch({ publicIp: event.target.value })} />
-        <Input label={text('udp_min')} hint={text('ports_hint')} type="number" min={0} max={65535} step={1}
-          value={value.udpPortMin} disabled={disabled} error={error('udpPortMin')}
-          onChange={(event) => patch({ udpPortMin: event.target.value })} />
-        <Input label={text('udp_max')} type="number" min={0} max={65535} step={1}
-          value={value.udpPortMax} disabled={disabled} error={error('udpPortMax')}
-          onChange={(event) => patch({ udpPortMax: event.target.value })} />
+        <SettingInput
+          label={text('max_sessions')}
+          hint={text('max_sessions_hint')}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={2147483647}
+          step={1}
+          value={value.maxSessions}
+          disabled={disabled}
+          error={error('maxSessions')}
+          onChange={(event) => patch({ maxSessions: event.target.value })}
+        />
+        {mediaSettingsSupported && (
+          <SettingInput
+            id="config-max-video-kbps"
+            label={text('max_video_kbps')}
+            hint={text('max_video_kbps_hint')}
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={100000}
+            step={1}
+            placeholder="0"
+            value={value.maxVideoKbps}
+            disabled={disabled}
+            error={error('maxVideoKbps')}
+            onChange={(event) => patch({ maxVideoKbps: event.target.value })}
+          />
+        )}
+        <SettingInput
+          label={text('public_ip')}
+          hint={text('public_ip_hint')}
+          value={value.publicIp}
+          disabled={disabled}
+          error={error('publicIp')}
+          onChange={(event) => patch({ publicIp: event.target.value })}
+        />
+      </div>
+      <div className={styles.sectionGrid}>
+        <SettingInput
+          label={text('udp_min')}
+          hint={text('ports_hint')}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={65535}
+          step={1}
+          value={value.udpPortMin}
+          disabled={disabled}
+          error={error('udpPortMin')}
+          onChange={(event) => patch({ udpPortMin: event.target.value })}
+        />
+        <Input
+          label={text('udp_max')}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={65535}
+          step={1}
+          value={value.udpPortMax}
+          disabled={disabled}
+          error={error('udpPortMax')}
+          onChange={(event) => patch({ udpPortMax: event.target.value })}
+        />
       </div>
       <ToggleRow
         title={text('disable_private')}

@@ -1,5 +1,6 @@
+import { effectiveYamlNode } from '@/utils/yamlScalar';
 import { codexIdentityFields } from '@/types/codexIdentity';
-import { isAlias, isMap, isNode, isSeq, type Document, type YAMLMap } from 'yaml';
+import { isAlias, isMap, isNode, isScalar, isSeq, type Document, type YAMLMap } from 'yaml';
 import type { RoutingPriorityOverrideVisualEntry } from '@/types/visualConfig';
 
 const priorityFields = [
@@ -63,7 +64,14 @@ function cloneResolved(
 // Materialize merge sources before clearing known keys, so inheritance cannot
 // silently restore an explicitly cleared strategy or limit.
 function expandRuleMerges(map: YAMLMap): YAMLMap {
-  const merged = map.get('<<', true);
+  const merge = map.items.find(
+    ({ key }) =>
+      isScalar(key) &&
+      key.value === '<<' &&
+      (key.tag ? key.tag === 'tag:yaml.org,2002:merge' : !key.type || key.type === 'PLAIN')
+  );
+  if (!merge) return map;
+  const merged = merge.value;
   const sources = isSeq(merged) ? merged.items : [merged];
   for (const source of sources) {
     if (!isMap(source)) continue;
@@ -73,6 +81,19 @@ function expandRuleMerges(map: YAMLMap): YAMLMap {
   }
   map.delete('<<');
   return map;
+}
+
+export function readCooldownMap(doc: Document) {
+  const source = effectiveYamlNode(doc, 'routing.cooldown');
+  if (source === undefined || (isScalar(source) && source.value === null)) return undefined;
+  if (!isMap(source)) throw new Error('routing.cooldown · YAML { … }');
+  return source;
+}
+
+// Keep scalar spellings, comments and extension fields when a map is inherited.
+export function copyMergedYamlMap(doc: Document, source: YAMLMap): YAMLMap {
+  const copy = cloneResolved(doc, source) as YAMLMap;
+  return expandRuleMerges(copy);
 }
 
 function sourceMaps(doc: Document, value: unknown, plain: boolean): YAMLMap[] {

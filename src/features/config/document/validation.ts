@@ -552,6 +552,7 @@ export function getVisualConfigValidationErrors(
     requestRetry: getNonNegativeIntegerError(values.requestRetry),
     maxRetryCredentials: getNonNegativeIntegerError(values.maxRetryCredentials),
     maxRetryInterval: getNonNegativeIntegerError(values.maxRetryInterval),
+    routingCooldownStatusCode: getOptionalResponseStatusCodeError(values.routingCooldownStatusCode),
     'codexClientTools.cacheTTL': validSearchDuration(values.codexClientTools.cacheTTL)
       ? undefined
       : 'codex_cache_duration',

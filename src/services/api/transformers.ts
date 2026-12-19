@@ -12,7 +12,7 @@ import { normalizeCredentialWeight } from '@/utils/credentialWeight';
 import { normalizeClientApiKeyGroups } from '@/utils/apiKeyGroups';
 import { readCodexStreamTimeout } from '@/utils/codexStreamTimeout';
 import { readCodexBooleanPolicy, readCodexRequestCompression } from '@/utils/codexPolicy';
-import { codexMediaField, normalizeCodexLiveMedia } from '@/utils/codexLiveMedia';
+import { codexMediaField, normalizeCodexLiveMedia, normalizeMultimedia } from '@/utils/codexLiveMedia';
 import { normalizeModelDisplayName } from '@/utils/modelDisplayName';
 import { normalizeModelContextLength } from '@/utils/modelContextLength';
 import { normalizeModelInputModalities } from '@/utils/modelInputModalities';
@@ -33,6 +33,7 @@ import type {
 } from '@/types';
 import {
   CODEX_CUSTOM_MODEL_GROUPS,
+  normalizeCooldownStatusCode,
   normalizeCodexFingerprintMode,
   normalizeCodexSessionIdentityPoolSize,
   normalizeCodexTurnStatePolicy,
@@ -1074,6 +1075,7 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
         : {}),
     };
   }
+  if (raw.multimedia != null) config.multimedia = normalizeMultimedia(raw.multimedia);
   const codex = raw.codex;
   if (isRecord(codex)) {
     const liveEnabled = Object.prototype.hasOwnProperty.call(codex, 'live-enabled')
@@ -1401,6 +1403,10 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
     config.routingStrategy = String(strategyRaw);
   }
   if (isRecord(routing)) {
+    const cooldown = routing.cooldown;
+    if (isRecord(cooldown) && cooldown['status-code'] != null) {
+      config.routingCooldownStatusCode = normalizeCooldownStatusCode(cooldown['status-code']);
+    }
     const fillFirstRange = normalizeNumber(routing['fill-first-range'] ?? routing.fillFirstRange);
     if (
       fillFirstRange !== undefined &&

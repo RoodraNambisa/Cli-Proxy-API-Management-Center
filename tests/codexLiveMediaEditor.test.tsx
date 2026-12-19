@@ -29,6 +29,7 @@ describe('Codex Live media editor', () => {
     expect((screen.getByRole('checkbox', { name: key('enabled') }) as HTMLInputElement).checked).toBe(false);
     expect((screen.getByRole('spinbutton', { name: key('max_sessions') }) as HTMLInputElement).max).toBe('2147483647');
     expect((screen.getByRole('spinbutton', { name: key('udp_max') }) as HTMLInputElement).max).toBe('65535');
+    expect(screen.queryByRole('spinbutton', { name: key('max_video_kbps') })).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: key('enabled') }));
     fireEvent.click(screen.getByRole('checkbox', { name: key('disable_private') }));
     fireEvent.click(screen.getByRole('button', { name: key('add_ice') }));
@@ -55,9 +56,35 @@ describe('Codex Live media editor', () => {
     for (const locale of [en, ru, zhCN, zhTW]) {
       expect(Object.keys(locale.config_management.visual.sections.codex_media)).toEqual(Object.keys(en.config_management.visual.sections.codex_media));
       for (const text of Object.values(locale.config_management.visual.sections.codex_media)) expect(text.length).toBeGreaterThan(0);
-      for (const code of ['codex_media_capacity', 'codex_media_ports', 'codex_media_ip', 'codex_media_ice_url', 'codex_media_ice_credentials'] as const)
+      const { codex_live: live, network } = locale.config_management.visual.sections;
+      expect(Object.keys(live)).toEqual(Object.keys(en.config_management.visual.sections.codex_live));
+      expect(live.video_desc).toContain('32');
+      expect(live.video_desc).toContain('15');
+      expect(live.sessions_desc).toContain('POST /v1/live/sessions');
+      expect(live.sessions_desc).toContain('GPT-Live-1.2');
+      expect(network.cooldown_status_code.length).toBeGreaterThan(0);
+      expect(network.cooldown_status_code_placeholder.length).toBeGreaterThan(0);
+      expect(network.cooldown_status_code_hint).toContain('429');
+      expect(network.cooldown_status_code_hint).toContain('503');
+      for (const code of ['codex_media_capacity', 'codex_media_video_kbps', 'codex_media_ports', 'codex_media_ip', 'codex_media_ice_url', 'codex_media_ice_credentials'] as const)
         expect(locale.config_management.visual.validation[code].length).toBeGreaterThan(0);
     }
+  });
+
+  test('labels rate errors and respects read-only mode on supporting servers', () => {
+    const change = vi.fn();
+    const { rerender } = render(
+      <CodexLiveMediaEditor mediaSettingsSupported disabled value={DEFAULT_CODEX_LIVE_MEDIA} onChange={change} />
+    );
+    const input = screen.getByRole('spinbutton', { name: key('max_video_kbps') });
+    expect(input).toMatchObject({ value: '0', disabled: true });
+    rerender(
+      <CodexLiveMediaEditor mediaSettingsSupported value={{ ...DEFAULT_CODEX_LIVE_MEDIA, maxVideoKbps: '63' }} onChange={change} />
+    );
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    const error = screen.getByText('config_management.visual.validation.codex_media_video_kbps');
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
+    expect(change).not.toHaveBeenCalled();
   });
 
   test('retains rejected edits and the original ICE secret until save and reload succeed', async () => {

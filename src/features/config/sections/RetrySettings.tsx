@@ -16,6 +16,7 @@ export function RetrySettings({
   navigate,
   focusTarget,
   maxRetryCredentialsError,
+  mediaSettingsSupported,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
 
@@ -23,16 +24,20 @@ export function RetrySettings({
 
   const maxRetryIntervalError = getValidationMessage(t, validationErrors?.maxRetryInterval);
 
+  const cooldownStatusError = getValidationMessage(t, validationErrors?.routingCooldownStatusCode);
+
   const retrySettingsDirty = hasDirtyConfigField(dirtyFields, [
     'requestRetry',
     'maxRetryCredentials',
     'maxRetryInterval',
+    'routingCooldownStatusCode',
   ]);
 
   const retrySettingsErrorCount = [
     requestRetryError,
     maxRetryCredentialsError,
     maxRetryIntervalError,
+    cooldownStatusError,
   ].filter(Boolean).length;
   return (
     <>
@@ -45,6 +50,7 @@ export function RetrySettings({
           'config-request-retry',
           'config-max-retry-credentials',
           'config-max-retry-interval',
+          'config-cooldown-status-code',
           'config-credential-request-retry',
         ]}
         dirty={retrySettingsDirty}
@@ -84,6 +90,28 @@ export function RetrySettings({
             hint={t('config_management.visual.sections.network.max_retry_interval_hint')}
             error={maxRetryIntervalError}
           />
+          {mediaSettingsSupported && (
+            <SettingInput
+              id="config-cooldown-status-code"
+              label={t('config_management.visual.sections.network.cooldown_status_code')}
+              hint={t('config_management.visual.sections.network.cooldown_status_code_hint')}
+              type="number"
+              inputMode="numeric"
+              min={400}
+              max={599}
+              step={1}
+              placeholder={t(
+                'config_management.visual.sections.network.cooldown_status_code_placeholder'
+              )}
+              value={values.routingCooldownStatusCode}
+              onChange={(e) => {
+                const code = e.target.value;
+                onChange({ routingCooldownStatusCode: code === '0' ? '' : code });
+              }}
+              disabled={disabled}
+              error={cooldownStatusError}
+            />
+          )}
         </SectionGrid>
         <div id="config-credential-request-retry" className={styles.providerHubActions}>
           <Button

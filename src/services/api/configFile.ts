@@ -1,4 +1,12 @@
-import { validateLogPolicyYaml } from '@/features/config/document/logPolicyYaml';
+import { isMap, isScalar, type Document } from 'yaml';
+import {
+  logPolicyNode,
+  readLogInteger,
+  validateLogPolicyYaml,
+} from '@/features/config/document/logPolicyYaml';
+import { COOLDOWN_STATUS_PATH, validCooldownStatusCode } from '@/types/config';
+import { readCooldownMap } from '@/utils/routingYaml';
+import { validVideoKbps } from '@/utils/codexLiveMedia';
 import { supportsRequestCapture } from '@/features/config/document/requestCapture';
 import { supportsLogManagementV2 } from './configLogging';
 import {
@@ -74,6 +82,79 @@ function readSaveYaml({ doc, first, multiple }: ReturnType<typeof parseConfigStr
   // Only the capability checks that already support merge keys should see inherited fields.
   doc.setSchema('1.2', { merge: true });
   return { doc, root, merged: doc.toJS(), multiple };
+}
+
+// JSON aliases have no effect in server YAML. Point edits at the supported key
+// while allowing unrelated changes to files that already contain these names.
+const mediaYamlNames: Record<string, string> = {
+  'multimedia.codexVideo': 'multimedia.codex-video',
+  'multimedia.liveSessions': 'multimedia.live-sessions',
+  'codex.live-media-relay.maxVideoKbps': 'codex.live-media-relay.max-video-kbps',
+  'codex.liveMediaRelay.maxVideoKbps': 'codex.live-media-relay.max-video-kbps',
+  'codex.liveMediaRelay.max-video-kbps': 'codex.live-media-relay.max-video-kbps',
+};
+
+// Leave unchanged settings on older servers alone, including inherited values.
+function validateMediaSettings(doc: Document, previous?: Document) {
+  let changed = false;
+  readCooldownMap(doc);
+  for (const path of [
+    ...Object.keys(mediaYamlNames),
+    'multimedia.codex-video',
+    'multimedia.live-sessions',
+    'codex.live-media-relay.max-video-kbps',
+    COOLDOWN_STATUS_PATH,
+  ]) {
+    const next = logPolicyNode(doc, path);
+    // Editing a legacy relay migrates the parent key. An untouched JSON-only
+    // child is still inactive after that rename.
+    const previousPath =
+      path === 'codex.live-media-relay.maxVideoKbps' &&
+      previous &&
+      logPolicyNode(previous, 'codex.live-media-relay') === undefined
+        ? 'codex.liveMediaRelay.maxVideoKbps'
+        : path;
+    const before = previous && logPolicyNode(previous, previousPath);
+    if (next === before) continue;
+    // An aliased parent may have been detached to edit a sibling. Compare the
+    // field on the effective map so that does not look like a new override.
+    const explicit = (source: Document, field: string) => {
+      const parts = field.split('.');
+      const key = parts.pop()!;
+      const parent = logPolicyNode(source, parts.join('.'));
+      return isMap(parent) && parent.has(key);
+    };
+    if (
+      isScalar(next) &&
+      isScalar(before) &&
+      next.tag === before.tag &&
+      next.type === before.type &&
+      next.source === before.source &&
+      previous &&
+      explicit(doc, path) === explicit(previous, previousPath)
+    )
+      continue;
+    if (mediaYamlNames[path]) {
+      if (next !== undefined) throw new Error(path + ' → ' + mediaYamlNames[path]);
+      continue;
+    }
+    changed = true;
+    // Clearing a field is still a write, even if the new document omits its parent.
+    if (next === undefined) continue;
+    if (path === COOLDOWN_STATUS_PATH && isScalar(next) && next.value === null) continue;
+    if (path.startsWith('multimedia.')) {
+      if (!isScalar(next) || typeof next.value !== 'boolean')
+        throw new Error(path + ' · true / false');
+      continue;
+    }
+    const value = readLogInteger(doc, path);
+    const video = path === 'codex.live-media-relay.max-video-kbps';
+    if (value == null || !(video ? validVideoKbps(value) : validCooldownStatusCode(value))) {
+      const key = video ? 'codex_media_video_kbps' : 'http_status_range';
+      throw new Error(path + ' · ' + i18n.t('config_management.visual.validation.' + key));
+    }
+  }
+  return changed;
 }
 
 function readPreviousYaml(content: string) {
@@ -238,6 +319,7 @@ export const configFileApi = {
     const mappingChanged = (value: unknown, before: unknown) =>
       previous === undefined ? value !== undefined : JSON.stringify(value) !== JSON.stringify(before);
     const { needsCapture, needsLogPolicy } = validateLogPolicyYaml(current.doc, previous?.doc);
+    const needsMediaSettings = validateMediaSettings(current.doc, previous?.doc);
     // Compare just this preference, including inherited values and explicit false overrides.
     const costKey = 'credential-usage-cost';
     const needsCredentialCost =
@@ -262,6 +344,7 @@ export const configFileApi = {
       needsUsageMemory = true;
     }
     const needsSettings =
+      needsMediaSettings ||
       needsCapture ||
       needsLogPolicy ||
       idMode !== undefined ||
@@ -279,6 +362,9 @@ export const configFileApi = {
         (needsLogPolicy && !supportsLogManagementV2(config))
       ) {
         throw new Error(i18n.t('logs.upgrade_required_title'));
+      }
+      if (needsMediaSettings && config['media-settings-supported'] !== true) {
+        throw new Error(i18n.t('config_management.visual.sections.codex_live.upgrade'));
       }
       if (needsUsageMemory && !supportsUsageMemoryRetention(config)) {
         throw new Error(i18n.t('config_management.visual.sections.system.usage_memory_upgrade'));
@@ -339,7 +425,8 @@ export const configFileApi = {
     }
     // Keep the first applicable connection warning and check the snapshot once before writing.
     let connectionError =
-      needsDocuments || needsUsageMemory || needsCredentialCost || needsCapture || needsLogPolicy
+      needsDocuments || needsUsageMemory || needsCredentialCost || needsCapture ||
+      needsLogPolicy || needsMediaSettings
         ? 'chatgpt_web.tls_trust_anchors.connection_changed'
         : undefined;
     async function requireWebCapability<T>(

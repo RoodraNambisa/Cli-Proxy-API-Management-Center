@@ -9,7 +9,8 @@ import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
 export function CodexLiveSettings({
   values,
-  validationErrors,
+  liveMediaErrorCount,
+  mediaSettingsSupported,
   disabled,
   dirtyFields,
   onChange,
@@ -17,6 +18,9 @@ export function CodexLiveSettings({
   focusTarget,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
+  const live = (key: string) => t(`config_management.visual.sections.codex_live.${key}`);
+  const title = live(mediaSettingsSupported ? 'media_title' : 'title');
+  const description = live(mediaSettingsSupported ? 'media_description' : 'description');
 
   return (
     <>
@@ -25,27 +29,52 @@ export function CodexLiveSettings({
         hideHeading
         hidden={activePageId !== 'provider-codex'}
         icon={<IconCode size={16} />}
-        title={t('config_management.visual.sections.codex_live.title')}
-        description={t('config_management.visual.sections.codex_live.description')}
+        title={title}
+        description={description}
       >
         <PageGroup active={activePageId === 'provider-codex'}>
           <SettingsDisclosure
             id="config-codex-live"
-            title={t('config_management.visual.sections.codex_live.title')}
-            description={t('config_management.visual.sections.codex_live.description')}
+            title={title}
+            description={description}
             focusTarget={focusTarget}
-            targetIds={[]}
-            dirty={hasDirtyConfigField(dirtyFields, ['codexLiveEnabled'])}
+            targetIds={['config-codex-video', 'config-live-sessions']}
+            dirty={hasDirtyConfigField(dirtyFields, [
+              'codexLiveEnabled',
+              'multimediaCodexVideo',
+              'multimediaLiveSessions',
+            ])}
             errorCount={0}
           >
             <SectionGrid>
               <ToggleRow
-                title={t('config_management.visual.sections.codex_live.enabled')}
-                description={t('config_management.visual.sections.codex_live.enabled_desc')}
+                title={live(mediaSettingsSupported ? 'voice' : 'enabled')}
+                description={live('enabled_desc')}
                 checked={values.codexLiveEnabled}
                 disabled={disabled}
                 onChange={(codexLiveEnabled) => onChange({ codexLiveEnabled })}
               />
+              {mediaSettingsSupported && (
+                <>
+                  <ToggleRow
+                    id="config-live-sessions"
+                    title={live('sessions')}
+                    description={live('sessions_desc')}
+                    checked={values.multimediaLiveSessions}
+                    disabled={disabled}
+                    onChange={(multimediaLiveSessions) => onChange({ multimediaLiveSessions })}
+                  />
+                  <ToggleRow
+                    id="config-codex-video"
+                    title={live('video')}
+                    description={live('video_desc')}
+                    notice={live('video_upload')}
+                    checked={values.multimediaCodexVideo}
+                    disabled={disabled}
+                    onChange={(multimediaCodexVideo) => onChange({ multimediaCodexVideo })}
+                  />
+                </>
+              )}
             </SectionGrid>
           </SettingsDisclosure>
         </PageGroup>
@@ -53,18 +82,19 @@ export function CodexLiveSettings({
           <SettingsDisclosure
             id="config-codex-live-media"
             title={t('config_management.visual.sections.codex_media.title')}
-            description={t('config_management.visual.sections.codex_media.description')}
+            description={t(
+              mediaSettingsSupported
+                ? 'config_management.visual.sections.codex_media.shared_description'
+                : 'config_management.visual.sections.codex_media.description'
+            )}
             focusTarget={focusTarget}
-            targetIds={[]}
+            targetIds={['config-max-video-kbps']}
             dirty={hasDirtyConfigField(dirtyFields, ['codexLiveMediaRelay'])}
-            errorCount={
-              Object.entries(validationErrors ?? {}).filter(
-                ([key, error]) => error && key.startsWith('codexLiveMediaRelay.')
-              ).length
-            }
+            errorCount={liveMediaErrorCount}
           >
             <CodexLiveMediaEditor
               value={values.codexLiveMediaRelay}
+              mediaSettingsSupported={mediaSettingsSupported}
               disabled={disabled}
               onChange={(codexLiveMediaRelay) => onChange({ codexLiveMediaRelay })}
             />

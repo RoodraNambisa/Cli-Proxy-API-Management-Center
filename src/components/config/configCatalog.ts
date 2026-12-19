@@ -1,3 +1,4 @@
+import { COOLDOWN_STATUS_PATH } from '@/types/config';
 import { captureLimits } from '@/features/config/document/requestCapture';
 import { usageMemoryMaxDetails, usageMemoryRetentionDays } from '@/features/config/usageMemory';
 
@@ -154,6 +155,8 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
       'codexServiceTierRules',
       'codexUpstreamRequestCompression',
       'codexLiveEnabled',
+      'multimediaCodexVideo',
+      'multimediaLiveSessions',
       'codexLiveMediaRelay',
       'codexIdentityConfuse',
       'codexIdentityConfuseRequireSessionAffinity',
@@ -389,6 +392,14 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'global-network',
     labelKey: 'config_management.visual.sections.network.max_retry_interval',
     yamlKeys: ['max-retry-interval'],
+  },
+  {
+    id: 'config-cooldown-status-code',
+    pageId: 'global-network',
+    capability: 'mediaSettingsSupported',
+    labelKey: 'config_management.visual.sections.network.cooldown_status_code',
+    yamlKeys: [COOLDOWN_STATUS_PATH],
+    aliases: ['429', '503', '冷却返回码', '冷卻回傳碼', 'cooldown response'],
   },
   {
     id: 'config-credential-request-retry',
@@ -951,6 +962,30 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     labelKey: 'config_management.visual.sections.codex_live.enabled',
     yamlKeys: ['codex.live-enabled'],
     aliases: ['realtime', 'WebRTC', 'Live', '实时会话', '即時會話', 'реального времени'],
+  },
+  {
+    id: 'config-live-sessions',
+    pageId: 'provider-codex',
+    capability: 'mediaSettingsSupported',
+    labelKey: 'config_management.visual.sections.codex_live.sessions',
+    yamlKeys: ['multimedia.live-sessions'],
+    aliases: ['POST /v1/live/sessions', 'GPT-Live-1.2', 'WebRTC', '实时视频', '即時視訊'],
+  },
+  {
+    id: 'config-codex-video',
+    pageId: 'provider-codex',
+    capability: 'mediaSettingsSupported',
+    labelKey: 'config_management.visual.sections.codex_live.video',
+    yamlKeys: ['multimedia.codex-video'],
+    aliases: ['MP4', 'Codex OAuth', 'video_read', '短视频', '短影片'],
+  },
+  {
+    id: 'config-max-video-kbps',
+    pageId: 'provider-codex',
+    capability: 'mediaSettingsSupported',
+    labelKey: 'config_management.visual.sections.codex_media.max_video_kbps',
+    yamlKeys: ['codex.live-media-relay.max-video-kbps'],
+    aliases: ['video bitrate', '视频码率', '視訊位元率', 'битрейт'],
   },
   {
     id: 'config-codex-live-media',

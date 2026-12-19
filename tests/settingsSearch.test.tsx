@@ -190,3 +190,87 @@ test('filters unsupported settings in named, indexed and add-priority searches',
     find('transient-error-cooldown-seconds', { ...caps, cooldownSupported: true })[0]
   ).toMatchObject({ targetId: 'cooldown-seconds' });
 });
+
+test('media settings are searchable only when the server advertises support', () => {
+  for (const [path, targetId] of [
+    ['multimedia.codex-video', 'config-codex-video'],
+    ['multimedia.live-sessions', 'config-live-sessions'],
+    ['codex.live-media-relay.max-video-kbps', 'config-max-video-kbps'],
+    ['routing.cooldown.status-code', 'config-cooldown-status-code'],
+  ]) {
+    expect(find(path)).toEqual([]);
+    expect(find(path, { ...caps, mediaSettingsSupported: true })[0]).toMatchObject({
+      yamlKey: path,
+      targetId,
+    });
+  }
+});
+
+test('keeps legacy controls and focuses independent media settings without editing them', async () => {
+  const previous = useConfigStore.getState().config;
+  useConfigStore.setState({ config: { raw: { multimedia: { 'live-sessions': false } } } });
+  try {
+    const change = renderSettings('/config?section=config-codex-live');
+    const { codex_live: live, codex_media: relay, network } = cn.config_management.visual.sections;
+    expect(screen.getByRole('checkbox', { name: live.enabled })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: live.video })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: live.sessions })).toBeNull();
+
+    act(() => useConfigStore.setState({ config: { raw: { 'media-settings-supported': true } } }));
+    const jump = async (query: string, target: HTMLElement | (() => HTMLElement)) => {
+      fireEvent.keyDown(window, { ctrlKey: true, key: 'k' });
+      const box = screen.getByRole('combobox');
+      fireEvent.change(box, { target: { value: query } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      await waitFor(() =>
+        expect(document.activeElement).toBe(typeof target === 'function' ? target() : target)
+      );
+    };
+    const video = screen.getByRole('checkbox', { name: live.video });
+    const sessions = screen.getByRole('checkbox', { name: live.sessions });
+    expect(screen.getByText(live.video_upload)).toBeTruthy();
+    await jump('multimedia.codex-video', video);
+    const help = document.querySelector<HTMLButtonElement>('#config-codex-video button')!;
+    act(() => help.focus());
+    fireEvent.click(help);
+    const modal = await screen.findByRole('dialog');
+    expect(modal.textContent).toContain(live.video_desc);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(help));
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.click(video);
+    expect(change).toHaveBeenLastCalledWith({ multimediaCodexVideo: true });
+    await jump('GPT-Live-1.2', sessions);
+    fireEvent.click(sessions);
+    expect(change).toHaveBeenLastCalledWith({ multimediaLiveSessions: true });
+    fireEvent.click(screen.getByRole('checkbox', { name: live.voice }));
+    expect(change).toHaveBeenLastCalledWith({ codexLiveEnabled: true });
+
+    const bitrate = () => screen.getByRole('spinbutton', { name: relay.max_video_kbps });
+    await jump('max-video-kbps', bitrate);
+    expect(bitrate()).toMatchObject({ min: '0', max: '100000', value: '0' });
+    fireEvent.change(bitrate(), { target: { value: '1200' } });
+    expect(change).toHaveBeenLastCalledWith({
+      codexLiveMediaRelay: { ...values.codexLiveMediaRelay, maxVideoKbps: '1200' },
+    });
+    const status = () => screen.getByRole('spinbutton', { name: network.cooldown_status_code });
+    await jump('routing.cooldown.status-code', status);
+    expect(status()).toMatchObject({
+      min: '400',
+      max: '599',
+      value: '',
+      placeholder: '跟随原有状态码',
+    });
+    expect(network.cooldown_status_code_hint).toBe(
+      '仅覆盖所有可用凭证都在冷却时的返回码。留空保留原状态码，通常为 429 或 503。'
+    );
+    fireEvent.change(status(), { target: { value: '429' } });
+    expect(change).toHaveBeenLastCalledWith({ routingCooldownStatusCode: '429' });
+    expect(change).toHaveBeenCalledTimes(5);
+    act(() => useConfigStore.setState({ config: { raw: {} } }));
+    expect(screen.queryByRole('spinbutton', { name: network.cooldown_status_code })).toBeNull();
+    expect(screen.getByRole('spinbutton', { name: network.max_retry_interval })).toBeTruthy();
+  } finally {
+    act(() => useConfigStore.setState({ config: previous }));
+  }
+});

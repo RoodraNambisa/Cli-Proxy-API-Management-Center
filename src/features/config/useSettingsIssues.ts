@@ -65,6 +65,10 @@ export function useSettingsIssues({
     [validationErrors]
   );
 
+  const liveMediaErrorCount = Object.entries(validationErrors ?? {}).filter(
+    ([key, error]) => key.startsWith('codexLiveMediaRelay.') && error
+  ).length;
+
   const countErrors = useCallback(
     (fields: VisualConfigFieldPath[]) =>
       fields.reduce((total, field) => total + (validationErrors?.[field] ? 1 : 0), 0),
@@ -91,6 +95,7 @@ export function useSettingsIssues({
           'requestRetry',
           'maxRetryCredentials',
           'maxRetryInterval',
+          'routingCooldownStatusCode',
           'routingFillFirstRange',
           'routingFillFirstPerAuthRpm',
           'routingPerAuthRequestLimit',
@@ -133,6 +138,7 @@ export function useSettingsIssues({
       ]),
       'provider-codex':
         authSectionErrorCount +
+        liveMediaErrorCount +
         countErrors([
           'codexClientTools.cacheTTL',
           'codexClientTools.cacheLimit',
@@ -187,6 +193,7 @@ export function useSettingsIssues({
     [
       authModelExclusionsErrorCount,
       authSectionErrorCount,
+      liveMediaErrorCount,
       countErrors,
       errorResponseRewritesErrorCount,
       fixedErrorCooldownsErrorCount,
@@ -210,6 +217,7 @@ export function useSettingsIssues({
     routingAdmissionErrorCount,
     countErrors,
     authSectionErrorCount,
+    liveMediaErrorCount,
     pageErrorCounts,
   };
 }
