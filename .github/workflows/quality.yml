@@ -21,7 +21,8 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci
+      - run: npm run check:lock
+      - run: npm ci --ignore-scripts
       - name: Check types, lint, structure and tests
         run: npm run check
       - name: Build single-file panel
