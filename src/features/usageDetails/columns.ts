@@ -20,6 +20,8 @@ export const transportColumns = [
   'ws_recovery',
 ] as const;
 
+export const transportFields = [...transportColumns, 'ws_interrupt', 'ws_recovery_reason'] as const;
+
 export const groups = [
   ['tiers', [...tierFields, 'tier_summary']],
   [

@@ -21,7 +21,7 @@ import { formatTps, tpsCalculation } from '@/utils/usage/throughput';
 import type { RequestEventRow } from './rows';
 import { Correlation } from './Correlation';
 import { AttemptHistory } from './AttemptHistory';
-import { columnLabel, transportColumns } from './columns';
+import { columnLabel, transportFields } from './columns';
 import {
   formatDateTime,
   formatEffort,
@@ -410,8 +410,8 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
         <section>
           <h4>{t('detail_desk.group_transport')}</h4>
           <Pairs
-            values={transportColumns.map((key) => [
-              t(columnLabel(key)),
+            values={transportFields.map((key) => [
+              t('detail_desk.' + key),
               // The recovery message already asks for a full resend.
               key === 'ws_transfer' && waitingForReplay ? null : transportLabel(r, key, t),
             ])}

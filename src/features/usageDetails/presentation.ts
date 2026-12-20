@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { transportColumns } from './columns';
+import type { transportFields } from './columns';
 import type { RequestEventRow } from './rows';
 import { formatExecutionValue, isFixedEffort } from '@/utils/usage/execution';
 
@@ -10,7 +10,7 @@ const transportName = (value: RequestEventRow['transport']) =>
   value === 'websocket' ? 'WebSocket' : value?.toUpperCase();
 export function transportLabel(
   row: RequestEventRow,
-  field: (typeof transportColumns)[number],
+  field: (typeof transportFields)[number],
   t: TFunction
 ) {
   const e = row.evidence;

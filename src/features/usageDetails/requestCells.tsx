@@ -135,7 +135,20 @@ const cells: Record<Column, Cell> = {
   upstream_transport: transportCell('upstream_transport'),
   ws_transfer: transportCell('ws_transfer'),
   ws_connection: transportCell('ws_connection'),
-  ws_recovery: transportCell('ws_recovery'),
+  ws_recovery: (row, { t }) => {
+    const recovery = transportLabel(row, 'ws_recovery', t);
+    const receipt = transportLabel(row, 'ws_interrupt', t);
+    const cause = transportLabel(row, 'ws_recovery_reason', t);
+    const title = recovery || receipt || cause;
+    const note = (recovery && receipt) || (row.evidence?.ws_recovery !== 'resumed' && cause);
+    if (!note || note === title) return text(title);
+    return (
+      <>
+        {title}
+        <small>{note}</small>
+      </>
+    );
+  },
 
   reasoning: (r, { t }) => {
     const value = summary(r, t);

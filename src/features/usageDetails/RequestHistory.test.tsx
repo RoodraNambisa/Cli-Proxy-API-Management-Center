@@ -450,13 +450,20 @@ test('exports only the reported WS enums, leaving legacy protocols in their orig
     ws_transfer: 'replay',
     ws_connection: 'reused',
     ws_recovery: 'fallback',
+    ws_recovery_reason: 'upgrade_rejected',
+    ws_interrupt: 'local_cancel',
   };
   vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
     paged([
       { execution: { ...execution, connection_id: 'private-id', input: 'private-content' } },
       {
         upstream_transport: 'sse',
-        execution: { upstream_transport: 'sse', ws_transfer: 'private-text' },
+        execution: {
+          upstream_transport: 'sse',
+          ws_transfer: 'private-text',
+          ws_recovery_reason: 'private-reason',
+          ws_interrupt: 'private-control',
+        },
       },
       { upstream_transport: 'sse', execution },
     ])
@@ -474,7 +481,7 @@ test('exports only the reported WS enums, leaving legacy protocols in their orig
   expect(legacy[fields.indexOf('upstream_transport')]).toBe('"sse"');
   expect(both[fields.indexOf('upstream_transport')]).toBe('"sse"');
   expect(both[fields.indexOf('execution_upstream_transport')]).toBe('"http"');
-  for (const key of transportColumns) {
+  for (const key of [...transportColumns, 'ws_interrupt', 'ws_recovery_reason'] as const) {
     const i = fields.indexOf('execution_' + key);
     expect(current[i]).toBe('"' + execution[key] + '"');
     expect(legacy[i]).toBe('""');
@@ -1295,4 +1302,60 @@ test('retains previous page on a shrinking legacy list with an empty tail', asyn
   fireEvent.click(await screen.findByRole('button', { name: '上一页' }));
   await screen.findByRole('table');
   expect(load.mock.calls.map(([q]) => q?.offset)).toEqual([0, 200, 0]);
+});
+
+test('shows interruption receipts and continuation evidence only when reported', async () => {
+  columns(['model', 'result', ...transportColumns]);
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      {
+        model: 'astra',
+        execution: {
+          status: 'incomplete',
+          incomplete_reason: 'interrupted',
+          ws_interrupt: 'accepted',
+        },
+      },
+      {
+        model: 'child',
+        execution: {
+          status: 'completed',
+          ws_connection: 'reused',
+          ws_transfer: 'incremental',
+          ws_recovery: 'resumed',
+          ws_recovery_reason: 'interrupted',
+        },
+      },
+      {
+        model: 'replay',
+        execution: {
+          ws_connection: 'new',
+          ws_transfer: 'client_replay',
+          ws_recovery: 'reconnected',
+          ws_recovery_reason: 'upstream_disconnected',
+        },
+      },
+      { model: 'legacy', execution: { status: 'incomplete', incomplete_reason: 'interrupted' } },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  const table = within(await screen.findByRole('table'));
+  expect(table.getByText('上游已接受中断')).toBeTruthy();
+  expect(table.getByText('中断后已续接')).toBeTruthy();
+  expect(table.getByText('客户端完整重发')).toBeTruthy();
+  expect(table.getByText('上游连接已断开')).toBeTruthy();
+  const dialog = await open();
+  const next = () => fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(dialog.getByText('上游已接受中断')).toBeTruthy();
+  expect(dialog.getByText('响应被中断')).toBeTruthy();
+  next();
+  expect(dialog.getByText('中断后已续接')).toBeTruthy();
+  expect(dialog.getByText('上一条响应被中断')).toBeTruthy();
+  next();
+  expect(dialog.getByText('客户端完整重发')).toBeTruthy();
+  expect(dialog.getByText('上游连接已断开')).toBeTruthy();
+  next();
+  expect(dialog.getByText('响应被中断')).toBeTruthy();
+  expect(dialog.queryByText('上游已接受中断')).toBeNull();
+  expect(dialog.queryByText('WS 中断回执')).toBeNull();
 });
