@@ -4,6 +4,7 @@ import { modelsApi } from '@/services/api/models';
 import { CACHE_EXPIRY_MS } from '@/utils/constants';
 import type { ModelInfo } from '@/utils/models';
 import { useAuthStore } from './useAuthStore';
+import { onConnectionChange } from './connectionLifecycle';
 
 interface ModelsCache {
   data: ModelInfo[];
@@ -140,3 +141,5 @@ export const useModelsStore = create<ModelsState>((set, get) => {
     clearCache,
   };
 });
+
+onConnectionChange(() => useModelsStore.getState().clearCache());
