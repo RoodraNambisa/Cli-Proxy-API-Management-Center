@@ -1,16 +1,64 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconCode } from '@/components/ui/icons';
+import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';
 import { ConfigSection } from '@/components/config/ConfigSection';
+import { ConfigTable } from '@/components/config/ConfigTable';
+import table from '@/components/config/ConfigTable.module.scss';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { CodexLiveMediaEditor } from '@/components/config/CodexLiveMediaEditor';
 import { hasDirtyConfigField } from '@/features/config/settingsFields';
 import { ToggleRow, SectionGrid, PageGroup } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
+import { useCodexRealtimeModels } from '../useCodexRealtimeModels';
+
+const liveKey = 'config_management.visual.sections.codex_live.';
+
+function CodexRealtimeModels() {
+  const { t } = useTranslation();
+  const models = useCodexRealtimeModels();
+  const [expanded, setExpanded] = useState(false);
+  if (!models.length) return null;
+
+  const title = t(liveKey + 'models_title');
+  const columns = [t(liveKey + 'model'), 'WebRTC', t(liveKey + 'direct_websocket')];
+  const support = (supported: boolean, model: string) =>
+    supported && model
+      ? t(liveKey + 'model_mapping', { model })
+      : t(supported ? 'common.yes' : 'common.no');
+
+  return (
+    <ConfigDisclosure
+      id="config-codex-realtime-models"
+      title={title}
+      description={t(liveKey + 'models_hint')}
+      expanded={expanded}
+      onExpandedChange={setExpanded}
+    >
+      <ConfigTable label={title} columns={columns}>
+        {models.map((model) => (
+          <tr key={model.id} className={table.row}>
+            {[
+              <code key="id">{model.id}</code>,
+              support(model.webrtc, model.webrtcModel),
+              support(model.websocket, model.websocketModel),
+            ].map((cell, i) => (
+              <td key={columns[i]} data-label={columns[i]}>
+                <div className={table.cell}>{cell}</div>
+              </td>
+            ))}
+          </tr>
+        ))}
+      </ConfigTable>
+    </ConfigDisclosure>
+  );
+}
 
 export function CodexLiveSettings({
   values,
   liveMediaErrorCount,
   mediaSettingsSupported,
+  codexApiLiveSessionsSupported,
   disabled,
   dirtyFields,
   onChange,
@@ -18,7 +66,7 @@ export function CodexLiveSettings({
   focusTarget,
 }: SettingsSectionProps) {
   const { t } = useTranslation();
-  const live = (key: string) => t(`config_management.visual.sections.codex_live.${key}`);
+  const live = (key: string) => t(liveKey + key);
   const title = live(mediaSettingsSupported ? 'media_title' : 'title');
   const description = live(mediaSettingsSupported ? 'media_description' : 'description');
 
@@ -38,7 +86,7 @@ export function CodexLiveSettings({
             title={title}
             description={description}
             focusTarget={focusTarget}
-            targetIds={['config-codex-video', 'config-live-sessions']}
+            targetIds={['config-codex-live-enabled', 'config-codex-video', 'config-live-sessions']}
             dirty={hasDirtyConfigField(dirtyFields, [
               'codexLiveEnabled',
               'multimediaCodexVideo',
@@ -48,7 +96,9 @@ export function CodexLiveSettings({
           >
             <SectionGrid>
               <ToggleRow
-                title={live(mediaSettingsSupported ? 'voice' : 'enabled')}
+                id="config-codex-live-enabled"
+                title={live('enabled')}
+                notice={live('oauth_channels')}
                 description={live('enabled_desc')}
                 checked={values.codexLiveEnabled}
                 disabled={disabled}
@@ -59,7 +109,12 @@ export function CodexLiveSettings({
                   <ToggleRow
                     id="config-live-sessions"
                     title={live('sessions')}
-                    description={live('sessions_desc')}
+                    notice={live(
+                      codexApiLiveSessionsSupported ? 'sessions_api_channels' : 'sessions_channel'
+                    )}
+                    description={live(
+                      codexApiLiveSessionsSupported ? 'sessions_api_desc' : 'sessions_desc'
+                    )}
                     checked={values.multimediaLiveSessions}
                     disabled={disabled}
                     onChange={(multimediaLiveSessions) => onChange({ multimediaLiveSessions })}
@@ -76,6 +131,7 @@ export function CodexLiveSettings({
                 </>
               )}
             </SectionGrid>
+            <CodexRealtimeModels />
           </SettingsDisclosure>
         </PageGroup>
         <PageGroup active={activePageId === 'provider-codex'}>

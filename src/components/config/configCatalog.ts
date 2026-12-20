@@ -33,6 +33,7 @@ export type ConfigSearchDefinition = {
   yamlKeys: string[];
   fieldTargets?: Record<string, string>;
   aliases?: string[];
+  aliasPrefixes?: string[];
   capability?: keyof ReturnType<typeof import('@/features/config/useSettingsCapabilities').useSettingsCapabilities>;
 };
 
@@ -265,6 +266,7 @@ export const CONFIG_PAGE_IDS = new Set<ConfigPageId>(
 );
 
 const imageSearchNames = ['gpt-image-2.5', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'];
+const webRtcSearchTerms = ['WebRTC', 'gpt-live-1.2', 'GPT Live 1.2', 'Live 1.2'];
 
 export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
   { id: 'config-response-model-rewrite', pageId: 'global-request', labelKey: 'response_model_rewrite.title', yamlKeys: ['response-model-rewrite', 'response-model-rewrite.enabled', 'response-model-rewrite.rules'], aliases: ['model name', '返回模型', '响应模型', '转换'] },
@@ -963,7 +965,14 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'provider-codex',
     labelKey: 'config_management.visual.sections.codex_live.enabled',
     yamlKeys: ['codex.live-enabled'],
-    aliases: ['realtime', 'gpt-realtime-2.1-mini', 'gpt-realtime-mini', 'gpt-realtime-1.5', 'gpt-live-1.2-codex', 'gpt-live-1.1-codex', 'gpt-live-1-codex', 'Codex OAuth 实时语音', 'Codex OAuth voice', 'WebRTC', 'Live', '实时会话', '即時會話', 'реального времени'],
+    // Keep model searches working on older servers without maintaining a second catalog.
+    aliasPrefixes: ['gpt-live-', 'gpt-realtime-'],
+    aliases: [
+      ...webRtcSearchTerms, 'Codex OAuth', 'Codex WebRTC', 'Codex OAuth WebRTC', 'Codex Live',
+      'POST /v1/realtime/calls', 'POST /v1/live', '/v1/realtime', 'Realtime WebSocket', 'WebSocket',
+      'Codex OAuth 实时语音', 'Codex OAuth 即時語音', 'Codex OAuth voice', 'Live', 'Realtime',
+      'gpt-realtime', '实时会话', '即時會話', 'реального времени',
+    ],
   },
   {
     id: 'config-live-sessions',
@@ -971,7 +980,11 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     capability: 'mediaSettingsSupported',
     labelKey: 'config_management.visual.sections.codex_live.sessions',
     yamlKeys: ['multimedia.live-sessions'],
-    aliases: ['POST /v1/live/sessions', 'GPT-Live-1.2', 'WebRTC', '实时视频', '即時視訊'],
+    aliases: [
+      ...webRtcSearchTerms, 'POST /v1/live/sessions', 'Project API key', '项目 API Key',
+      '專案 API Key', 'ключ API проекта', '实时视频', '即時視訊',
+      'OpenAI 兼容渠道', 'OpenAI 相容渠道', 'OpenAI-compatible', 'OpenAI compatible', 'совместимый с OpenAI',
+    ],
   },
   {
     id: 'config-codex-video',
@@ -979,7 +992,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     capability: 'mediaSettingsSupported',
     labelKey: 'config_management.visual.sections.codex_live.video',
     yamlKeys: ['multimedia.codex-video'],
-    aliases: ['MP4', 'Codex OAuth', 'video_read', '短视频', '短影片'],
+    aliases: ['MP4', 'Codex OAuth', 'video_read', '短视频理解', '短影片理解'],
   },
   {
     id: 'config-max-video-kbps',
@@ -994,7 +1007,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'provider-codex',
     labelKey: 'config_management.visual.sections.codex_media.title',
     yamlKeys: ['codex.live-media-relay.enabled', 'codex.live-media-relay.max-sessions', 'codex.live-media-relay.disable-private-remote-ips', 'codex.live-media-relay.public-ip', 'codex.live-media-relay.udp-port-min', 'codex.live-media-relay.udp-port-max', 'codex.live-media-relay.ice-servers'],
-    aliases: ['WebRTC', 'STUN', 'TURN', 'ICE', 'media relay', '媒体中继', '媒體中繼', 'медиаретранслятор'],
+    aliases: ['WebRTC', 'STUN', 'TURN', 'ICE', 'media relay', 'WebRTC relay', '媒体中继', '媒體中繼', 'WebRTC 中继', 'WebRTC 中繼', 'медиаретранслятор'],
   },
   {
     id: 'config-codex-service-tier',
@@ -1690,6 +1703,7 @@ const CONFIG_SECTION_ALIASES: Record<string, { pageId: ConfigPageId; targetId?: 
   'config-network-session': { pageId: 'global-network', targetId: 'config-network-session' },
   'config-codex-request-policies': { pageId: 'provider-codex', targetId: 'config-codex-request-policies' },
   'config-codex-collaboration': { pageId: 'provider-codex', targetId: 'config-codex-collaboration' },
+  'config-codex-live': { pageId: 'provider-codex', targetId: 'config-codex-live-enabled' },
   'config-codex-image-endpoints': { pageId: 'provider-codex', targetId: 'config-codex-image-endpoints' },
   'codex-images': { pageId: 'provider-codex', targetId: 'images-native-generations' },
   'request-body': { pageId: 'global-request', targetId: 'request-body-release' },

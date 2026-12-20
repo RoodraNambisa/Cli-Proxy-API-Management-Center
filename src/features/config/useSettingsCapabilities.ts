@@ -86,6 +86,7 @@ export function useCachedSettingsCapabilities(admission?: boolean) {
     rebindSupported,
     cooldownSupported,
     mediaSettingsSupported: clientRaw?.['media-settings-supported'] === true,
+    codexApiLiveSessionsSupported: clientRaw?.['codex-api-live-sessions-supported'] === true,
     credentialImagesSupported,
     credentialUsageCostSupported: supportsCredentialUsageCost(clientRaw),
     logManagementV2Supported: supportsLogManagementV2(clientRaw),

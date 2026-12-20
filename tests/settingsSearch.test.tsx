@@ -2,7 +2,7 @@ import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CONFIG_PAGE_DEFINITIONS } from '@/components/config/configCatalog';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
 import {
@@ -206,6 +206,147 @@ test('media settings are searchable only when the server advertises support', ()
   }
 });
 
+test('finds both WebRTC paths by model and distinguishes them by credential and endpoint', () => {
+  const media = { ...caps, mediaSettingsSupported: true };
+  const live = cn.config_management.visual.sections.codex_live;
+  const oauth = { targetId: 'config-codex-live', label: live.enabled };
+  const project = { targetId: 'config-live-sessions', label: live.sessions };
+  for (const term of ['GPT-Live-1.2', 'Live 1.2']) {
+    expect(find(term, media)).toMatchObject([oauth, project]);
+    expect(find(term)).toMatchObject([oauth]);
+  }
+  for (const term of ['Codex OAuth', 'Realtime WebSocket', '/v1/realtime', 'gpt-live-1-codex']) {
+    expect(find(term, media)[0], term).toMatchObject(oauth);
+  }
+  for (const term of [
+    '项目 API Key',
+    'Project API key',
+    'POST /v1/live/sessions',
+    'OpenAI 兼容',
+    'OpenAI-compatible',
+  ]) {
+    expect(find(term, media)[0], term).toMatchObject(project);
+    expect(find(term)).toEqual([]);
+  }
+  const codexApi = { ...media, codexApiLiveSessionsSupported: true };
+  for (const term of [
+    'Codex API',
+    'Codex API Key',
+    'Codex API 渠道',
+    'Codex API Live',
+    'Codex API WebRTC',
+    'codex-api-key live',
+  ]) {
+    expect(find(term, media).some((hit) => hit.targetId === project.targetId), term).toBe(false);
+    expect(find(term, codexApi)[0], term).toMatchObject({
+      ...project,
+      yamlKey: 'multimedia.live-sessions',
+      context: live.sessions_api_channels,
+    });
+  }
+  expect(find('gpt-live-1.2', codexApi)).toMatchObject([oauth, project]);
+  expect(find('OpenAI 兼容', codexApi)[0]).toMatchObject(project);
+  expect(find('Codex API Live', { ...caps, codexApiLiveSessionsSupported: true })).toEqual([]);
+  expect(find('WebRTC', media).map((result) => result.targetId)).toEqual([
+    oauth.targetId,
+    project.targetId,
+    'config-codex-live-media',
+  ]);
+});
+
+test('only literal server support adds Codex API to the existing project switch and help', async () => {
+  const previous = useConfigStore.getState().config;
+  const live = cn.config_management.visual.sections.codex_live;
+  const setSupport = (flag: unknown) => {
+    const raw = { 'media-settings-supported': true, 'codex-api-live-sessions-supported': flag };
+    act(() => useConfigStore.setState({ config: { raw } }));
+  };
+  try {
+    setSupport('true');
+    const change = renderSettings('/config?section=config-codex-live');
+    const project = within(document.getElementById('config-live-sessions')!);
+    const toggle = project.getByRole('checkbox', { name: live.sessions });
+    expect(project.getByText(live.sessions_channel)).toBeTruthy();
+    const box = screen.getByRole('combobox');
+    fireEvent.change(box, { target: { value: 'Codex API Live' } });
+    expect(screen.queryByRole('option')).toBeNull();
+    setSupport(true);
+    expect(screen.getByRole('option').textContent).toContain(live.sessions_api_channels);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(document.activeElement).toBe(toggle));
+    expect(screen.getByTestId('location').textContent).toBe('?section=config-live-sessions');
+    expect(project.getByText(live.sessions_api_channels)).toBeTruthy();
+    expect(screen.queryByText(live.sessions_api_desc)).toBeNull();
+    fireEvent.click(project.getByRole('button'));
+    expect((await screen.findByRole('dialog')).textContent).toContain(live.sessions_api_desc);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    expect(change).toHaveBeenCalledExactlyOnceWith({ multimediaLiveSessions: true });
+    setSupport(false);
+    expect(project.getByText(live.sessions_channel)).toBeTruthy();
+  } finally {
+    act(() => useConfigStore.setState({ config: previous }));
+  }
+});
+
+test('shows only server-reported OAuth protocols and mappings on demand without editing', async () => {
+  const previous = useConfigStore.getState().config;
+  const live = cn.config_management.visual.sections.codex_live;
+  const setModels = (models: unknown) =>
+    act(() => useConfigStore.setState({ config: { raw: { 'codex-realtime-models': models } } }));
+  try {
+    setModels(undefined);
+    const change = renderSettings('/config?section=config-codex-live');
+    const section = within(document.getElementById('config-codex-live')!);
+    expect(section.queryByText(live.models_title)).toBeNull();
+    setModels([null, { id: 'invalid', webrtc: 'false', websocket: true }]);
+    expect(section.queryByText(live.models_title)).toBeNull();
+    setModels([
+      { id: '  ', webrtc: true, websocket: true },
+      { id: 'future-rtc', webrtc: true, websocket: false, websocket_model: 'ignored' },
+      { id: 'future-ws', webrtc: false, websocket: true, websocket_model: 3 },
+      { id: 'future-ws', webrtc: false, websocket: true },
+      { id: 'gpt-live-1-codex', webrtc: true, websocket: true, websocket_model: 'gpt-realtime' },
+      { id: 'gpt-realtime', webrtc: true, websocket: true, webrtc_model: 'gpt-live-1-codex' },
+    ]);
+    expect(section.queryByRole('checkbox', { name: live.sessions })).toBeNull();
+    const toggle = section.getByRole('button', { name: live.models_title });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(section.queryByRole('table')).toBeNull();
+
+    const box = screen.getByRole('combobox');
+    fireEvent.change(box, { target: { value: 'gpt-realtime-unlisted' } });
+    expect(screen.queryByRole('option')).toBeNull();
+    fireEvent.change(box, { target: { value: 'future-rtc' } });
+    expect(screen.getByRole('option').textContent).toContain(live.enabled);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(document.activeElement).toBe(section.getByRole('checkbox')));
+    fireEvent.click(toggle);
+    expect(section.getByText(live.models_hint)).toBeTruthy();
+    const table = section.getByRole('table', { name: live.models_title });
+    expect(
+      Array.from(table.querySelectorAll('tr'), (row) =>
+        Array.from(row.cells, (cell) => cell.textContent)
+      )
+    ).toEqual([
+      [live.model, 'WebRTC', live.direct_websocket],
+      ['future-rtc', '是', '否'],
+      ['future-ws', '否', '是'],
+      ['gpt-live-1-codex', '是', '映射到 gpt-realtime'],
+      ['gpt-realtime', '映射到 gpt-live-1-codex', '是'],
+    ]);
+    fireEvent.click(toggle);
+    expect(section.queryByRole('table')).toBeNull();
+    setModels([]);
+    expect(section.queryByText(live.models_title)).toBeNull();
+    expect(change).not.toHaveBeenCalled();
+  } finally {
+    act(() => useConfigStore.setState({ config: previous }));
+  }
+});
+
 test('keeps legacy controls and focuses independent media settings without editing them', async () => {
   const previous = useConfigStore.getState().config;
   useConfigStore.setState({ config: { raw: { multimedia: { 'live-sessions': false } } } });
@@ -228,26 +369,38 @@ test('keeps legacy controls and focuses independent media settings without editi
     };
     const video = screen.getByRole('checkbox', { name: live.video });
     const sessions = screen.getByRole('checkbox', { name: live.sessions });
+    const oauth = screen.getByRole('checkbox', { name: live.enabled });
+    expect(screen.getByText(live.oauth_channels)).toBeTruthy();
+    expect(screen.getByText(live.sessions_channel)).toBeTruthy();
+    expect(screen.queryByText(live.models_title)).toBeNull();
     expect(screen.getByText(live.video_upload)).toBeTruthy();
     await jump('multimedia.codex-video', video);
-    const help = document.querySelector<HTMLButtonElement>('#config-codex-video button')!;
-    act(() => help.focus());
-    fireEvent.click(help);
-    const modal = await screen.findByRole('dialog');
-    expect(modal.textContent).toContain(live.video_desc);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => expect(document.activeElement).toBe(help));
+    for (const [title, description] of [
+      [live.video, live.video_desc],
+      [live.enabled, live.enabled_desc],
+      [live.sessions, live.sessions_desc],
+    ]) {
+      const name = i18n.t('config_management.visual.common.read_details', { title });
+      const help = screen.getByRole('button', { name });
+      act(() => help.focus());
+      fireEvent.click(help);
+      expect((await screen.findByRole('dialog')).textContent).toContain(description);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() => expect(document.activeElement).toBe(help));
+    }
     expect(change).not.toHaveBeenCalled();
     fireEvent.click(video);
     expect(change).toHaveBeenLastCalledWith({ multimediaCodexVideo: true });
-    await jump('GPT-Live-1.2', sessions);
+    await jump('POST /v1/live/sessions', sessions);
     fireEvent.click(sessions);
     expect(change).toHaveBeenLastCalledWith({ multimediaLiveSessions: true });
-    fireEvent.click(screen.getByRole('checkbox', { name: live.voice }));
+    await jump('GPT-Live-1.2', oauth);
+    fireEvent.click(oauth);
     expect(change).toHaveBeenLastCalledWith({ codexLiveEnabled: true });
 
     const bitrate = () => screen.getByRole('spinbutton', { name: relay.max_video_kbps });
     await jump('max-video-kbps', bitrate);
+    expect(screen.getByText(relay.shared_description)).toBeTruthy();
     expect(bitrate()).toMatchObject({ min: '0', max: '100000', value: '0' });
     fireEvent.change(bitrate(), { target: { value: '1200' } });
     expect(change).toHaveBeenLastCalledWith({
