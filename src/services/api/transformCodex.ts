@@ -1,6 +1,10 @@
 import { readCodexServiceTiers } from '@/utils/codexServiceTiers';
 import { readCodexStreamTimeout } from '@/utils/codexStreamTimeout';
-import { readCodexBooleanPolicy, readCodexRequestCompression } from '@/utils/codexPolicy';
+import {
+  readCodexBooleanPolicy,
+  readCodexPolicySettings,
+  readCodexRequestCompression,
+} from '@/utils/codexPolicy';
 import {
   codexMediaField,
   normalizeCodexLiveMedia,
@@ -21,11 +25,7 @@ function normalizeCodex(codex: Record<string, unknown>): CodexConfig {
   const liveEnabled = readCodexBooleanPolicy(codex, 'live-enabled', 'liveEnabled');
   return {
     baseUrl: normalizeString(codex['base-url'] ?? codex.baseUrl),
-    allowClientServiceTier: readCodexBooleanPolicy(
-      codex,
-      'allow-client-service-tier',
-      'allowClientServiceTier'
-    ),
+    ...readCodexPolicySettings(codex),
     upstreamRequestCompression: readCodexRequestCompression(codex),
     serviceTierRules: readCodexServiceTiers(codex['service-tier-rules']).map(
       ({ models, tiers, defaultTier }) => ({ models, tiers, default: defaultTier })
@@ -34,39 +34,9 @@ function normalizeCodex(codex: Record<string, unknown>): CodexConfig {
     liveMediaRelay: normalizeCodexLiveMedia(
       codexMediaField(codex, 'live-media-relay', 'liveMediaRelay')
     ),
-    optimizeMultiAgentV2: readCodexBooleanPolicy(
-      codex,
-      'optimize-multi-agent-v2',
-      'optimizeMultiAgentV2'
-    ),
-    passthroughPromptCacheKey: readCodexBooleanPolicy(
-      codex,
-      'passthrough-prompt-cache-key',
-      'passthroughPromptCacheKey'
-    ),
     streamBootstrapTimeout: readCodexStreamTimeout(codex),
-    responseSteering:
-      'response-steering' in codex || 'responseSteering' in codex
-        ? readCodexBooleanPolicy(codex, 'response-steering', 'responseSteering')
-        : undefined,
-    streamBootstrapBuffering: readCodexBooleanPolicy(
-      codex,
-      'stream-bootstrap-buffering',
-      'streamBootstrapBuffering'
-    ),
-    estimateClaudeInputTokens: readCodexBooleanPolicy(
-      codex,
-      'estimate-claude-input-tokens',
-      'estimateClaudeInputTokens'
-    ),
     autoCookie: readCodexBooleanPolicy(codex, 'auto-cookie', 'autoCookie'),
     autoCookieOverride: readCodexBooleanPolicy(codex, 'auto-cookie-override', 'autoCookieOverride'),
-    observeQuota: readCodexBooleanPolicy(codex, 'observe-quota', 'observeQuota'),
-    orphanDelegationCompatibility: readCodexBooleanPolicy(
-      codex,
-      'orphan-delegation-compatibility',
-      'orphanDelegationCompatibility'
-    ),
     identityConfuse: normalizeBoolean(codex['identity-confuse'] ?? codex.identityConfuse),
     identityConfuseRequireSessionAffinity:
       codex['identity-confuse-require-session-affinity'] !== false,

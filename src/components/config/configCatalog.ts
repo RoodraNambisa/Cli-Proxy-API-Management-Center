@@ -1,3 +1,4 @@
+import { codexPolicyFields } from '@/types/codexBooleanPolicies';
 import type { ConfigPageId, ConfigPageDefinition, ConfigSearchDefinition } from './catalog/types';
 import { accessSettings } from './catalog/access';
 import { routingSettings } from './catalog/routing';
@@ -124,7 +125,7 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
       'codexCatalogSource',
       'devinCatalogSource',
       'codexBaseUrl',
-      'codexAllowClientServiceTier',
+      ...codexPolicyFields,
       'codexServiceTierRules',
       'codexUpstreamRequestCompression',
       'codexLiveEnabled',
@@ -134,21 +135,14 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
       'codexIdentityConfuse',
       'codexIdentityConfuseRequireSessionAffinity',
       'codexIdentityConfuseRestoreResponse',
-      'codexPassthroughPromptCacheKey',
-      'codexStreamBootstrapBuffering',
       'codexStreamBootstrapTimeout',
-      'codexResponseSteering',
-      'codexEstimateClaudeInputTokens',
-      'codexObserveQuota',
       'codexQuotaAutoDisable',
       'codexTimeContext',
       'codexAutoCookie',
       'codexAutoCookieOverride',
       'codexStateOverride',
       'codexResponseGuard',
-      'codexOrphanDelegationCompatibility',
       'codexClientTools',
-      'codexOptimizeMultiAgentV2',
       'codexSpoofSessionIdentity',
       'codexTurnStatePolicy',
       'codexFingerprint',

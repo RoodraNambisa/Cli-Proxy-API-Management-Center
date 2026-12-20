@@ -1,0 +1,44 @@
+# 配置开发与发布
+
+## 新增一个 Codex 布尔开关
+
+以 `observe-quota` 为例，先核对后端的类型、缺省值和旧键。对缺省为关闭、只接受布尔值的开关，在 [codexBooleanPolicies.ts](../src/types/codexBooleanPolicies.ts) 增加一行。三个位置依次为表单字段、YAML 标准键、管理 API 的驼峰名称。驼峰名称也用于兼容旧 YAML。
+
+```ts
+['codexObserveQuota', 'observe-quota', 'observeQuota']
+```
+
+表单与 API 的字段类型、默认值、读取、写回、修改状态和 Codex 页的修改标记均使用这份定义。面向用户的控件、设置搜索和各语言文案仍由所属分区维护。用 [字段往返测试](../src/features/config/document/codexBooleanPolicies.test.ts) 检查新键，并为新控件增加交互测试。
+
+| 改动 | 入口 | 约束 |
+|---|---|---|
+| 类型与默认值 | [字段定义](../src/types/codexBooleanPolicies.ts) | 只将语义相同的字段放进表中。结构化选项、缺省开启或自行决定的开关走专用读取器 |
+| 字段解析 | [codexPolicy.ts](../src/utils/codexPolicy.ts) | 标准键优先。显式空值按关闭处理。旧后端未提供 responseSteering 时，API 视图保留缺省 |
+| YAML 写回 | [writeProviders.ts](../src/features/config/document/writeProviders.ts) | 先处理别名和锚点，按修改字段写回，避免改动无关的注释、精度和扩展字段 |
+| 增加响应校验选项 | [codexResponseGuard.ts](../src/utils/codexResponseGuard.ts) | 选项、类型和校验使用同一份枚举。同步提供默认值与翻译 |
+| 修改规则和覆盖 | [GuardRulesEditor](../src/components/config/responseGuard/GuardRulesEditor.tsx) | 保留规则 ID、顺序及扩展字段。省略表示继承，显式空数组表示清空 |
+| 预览 | [GuardPreviewPanel](../src/components/config/responseGuard/GuardPreviewPanel.tsx) | 切换服务器或修改条件要取消旧请求，迟到响应不可覆盖当前草稿 |
+
+配置页的保存、重载和标签按钮位于以页面标题命名的区域内。测试使用 `within` 在这个区域按角色与可访问名称定位。子面板的独立保存按钮在各自面板内定位。
+
+## 回归检查
+
+在仓库根目录执行。结构检查中的 `main` 指开发分支的比较基线，也可替换为明确的提交。
+
+```sh
+npm test -- src/features/config/document/codexBooleanPolicies.test.ts tests/writeProviderChanges.test.ts tests/configDraft.test.tsx src/components/config/CodexResponseGuardEditor.test.tsx src/hooks/useVisualConfig.responseGuard.test.ts --maxWorkers=2
+npm run type-check
+npm run structure -- --base main
+```
+
+## 核对发布说明
+
+发布版本由维护者打的标签决定。[工作流](../.github/workflows/release.yml) 在该提交构建单文件管理面板，另行调用 [release-notes.mjs](../scripts/release-notes.mjs) 生成说明。脚本沿当前标签的第一父提交链寻找同系列的最近标签。确定比较范围后，说明会保留合入的分支提交。首次发布找不到同系列前版时只列当前提交，避免列出全部上游历史。
+
+以下命令只读本地 Git 历史。需要完整的提交历史和标签。用已发布的版本验证时，可对照 `git log` 的输出。
+
+```sh
+node scripts/release-notes.mjs v1.8.1-fork.225
+git log --topo-order --format='- %h %s' v1.8.1-fork.224..v1.8.1-fork.225
+npm test -- scripts/release-notes.test.mjs
+```

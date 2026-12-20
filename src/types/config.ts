@@ -1,3 +1,4 @@
+import type { CodexPolicySettings } from './codexBooleanPolicies';
 import type { CodexIdentityOverride } from './codexIdentity';
 import type { QueueSettings } from '@/features/traffic/types';
 /**
@@ -269,24 +270,15 @@ export interface ClientApiKeyGroup {
 
 export type CodexRequestCompression = 'off' | 'zstd';
 
-export interface CodexConfig {
+export interface CodexConfig extends CodexPolicySettings {
   baseUrl?: string;
-  allowClientServiceTier?: boolean;
   serviceTierRules?: Array<{ models: string[]; tiers: string[]; default: string }>;
   upstreamRequestCompression?: CodexRequestCompression;
   autoCookie?: boolean;
   autoCookieOverride?: boolean;
   liveEnabled?: boolean;
   liveMediaRelay?: CodexLiveMediaConfig;
-  optimizeMultiAgentV2?: boolean;
-  // Preserve client cache keys and Session IDs at the final outbound stage.
-  passthroughPromptCacheKey?: boolean;
-  streamBootstrapBuffering?: boolean;
   streamBootstrapTimeout?: string;
-  responseSteering?: boolean;
-  estimateClaudeInputTokens?: boolean;
-  observeQuota?: boolean;
-  orphanDelegationCompatibility?: boolean;
   identityConfuse?: boolean;
   identityConfuseRequireSessionAffinity?: boolean;
   identityConfuseRestoreResponse?: boolean;

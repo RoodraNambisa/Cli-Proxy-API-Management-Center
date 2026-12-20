@@ -2,22 +2,43 @@ import type { Document } from 'yaml';
 import { detachErrorRuleAliases } from './requestScopedErrorsYaml';
 import { API_KEY_PRIORITY_LIMIT } from './apiKeyGroups';
 
-export type GuardMode = 'off' | 'observe' | 'enforce';
+export const GUARD_SELECT_FIELDS = {
+  mode: ['off', 'observe', 'enforce'],
+  'length-mode': ['off', 'allow', 'deny'],
+  'missing-model': ['allow', 'reject'],
+  'missing-state': ['allow', 'reject'],
+  'on-reject': ['error', 'retry'],
+  'clear-affinity': ['none', 'session', 'credential'],
+  'late-mismatch': ['observe', 'abort'],
+} as const;
+
+export const GUARD_LIST_LIMIT = 128;
+export const GUARD_LENGTH_LIMIT = 8192;
+type SelectFields = typeof GUARD_SELECT_FIELDS;
+export type GuardMode = SelectFields['mode'][number];
 export type GuardSettings = {
-  mode?: GuardMode;
+  [K in keyof SelectFields]?: SelectFields[K][number];
+} & {
   'match-model'?: boolean;
   'allowed-returned-models'?: string[];
-  'length-mode'?: 'off' | 'allow' | 'deny';
   lengths?: number[];
-  'missing-model'?: 'allow' | 'reject';
-  'missing-state'?: 'allow' | 'reject';
-  'on-reject'?: 'error' | 'retry';
-  'clear-affinity'?: 'none' | 'session' | 'credential';
-  'late-mismatch'?: 'observe' | 'abort';
   'error-type'?: string;
   'error-code'?: string;
   'error-message'?: string;
 };
+
+export function validGuardLength(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= GUARD_LENGTH_LIMIT;
+}
+
+export function validGuardLengthInput(value: string): boolean {
+  return /^\d+$/.test(value) && validGuardLength(Number(value));
+}
+
+export function validGuardPriority(value: number): boolean {
+  return Number.isSafeInteger(value) && Math.abs(value) <= API_KEY_PRIORITY_LIMIT;
+}
+
 export type GuardModelOverride = {
   id: string;
   enabled?: boolean;
@@ -71,30 +92,21 @@ export function responseGuardError(v: CodexResponseGuard): boolean {
   const names = (values: unknown): boolean =>
     values !== undefined &&
     (!Array.isArray(values) ||
-      values.length > 128 ||
+      values.length > GUARD_LIST_LIMIT ||
       values.some((item) => typeof item !== 'string' || guardNameError(item)));
   const settings = (s: GuardSettings): boolean => {
     if (!s || typeof s !== 'object' || Array.isArray(s)) return true;
-    const enums = {
-      mode: ['off', 'observe', 'enforce'],
-      'length-mode': ['off', 'allow', 'deny'],
-      'missing-model': ['allow', 'reject'],
-      'missing-state': ['allow', 'reject'],
-      'on-reject': ['error', 'retry'],
-      'clear-affinity': ['none', 'session', 'credential'],
-      'late-mismatch': ['observe', 'abort'],
-    };
-    for (const [key, values] of Object.entries(enums)) {
+    for (const [key, values] of Object.entries(GUARD_SELECT_FIELDS)) {
       const value = s[key as keyof GuardSettings];
-      if (value !== undefined && !values.includes(String(value))) return true;
+      if (value !== undefined && !values.some((option) => option === String(value))) return true;
     }
     if (s['match-model'] !== undefined && typeof s['match-model'] !== 'boolean') return true;
     if (names(s['allowed-returned-models'])) return true;
     if (
       s.lengths !== undefined &&
       (!Array.isArray(s.lengths) ||
-        s.lengths.length > 128 ||
-        s.lengths.some((n) => !Number.isInteger(n) || n < 1 || n > 8192))
+        s.lengths.length > GUARD_LIST_LIMIT ||
+        s.lengths.some((n) => !validGuardLength(n)))
     )
       return true;
     return (['error-type', 'error-code', 'error-message'] as const).some(
@@ -109,7 +121,7 @@ export function responseGuardError(v: CodexResponseGuard): boolean {
   if (
     settings(v) ||
     (v.rules !== undefined && !Array.isArray(v.rules)) ||
-    (v.rules?.length ?? 0) > 128
+    (v.rules?.length ?? 0) > GUARD_LIST_LIMIT
   )
     return true;
   const ids = new Set<string>();
@@ -125,8 +137,8 @@ export function responseGuardError(v: CodexResponseGuard): boolean {
     if (
       r.priorities !== undefined &&
       (!Array.isArray(r.priorities) ||
-        r.priorities.length > 128 ||
-        r.priorities.some((n) => !Number.isInteger(n) || Math.abs(n) > API_KEY_PRIORITY_LIMIT))
+        r.priorities.length > GUARD_LIST_LIMIT ||
+        r.priorities.some((n) => !validGuardPriority(n)))
     )
       return true;
     if (r['model-overrides'] !== undefined && !Array.isArray(r['model-overrides'])) return true;

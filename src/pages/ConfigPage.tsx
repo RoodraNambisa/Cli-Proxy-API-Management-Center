@@ -287,7 +287,7 @@ function EditorHeader({
     blocked,
   } = controls;
   return (
-    <div className={styles.pageHeader}>
+    <div className={styles.pageHeader} role="region" aria-label={t('config_management.title')}>
       <h1 className={styles.pageTitle}>{t('config_management.title')}</h1>
       <div className={styles.tabBar}>
         <button
