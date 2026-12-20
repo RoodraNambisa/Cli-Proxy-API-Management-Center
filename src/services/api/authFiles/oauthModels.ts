@@ -1,3 +1,4 @@
+import { assertCurrentManagementConnection } from '../connection';
 import { normalizeOauthExcluded, readOauthProviderMap } from '../transformers';
 import type { OAuthModelAliasEntry } from '@/types';
 import { normalizeModelDisplayName } from '@/utils/modelDisplayName';
@@ -104,6 +105,7 @@ export const oauthModels = {
       .trim()
       .toLowerCase();
 
+    const connection = apiClient.captureConnection();
     try {
       await apiClient.patch(OAUTH_MODEL_ALIAS_ENDPOINT, {
         channel: normalizedChannel,
@@ -112,6 +114,7 @@ export const oauthModels = {
     } catch (err: unknown) {
       const status = getStatusCode(err);
       if (status !== 405) throw err;
+      assertCurrentManagementConnection(connection);
       await apiClient.delete(
         `${OAUTH_MODEL_ALIAS_ENDPOINT}?channel=${encodeURIComponent(normalizedChannel)}`
       );

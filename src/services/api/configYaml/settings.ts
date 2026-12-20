@@ -1,3 +1,4 @@
+import { isCurrentManagementConnection } from '../connection';
 import { isMap, isScalar, type Document } from 'yaml';
 import {
   logPolicyNode,
@@ -104,14 +105,7 @@ function validateMediaSettings(doc: Document, previous?: Document) {
 }
 
 export function requireCurrentConnection(connection: ApiClientConnectionSnapshot, message: string) {
-  const active = apiClient.captureConnection();
-  if (
-    active.apiBase !== connection.apiBase ||
-    active.managementKey !== connection.managementKey ||
-    (connection.generation !== undefined && connection.generation !== active.generation) ||
-    (connection.serverId && connection.serverId !== active.serverId)
-  )
-    throw new Error(i18n.t(message));
+  if (!isCurrentManagementConnection(connection)) throw new Error(i18n.t(message));
 }
 
 export async function requireYamlDocumentSupport(

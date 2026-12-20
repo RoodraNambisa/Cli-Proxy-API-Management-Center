@@ -25,10 +25,14 @@ import styles from './AuthFilesPage.module.scss';
 export { CodexPlanRefreshActions } from '@/features/authFiles/desk/CodexPlanRefreshPanel';
 
 export function AuthFilesPage() {
+  const session = useDeskSession();
+  return <CredentialDeskPage key={session.connectionGenerationKey} session={session} />;
+}
+
+function CredentialDeskPage({ session }: { session: ReturnType<typeof useDeskSession> }) {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
   const feedback = { t, showNotification };
-  const session = useDeskSession();
   const { connectionGenerationKey, isCurrentLayer, serverIdMismatch, disableControls } = session;
   const theme = useThemeStore((state) => state.resolvedTheme);
   const capabilities = useDeskCapabilities();
