@@ -1,4 +1,5 @@
 import { assertNotAborted } from '@/services/api/requestSignal';
+import { usageFilterError } from '@/services/api/usage';
 import { normalizeEvidence, normalizeExecution, normalizeModalities } from '@/utils/usage/execution';
 import { create } from 'zustand';
 import { usageApi } from '@/services/api';
@@ -53,12 +54,24 @@ export type LoadUsageAuthsOptions = {
 
 type UsageStatsSnapshot = Record<string, unknown>;
 
-export type UsageDetailsPage = {
-  attemptAuthLabels?: Record<string,string>;
+type DetailCapabilities = {
   executionFiltersSupported?: boolean;
   websocketFiltersSupported?: boolean;
-  snapshot?: string;
   requestPathSupported?: boolean;
+  searchSupported?: boolean;
+  searchApplied?: boolean;
+  sourceHeaderSupported?: boolean;
+  sourceHeaderApplied?: boolean;
+  callerFilterSupported?: boolean;
+  callerFilterApplied?: boolean;
+  requestIdSupported?: boolean;
+  requestIdVerified?: boolean;
+  requestIdHeaderSupported?: boolean;
+};
+
+export type UsageDetailsPage = DetailCapabilities & {
+  attemptAuthLabels?: Record<string, string>;
+  snapshot?: string;
   details: UsageDetail[];
   offset: number;
   limit: number;
@@ -67,6 +80,39 @@ export type UsageDetailsPage = {
   hasMore?: boolean;
   totalMatched: number | null;
 };
+
+export function hasUsageSearchFilter(query: UsageDetailsQuery) {
+  return (
+    query.search !== undefined ||
+    query.caller_id !== undefined ||
+    query.request_id !== undefined ||
+    query.source_header !== undefined
+  );
+}
+
+// Support is a server capability. Application is evidence for the requested
+// value only, so an unfiltered page cannot veto the first filtered read.
+export function missingUsageSearchFilter(
+  query: UsageDetailsQuery,
+  flags: DetailCapabilities,
+  receivedFor: UsageDetailsQuery = query
+) {
+  return (
+    (query.search !== undefined &&
+      (flags.searchSupported !== true ||
+        (receivedFor.search === query.search && flags.searchApplied !== true))) ||
+    (query.caller_id !== undefined &&
+      (flags.callerFilterSupported !== true ||
+        (receivedFor.caller_id === query.caller_id && flags.callerFilterApplied !== true))) ||
+    (query.source_header !== undefined &&
+      (flags.sourceHeaderSupported !== true ||
+        (receivedFor.source_header === query.source_header &&
+          flags.sourceHeaderApplied !== true))) ||
+    (query.request_id !== undefined &&
+      (flags.requestIdSupported !== true ||
+        (receivedFor.request_id === query.request_id && flags.requestIdVerified !== true)))
+  );
+}
 
 export function supportsExecutionFilters(
   query: UsageDetailsQuery,
@@ -151,6 +197,7 @@ const requestUsageCapability = async <T>(
   // A late response must only affect the login that issued the request.
   const unsupported = unsupportedUsageCapabilities;
   const authsToken = authsRequestToken;
+  const detailsToken = detailsRequestToken;
   if (unsupported.has(key)) {
     throw createUnsupportedCapabilityError();
   }
@@ -161,7 +208,12 @@ const requestUsageCapability = async <T>(
   } catch (error: unknown) {
     assertNotAborted(signal);
     if (isNotFoundError(error)) {
-      if (capability !== 'auths' || authsToken === authsRequestToken) unsupported.add(key);
+      if (
+        (capability !== 'auths' || authsToken === authsRequestToken) &&
+        (capability !== 'details' || detailsToken === detailsRequestToken)
+      ) {
+        unsupported.add(key);
+      }
       throw createUnsupportedCapabilityError();
     }
     throw error;
@@ -318,7 +370,8 @@ export const normalizeUsageDetail = (detail: unknown, _index: number): UsageDeta
     failed,
     ...normalizeExecution(record),
     ...normalizeEvidence(record),
-    __sourceFilterValue: sourceFilterValue || undefined,
+    // A display-only label cannot be sent back as an exact historical source.
+    __sourceFilterValue: record.source_masked === true ? undefined : sourceFilterValue || undefined,
     __modelName: modelName || undefined,
     __timestampMs: Number.isNaN(timestampMs) ? 0 : timestampMs,
     __endpoint: route.request_path ? [route.request_method, route.request_path].filter(Boolean).join(' ') : endpoint,
@@ -327,32 +380,102 @@ export const normalizeUsageDetail = (detail: unknown, _index: number): UsageDeta
   } as UsageDetail;
 };
 
-const buildDetailsPage = (
+// The hook keeps its own page even when another reader replaces the shared
+// one. Bind filters to the rows without putting search text on the public page.
+const filteredQueries = new WeakMap<UsageDetail[], UsageDetailsQuery>();
+
+// Check the snapshot separately. Only pagination and transport controls can
+// vary between fragments. Both request_id and source_header carry filter values.
+const detailNonFilterKeys = new Set<keyof UsageDetailsQuery>([
+  'offset',
+  'limit',
+  'snapshot',
+  'private_request_id',
+]);
+
+function canAppendDetails(page: UsageDetailsPage, query: UsageDetailsQuery) {
+  const origin = filteredQueries.get(page.details);
+  if (!origin) return !hasUsageSearchFilter(query);
+  if ((origin.snapshot ?? page.snapshot) !== query.snapshot) return false;
+  const keys = Object.keys({ ...origin, ...query }) as (keyof UsageDetailsQuery)[];
+  return keys.every((key) => detailNonFilterKeys.has(key) || origin[key] === query[key]);
+}
+
+function buildDetailsPage(
   response: UsageDetailsResponse,
-  details: UsageDetail[],
-  requestedOffset = 0
-): UsageDetailsPage => ({
-  ...(typeof response.snapshot === 'string' && /^\d{1,20}\.\d{1,20}\.\d{1,20}$/.test(response.snapshot)
-    ? { snapshot: response.snapshot } : {}),
-  ...(response.attempt_auth_labels && typeof response.attempt_auth_labels === 'object'
-    ? { attemptAuthLabels: response.attempt_auth_labels } : {}),
-  ...(response.execution_filters_supported === true ? { executionFiltersSupported: true } : {}),
-  ...(response.websocket_filters_supported === true ? { websocketFiltersSupported: true } : {}),
-  ...(response.request_path_supported === true ? { requestPathSupported: true } : {}),
-  details,
-  offset: Math.max(toNumber(response.offset ?? requestedOffset), 0),
-  limit: Math.max(toNumber(response.limit), details.length),
-  nextOffset:
-    response.next_offset === null || response.next_offset === undefined
-      ? null
-      : Math.max(toNumber(response.next_offset), 0),
-  hasMore: typeof response.has_more === 'boolean' ? response.has_more : undefined,
-  totalMatched:
-    (response.total ?? response.total_matched) === undefined ||
-    (response.total ?? response.total_matched) === null
-      ? null
-      : Math.max(toNumber(response.total ?? response.total_matched), 0),
-});
+  query: UsageDetailsQuery,
+  previous?: UsageDetailsPage
+): UsageDetailsPage {
+  const raw = Array.isArray(response.items) ? response.items : response.details;
+  // Older servers advertise the exact filter but do not echo its application.
+  // Verify the full local ID on every row before normalization or appending.
+  const requestIdVerified =
+    query.request_id !== undefined &&
+    (raw == null ||
+      (Array.isArray(raw) &&
+        raw.every(
+          (row) =>
+            row &&
+            typeof row === 'object' &&
+            'request_id' in row &&
+            row.request_id === query.request_id
+        )));
+  const flags = {
+    ...(response.execution_filters_supported === true ? { executionFiltersSupported: true } : {}),
+    ...(response.websocket_filters_supported === true ? { websocketFiltersSupported: true } : {}),
+    ...(response.request_path_supported === true ? { requestPathSupported: true } : {}),
+    searchSupported: response.search_supported === true,
+    searchApplied: response.search_applied === true,
+    sourceHeaderSupported: Array.isArray(raw)
+      ? response.source_header_supported === true
+      : undefined,
+    sourceHeaderApplied: response.source_header_applied === true,
+    callerFilterSupported: response.caller_filter_supported === true,
+    callerFilterApplied: response.caller_filter_applied === true,
+    requestIdSupported: response.request_id_supported === true,
+    requestIdHeaderSupported: response.request_id_header_supported === true,
+    requestIdVerified:
+      requestIdVerified &&
+      (!query.private_request_id || response.request_id_header_applied === true),
+  };
+  const offset = Math.max(toNumber(query.offset), 0);
+  // Verify each fragment before reading rows, labels or pagination metadata.
+  if (
+    missingUsageSearchFilter(query, flags) ||
+    !supportsExecutionFilters(
+      query,
+      flags.executionFiltersSupported,
+      flags.websocketFiltersSupported
+    ) ||
+    (query.request_path && !flags.requestPathSupported)
+  ) {
+    return { ...flags, details: [], offset, limit: 0, nextOffset: null, totalMatched: null };
+  }
+
+  const fragment = Array.isArray(raw) ? raw.map(normalizeUsageDetail) : [];
+  const details = previous ? [...previous.details, ...fragment] : fragment;
+  if (hasUsageSearchFilter(query)) filteredQueries.set(details, query);
+  const labels = response.attempt_auth_labels;
+  const validLabels = labels && typeof labels === 'object' ? labels : undefined;
+  const attemptAuthLabels = previous?.attemptAuthLabels
+    ? { ...previous.attemptAuthLabels, ...validLabels }
+    : validLabels;
+  const total = response.total ?? response.total_matched;
+  return {
+    ...flags,
+    ...(typeof response.snapshot === 'string' &&
+    /^\d{1,20}\.\d{1,20}\.\d{1,20}$/.test(response.snapshot)
+      ? { snapshot: response.snapshot }
+      : {}),
+    ...(attemptAuthLabels ? { attemptAuthLabels } : {}),
+    details,
+    offset: Math.max(toNumber(response.offset ?? offset), 0),
+    limit: Math.max(toNumber(response.limit), fragment.length),
+    nextOffset: response.next_offset == null ? null : Math.max(toNumber(response.next_offset), 0),
+    hasMore: typeof response.has_more === 'boolean' ? response.has_more : undefined,
+    totalMatched: total == null ? null : Math.max(toNumber(total), 0),
+  };
+}
 
 export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
   usage: null,
@@ -525,26 +648,30 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
   },
 
   loadUsageDetails: async (options = {}) => {
-    const query = options.query ?? {};
+    assertNotAborted(options.signal);
+    const query = { ...options.query };
+    const filtered = hasUsageSearchFilter(query);
     const { apiBase = '', managementAccessPath = '', managementKey = '' } = useAuthStore.getState();
     const scopeKey = `${apiBase}::${managementAccessPath}::${managementKey}`;
     const state = get();
     const scopeChanged = state.scopeKey !== scopeKey;
     // The log viewer can replace the shared page while the usage tab retains its rows.
-    const previous = options.appendTo?.details ?? (options.append ? state.usageDetails : null);
-
-    if (scopeChanged) {
-      set({
-        usageDetails: [],
-        detailsPage: null,
-        detailsRefreshedAt: null,
-        detailsError: null,
-        scopeKey,
-      });
-    }
+    const shared = state.detailsPage;
+    const candidate =
+      options.appendTo ??
+      (options.append && shared?.details === state.usageDetails ? shared : null);
+    const previous =
+      !scopeChanged && candidate && canAppendDetails(candidate, query) ? candidate : undefined;
+    const replace =
+      scopeChanged || (!previous && (filtered || (shared && filteredQueries.has(shared.details))));
 
     const requestId = (detailsRequestToken += 1);
-    set({ detailsLoading: true, detailsError: null, scopeKey });
+    set({
+      ...(replace ? { usageDetails: [], detailsPage: null, detailsRefreshedAt: null } : {}),
+      detailsLoading: true,
+      detailsError: null,
+      scopeKey,
+    });
 
     try {
       const response = await requestUsageCapability(
@@ -553,40 +680,11 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
         () => usageApi.getUsageDetails(query, { signal: options.signal }),
         options.signal
       );
-      const detailsRaw = Array.isArray(response.items)
-        ? response.items
-        : Array.isArray(response.details)
-          ? response.details
-          : [];
-      // An older server may silently ignore both the session header and execution filter.
-      const verified =
-        supportsExecutionFilters(
-          query,
-          response.execution_filters_supported,
-          response.websocket_filters_supported
-        ) &&
-        (response.request_path_supported === true || !query.request_path);
-      const page = verified
-        ? buildDetailsPage(response, detailsRaw.map(normalizeUsageDetail), query.offset)
-        : buildDetailsPage(
-            {
-              request_path_supported: response.request_path_supported,
-              execution_filters_supported: response.execution_filters_supported,
-              websocket_filters_supported: response.websocket_filters_supported,
-            },
-            [],
-            query.offset
-          );
-      const nextPage =
-        verified && previous && !scopeChanged
-          ? {
-              ...page,
-              ...(options.appendTo?.attemptAuthLabels
-                ? { attemptAuthLabels: { ...options.appendTo.attemptAuthLabels, ...page.attemptAuthLabels } }
-                : {}),
-              details: [...previous, ...page.details],
-            }
-          : page;
+      // A proxy may return an HTML login page or a null body with HTTP 200.
+      // Neither is evidence that a legacy server needs URL-based selectors.
+      const hasRows = Array.isArray(response?.items) || Array.isArray(response?.details);
+      if (!hasRows && !filtered) throw new Error(i18n.t('usage_stats.loading_error'));
+      const nextPage = buildDetailsPage(hasRows ? response : {}, query, previous);
 
       if (requestId !== detailsRequestToken) return nextPage;
 
@@ -599,10 +697,14 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
         scopeKey,
       });
       return nextPage;
-    } catch (error: unknown) {
+    } catch (cause: unknown) {
+      const error =
+        filtered && !options.signal?.aborted
+          ? usageFilterError(cause, i18n.t('usage_stats.loading_error'))
+          : cause;
       if (requestId !== detailsRequestToken) {
         // A different consumer's latest page cannot satisfy this query.
-        if (options.signal?.aborted) return buildDetailsPage({}, []);
+        if (options.signal?.aborted) return buildDetailsPage({}, {});
         throw error;
       }
       if (options.signal?.aborted) {
@@ -611,12 +713,13 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
       }
       const message = getErrorMessage(error);
       set({
+        ...(filtered ? { usageDetails: [], detailsPage: null, detailsRefreshedAt: null } : {}),
         detailsLoading: false,
         detailsError: message,
         scopeKey,
       });
       // Consumers may need to start over after history was cleared or replaced.
-      if (isNotFoundError(error) || query.snapshot) throw error;
+      if (filtered || isNotFoundError(error) || query.snapshot) throw error;
       throw new Error(message);
     }
   },

@@ -165,6 +165,9 @@
 }
 .problem {
   color: var(--failure-badge-text);
+  &[data-incomplete='true'] {
+    color: var(--text-secondary);
+  }
 }
 .note,
 .warning {

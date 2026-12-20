@@ -6,6 +6,8 @@
 
 | 目标 | 起点 | 继续查找 |
 | --- | --- | --- |
+| 改请求明细 | [列表与详情](../src/features/usageDetails/RequestHistory.tsx) · [筛选栏](../src/features/usageDetails/RequestFilters.tsx) · [搜索候选](../src/features/usageDetails/useFilterOptions.ts) | [组装查询](../src/features/usageDetails/requestDetailsQuery.ts) · [翻页和能力判断](../src/features/usageDetails/useDetailPage.ts) · [搜索联动测试](../src/features/usageDetails/RequestSearch.test.tsx) |
+| 改凭证操作或渠道编辑 | [列表数据](../src/features/authFiles/hooks/useAuthFilesData.ts) · [渠道编辑](../src/features/providerEditors) | [选择状态](../src/features/authFiles/hooks/useAuthFilesSelection.ts) · [启停](../src/features/authFiles/hooks/useAuthFilesStatus.ts) · [表单读写](../src/features/config/document) |
 | 改侧栏分组、页面名称和旧名称检索 | [导航定义](../src/components/layout/navigation.ts) · [路由](../src/router/MainRoutes.tsx) | [顶栏](../src/components/layout/ConsoleHeader.tsx) · [侧栏](../src/components/layout/ConsoleNavigation.tsx) |
 | 增加一个可搜索的配置 | [分区和字段目录](../src/components/config/configCatalog.ts) | [匹配与排序](../src/features/config/findSettings.ts) · [链接](../src/features/config/searchNavigation.ts) · [能力判断](../src/features/config/useSettingsCapabilities.ts) |
 | 改路由编排与预览 | [路由页](../src/features/routing/RoutingPage.tsx) · [查询与分页](../src/features/routing/useBoardQuery.ts) · [层级显示](../src/features/routing/labels.ts) | [接口](../src/features/routing/api.ts) · [草稿](../src/features/routing/draft.ts) · [变更复核](../src/features/routing/ReviewDialog.tsx) · [交互测试](../tests/routingFlow.test.tsx) |
@@ -17,6 +19,10 @@
 | 改提供商、渠道或模型别名 | [提供商列表](../src/pages/AiProvidersPage.tsx) · [渠道编辑器](../src/features/providerCredentials/ProviderCredentialEditor.tsx) | [草稿与版本](../src/features/providers/editorDraft.ts) · [提交差异](../src/features/providers/editorChanges.ts) · [模型例外](../src/hooks/useTierModelRows.ts) |
 | 改用量与图表 | [统计页](../src/pages/UsagePage.tsx) · [实时流量](../src/features/traffic/TrafficCards.tsx) | [轮询与取消](../src/features/traffic/useTraffic.ts) · [历史趋势](../src/components/usage/UsageTrends.tsx) · [凭证与模型用量](../src/components/usage/CredentialUsageTable.tsx) · [用量接口](../src/services/api/usage.ts) |
 | 改异步管理任务 | [任务客户端](../src/services/api/managementTasks.ts) · [新旧响应转换](../src/services/api/taskAdapter.ts) | [系统维护](../src/features/system) · [代理池](../src/components/proxyPools) · [账号刷新](../src/features/authFiles/hooks/useChatGptWebAccountInfoRefresh.ts) |
+
+## 检查文件和函数规模
+
+在项目根目录执行 `npm run structure` 查看较大的文件、函数和分支密集的代码。在开发分支执行 `npm run structure -- --base main` 只报告相对本地基线新增或变大的条目。文件达到 1,000 行、函数达到 300 行或分支分数达到 80 时进入报告。测试、类型声明和生成文件不计入。优先把展示、请求生命周期和数据转换分开，同一操作的状态与取消逻辑留在一起。
 
 ## 例子　给优先级覆盖增加一个字段
 

@@ -392,7 +392,7 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
           )}
         </div>
         {(problemText || d.image_aggregation || r.failed) && (
-          <div className={styles.problem}>
+          <div className={styles.problem} data-incomplete={e?.status === 'incomplete' && !r.failed}>
             <span>{problemText}</span>
             {(d.image_aggregation || r.failed) && (
               <button type="button" onClick={onDiagnostics}>

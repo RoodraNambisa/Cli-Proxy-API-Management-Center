@@ -21,9 +21,17 @@
 .filters {
   display: grid;
   align-items: start;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) repeat(2, minmax(0, 2.1fr)) minmax(0, 0.83fr);
+  grid-template-columns:
+    minmax(234px, 2fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.13fr)
+    minmax(0, 1.33fr) minmax(90px, 0.68fr);
+  &[data-caller='false'] {
+    grid-template-columns: minmax(234px, 1.9fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr) minmax(
+        92px,
+        0.72fr
+      );
+  }
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 .field {
   display: grid;
@@ -52,11 +60,80 @@
     background: var(--bg-secondary);
   }
 }
-.source {
-  display: grid;
-  grid-template-columns: minmax(0, 0.93fr) minmax(0, 1.14fr);
-  gap: 6px;
+
+.searchInput {
+  position: relative;
+  min-width: 0;
+  > svg {
+    position: absolute;
+    left: 11px;
+    top: 11px;
+    z-index: 1;
+    pointer-events: none;
+    color: var(--text-secondary);
+  }
+  :global(.input) {
+    padding-inline: 34px 32px;
+  }
 }
+.resetTerm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  &:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
+}
+.callerLabel {
+  display: flex;
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  span:last-child {
+    flex: none;
+    max-width: 100%;
+    white-space: pre;
+  }
+}
+.advanced {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+.exact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+  input {
+    accent-color: var(--primary-color);
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    flex-shrink: 0;
+  }
+}
+.shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
 .quick {
   margin: 0 0 13px;
   gap: 3px;
@@ -89,26 +166,34 @@
     margin-inline-start: auto;
   }
 }
-.quick .moreFilter,
-.quick .focusFilter {
-  width: min(165px, 100%);
-  button {
-    height: 32px;
-    box-shadow: none;
-    gap: 5px;
+
+.quick {
+  .moreFilter[aria-expanded='true'] {
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+    svg {
+      transform: rotate(180deg);
+    }
   }
-  button span {
-    color: inherit;
+  .tag,
+  .compactTag {
+    max-width: min(100%, 320px);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    svg {
+      flex-shrink: 0;
+      color: var(--text-secondary);
+    }
   }
-}
-.quick .moreFilter button {
-  justify-content: flex-start;
-}
-.quick .focusFilter button {
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  box-shadow: var(--shadow);
-  border-color: var(--border-color);
+  .compactTag {
+    display: none;
+  }
 }
 .layout {
   --max: clamp(310px, calc(100dvh - 264px), 760px);
@@ -359,17 +444,33 @@ td[data-field^='ws_'] .clip {
   .table .action {
     padding-inline: 2px 6px;
   }
-  .filters {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@container (max-width: 930px) {
+  .filters,
+  .filters[data-caller='false'] {
+    grid-template-columns: minmax(0, 2fr) minmax(132px, 1fr) minmax(110px, 0.76fr);
+    .narrowExtra {
+      order: 1;
+    }
+    &[data-expanded='false'] .narrowExtra {
+      display: none;
+    }
   }
-  .field:nth-child(n + 3) {
-    grid-column: span 2;
+  .quick .compactTag {
+    display: flex;
   }
 }
 @container (max-width:720px) {
-  .filters {
+  .filters,
+  .filters[data-caller='false'],
+  .advanced {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+  }
+  .search,
+  .filters[data-caller='true'] .narrowExtra:nth-child(3),
+  .exact {
+    grid-column: 1/-1;
   }
   .quick button {
     font-size: 12px;
@@ -431,8 +532,14 @@ td[data-field^='ws_'] .clip {
   .field > span:first-child {
     font-size: 11px;
   }
-  .source {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .advanced {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shortcuts {
+    gap: 0;
+  }
+  .quick button {
+    padding-inline: 6px;
   }
   .pages {
     width: 100%;

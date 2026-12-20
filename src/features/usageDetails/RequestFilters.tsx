@@ -1,21 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { IconX } from '@/components/ui/icons';
-import { usageApi } from '@/services/api/usage';
-import type { UsageAuthSummary, UsageExecutionFilter } from '@/types';
-import { normalizeUsageSourceId } from '@/utils/usage';
-import {
-  credentialIndex,
-  credentialName,
-  distinctNames,
-  matchesCredential,
-  readableName,
-  sourceText,
-  unnamedCredential,
-} from './credentialLabels';
+import { IconChevronDown, IconSearch, IconX } from '@/components/ui/icons';
+import type { UsageExecutionFilter } from '@/types';
 import { ALL_FILTER, FAILED_FILTER, SUCCESS_FILTER } from './requestDetailsQuery';
+import { FilterSelect } from './FilterSelect';
+import { useCallerOptions, useFilterOptions } from './useFilterOptions';
 import type { RequestEventsDetailsCardProps, useEventRows } from './rows';
 import type { useDetailFilters } from './useDetailFilters';
 import styles from './Details.module.scss';
@@ -27,373 +18,417 @@ interface Props extends ReturnType<typeof useEventRows> {
   loaded: boolean;
   filtersSupported: boolean;
   websocketFiltersSupported: boolean;
+  searchSupported: boolean;
+  sourceHeaderSupported?: boolean;
+  requestIdSupported: boolean;
+  callerFilterSupported: boolean;
 }
-const quick = ['all', 'persistent', 'updates', 'switched', 'changed', 'retried', 'issues'] as const;
-const extra = ['compatibility', 'echoed', 'unreported'] as const;
+
+const quick = ['all', 'persistent', 'retried', 'issues'] as const;
+const extra = ['updates', 'switched', 'changed', 'compatibility', 'echoed', 'unreported'] as const;
 const websocket = ['websocket', 'ws_recovery'] as const;
-export function RequestFilters({
-  data,
-  filters,
-  rows,
-  sourceInfoMap,
-  authFileMap,
-  channels,
-  pathSupported,
-  loaded,
-  filtersSupported,
-  websocketFiltersSupported,
-}: Props) {
+
+function AppliedFilter({
+  title,
+  onRemove,
+  compact = false,
+}: {
+  title: string;
+  onRemove: () => void;
+  compact?: boolean;
+}) {
   const { t } = useTranslation();
-  const { range, availableModels, availableSources, authSummaries } = data;
-  const {
-    modelFilter,
-    selectedSource,
-    selectedAuth,
-    authSearch,
-    authIndexFilter,
-    sourceSearch,
-    resultFilter,
-    pathSearch,
-    execution,
-    session,
-  } = filters;
-  const more = [
-    ...(filtersSupported ? extra : []),
-    ...(websocketFiltersSupported ? websocket : []),
-  ];
-  const moreFilter = more.find((item) => item === execution);
-  const executionOptions: UsageExecutionFilter[] = filtersSupported ? [...quick] : [];
-  if (!filtersSupported && (websocketFiltersSupported || execution !== 'all')) {
-    executionOptions.push('all');
-    if (execution !== 'all' && !websocket.some((item) => item === execution))
-      executionOptions.push(execution);
-  }
-  const [remoteSources, setRemoteSources] = useState<{
-    range: typeof range;
-    initial: string[];
-    matches: string[];
-  }>();
-  const [sourceFacetsLoading, setSourceFacetsLoading] = useState(false);
-  const [sourceFacetsUnsupported, setSourceFacetsUnsupported] = useState(false);
-  const sourceFacetsControllerRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    if (sourceFacetsUnsupported) return;
-    const timer = window.setTimeout(() => {
-      sourceFacetsControllerRef.current?.abort();
-      const controller = new AbortController();
-      sourceFacetsControllerRef.current = controller;
-      setSourceFacetsLoading(true);
-      void usageApi
-        .getUsageFacets(
-          { ...range, kind: 'source', q: sourceSearch.trim(), limit: 100 },
-          { signal: controller.signal }
-        )
-        .then((response) => {
-          if (controller.signal.aborted) return;
-          const values = (response.items ?? [])
-            .map((item) => String(item.value ?? '').trim())
-            .filter(Boolean);
-          // The server searches source values. Keep the initial page to search
-          // locally resolved account and channel names as well.
-          setRemoteSources((previous) => ({
-            range,
-            initial: !sourceSearch.trim() ? values : previous?.range === range ? previous.initial : [],
-            matches: sourceSearch.trim() ? values : [],
-          }));
-        })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          const status =
-            error && typeof error === 'object' && 'status' in error
-              ? Number((error as { status?: unknown }).status)
-              : undefined;
-          if (status === 404) setSourceFacetsUnsupported(true);
-        })
-        .finally(() => {
-          if (sourceFacetsControllerRef.current === controller) {
-            sourceFacetsControllerRef.current = null;
-            setSourceFacetsLoading(false);
-          }
-        });
-    }, 300);
-    return () => {
-      window.clearTimeout(timer);
-      sourceFacetsControllerRef.current?.abort();
-    };
-  }, [range, sourceFacetsUnsupported, sourceSearch]);
-
-  const authQuery = useMemo(() => {
-    const q = authSearch.trim();
-    return q ? { ...range, q, paged: true, page: 1, page_size: 50 } : null;
-  }, [authSearch, range]);
-  const [matches, setMatches] = useState<{ query: typeof authQuery; rows: UsageAuthSummary[] }>();
-  useEffect(() => {
-    if (!authQuery) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      const result = await usageApi
-        .getUsageAuths(authQuery, { signal: controller.signal })
-        .catch(() => null);
-      if (!controller.signal.aborted) {
-        setMatches({ query: authQuery, rows: result?.auths?.slice(0, authQuery.page_size) ?? [] });
-      }
-    }, 300);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [authQuery]);
-
-  const modelOptions = useMemo(() => {
-    const values = new Set(
-      [...availableModels, ...rows.map((row) => row.model)]
-        .map((model) => model.trim())
-        .filter((model) => model && model !== '-')
-    );
-    if (modelFilter !== ALL_FILTER) values.add(modelFilter);
-    return [
-      { value: ALL_FILTER, label: t('usage_stats.filter_all') },
-      ...Array.from(values).map((model) => ({ value: model, label: model })),
-    ];
-  }, [availableModels, modelFilter, rows, t]);
-
-  const { sourceOptions, sourceValues, sourceFilter } = useMemo(() => {
-    const search = sourceSearch.trim().toLowerCase();
-    const names = new Map<string, string>();
-    const bySource = new Map<string, string | null>();
-    const matchingRows = new Set<string>();
-    for (const row of rows) {
-      const raw = row.sourceFilterValue;
-      if (!raw) continue;
-      const previous = bySource.get(raw);
-      bySource.set(raw, previous === undefined || previous === row.source ? row.source : null);
-      if (row.authIndex.toLowerCase().includes(search)) matchingRows.add(raw);
-    }
-    const remote = remoteSources?.range === range ? remoteSources : undefined;
-    const sources = new Set([
-      ...availableSources.map((source) => source.trim()),
-      ...(remote?.initial ?? []),
-      ...(remote?.matches ?? []),
-      ...bySource.keys(),
-    ]);
-    if (selectedSource) sources.add(selectedSource.raw);
-    const sourceValues = new Map<string, string>();
-    let sourceFilter = ALL_FILTER;
-    for (const raw of sources) {
-      if (!raw || !sourceInfoMap) continue;
-      const key = normalizeUsageSourceId(raw);
-      const selected = selectedSource?.raw === raw;
-      const text = sourceText(key, sourceInfoMap);
-      const label =
-        bySource.get(raw) ||
-        readableName(sourceInfoMap.bySource.get(key)?.displayName) ||
-        (selected && selectedSource.label) ||
-        text ||
-        t('usage_stats.request_events_source');
-      if (
-        !selected &&
-        !matchingRows.has(raw) &&
-        ![label, key, text].some((value) => value.toLowerCase().includes(search))
-      )
-        continue;
-      // Different original values can normalize to the same masked source.
-      // Keep the exact value private and use a page-local token in the select.
-      const value = '#' + (sourceValues.size + 1);
-      sourceValues.set(value, raw);
-      names.set(value, label);
-      if (selected) sourceFilter = value;
-    }
-    const sourceOptions = [
-      { value: ALL_FILTER, label: t('usage_stats.filter_all') },
-      ...Array.from(distinctNames(names), ([value, label]) => ({ value, label })),
-    ];
-    return { sourceOptions, sourceValues, sourceFilter };
-  }, [availableSources, range, remoteSources, rows, selectedSource, sourceInfoMap, sourceSearch, t]);
-
-  const authIndexOptions = useMemo(() => {
-    const search = authSearch.trim().toLowerCase();
-    const names = new Map<string, string>();
-    const matching = new Set<string>();
-    const fallback = t('usage_stats.credential_name');
-    const summaries =
-      matches?.query === authQuery ? [...authSummaries, ...matches.rows] : authSummaries;
-    for (const auth of summaries) {
-      const id = credentialIndex(auth.auth_index ?? auth.authIndex);
-      if (!id) continue;
-      const name = channels?.get(id) || credentialName(auth) || authFileMap.get(id)?.name;
-      if (name || !names.has(id)) names.set(id, name || '');
-      if (matchesCredential(auth, search)) matching.add(id);
-    }
-    for (const row of rows) {
-      const id = credentialIndex(row.authIndex);
-      if (!id) continue;
-      const name = names.get(id) || authFileMap.get(id)?.name;
-      const hasAccount = row.source.includes('@') || /\.json$/i.test(row.source);
-      const useSource = !!row.sourceType || hasAccount || id.length > 8;
-      names.set(id, name || (useSource ? row.source : unnamedCredential(id, fallback)));
-      if (row.source.toLowerCase().includes(search)) matching.add(id);
-    }
-    if (search) {
-      channels?.forEach((name, id) => {
-        if (name && (name.toLowerCase().includes(search) || id.toLowerCase().includes(search))) {
-          names.set(id, name);
-        }
-      });
-    }
-    if (selectedAuth && !names.get(selectedAuth.value)) {
-      names.set(selectedAuth.value, selectedAuth.label);
-    }
-    names.forEach((name, id) => {
-      if (!name) names.set(id, unnamedCredential(id, fallback));
-    });
-    return [
-      { value: ALL_FILTER, label: t('usage_stats.filter_all') },
-      ...Array.from(distinctNames(names), ([value, label]) => ({ value, label })).filter(
-        ({ value, label }) =>
-          value === authIndexFilter ||
-          matching.has(value) ||
-          value.toLowerCase().includes(search) ||
-          label.toLowerCase().includes(search)
-      ),
-    ];
-  }, [
-    authFileMap,
-    authIndexFilter,
-    authQuery,
-    authSearch,
-    authSummaries,
-    channels,
-    matches,
-    rows,
-    selectedAuth,
-    t,
-  ]);
-
-  const resultOptions = useMemo(
-    () => [
-      { value: ALL_FILTER, label: t('usage_stats.filter_all') },
-      { value: SUCCESS_FILTER, label: t('stats.success') },
-      { value: FAILED_FILTER, label: t('stats.failure') },
-    ],
-    [t]
-  );
-
-  const select = (
-    kind: string,
-    current: string,
-    opts: { value: string; label: string }[],
-    set: (v: string) => void
-  ) => {
-    const title = t('usage_stats.request_events_filter_' + kind);
-    return (
-      <div className={styles.field}>
-        <span>{title}</span>
-        <Select value={current} options={opts} onChange={set} ariaLabel={title} fullWidth />
-      </div>
-    );
-  };
   return (
-    <>
-      <div className={styles.filters}>
-        <div className={styles.field}>
-          <span>{t('usage_stats.request_path_filter')}</span>
-          <Input
-            aria-label={t('usage_stats.request_path_filter')}
-            placeholder={t('usage_stats.request_path_placeholder')}
-            value={pathSearch}
-            disabled={!pathSupported}
-            onChange={(ev) => filters.setPathSearch(ev.target.value)}
-          />
-          {!pathSupported && pathSearch.trim() && (
-            <button type="button" onClick={filters.clearPath}>
-              {t('usage_stats.clear_filters')} · {t('usage_stats.request_path_filter')}
-            </button>
-          )}
-          {loaded && !pathSupported && <small>{t('usage_stats.request_path_unsupported')}</small>}
-        </div>
-        {select('model', modelFilter, modelOptions, filters.setModelFilter)}
-        <div className={styles.field}>
-          <span>{t('usage_stats.request_events_filter_source')}</span>
-          <div className={styles.source} aria-busy={sourceFacetsLoading}>
-            <Input
-              value={sourceSearch}
-              onChange={(ev) => filters.setSourceSearch(ev.target.value)}
-              aria-label={t('usage_stats.request_events_source_search')}
-              placeholder={t('usage_stats.request_events_source_search')}
-            />
-            <Select
-              value={sourceFilter}
-              options={sourceOptions}
-              ariaLabel={t('usage_stats.request_events_filter_source')}
-              onChange={(key) => {
-                const raw = sourceValues.get(key);
-                const option = sourceOptions.find(({ value }) => value === key);
-                filters.setSelectedSource(raw && option ? { ...option, raw } : undefined);
-              }}
-              fullWidth
-            />
-          </div>
-        </div>
-        <div className={styles.field}>
-          <span>{t('usage_stats.request_events_filter_auth_index')}</span>
-          <div className={styles.source} aria-busy={!!authQuery && matches?.query !== authQuery}>
-            <Input
-              value={authSearch}
-              onChange={(ev) => filters.setAuthSearch(ev.target.value)}
-              aria-label={t('usage_stats.request_events_credential_search')}
-              placeholder={t('usage_stats.request_events_credential_search')}
-            />
-            <Select
-              value={authIndexFilter}
-              options={authIndexOptions}
-              ariaLabel={t('usage_stats.request_events_filter_auth_index')}
-              onChange={(id) =>
-                filters.setSelectedAuth(
-                  id === ALL_FILTER ? undefined : authIndexOptions.find((option) => option.value === id)
-                )
-              }
-              fullWidth
-            />
-          </div>
-        </div>
-        {select('result', resultFilter, resultOptions, filters.setResultFilter)}
+    <button
+      type="button"
+      className={compact ? styles.compactTag : styles.tag}
+      onClick={onRemove}
+      title={title}
+      aria-label={t('detail_desk.remove_filter', { label: title })}
+    >
+      <span>{title}</span>
+      <IconX size={13} />
+    </button>
+  );
+}
+
+function DetailSearch({ filters, searchSupported, requestIdSupported, loaded }: Props) {
+  const { t } = useTranslation();
+  const { search, exactRequestId } = filters;
+  const title = t(exactRequestId ? 'detail_desk.exact_request' : 'detail_desk.search');
+  const unavailable = loaded && !(exactRequestId ? requestIdSupported : searchSupported);
+  return (
+    <div className={`${styles.field} ${styles.search}`}>
+      <span>{title}</span>
+      <div className={styles.searchInput}>
+        <IconSearch size={16} aria-hidden="true" />
+        <Input
+          aria-label={title}
+          value={search}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder={
+            unavailable
+              ? t('detail_desk.search_upgrade')
+              : t(exactRequestId ? 'detail_desk.exact_hint' : 'detail_desk.search_hint')
+          }
+          disabled={unavailable && !search}
+          onChange={(ev) => filters.setSearch(ev.target.value)}
+          onCompositionStart={() => filters.setComposing(true)}
+          onCompositionEnd={(ev) => {
+            filters.setComposing(false);
+            filters.setSearch(ev.currentTarget.value);
+          }}
+          onKeyDown={(ev) => {
+            if (ev.nativeEvent.isComposing) return;
+            if (ev.key === 'Enter') filters.flush();
+            if (ev.key === 'Escape' && search) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              filters.clearSearch();
+            }
+          }}
+          rightElement={
+            search ? (
+              <button
+                type="button"
+                className={styles.resetTerm}
+                aria-label={t('detail_desk.clear_search')}
+                onClick={filters.clearSearch}
+              >
+                <IconX size={14} />
+              </button>
+            ) : null
+          }
+        />
       </div>
-      {(executionOptions.length > 0 || session) && (
-        <div className={styles.quick} role="group" aria-label={t('detail_desk.quick')}>
-          {executionOptions.map((item) => (
+      {filters.invalidSearch && (
+        <small role="alert">
+          {t(exactRequestId ? 'detail_desk.invalid_exact' : 'detail_desk.invalid_search')}
+        </small>
+      )}
+    </div>
+  );
+}
+
+function callerSelection(label: string) {
+  const split = label.lastIndexOf(' · ••••');
+  if (split < 1) return label;
+  return (
+    <span className={styles.callerLabel}>
+      <span>{label.slice(0, split)}</span>
+      <span>{label.slice(split)}</span>
+    </span>
+  );
+}
+
+function CallerFilter({ filters, data, callerFilterSupported }: Props) {
+  const { t } = useTranslation();
+  const caller = useCallerOptions(data.range, filters.selectedCaller);
+  const title = t('detail_desk.caller');
+  if (!callerFilterSupported && !filters.selectedCaller) return null;
+  return (
+    <div className={`${styles.field} ${styles.narrowExtra}`}>
+      <span>{title}</span>
+      <FilterSelect
+        label={title}
+        value={filters.selectedCaller?.value ?? ALL_FILTER}
+        options={caller.options}
+        renderSelection={callerSelection}
+        onChange={(id) =>
+          filters.setSelectedCaller(
+            id === ALL_FILTER ? undefined : caller.options.find((o) => o.value === id)
+          )
+        }
+        query={caller.search}
+        onQueryChange={caller.setSearch}
+        onOpenChange={caller.setOpen}
+        loading={caller.loading}
+        placeholder={t('detail_desk.caller_search')}
+        emptyLabel={t(caller.failed ? 'detail_desk.caller_error' : 'detail_desk.no_options')}
+      />
+    </div>
+  );
+}
+
+type QuickFiltersProps = Pick<Props, 'filters' | 'filtersSupported'> & {
+  expanded: boolean;
+  toggle: () => void;
+  panelId: string;
+  setExact: (value: boolean) => void;
+};
+
+function QuickFilters({
+  filters,
+  filtersSupported,
+  expanded,
+  toggle,
+  panelId,
+  setExact,
+}: QuickFiltersProps) {
+  const { t } = useTranslation();
+  const {
+    execution,
+    selectedAuth,
+    selectedSource,
+    selectedCaller,
+    session,
+    pathSearch,
+    exactRequestId,
+  } = filters;
+  const sourceLabel = t('usage_stats.request_events_filter_source');
+  const authLabel = t('usage_stats.request_events_filter_auth_index');
+  const callerLabel = t('detail_desk.caller');
+  const pathLabel = t('usage_stats.request_path_filter');
+  const shortcuts: readonly UsageExecutionFilter[] = filtersSupported ? quick : [];
+  const activeExtra = execution !== 'all' && !shortcuts.includes(execution);
+  return (
+    <div className={styles.quick}>
+      {shortcuts.length > 0 && (
+        <div className={styles.shortcuts} role="group" aria-label={t('detail_desk.quick')}>
+          {shortcuts.map((item) => (
             <button
-              type="button"
               key={item}
+              type="button"
               aria-pressed={execution === item}
-              disabled={!filtersSupported && item !== 'all'}
               onClick={() => filters.setExecution(item)}
             >
               {t('detail_desk.filter_' + item)}
             </button>
           ))}
-          {more.length > 0 && (
-            <Select
-              value={moreFilter ?? ''}
-              fullWidth={false}
-              options={more.map((value) => ({ value, label: t('detail_desk.filter_' + value) }))}
-              placeholder={t('detail_desk.more')}
-              ariaLabel={t('detail_desk.more')}
-              className={moreFilter ? styles.focusFilter : styles.moreFilter}
-              onChange={(key) => filters.setExecution(more.find((x) => x === key) ?? 'all')}
-            />
-          )}
-          {session && (
-            <button
-              type="button"
-              className={styles.session}
-              aria-label={t('detail_desk.stop_session')}
-              title={t('detail_desk.stop_session')}
-              onClick={() => filters.setSession(undefined)}
-            >
-              <span>{t('detail_desk.this_session')}</span>
-              <IconX size={14} />
+        </div>
+      )}
+      <button
+        type="button"
+        className={styles.moreFilter}
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={toggle}
+      >
+        {t('detail_desk.more')}
+        <IconChevronDown size={14} />
+      </button>
+      {activeExtra && (
+        <AppliedFilter
+          title={t('detail_desk.filter_' + execution)}
+          onRemove={() => filters.setExecution('all')}
+        />
+      )}
+      {exactRequestId && (
+        <AppliedFilter title={t('detail_desk.exact_request')} onRemove={() => setExact(false)} />
+      )}
+      {!expanded && selectedSource && (
+        <AppliedFilter
+          title={sourceLabel + ' · ' + selectedSource.label}
+          onRemove={() => filters.setSelectedSource(undefined)}
+        />
+      )}
+      {!expanded && pathSearch.trim() && (
+        <AppliedFilter
+          compact
+          title={pathLabel + ' · ' + pathSearch.trim()}
+          onRemove={filters.clearPath}
+        />
+      )}
+      {!expanded && selectedCaller && (
+        <AppliedFilter
+          compact
+          title={callerLabel + ' · ' + selectedCaller.label}
+          onRemove={() => filters.setSelectedCaller(undefined)}
+        />
+      )}
+      {!expanded && selectedAuth && (
+        <AppliedFilter
+          compact
+          title={authLabel + ' · ' + selectedAuth.label}
+          onRemove={() => filters.setSelectedAuth(undefined)}
+        />
+      )}
+      {session && (
+        <button
+          type="button"
+          className={styles.session}
+          aria-label={t('detail_desk.stop_session')}
+          title={t('detail_desk.stop_session')}
+          onClick={() => filters.setSession(undefined)}
+        >
+          <span>{t('detail_desk.this_session')}</span>
+          <IconX size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function RequestFilters(props: Props) {
+  const { t } = useTranslation();
+  const {
+    filters,
+    pathSupported,
+    loaded,
+    filtersSupported,
+    websocketFiltersSupported,
+    callerFilterSupported,
+    requestIdSupported,
+    sourceHeaderSupported,
+  } = props;
+  const { execution, selectedCaller, pathSearch, exactRequestId } = filters;
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId();
+  const {
+    modelOptions,
+    authIndexOptions,
+    authLoading,
+    sourceOptions,
+    sourceValues,
+    sourceFilter,
+    sourceFacetsLoading,
+  } = useFilterOptions(props, expanded);
+  const authLabel = t('usage_stats.request_events_filter_auth_index');
+  const sourceLabel = t('usage_stats.request_events_filter_source');
+  const modelLabel = t('usage_stats.request_events_filter_model');
+  const pathLabel = t('usage_stats.request_path_filter');
+  const resultLabel = t('usage_stats.request_events_filter_result');
+  const noOptions = t('detail_desk.no_options');
+  const more: UsageExecutionFilter[] = [
+    ...(filtersSupported ? extra : []),
+    ...(websocketFiltersSupported ? websocket : []),
+  ];
+  const setExact = (next: boolean) => {
+    filters.setExactRequestId(next, !next && loaded && !props.searchSupported);
+  };
+  const resultOptions = [
+    { value: ALL_FILTER, label: t('usage_stats.filter_all') },
+    { value: SUCCESS_FILTER, label: t('stats.success') },
+    { value: FAILED_FILTER, label: t('stats.failure') },
+  ];
+  const choose = (value: UsageExecutionFilter) => {
+    filters.setExecution(value);
+    if (more.includes(value)) setExpanded(false);
+  };
+  return (
+    <>
+      <div
+        className={styles.filters}
+        data-expanded={expanded}
+        data-caller={callerFilterSupported || !!selectedCaller}
+      >
+        <DetailSearch {...props} />
+        <div className={styles.field}>
+          <span>{modelLabel}</span>
+          <Select
+            value={filters.modelFilter}
+            options={modelOptions}
+            ariaLabel={modelLabel}
+            onChange={filters.setModelFilter}
+            fullWidth
+          />
+        </div>
+        <div className={`${styles.field} ${styles.narrowExtra}`}>
+          <span>{pathLabel}</span>
+          <Input
+            aria-label={pathLabel}
+            placeholder={t('usage_stats.request_path_placeholder')}
+            value={pathSearch}
+            disabled={!pathSupported}
+            onChange={(e) => filters.setPathSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) filters.flush();
+            }}
+          />
+          {!pathSupported && pathSearch.trim() && (
+            <button type="button" onClick={filters.clearPath}>
+              {t('usage_stats.clear_filters')} · {pathLabel}
             </button>
+          )}
+          {loaded && !pathSupported && <small>{t('usage_stats.request_path_unsupported')}</small>}
+        </div>
+        <CallerFilter {...props} />
+        <div className={`${styles.field} ${styles.narrowExtra}`}>
+          <span>{authLabel}</span>
+          <FilterSelect
+            label={authLabel}
+            value={filters.authIndexFilter}
+            options={authIndexOptions}
+            query={filters.authSearch}
+            onQueryChange={filters.setAuthSearch}
+            loading={authLoading}
+            placeholder={t('usage_stats.request_events_credential_search')}
+            emptyLabel={noOptions}
+            onChange={(id) =>
+              filters.setSelectedAuth(
+                id === ALL_FILTER ? undefined : authIndexOptions.find((o) => o.value === id)
+              )
+            }
+          />
+        </div>
+        <div className={styles.field}>
+          <span>{resultLabel}</span>
+          <Select
+            value={filters.resultFilter}
+            options={resultOptions}
+            onChange={filters.setResultFilter}
+            ariaLabel={resultLabel}
+            fullWidth
+          />
+        </div>
+      </div>
+      <QuickFilters
+        filters={filters}
+        filtersSupported={filtersSupported}
+        expanded={expanded}
+        toggle={() => setExpanded(!expanded)}
+        panelId={panelId}
+        setExact={setExact}
+      />
+      {expanded && (
+        <div id={panelId} className={styles.advanced}>
+          <div className={styles.field}>
+            <span>{sourceLabel}</span>
+            <FilterSelect
+              label={sourceLabel}
+              disabled={sourceHeaderSupported === undefined}
+              value={sourceFilter}
+              options={sourceOptions}
+              placeholder={t('usage_stats.request_events_source_search')}
+              emptyLabel={noOptions}
+              loading={sourceFacetsLoading}
+              query={filters.sourceSearch}
+              onQueryChange={filters.setSourceSearch}
+              onChange={(key) => {
+                if (sourceHeaderSupported === undefined) return;
+                const raw = sourceValues.get(key);
+                const item = sourceOptions.find((o) => o.value === key);
+                filters.setSelectedSource(
+                  raw && item ? { ...item, raw, viaHeader: sourceHeaderSupported } : undefined
+                );
+              }}
+            />
+          </div>
+          {more.length > 0 && (
+            <div className={styles.field}>
+              <span>{t('detail_desk.behavior')}</span>
+              <Select
+                value={more.includes(execution) ? execution : ALL_FILTER}
+                options={[
+                  { value: ALL_FILTER, label: t('usage_stats.filter_all') },
+                  ...more.map((value) => ({ value, label: t('detail_desk.filter_' + value) })),
+                ]}
+                onChange={(key) => choose(more.find((v) => v === key) ?? 'all')}
+                ariaLabel={t('detail_desk.behavior')}
+                fullWidth
+              />
+            </div>
+          )}
+          {(requestIdSupported || exactRequestId) && (
+            <label className={styles.exact}>
+              <input
+                type="checkbox"
+                checked={exactRequestId}
+                onChange={(e) => setExact(e.target.checked)}
+              />
+              {t('detail_desk.only_request')}
+            </label>
           )}
         </div>
       )}

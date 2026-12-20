@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { UsageDetail } from '@/utils/usage';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
@@ -23,44 +24,12 @@ export function RequestEventsDetailsCard(props: RequestEventsDetailsCardProps) {
   return <RequestHistory key={connection} {...props} />;
 }
 
-function RequestHistory(props: RequestEventsDetailsCardProps) {
-  const { t } = useTranslation();
-  const { active, availabilityStatus: status, availabilityError, range, onRefresh } = props;
-  const [requested, setRequested] = useState(false);
-  const opened = active ?? requested;
-  const available = status === 'ready' || status === 'empty';
-  const filters = useDetailFilters(range);
-  const history = useDetailPage({
-    query: filters.query,
-    active: available && opened,
-    pending: filters.pathPending,
-    onRefresh,
-  });
-  const { page, loading, filtersSupported, unsupported, offset } = history;
-  const open = opened && available && !unsupported;
-  const data = useEventRows(
-    props,
-    page?.details,
-    open,
-    page?.attemptAuthLabels,
-    filters.selectedAuth
-  );
-  const { rows } = data;
-  const preferences = useColumnPreferences();
-  const [preview, setPreview] = useState<readonly string[]>();
-  // A preview and its save share one visible column set. Keep row memoization
-  // when only the preference revision changes.
-  const selectionKey = (preview ?? preferences.saved)?.filter(isColumn).join(',') ?? '';
-  const columns = useMemo(
-    () =>
-      visibleColumns(
-        selectionKey ? selectionKey.split(',') : undefined,
-        initialColumns(filtersSupported, rows)
-      ),
-    [selectionKey, filtersSupported, rows]
-  );
+function useRequestSelection(
+  open: boolean,
+  first: UsageDetail | undefined,
+  rows: RequestEventRow[]
+) {
   // Retain the inspector across label refreshes and short-page appends only.
-  const first = page?.details[0];
   const [selection, setSelection] = useState<{ id: string; error: boolean; first: typeof first }>();
   const selected =
     selection && selection.first === first
@@ -116,12 +85,54 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
     },
     [first, position, rows]
   );
-  const disabled = loading || filters.pathPending;
+
+  return { frame, inline, inspector, errorRow, close, select, showError, position, move };
+}
+
+function RequestHistory(props: RequestEventsDetailsCardProps) {
+  const { t } = useTranslation();
+  const { active, availabilityStatus: status, availabilityError, range, onRefresh } = props;
+  const [requested, setRequested] = useState(false);
+  const opened = active ?? requested;
+  const available = status === 'ready' || status === 'empty';
+  const filters = useDetailFilters(range);
+  const history = useDetailPage({
+    query: filters.query,
+    active: available && opened,
+    pending: filters.pending,
+    onRefresh,
+  });
+  const { page, loading, filtersSupported, unsupported, offset } = history;
+  const open = opened && available && !unsupported;
+  const data = useEventRows(
+    props,
+    page?.details,
+    open,
+    page?.attemptAuthLabels,
+    filters.selectedAuth
+  );
+  const rows = useMemo(() => (filters.pending ? [] : data.rows), [filters.pending, data.rows]);
+  const preferences = useColumnPreferences();
+  const [preview, setPreview] = useState<readonly string[]>();
+  // A preview and its save share one visible column set. Keep row memoization
+  // when only the preference revision changes.
+  const selectionKey = (preview ?? preferences.saved)?.filter(isColumn).join(',') ?? '';
+  const columns = useMemo(
+    () =>
+      visibleColumns(
+        selectionKey ? selectionKey.split(',') : undefined,
+        initialColumns(filtersSupported, rows)
+      ),
+    [selectionKey, filtersSupported, rows]
+  );
+  const { frame, inline, inspector, errorRow, close, select, showError, position, move } =
+    useRequestSelection(open, page?.details[0], rows);
+  const disabled = loading || filters.pending;
   const viewReady = open && !disabled && !!rows.length;
   if (active === false) return null;
   const title = t('usage_stats.request_events_title');
   const refresh = () => {
-    if (filters.pathPending) filters.flush();
+    if (filters.pending) filters.flush();
     history.refresh();
   };
   const hint =
@@ -146,19 +157,14 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
                 preferences={preferences}
                 preview={setPreview}
               />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={filters.reset}
-                disabled={!filters.active || loading}
-              >
+              <Button variant="ghost" size="sm" onClick={filters.reset} disabled={!filters.active}>
                 {t('usage_stats.clear_filters')}
               </Button>
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={refresh}
-                disabled={loading || history.filtersUnavailable}
+                disabled={loading || history.filtersUnavailable || filters.invalidSearch}
               >
                 <IconRefreshCw size={14} />
                 {t('usage_stats.refresh')}
@@ -214,9 +220,13 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
             filters={filters}
             {...data}
             pathSupported={history.pathSupported}
-            loaded={!!page}
+            loaded={history.capabilitiesKnown}
+            sourceHeaderSupported={history.sourceHeaderSupported}
             filtersSupported={filtersSupported}
             websocketFiltersSupported={history.websocketFiltersSupported}
+            callerFilterSupported={history.callerFilterSupported}
+            requestIdSupported={history.requestIdSupported}
+            searchSupported={history.searchSupported}
           />
           {preferences.notice && (
             <div role="alert" className={styles.alert}>
@@ -225,7 +235,7 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
           )}
           {history.error && (
             <div role="alert" className={styles.alert}>
-              {history.error}
+              {history.missingSearchFilter ? t('detail_desk.search_not_applied') : history.error}
             </div>
           )}
           {rows.length ? (
@@ -239,50 +249,7 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
                   onSelect={select}
                   onError={showError}
                 />
-                <div className={styles.footer}>
-                  <span aria-live="polite">
-                    {t(
-                      page?.totalMatched == null
-                        ? 'detail_desk.page_range'
-                        : 'detail_desk.page_count',
-                      { from: offset + 1, to: offset + rows.length, total: page?.totalMatched }
-                    )}
-                  </span>
-                  <details className={styles.notes}>
-                    <summary>{t('usage_workspace.field_notes')}</summary>
-                    <div>
-                      <p>{t('usage_stats.request_path_hint')}</p>
-                      <p>{t('usage_stats.response_timing_hint')}</p>
-                      <p>
-                        {t('throughput.tps')} ({t('throughput.unit')}) · {t('throughput.hint')}
-                      </p>
-                      <p>{t('detail_desk.evidence_hint')}</p>
-                      <p>{t('detail_desk.export_page')}</p>
-                    </div>
-                  </details>
-                  {(offset > 0 || page?.hasMore) && (
-                    <div className={styles.pages}>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={disabled || offset === 0}
-                        onClick={history.previous}
-                      >
-                        <IconChevronLeft size={14} />
-                        {t('detail_desk.previous')}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={disabled || !page?.hasMore}
-                        onClick={history.next}
-                      >
-                        {t('usage_stats.request_events_load_more')}
-                        <IconChevronRight size={14} />
-                      </Button>
-                    </div>
-                  )}
-                </div>
+                <HistoryFooter history={history} count={rows.length} disabled={disabled} />
               </div>
               {inspector && (
                 <RequestInspector
@@ -307,7 +274,8 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
             </div>
           ) : (
             !history.error &&
-            (loading || !page || filters.pathPending ? (
+            !filters.invalidSearch &&
+            (loading || !page || filters.pending ? (
               <div className={styles.hint}>{t('common.loading')}</div>
             ) : (
               <>
@@ -343,5 +311,63 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
         </div>
       )}
     </Card>
+  );
+}
+
+function HistoryFooter({
+  history,
+  count,
+  disabled,
+}: {
+  history: ReturnType<typeof useDetailPage>;
+  count: number;
+  disabled: boolean;
+}) {
+  const { t } = useTranslation();
+  const { offset, page } = history;
+  return (
+    <div className={styles.footer}>
+      <span aria-live="polite">
+        {t(page?.totalMatched == null ? 'detail_desk.page_range' : 'detail_desk.page_count', {
+          from: offset + 1,
+          to: offset + count,
+          total: page?.totalMatched,
+        })}
+      </span>
+      <details className={styles.notes}>
+        <summary>{t('usage_workspace.field_notes')}</summary>
+        <div>
+          <p>{t('usage_stats.request_path_hint')}</p>
+          <p>{t('usage_stats.response_timing_hint')}</p>
+          <p>
+            {t('throughput.tps')} ({t('throughput.unit')}) · {t('throughput.hint')}
+          </p>
+          <p>{t('detail_desk.evidence_hint')}</p>
+          <p>{t('detail_desk.export_page')}</p>
+        </div>
+      </details>
+      {(offset > 0 || page?.hasMore) && (
+        <div className={styles.pages}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled || offset === 0}
+            onClick={history.previous}
+          >
+            <IconChevronLeft size={14} />
+            {t('detail_desk.previous')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={disabled || !page?.hasMore}
+            onClick={history.next}
+          >
+            {t('usage_stats.request_events_load_more')}
+            <IconChevronRight size={14} />
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

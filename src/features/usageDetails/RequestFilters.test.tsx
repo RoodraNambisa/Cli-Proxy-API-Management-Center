@@ -44,8 +44,11 @@ beforeEach(() => {
 
 const credentialFilter = 'usage_stats.request_events_filter_auth_index';
 const sourceFilter = 'usage_stats.request_events_filter_source';
-const search = (name: string, value: string) =>
-  fireEvent.change(screen.getByRole('textbox', { name: 'usage_stats.' + name }), { target: { value } });
+function searchOptions(filter: 'credential' | 'source', value: string) {
+  click(filter === 'credential' ? credentialFilter : sourceFilter);
+  const name = `usage_stats.request_events_${filter}_search`;
+  fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+}
 
 it('filters same-name credentials by account, file and old ID and sends only the selected index', async () => {
   const first = '0123456789ab1234';
@@ -68,8 +71,7 @@ it('filters same-name credentials by account, file and old ID and sends only the
   expect(screen.getByRole('listbox').textContent).not.toContain(first);
   click(credentialFilter);
   for (const [term, suffix] of [['TEAM@', '1234'], ['second.json', '5678'], [first, '1234']]) {
-    search('request_events_credential_search', term);
-    click(credentialFilter);
+    searchOptions('credential', term);
     expect(screen.getAllByRole('option')).toHaveLength(2);
     expect(screen.getByRole('option', { name: 'Shared · …' + suffix })).toBeTruthy();
     click(credentialFilter);
@@ -105,13 +107,12 @@ it('matches channel names by source, preserving the original source even for ide
     />
   );
   await flush();
-  search('request_events_source_search', 'west');
-  click(sourceFilter);
+  click('detail_desk.more');
+  searchOptions('source', 'west');
   expect(screen.getAllByRole('option')).toHaveLength(2);
   expect(screen.getByRole('option', { name: 'West' })).toBeTruthy();
   expect(screen.getByRole('listbox').innerHTML).not.toContain(key);
   click(sourceFilter);
-  search('request_events_source_search', '');
   for (const [name, source] of [['First', 'ab***cd'], ['Second', 'ab...cd'], ['West', key]]) {
     click(sourceFilter);
     fireEvent.click(screen.getByRole('option', { name }));
@@ -129,14 +130,12 @@ it('looks beyond the current page with one bounded search and retains the select
   const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({ items: [{ model: 'one' }] });
   render(<RequestEventsDetailsCard {...props} />);
   await flush();
-  search('request_events_credential_search', 'remote');
-  click(credentialFilter);
+  searchOptions('credential', 'remote');
   fireEvent.click(await screen.findByRole('option', { name: 'remote.json' }));
   await flush();
   expect(auths).toHaveBeenCalledOnce();
   expect(auths.mock.calls[0][0]).toMatchObject({ q: 'remote', paged: true, page: 1, page_size: 50 });
   expect(read.mock.lastCall?.[0]?.auth_index).toBe(id);
-  search('request_events_credential_search', '');
   expect(button(credentialFilter).textContent).toBe('remote.json');
   expect(read).toHaveBeenCalledTimes(2);
 });
@@ -154,6 +153,10 @@ it('retains resolved facets after remote name misses and discards a late credent
   );
   const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({ items: [] });
   vi.useFakeTimers();
+  const settleSearch = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(310);
+    });
   try {
     render(
       <RequestEventsDetailsCard
@@ -161,18 +164,17 @@ it('retains resolved facets after remote name misses and discards a late credent
         geminiKeys={[{ apiKey: key, channelName: 'Nearby', authIndex: id }]}
       />
     );
-    await act(async () => { await vi.advanceTimersByTimeAsync(310); });
-    search('request_events_source_search', 'Nearby');
-    search('request_events_credential_search', 'Nearby');
-    await act(async () => { await vi.advanceTimersByTimeAsync(310); });
+    click('detail_desk.more');
+    await settleSearch();
+    searchOptions('source', 'Nearby');
+    await settleSearch();
     expect(facets.mock.lastCall?.[0]?.q).toBe('Nearby');
-    click(sourceFilter);
     expect(screen.getByRole('option', { name: 'Nearby' })).toBeTruthy();
     click(sourceFilter);
-    click(credentialFilter);
+    searchOptions('credential', 'Nearby');
+    await settleSearch();
     fireEvent.click(screen.getByRole('option', { name: 'Nearby' }));
     await flush();
-    search('request_events_credential_search', '');
     expect(auths.mock.lastCall?.[1]?.signal?.aborted).toBe(true);
     await act(async () => finish());
     expect(button(credentialFilter).textContent).toBe('Nearby');
@@ -250,6 +252,7 @@ describe('request filters after a capability downgrade', () => {
       await flush();
       click('detail_desk.filter_retried');
       await flush();
+      expect(button('detail_desk.filter_retried').getAttribute('aria-pressed')).toBe('true');
       click('usage_stats.execution_details');
       click('detail_desk.show_session');
       await flush();
@@ -258,10 +261,10 @@ describe('request filters after a capability downgrade', () => {
         execution_filter: 'retried',
       });
       expect(screen.queryByRole('table')).toBeNull();
-      expect(button('detail_desk.filter_retried').getAttribute('aria-pressed')).toBe('true');
+      const execution = 'detail_desk.remove_filter';
+      expect(button(execution).textContent).toBe('detail_desk.filter_retried');
       expect(screen.queryByText('detail_desk.filter_issues')).toBeNull();
       const session = 'detail_desk.stop_session';
-      const execution = 'detail_desk.filter_all';
       click(first === 'session' ? session : execution);
       await flush();
       expect(read).toHaveBeenCalledTimes(3);

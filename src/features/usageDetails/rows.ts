@@ -51,6 +51,7 @@ export type RequestEventRow = {
   sourceKey: string;
   sourceRaw: string;
   sourceFilterValue: string;
+  sourceMasked?: boolean;
   source: string;
   sourceType: string;
   authIndex: string;
@@ -200,8 +201,11 @@ export function useEventRows(
         Number.isFinite(timestampMs) && Math.abs(timestampMs) <= 8.64e15
           ? new Date(timestampMs)
           : null;
-      const sourceRaw = String(detail.source ?? '').trim();
       const sourceFilterValue = String(detail.__sourceFilterValue ?? '').trim();
+      // The store explicitly clears the exact value for display-only sources.
+      // A caller label must never resolve to a provider, including via its prefix.
+      const sourceMasked = !!detail.source && '__sourceFilterValue' in detail && !sourceFilterValue;
+      const sourceRaw = sourceMasked ? '' : String(detail.source ?? '').trim();
       const id = credentialIndex(detail.auth_index);
       const authIndex = id ?? '-';
       const sourceInfo = resolveSourceDisplay(sourceRaw, id, sourceInfoMap, authFileMap);
@@ -211,7 +215,7 @@ export function useEventRows(
         (credential && credential.name) ||
         readableName(sourceInfoMap.bySource.get(sourceRaw)?.displayName, id) ||
         text ||
-        (id ? unnamedCredential(id, fallback) : sourceRaw ? sourceFallback : '-');
+        (id ? unnamedCredential(id, fallback) : sourceRaw || sourceMasked ? sourceFallback : '-');
       const sourceKey = id ?? 'source:' + sourceRaw;
       const sourceType = (credential && credential.type) || readableName(sourceInfo.type);
       const model = String(detail.__modelName ?? '').trim() || '-';
@@ -244,6 +248,7 @@ export function useEventRows(
         sourceKey,
         sourceRaw: sourceRaw.startsWith('t:') && !text ? '-' : sourceRaw || '-',
         sourceFilterValue,
+        sourceMasked,
         source,
         sourceType,
         authIndex,
@@ -278,7 +283,7 @@ export function useEventRows(
         if (!anonymous.has(row.sourceKey)) anonymous.set(row.sourceKey, '#' + (anonymous.size + 1));
         row.sourceKey = anonymous.get(row.sourceKey)!;
       }
-      names.set(row.sourceKey, row.source);
+      if (!row.sourceMasked || !names.has(row.sourceKey)) names.set(row.sourceKey, row.source);
       row.attempts?.forEach(({ auth_index: id }) => {
         if (id && !names.has(id)) {
           names.set(id, authFileMap.get(id)?.name || unnamedCredential(id, fallback));

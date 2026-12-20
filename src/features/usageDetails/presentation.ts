@@ -153,14 +153,23 @@ export function retryCounts(row: RequestEventRow) {
     switches: switches ?? 0,
   };
 }
+export function incompleteReason(row: RequestEventRow, t: TFunction) {
+  const e = row.evidence;
+  if (e?.status && e.status !== 'incomplete') return '';
+  const reason = e?.incomplete_reason ?? (e?.status === 'incomplete' ? 'other' : '');
+  return reason ? t('detail_desk.reason_' + reason) : '';
+}
+
 export function problem(row: RequestEventRow, t: TFunction) {
-  const reason = row.evidence?.incomplete_reason;
-  if (reason) return t('detail_desk.reason_' + reason);
+  const reason = incompleteReason(row, t);
+  if (reason && row.evidence?.incomplete_reason === 'steered')
+    return t('detail_desk.steered_detail');
+  if (reason && row.evidence?.incomplete_reason) return reason;
   const code = row.diagnostics.error_code;
   if (code) return code;
   return row.diagnostics.failure_stage
     ? t('usage_stats.failure_stages.' + row.diagnostics.failure_stage, {
         defaultValue: row.diagnostics.failure_stage,
       })
-    : '';
+    : reason;
 }

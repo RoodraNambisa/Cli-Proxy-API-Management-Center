@@ -1,7 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUsageStatsStore, type UsageDetailsPage } from '@/stores';
-import { supportsExecutionFilters } from '@/stores/useUsageStatsStore';
+import {
+  hasUsageSearchFilter,
+  missingUsageSearchFilter,
+  supportsExecutionFilters,
+} from '@/stores/useUsageStatsStore';
 import type { UsageDetailsQuery } from '@/types';
 
 type Options = {
@@ -27,7 +31,15 @@ type VisiblePage = UsageDetailsPage & { hasMore: boolean };
 type Loaded = {
   query: UsageDetailsQuery;
   page: VisiblePage;
+  privatePicker?: boolean;
+  privateRequestId?: boolean;
   previous?: PageStart;
+};
+
+type Failure = {
+  query: UsageDetailsQuery;
+  message: string;
+  filterRejected: boolean;
 };
 
 // The store merges appendTo's rows but returns the metadata of the latest fragment.
@@ -59,9 +71,7 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
   const { t } = useTranslation();
   const loadUsageDetails = useUsageStatsStore((state) => state.loadUsageDetails);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [failure, setFailure] = useState<{ query: UsageDetailsQuery; message: string } | null>(
-    null
-  );
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(false);
   const [unsupported, setUnsupported] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -69,14 +79,21 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
   const size = query.limit ?? 200;
   const filtersSupported = loaded?.page.executionFiltersSupported === true;
   const websocketFiltersSupported = loaded?.page.websocketFiltersSupported === true;
+  const searchSupported = loaded?.page.searchSupported === true;
+  const callerFilterSupported = loaded?.page.callerFilterSupported === true;
+  const requestIdSupported = loaded?.page.requestIdSupported === true;
+  const privateRequestId = !!query.request_id && loaded?.privateRequestId === true;
   // Keep the selection visible, but never replay it until all unsupported filters are removed.
   const pathSupported = loaded?.page.requestPathSupported === true;
   const pathUnavailable = !!loaded && !pathSupported && !!query.request_path;
   const executionUnavailable =
     !!loaded && !supportsExecutionFilters(query, filtersSupported, websocketFiltersSupported);
-  const filtersUnavailable = executionUnavailable || pathUnavailable;
+  const missingSearchFilter =
+    (failure?.query === query && failure.filterRejected) ||
+    (!!loaded && missingUsageSearchFilter(query, loaded.page, loaded.query));
+  const filtersUnavailable = executionUnavailable || pathUnavailable || missingSearchFilter;
   const enabled = active && !pending && !unsupported && !filtersUnavailable;
-  const page = !filtersUnavailable && loaded?.query === query ? loaded.page : null;
+  const page = !unsupported && !filtersUnavailable && loaded?.query === query ? loaded.page : null;
 
   // A new refresh callback alone must not cancel or repeat a read.
   useLayoutEffect(() => {
@@ -99,6 +116,7 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
         const result = await loadUsageDetails({
           query: {
             ...query,
+            ...(privateRequestId ? { private_request_id: true } : {}),
             offset,
             limit: size - (appendTo?.details.length ?? 0),
             ...(snapshot ? { snapshot } : {}),
@@ -107,7 +125,16 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        setLoaded({ query, page: visiblePage(result, target, size), previous: target.previous });
+        const page = visiblePage(result, target, size);
+        // Once confirmed for this connection, never resend a picker term in
+        // the URL because a later response omitted a capability flag.
+        setLoaded((prior) => ({
+          query,
+          page,
+          previous: target.previous,
+          privatePicker: prior?.privatePicker || page.sourceHeaderSupported,
+          privateRequestId: prior?.privateRequestId || page.requestIdHeaderSupported,
+        }));
       } catch (error) {
         if (controller.signal.aborted) return;
         const status =
@@ -123,7 +150,13 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
           if (context.current?.onRefresh) context.current.onRefresh();
           else void read({ offset: 0 });
         } else {
-          setFailure({ query, message });
+          const filtered = hasUsageSearchFilter(query);
+          setFailure({
+            query,
+            message: filtered ? '' : message,
+            filterRejected:
+              filtered && (error instanceof RangeError || status === 400 || status === 422),
+          });
         }
       } finally {
         if (request.current === controller) {
@@ -132,7 +165,7 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
         }
       }
     },
-    [loadUsageDetails, query, size]
+    [loadUsageDetails, query, size, privateRequestId]
   );
 
   useLayoutEffect(() => {
@@ -179,18 +212,25 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
 
   return {
     page,
+    capabilitiesKnown: loaded !== null,
+    sourceHeaderSupported: loaded?.privatePicker,
     loading,
     unsupported,
-    error: executionUnavailable
-      ? t('detail_desk.filters_unavailable')
-      : pathUnavailable
-        ? t('usage_stats.request_path_unsupported')
-        : failure?.query === query
-          ? failure.message || t('usage_stats.loading_error')
-          : null,
+    error:
+      executionUnavailable || missingSearchFilter
+        ? t('detail_desk.filters_unavailable')
+        : pathUnavailable
+          ? t('usage_stats.request_path_unsupported')
+          : failure?.query === query
+            ? failure.message || t('usage_stats.loading_error')
+            : null,
     pathSupported,
     filtersSupported,
     websocketFiltersSupported,
+    searchSupported,
+    callerFilterSupported,
+    requestIdSupported,
+    missingSearchFilter,
     filtersUnavailable,
     offset: page?.offset ?? 0,
     next,

@@ -10,6 +10,7 @@ import type {
   UsageAuthsResponse,
   UsageAuthSummary,
   UsageBillingUpdate,
+  UsageCallerFacetsResponse,
   UsageCostsQuery,
   UsageCostsResponse,
   UsageDetailsQuery,
@@ -69,16 +70,82 @@ export interface UsageClearResponse {
   [key: string]: unknown;
 }
 
+const isCallerReference = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
+
+function encodeUsageHeader(value: string, field: 'session' | 'search' | 'source' | 'request ID') {
+  const bytes = new TextEncoder().encode(value);
+  const limit = field === 'source' ? 2048 : field === 'request ID' ? 128 : 256;
+  if (bytes.length > limit) throw new RangeError('Invalid usage ' + field + ' length');
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+// Neither raw nor encoded values belong in access-log URLs.
+function usageHeaders(search?: string, session?: string, source?: string, requestId?: string) {
+  if (search === undefined && !session && source === undefined && requestId === undefined)
+    return {};
+  const headers: Record<string, string> = {};
+  if (requestId !== undefined) {
+    if (!requestId || /[\s\p{Cc}\p{Cs}]/u.test(requestId))
+      throw new RangeError('Invalid request ID');
+    headers['X-CPA-Usage-Request-ID'] = encodeUsageHeader(requestId, 'request ID');
+  }
+  if (search !== undefined) {
+    const term = search.trim();
+    if (!term || /[\p{Cc}\p{Cs}]/u.test(search)) {
+      throw new RangeError('Invalid usage search');
+    }
+    headers['X-CPA-Usage-Search'] = encodeUsageHeader(term, 'search');
+  }
+  if (session) headers['X-CPA-Usage-Session'] = encodeUsageHeader(session, 'session');
+  if (source !== undefined) {
+    if (!source || source.trim() !== source || /[\p{Cc}\p{Cs}]/u.test(source)) {
+      throw new RangeError('Invalid usage source');
+    }
+    headers['X-CPA-Usage-Source'] = encodeUsageHeader(source, 'source');
+  }
+  return { headers };
+}
+
 function detailRequest(query: UsageDetailsQuery = {}) {
-  const { session_id, execution_filter, ...fields } = query;
+  const { session_id, search, source_header, private_request_id, execution_filter, ...fields } =
+    query;
+  if (private_request_id && !fields.request_id) throw new RangeError('Missing request ID');
+  const requestId = private_request_id ? fields.request_id : undefined;
+  if (private_request_id) delete fields.request_id;
+  if (source_header !== undefined && fields.source !== undefined) {
+    throw new RangeError('Conflicting usage source filters');
+  }
+  if (fields.caller_id !== undefined && !isCallerReference(fields.caller_id)) {
+    throw new RangeError('Invalid usage caller reference');
+  }
   const params = normalizeDetailsQuery(fields);
   if (execution_filter && execution_filter !== 'all') params.execution_filter = execution_filter;
-  if (!session_id) return { params };
-  // Session IDs can be raw in opt-in mode. Keep them out of access-log URLs.
-  const bytes = new TextEncoder().encode(session_id);
-  if (bytes.length > 256) throw new RangeError('Invalid usage session length');
-  const encoded = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return { params, headers: { 'X-CPA-Usage-Session': encoded } };
+  return { params, ...usageHeaders(search, session_id, source_header, requestId) };
+}
+
+// A proxy can echo the request or its headers in an error body. Keep only the
+// status and the one protocol message needed to restart an expired snapshot.
+export function usageFilterError(error: unknown, message = 'Usage request failed') {
+  if (error instanceof Error && error.name === 'AbortError') {
+    return new DOMException('Aborted', 'AbortError');
+  }
+  const status =
+    error instanceof RangeError
+      ? 400
+      : error && typeof error === 'object' && 'status' in error
+        ? Number(error.status)
+        : undefined;
+  const expired =
+    status === 409 && error instanceof Error && error.message === 'usage_detail_snapshot_expired';
+  return Object.assign(new Error(expired ? error.message : message), { status });
+}
+
+function rejectUsageFilterError(error: unknown): never {
+  throw usageFilterError(error);
 }
 
 const normalizeDetailsQuery = (query: UsageDetailsQuery = {}) => {
@@ -136,16 +203,57 @@ const normalizeSeriesQuery = (query: UsageSeriesQuery = {}) => ({
   group_by: query.group_by || 'model',
 });
 
-const normalizeFacetsQuery = (query: UsageFacetsQuery = {}) => {
-  const params = normalizeRangeQuery(query);
-  if (params.q?.trim()) params.q = params.q.trim();
-  else delete params.q;
-  return params;
-};
-
 type UsageRequestOptions = {
   signal?: AbortSignal;
+  privateSearch?: boolean;
 };
+
+function getUsageFacets(
+  query: UsageFacetsQuery & { kind: 'caller' },
+  options?: UsageRequestOptions
+): Promise<UsageCallerFacetsResponse>;
+function getUsageFacets(
+  query?: UsageFacetsQuery,
+  options?: UsageRequestOptions
+): Promise<UsageFacetsResponse>;
+async function getUsageFacets(query: UsageFacetsQuery = {}, options: UsageRequestOptions = {}) {
+  const { q, kind, from, to, limit = 100 } = query;
+  const config = { timeout: USAGE_TIMEOUT_MS, signal: options.signal };
+  if (query.kind !== 'caller') {
+    const params = normalizeRangeQuery(query);
+    if (options.privateSearch && q?.trim()) {
+      delete params.q;
+      return apiClient
+        .get<UsageFacetsResponse>('/usage/facets', {
+          ...config,
+          params,
+          ...usageHeaders(q),
+        })
+        .catch(rejectUsageFilterError);
+    }
+    if (q?.trim()) params.q = q.trim();
+    else delete params.q;
+    return apiClient.get<UsageFacetsResponse>('/usage/facets', { ...config, params });
+  }
+  const response = await apiClient
+    .get<UsageCallerFacetsResponse>('/usage/facets', {
+      ...config,
+      params: normalizeRangeQuery({ kind, from, to, limit }),
+      ...usageHeaders(q || undefined),
+    })
+    .catch(rejectUsageFilterError);
+  // Older servers may return source values instead of masked caller options.
+  if (
+    response?.kind !== 'caller' ||
+    !Array.isArray(response.items) ||
+    !response.items.every(
+      (item) => isCallerReference(item?.value) && typeof item.label === 'string'
+    )
+  ) {
+    throw new Error('Invalid usage caller facets');
+  }
+  return response;
+}
 
 type UsageActionRequest = {
   connection: ApiClientConnectionSnapshot;
@@ -204,32 +312,40 @@ export const usageApi = {
   /**
    * 按需分页获取请求明细
    */
-  getUsageDetails: (query?: UsageDetailsQuery, options: UsageRequestOptions = {}) =>
-    apiClient.get<UsageDetailsResponse>('/usage/details', {
+  getUsageDetails: (query: UsageDetailsQuery = {}, options: UsageRequestOptions = {}) => {
+    const request = apiClient.get<UsageDetailsResponse>('/usage/details', {
       timeout: USAGE_TIMEOUT_MS,
       ...detailRequest(query),
       signal: options.signal,
-    }),
+    });
+    return query.search !== undefined ||
+      query.caller_id !== undefined ||
+      query.request_id !== undefined ||
+      query.source_header !== undefined
+      ? request.catch(rejectUsageFilterError)
+      : request;
+  },
 
   /**
    * 获取凭证维度汇总，包含当前零使用量凭证
    */
-  getUsageAuths: (query?: UsageAuthsQuery, options: UsageRequestOptions = {}) =>
-    apiClient.get<UsageAuthsResponse>('/usage/auths', {
+  getUsageAuths: async (query?: UsageAuthsQuery, options: UsageRequestOptions = {}) => {
+    const params = normalizeAuthsQuery(query);
+    const term = options.privateSearch ? params.q : undefined;
+    if (term) delete params.q;
+    const response = apiClient.get<UsageAuthsResponse>('/usage/auths', {
       timeout: USAGE_TIMEOUT_MS,
-      params: normalizeAuthsQuery(query),
+      params,
+      ...usageHeaders(term || undefined),
       signal: options.signal,
-    }),
+    });
+    return term ? response.catch(rejectUsageFilterError) : response;
+  },
 
   /**
    * Fetch high-cardinality filter values on demand instead of embedding them in the summary.
    */
-  getUsageFacets: (query?: UsageFacetsQuery, options: UsageRequestOptions = {}) =>
-    apiClient.get<UsageFacetsResponse>('/usage/facets', {
-      timeout: USAGE_TIMEOUT_MS,
-      params: normalizeFacetsQuery(query),
-      signal: options.signal,
-    }),
+  getUsageFacets,
 
   /**
    * 获取时间序列汇总
