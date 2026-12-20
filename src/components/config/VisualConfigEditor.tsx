@@ -123,65 +123,7 @@ export function VisualConfigEditor(props: VisualConfigEditorProps) {
     onChange,
   } = useVisualConfigNavigation(props);
   const invalidPage = pages.find((page) => page.errorCount > 0);
-  const mobilePageOptions = pages.map((page) => {
-    const status = [
-      page.dirty ? t('config_management.status_dirty_short') : '',
-      page.errorCount > 0
-        ? `${t('config_management.visual.validation_blocked_short')} (${page.errorCount})`
-        : '',
-    ].filter(Boolean);
-    return {
-      value: page.id,
-      label: `${t(`config_management.settings_center.groups.${page.group}`)} / ${page.title}${
-        status.length > 0 ? ` - ${status.join(', ')}` : ''
-      }`,
-    };
-  });
-
-  const navContent = (
-    <nav className={styles.settingsNav} aria-label={t('config_management.settings_center.nav')}>
-      {CONFIG_PAGE_GROUPS.map((group) => (
-        <div key={group} className={styles.navGroup}>
-          <div className={styles.navGroupLabel}>
-            {t(`config_management.settings_center.groups.${group}`)}
-          </div>
-          <div className={styles.navList}>
-            {pages
-              .filter((page) => page.group === group)
-              .map((page) => {
-                const Icon = page.icon;
-                return (
-                  <button
-                    key={page.id}
-                    aria-current={activePageId === page.id ? 'page' : undefined}
-                    type="button"
-                    className={`${styles.navButton} ${
-                      activePageId === page.id ? styles.navButtonActive : ''
-                    }`}
-                    onClick={() => handlePageChange(page.id)}
-                  >
-                    <span className={styles.navIcon}>
-                      <Icon size={15} />
-                    </span>
-                    <span className={styles.navLabel}>{page.title}</span>
-                    {page.dirty || page.errorCount > 0 ? (
-                      <span className={styles.navMeta}>
-                        {page.dirty ? (
-                          <span className={styles.navDirty} aria-label="modified" />
-                        ) : null}
-                        {page.errorCount > 0 ? (
-                          <span className={styles.navBadge}>{page.errorCount}</span>
-                        ) : null}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-          </div>
-        </div>
-      ))}
-    </nav>
-  );
+  const navigation = { pages, t, activePageId, handlePageChange };
   const lookup = (
     <SettingsSearch pages={pages} capabilities={caps} values={values} onJump={jumpTo} />
   );
@@ -190,14 +132,7 @@ export function VisualConfigEditor(props: VisualConfigEditorProps) {
       <div className={styles.visualEditor}>
         <div className={styles.settingsToolbar} data-embedded={!!shell?.host}>
           {currentLayer && (shell?.host ? createPortal(lookup, shell.host) : lookup)}
-          <div className={styles.mobilePagePicker}>
-            <Select
-              value={activePageId}
-              options={mobilePageOptions}
-              ariaLabel={t('config_management.settings_center.nav')}
-              onChange={(pageId) => handlePageChange(pageId as ConfigPageId)}
-            />
-          </div>
+          <MobileConfigNavigation {...navigation} />
         </div>
         {invalidPage && (
           <button
@@ -213,7 +148,9 @@ export function VisualConfigEditor(props: VisualConfigEditorProps) {
           </button>
         )}
         <div className={styles.workspace}>
-          <aside className={styles.sidebar}>{navContent}</aside>
+          <aside className={styles.sidebar}>
+            <ConfigNavigation {...navigation} />
+          </aside>
           <div className={styles.settingsContent}>
             {activePage ? (
               <header className={styles.activePageHeader}>
@@ -598,4 +535,82 @@ function useVisualConfigNavigation({
     disabled,
     onChange,
   };
+}
+
+type NavigationProps = Pick<
+  ReturnType<typeof useVisualConfigNavigation>,
+  'pages' | 't' | 'activePageId' | 'handlePageChange'
+>;
+function ConfigNavigation({ pages, t, activePageId, handlePageChange }: NavigationProps) {
+  return (
+    <nav className={styles.settingsNav} aria-label={t('config_management.settings_center.nav')}>
+      {CONFIG_PAGE_GROUPS.map((group) => (
+        <div key={group} className={styles.navGroup}>
+          <div className={styles.navGroupLabel}>
+            {t(`config_management.settings_center.groups.${group}`)}
+          </div>
+          <div className={styles.navList}>
+            {pages
+              .filter((page) => page.group === group)
+              .map((page) => {
+                const Icon = page.icon;
+                return (
+                  <button
+                    key={page.id}
+                    aria-current={activePageId === page.id ? 'page' : undefined}
+                    type="button"
+                    className={`${styles.navButton} ${
+                      activePageId === page.id ? styles.navButtonActive : ''
+                    }`}
+                    onClick={() => handlePageChange(page.id)}
+                  >
+                    <span className={styles.navIcon}>
+                      <Icon size={15} />
+                    </span>
+                    <span className={styles.navLabel}>{page.title}</span>
+                    {page.dirty || page.errorCount > 0 ? (
+                      <span className={styles.navMeta}>
+                        {page.dirty ? (
+                          <span className={styles.navDirty} aria-label="modified" />
+                        ) : null}
+                        {page.errorCount > 0 ? (
+                          <span className={styles.navBadge}>{page.errorCount}</span>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+}
+function MobileConfigNavigation({ pages, t, activePageId, handlePageChange }: NavigationProps) {
+  const mobilePageOptions = pages.map((page) => {
+    const status = [
+      page.dirty ? t('config_management.status_dirty_short') : '',
+      page.errorCount > 0
+        ? `${t('config_management.visual.validation_blocked_short')} (${page.errorCount})`
+        : '',
+    ].filter(Boolean);
+    return {
+      value: page.id,
+      label: `${t(`config_management.settings_center.groups.${page.group}`)} / ${page.title}${
+        status.length > 0 ? ` - ${status.join(', ')}` : ''
+      }`,
+    };
+  });
+
+  return (
+    <div className={styles.mobilePagePicker}>
+      <Select
+        value={activePageId}
+        options={mobilePageOptions}
+        ariaLabel={t('config_management.settings_center.nav')}
+        onChange={(pageId) => handlePageChange(pageId as ConfigPageId)}
+      />
+    </div>
+  );
 }

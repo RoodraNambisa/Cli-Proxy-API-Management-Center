@@ -1,4 +1,4 @@
-import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
+import { storageDefaultsFor, type StorageDefaults } from '@/features/config/observabilityDefaults';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -103,7 +103,7 @@ export function LoggingSettings({
   const defaults = baselineValues.storageDefaults ?? storageDefaultsFor(config?.raw);
   const supported = config?.raw
     ? logManagementV2Supported
-    : baselineValues.storageDefaults?.logManagementV2Supported ?? logManagementV2Supported;
+    : (baselineValues.storageDefaults?.logManagementV2Supported ?? logManagementV2Supported);
   const selected = filePolicy(values.requestLog, values.requestErrorLog, supported);
   const rawAll = config?.raw?.['request-log'];
   const rawErrors = config?.raw?.['request-error-log'];
@@ -119,53 +119,6 @@ export function LoggingSettings({
   const stateLabel = (enabled: boolean) => t(enabled ? 'common.enabled' : 'common.disabled');
   const runtimeState = (enabled: boolean) =>
     drawer ? t(workspace + 'server_state', { state: stateLabel(enabled) }) : undefined;
-
-  function limit(
-    id: string,
-    field:
-      | 'errorLogsMaxFiles'
-      | 'requestLogRetentionMaxTotalSizeMb'
-      | 'requestLogRetentionDays'
-      | 'logsMaxTotalSizeMb'
-      | 'logsRetentionDays',
-    label: string,
-    hint: string
-  ) {
-    return (
-      <SettingInput
-        id={id}
-        type="number"
-        min={0}
-        max={field === 'requestLogRetentionDays' ? 36500 : undefined}
-        step={1}
-        data-settings-default-focus={field === 'logsRetentionDays' ? '' : undefined}
-        placeholder={field === 'errorLogsMaxFiles' ? '10' : String(defaults[field])}
-        label={t(label)}
-        hint={t(hint)}
-        value={values[field]}
-        disabled={disabled}
-        onChange={(event) => onChange({ [field]: event.target.value })}
-        error={getValidationMessage(t, validationErrors?.[field])}
-      />
-    );
-  }
-
-  const directoryLimits = (
-    <>
-      {limit(
-        'config-logs-max-total-size-mb',
-        'logsMaxTotalSizeMb',
-        system + 'logs_max_size',
-        workspace + 'log_size_hint'
-      )}
-      {limit(
-        'config-logs-retention-days',
-        'logsRetentionDays',
-        system + 'logs_retention_days',
-        system + 'logs_retention_days_desc'
-      )}
-    </>
-  );
 
   return (
     <ConfigSection
@@ -287,6 +240,99 @@ export function LoggingSettings({
         {!supported && ' ' + t(workspace + 'legacy_policy')}
         {selected === 'all' && ' ' + t(workspace + 'all_warning')}
       </div>
+      <StorageLimits
+        values={values}
+        disabled={disabled}
+        onChange={onChange}
+        validationErrors={validationErrors}
+        supported={supported}
+        defaults={defaults}
+      />
+      {!drawer && (
+        <div className={styles.storage}>
+          <div>
+            {storageActive && connection && <DirectorySize key={connection} />}
+            <span>{t(workspace + 'storage_scope')}</span>
+          </div>
+          <Link to="/logs?tab=files">{t(workspace + 'request_files')}</Link>
+        </div>
+      )}
+      {!drawer && supportsRequestCapture(config?.raw) && (
+        <LoggingSettingsCapture
+          values={values}
+          baselineValues={baselineValues}
+          disabled={disabled}
+          onChange={onChange}
+          validationErrors={validationErrors}
+        />
+      )}
+    </ConfigSection>
+  );
+}
+
+type StorageLimitProps = Pick<
+  LogSettingsProps,
+  'values' | 'disabled' | 'onChange' | 'validationErrors'
+> & { defaults: StorageDefaults; supported: boolean };
+function StorageLimits({
+  values,
+  disabled,
+  onChange,
+  validationErrors,
+  supported,
+  defaults,
+}: StorageLimitProps) {
+  const { t } = useTranslation();
+  function limit(
+    id: string,
+    field:
+      | 'errorLogsMaxFiles'
+      | 'requestLogRetentionMaxTotalSizeMb'
+      | 'requestLogRetentionDays'
+      | 'logsMaxTotalSizeMb'
+      | 'logsRetentionDays',
+    label: string,
+    hint: string
+  ) {
+    return (
+      <SettingInput
+        id={id}
+        type="number"
+        min={0}
+        max={field === 'requestLogRetentionDays' ? 36500 : undefined}
+        step={1}
+        data-settings-default-focus={field === 'logsRetentionDays' ? '' : undefined}
+        placeholder={field === 'errorLogsMaxFiles' ? '10' : String(defaults[field])}
+        label={t(label)}
+        hint={t(hint)}
+        value={values[field]}
+        disabled={disabled}
+        onChange={(event) => onChange({ [field]: event.target.value })}
+        error={getValidationMessage(t, validationErrors?.[field])}
+      />
+    );
+  }
+
+  const directoryLimits = (
+    <>
+      {limit(
+        'config-logs-max-total-size-mb',
+        'logsMaxTotalSizeMb',
+        system + 'logs_max_size',
+        workspace + 'log_size_hint'
+      )}
+      {limit(
+        'config-logs-retention-days',
+        'logsRetentionDays',
+        system + 'logs_retention_days',
+        system + 'logs_retention_days_desc'
+      )}
+    </>
+  );
+
+  return (
+    <>
+      {' '}
       <div className={styles.legacyFields}>
         {limit(
           'config-error-logs-max-files',
@@ -314,24 +360,6 @@ export function LoggingSettings({
         )}
       </div>
       {supported && <div className={styles.fields}>{directoryLimits}</div>}
-      {!drawer && (
-        <div className={styles.storage}>
-          <div>
-            {storageActive && connection && <DirectorySize key={connection} />}
-            <span>{t(workspace + 'storage_scope')}</span>
-          </div>
-          <Link to="/logs?tab=files">{t(workspace + 'request_files')}</Link>
-        </div>
-      )}
-      {!drawer && supportsRequestCapture(config?.raw) && (
-        <LoggingSettingsCapture
-          values={values}
-          baselineValues={baselineValues}
-          disabled={disabled}
-          onChange={onChange}
-          validationErrors={validationErrors}
-        />
-      )}
-    </ConfigSection>
+    </>
   );
 }

@@ -240,66 +240,81 @@ export function RoutingSettings({
           </SectionGrid>
         )}
         {admissionSupported && (
-          <div className={styles.routingQueue}>
-            <RoutingQueueFields
-              id="config-routing-queue"
-              path="routingAdmission.queue"
-              validationErrors={validationErrors}
-              focusTarget={focusTarget}
-              value={routingAdmission.queue}
-              disabled={disabled}
-              onChange={(queue) =>
-                onChange({
-                  routingAdmission: { ...routingAdmission, queue: queue ?? emptyQueue() },
-                })
-              }
-            />
-            <SectionGrid>
-              <SettingInput
-                id="config-routing-max-queued-requests"
-                label={t('traffic.process_requests')}
-                type="number"
-                min={0}
-                value={routingAdmission.maxQueuedRequests}
-                error={getValidationMessage(
-                  t,
-                  validationErrors?.['routingAdmission.maxQueuedRequests']
-                )}
-                disabled={disabled}
-                hint={t('traffic.process_defaults')}
-                onChange={(e) =>
-                  onChange({
-                    routingAdmission: {
-                      ...routingAdmission,
-                      maxQueuedRequests: Number(e.target.value),
-                    },
-                  })
-                }
-              />
-              <SettingInput
-                id="config-routing-max-queued-bytes"
-                label={t('traffic.process_bytes')}
-                type="number"
-                min={0}
-                value={routingAdmission.maxQueuedBytes}
-                error={getValidationMessage(
-                  t,
-                  validationErrors?.['routingAdmission.maxQueuedBytes']
-                )}
-                disabled={disabled}
-                onChange={(e) =>
-                  onChange({
-                    routingAdmission: {
-                      ...routingAdmission,
-                      maxQueuedBytes: Number(e.target.value),
-                    },
-                  })
-                }
-              />
-            </SectionGrid>
-          </div>
+          <AdmissionQueue
+            routingAdmission={routingAdmission}
+            onChange={onChange}
+            disabled={disabled}
+            focusTarget={focusTarget}
+            validationErrors={validationErrors}
+          />
         )}
       </SettingsDisclosure>
     </>
+  );
+}
+
+type QueueProps = Pick<
+  SettingsSectionProps,
+  'validationErrors' | 'focusTarget' | 'disabled' | 'onChange'
+> & {
+  routingAdmission: ReturnType<typeof defaultRoutingAdmission>;
+};
+const queueLimits = [
+  {
+    field: 'maxQueuedRequests',
+    id: 'config-routing-max-queued-requests',
+    label: 'traffic.process_requests',
+  },
+  {
+    field: 'maxQueuedBytes',
+    id: 'config-routing-max-queued-bytes',
+    label: 'traffic.process_bytes',
+  },
+] as const;
+
+function AdmissionQueue({
+  routingAdmission,
+  onChange,
+  disabled,
+  focusTarget,
+  validationErrors,
+}: QueueProps) {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.routingQueue}>
+      <RoutingQueueFields
+        id="config-routing-queue"
+        path="routingAdmission.queue"
+        validationErrors={validationErrors}
+        focusTarget={focusTarget}
+        value={routingAdmission.queue}
+        disabled={disabled}
+        onChange={(queue) =>
+          onChange({
+            routingAdmission: { ...routingAdmission, queue: queue ?? emptyQueue() },
+          })
+        }
+      />
+      <SectionGrid>
+        {queueLimits.map(({ field, id, label }) => (
+          <SettingInput
+            key={field}
+            id={id}
+            label={t(label)}
+            type="number"
+            min={0}
+            value={routingAdmission[field]}
+            error={getValidationMessage(t, validationErrors?.['routingAdmission.' + field])}
+            disabled={disabled}
+            hint={t('traffic.process_defaults')}
+            onChange={(event) =>
+              onChange({
+                routingAdmission: { ...routingAdmission, [field]: Number(event.target.value) },
+              })
+            }
+          />
+        ))}
+      </SectionGrid>
+    </div>
   );
 }
