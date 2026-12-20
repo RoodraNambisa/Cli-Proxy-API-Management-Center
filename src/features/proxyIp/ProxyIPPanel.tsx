@@ -18,156 +18,29 @@ export function ProxyIPPanel() {
 }
 
 function ConnectionProxyIPPanel() {
-  const { t } = useTranslation();
-  const [connection] = useState(() => apiClient.captureConnection());
-  const [baseline, setBaseline] = useState<ProxyIPConfig | null>(null),
-    [draft, setDraft] = useState<ProxyIPConfig>(proxyIPDefaults);
-  const [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
-  const [loadError, setLoadError] = useState<'proxy_ip.upgrade' | 'proxy_ip.failed'>();
-  const supported = baseline !== null;
-  const [status, setStatus] = useState<{
-      entries: RegionSnapshot[];
-      route_count: number;
-      ip_count: number;
-      counts?: Record<string, number>;
-    } | null>(null),
-    [offset, setOffset] = useState(0);
-  const [statusError, setStatusError] = useState(false);
-  const [index, setIndex] = useState(''),
-    [preview, setPreview] = useState<RegionSnapshot | null>(null);
-  const aborts = useRef(new Set<AbortController>());
-  const run = async (work: (signal: AbortSignal) => Promise<void>) => {
-    const a = new AbortController();
-    aborts.current.add(a);
-    setError('');
-    setBusy(true);
-    try {
-      await work(a.signal);
-    } catch (e) {
-      if (!a.signal.aborted) setError((e as Error).message || t('proxy_ip.failed'));
-    } finally {
-      aborts.current.delete(a);
-      if (!a.signal.aborted) setBusy(false);
-    }
-  };
-  useEffect(() => {
-    const a = new AbortController();
-    void proxyIPApi
-      .get(connection, a.signal)
-      .then((r) => {
-        if (a.signal.aborted) return;
-        if (
-          !r.capabilities?.region_lifecycle ||
-          !r.capabilities?.proxy_ip ||
-          !r.config ||
-          !validProxyIP(r.config)
-        ) {
-          setLoadError('proxy_ip.upgrade');
-          return;
-        }
-        setBaseline(r.config);
-        setDraft(r.config);
-      })
-      .catch((error: unknown) => {
-        if (a.signal.aborted) return;
-        const status = (error as { status?: number })?.status;
-        setLoadError(
-          status === 404 || status === 405 || status === 501
-            ? 'proxy_ip.upgrade'
-            : 'proxy_ip.failed'
-        );
-      });
-    const active = aborts.current;
-    return () => {
-      a.abort();
-      active.forEach((a) => a.abort());
-      active.clear();
-    };
-  }, [connection]);
-  useEffect(() => {
-    if (!supported) return;
-    const a = new AbortController();
-    void proxyIPApi
-      .status(connection, offset, a.signal)
-      .then((r) => {
-        if (!a.signal.aborted) setStatus(r);
-      })
-      .catch(() => {
-        if (!a.signal.aborted) setStatusError(true);
-      });
-    return () => a.abort();
-  }, [connection, supported, offset]);
-  const changePage = (nextOffset: number) => {
-    setOffset(nextOffset);
-    setStatus(null);
-    setStatusError(false);
-  };
-  const save = () =>
-    run(async (signal) => {
-      if (!baseline || !validProxyIP(draft)) return;
-      const patch = Object.fromEntries(
-        Object.entries(draft).filter(([k, v]) => v !== baseline[k as keyof ProxyIPConfig])
-      );
-      await proxyIPApi.save(connection, patch, signal);
-      if (!signal.aborted) setBaseline(draft);
-    });
-  const reloadStatus = () =>
-    run(async (signal) => {
-      const r = await proxyIPApi.status(connection, offset, signal);
-      if (!signal.aborted) {
-        setStatus(r);
-        setStatusError(false);
-      }
-    });
-  const lookup = (refresh: boolean) =>
-    run(async (signal) => {
-      const r = await proxyIPApi.preview(connection, index, refresh, signal);
-      if (!signal.aborted) setPreview(r);
-    });
-  const dirty = baseline !== null && JSON.stringify(baseline) !== JSON.stringify(draft);
-  const field = (key: keyof ProxyIPConfig) => (
-    <label className={styles.field} key={key}>
-      <span>
-        {t(
-          key === 'cold-cache-mode' && draft['refresh-mode'] === 'lazy'
-            ? 'proxy_ip.lazy_initial'
-            : `proxy_ip.${key}`
-        )}
-      </span>
-      {key === 'refresh-mode' || key === 'cold-cache-mode' ? (
-        <select
-          className="input"
-          value={draft[key]}
-          onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-        >
-          {(key === 'refresh-mode' ? ['lazy', 'scheduled'] : ['fallback', 'wait']).map((option) => (
-            <option key={option} value={option}>
-              {t(
-                key === 'cold-cache-mode' && draft['refresh-mode'] === 'lazy'
-                  ? `proxy_ip.lazy_${option}`
-                  : `proxy_ip.${option}`
-              )}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          className="input"
-          type={typeof proxyIPDefaults[key] === 'number' ? 'number' : 'text'}
-          min={typeof proxyIPDefaults[key] === 'number' ? 1 : undefined}
-          value={draft[key]}
-          onChange={(e) =>
-            setDraft({
-              ...draft,
-              [key]:
-                typeof proxyIPDefaults[key] === 'number' ? Number(e.target.value) : e.target.value,
-            })
-          }
-        />
-      )}
-    </label>
-  );
+  const {
+    draft,
+    t,
+    loadError,
+    error,
+    supported,
+    busy,
+    field,
+    dirty,
+    baseline,
+    save,
+    status,
+    reloadStatus,
+    statusError,
+    offset,
+    changePage,
+    connection,
+    index,
+    setIndex,
+    setPreview,
+    lookup,
+    preview,
+  } = useConnectionProxyIP();
   const formatTime = (value?: string) =>
     value && !value.startsWith('0001-') ? new Date(value).toLocaleString() : '—';
   const modeHint =
@@ -428,4 +301,180 @@ function ConnectionProxyIPPanel() {
       </section>
     </section>
   );
+}
+
+function useConnectionProxyIP() {
+  const { t } = useTranslation();
+  const [connection] = useState(() => apiClient.captureConnection());
+  const [baseline, setBaseline] = useState<ProxyIPConfig | null>(null),
+    [draft, setDraft] = useState<ProxyIPConfig>(proxyIPDefaults);
+  const [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<'proxy_ip.upgrade' | 'proxy_ip.failed'>();
+  const supported = baseline !== null;
+  const [status, setStatus] = useState<{
+      entries: RegionSnapshot[];
+      route_count: number;
+      ip_count: number;
+      counts?: Record<string, number>;
+    } | null>(null),
+    [offset, setOffset] = useState(0);
+  const [statusError, setStatusError] = useState(false);
+  const [index, setIndex] = useState(''),
+    [preview, setPreview] = useState<RegionSnapshot | null>(null);
+  const aborts = useRef(new Set<AbortController>());
+  const run = async (work: (signal: AbortSignal) => Promise<void>) => {
+    const a = new AbortController();
+    aborts.current.add(a);
+    setError('');
+    setBusy(true);
+    try {
+      await work(a.signal);
+    } catch (e) {
+      if (!a.signal.aborted) setError((e as Error).message || t('proxy_ip.failed'));
+    } finally {
+      aborts.current.delete(a);
+      if (!a.signal.aborted) setBusy(false);
+    }
+  };
+  useEffect(() => {
+    const a = new AbortController();
+    void proxyIPApi
+      .get(connection, a.signal)
+      .then((r) => {
+        if (a.signal.aborted) return;
+        if (
+          !r.capabilities?.region_lifecycle ||
+          !r.capabilities?.proxy_ip ||
+          !r.config ||
+          !validProxyIP(r.config)
+        ) {
+          setLoadError('proxy_ip.upgrade');
+          return;
+        }
+        setBaseline(r.config);
+        setDraft(r.config);
+      })
+      .catch((error: unknown) => {
+        if (a.signal.aborted) return;
+        const status = (error as { status?: number })?.status;
+        setLoadError(
+          status === 404 || status === 405 || status === 501
+            ? 'proxy_ip.upgrade'
+            : 'proxy_ip.failed'
+        );
+      });
+    const active = aborts.current;
+    return () => {
+      a.abort();
+      active.forEach((a) => a.abort());
+      active.clear();
+    };
+  }, [connection]);
+  useEffect(() => {
+    if (!supported) return;
+    const a = new AbortController();
+    void proxyIPApi
+      .status(connection, offset, a.signal)
+      .then((r) => {
+        if (!a.signal.aborted) setStatus(r);
+      })
+      .catch(() => {
+        if (!a.signal.aborted) setStatusError(true);
+      });
+    return () => a.abort();
+  }, [connection, supported, offset]);
+  const changePage = (nextOffset: number) => {
+    setOffset(nextOffset);
+    setStatus(null);
+    setStatusError(false);
+  };
+  const save = () =>
+    run(async (signal) => {
+      if (!baseline || !validProxyIP(draft)) return;
+      const patch = Object.fromEntries(
+        Object.entries(draft).filter(([k, v]) => v !== baseline[k as keyof ProxyIPConfig])
+      );
+      await proxyIPApi.save(connection, patch, signal);
+      if (!signal.aborted) setBaseline(draft);
+    });
+  const reloadStatus = () =>
+    run(async (signal) => {
+      const r = await proxyIPApi.status(connection, offset, signal);
+      if (!signal.aborted) {
+        setStatus(r);
+        setStatusError(false);
+      }
+    });
+  const lookup = (refresh: boolean) =>
+    run(async (signal) => {
+      const r = await proxyIPApi.preview(connection, index, refresh, signal);
+      if (!signal.aborted) setPreview(r);
+    });
+  const dirty = baseline !== null && JSON.stringify(baseline) !== JSON.stringify(draft);
+  const field = (key: keyof ProxyIPConfig) => (
+    <label className={styles.field} key={key}>
+      <span>
+        {t(
+          key === 'cold-cache-mode' && draft['refresh-mode'] === 'lazy'
+            ? 'proxy_ip.lazy_initial'
+            : `proxy_ip.${key}`
+        )}
+      </span>
+      {key === 'refresh-mode' || key === 'cold-cache-mode' ? (
+        <select
+          className="input"
+          value={draft[key]}
+          onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+        >
+          {(key === 'refresh-mode' ? ['lazy', 'scheduled'] : ['fallback', 'wait']).map((option) => (
+            <option key={option} value={option}>
+              {t(
+                key === 'cold-cache-mode' && draft['refresh-mode'] === 'lazy'
+                  ? `proxy_ip.lazy_${option}`
+                  : `proxy_ip.${option}`
+              )}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          className="input"
+          type={typeof proxyIPDefaults[key] === 'number' ? 'number' : 'text'}
+          min={typeof proxyIPDefaults[key] === 'number' ? 1 : undefined}
+          value={draft[key]}
+          onChange={(e) =>
+            setDraft({
+              ...draft,
+              [key]:
+                typeof proxyIPDefaults[key] === 'number' ? Number(e.target.value) : e.target.value,
+            })
+          }
+        />
+      )}
+    </label>
+  );
+  return {
+    draft,
+    t,
+    loadError,
+    error,
+    supported,
+    busy,
+    field,
+    dirty,
+    baseline,
+    save,
+    status,
+    reloadStatus,
+    statusError,
+    offset,
+    changePage,
+    connection,
+    index,
+    setIndex,
+    setPreview,
+    lookup,
+    preview,
+  };
 }
