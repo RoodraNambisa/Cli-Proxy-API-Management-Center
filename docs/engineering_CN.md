@@ -38,6 +38,6 @@ npm run build
 
 ## 发布和回退
 
-[发布工作流](../.github/workflows/release.yml)对所打的标签执行验证和单文件打包。[说明生成器](../scripts/release-notes.mjs)沿第一父提交链查找同系列标签。[发布指南](config-iteration_CN.md)给出了本地复核命令。发布前核对两个仓库的兼容关系，发布后比对标签目标、说明范围和下载的 `management.html` 内容。
+[发布工作流](../.github/workflows/release.yml)对所打的标签执行验证和单文件打包。[说明生成器](../scripts/release-notes.mjs)沿第一父提交链查找同系列已正式发布的标签，跳过未完成的发布。[发布指南](config-iteration_CN.md)给出了本地复核命令。发布前核对两个仓库的兼容关系，发布后比对标签目标、说明范围和下载的 `management.html` 内容。
 
 需要回退时，先核对旧面板是否能读取当前服务配置和保留字段。优先恢复上一已验证资产。代码整改通过新提交和新标签发布，保留已发布版本记录。面板回退不会撤销已写入的配置，也不会回滚服务器和用量数据。

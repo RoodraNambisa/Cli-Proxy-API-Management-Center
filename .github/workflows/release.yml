@@ -47,8 +47,18 @@ jobs:
           mv index.html management.html
           ls -lh management.html
 
+      - name: List previously published releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
+            > "$RUNNER_TEMP/published-tags.txt"
+
       - name: Generate release notes
-        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
+        run: |
+          node scripts/release-notes.mjs "$GITHUB_REF_NAME" \
+            --published-tags "$RUNNER_TEMP/published-tags.txt" > release-notes.md
 
       - name: Create Release
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0

@@ -33,12 +33,16 @@ npm run structure -- --base main
 
 ## 核对发布说明
 
-发布版本由维护者打的标签决定。[工作流](../.github/workflows/release.yml) 在该提交构建单文件管理面板，另行调用 [release-notes.mjs](../scripts/release-notes.mjs) 生成说明。脚本沿当前标签的第一父提交链寻找同系列的最近标签。确定比较范围后，说明会保留合入的分支提交。首次发布找不到同系列前版时只列当前提交，避免列出全部上游历史。
+发布版本由维护者打的标签决定。[工作流](../.github/workflows/release.yml) 在该提交构建单文件管理面板，另行调用 [release-notes.mjs](../scripts/release-notes.mjs) 生成说明。工作流分页读取 [GitHub Release 清单](https://docs.github.com/en/rest/releases/releases#list-releases)，略过草稿和预发布。脚本沿当前标签的第一父提交链寻找同系列、已经正式发布的最近标签。失败构建留下的标签不会截断更新范围。确定比较范围后，说明会保留合入的分支提交。首次发布找不到同系列前版时只列当前提交，避免列出全部上游历史。
 
-以下命令只读本地 Git 历史。需要完整的提交历史和标签。用已发布的版本验证时，可对照 `git log` 的输出。
+复核正式发布范围需要完整的 Git 历史、标签和可读取此仓库的 GitHub CLI。`--published-tags` 指定每行一个已发布标签的文件。省略该参数只按本地标签预览，未发布的标签也会参与比较。工作流在读取发布列表失败时停止，避免生成错误范围。
 
 ```sh
-node scripts/release-notes.mjs v1.8.1-fork.225
+tags="$(mktemp)"
+gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' \
+  --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$tags" &&
+  node scripts/release-notes.mjs v1.8.1-fork.225 --published-tags "$tags"
+rm -f "$tags"
 git log --topo-order --format='- %h %s' v1.8.1-fork.224..v1.8.1-fork.225
 npm test -- scripts/release-notes.test.mjs
 ```

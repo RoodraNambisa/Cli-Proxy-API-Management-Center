@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { apiClient } from '@/services/api/client';
@@ -213,26 +213,53 @@ describe('auth files server-side pagination', () => {
 
   test('does not restore the previous response page while requesting the next page', () => {
     const { result, rerender } = renderHook(
-      ({ responsePage, responseVersion }) => {
+      ({ requestedPage, responsePage, responseVersion }) => {
         const [page, setPage] = useState(1);
-        useAuthFilesServerPageSync(true, responsePage, responseVersion, setPage);
+        useAuthFilesServerPageSync(requestedPage, responsePage, responseVersion, setPage);
         return { page, setPage };
       },
-      { initialProps: { responsePage: 1, responseVersion: 1 } }
+      { initialProps: { requestedPage: 1, responsePage: 1, responseVersion: 1 } }
     );
 
     act(() => result.current.setPage(2));
     expect(result.current.page).toBe(2);
 
-    rerender({ responsePage: 2, responseVersion: 2 });
+    rerender({ requestedPage: 2, responsePage: 2, responseVersion: 2 });
     expect(result.current.page).toBe(2);
+  });
+
+  test.each([
+    [1, 1],
+    [9, 2],
+  ])('preserves navigation queued while loading page %i resolved to %i', (requested, reply) => {
+    const { result } = renderHook(() => {
+      const [page, setPage] = useState(requested);
+      useAuthFilesServerPageSync(requested, reply, 1, setPage);
+      // A visible result can receive input before passive effects have run.
+      useLayoutEffect(() => setPage(3), []);
+      return page;
+    });
+    expect(result.current).toBe(3);
+  });
+
+  test('does not enqueue redundant, invalid or inactive page corrections', () => {
+    const setPage = vi.fn();
+    const { rerender } = renderHook(
+      ({ request, reply, version }: { request?: number; reply: number; version: number }) =>
+        useAuthFilesServerPageSync(request, reply, version, setPage),
+      { initialProps: { request: 2, reply: 2, version: 1 } }
+    );
+    rerender({ request: 2, reply: 1.5, version: 2 });
+    rerender({ request: 2, reply: 1, version: 0 });
+    rerender({ request: undefined, reply: 1, version: 3 });
+    expect(setPage).not.toHaveBeenCalled();
   });
 
   test('accepts a clamped page from a newly completed backend response', () => {
     const { result, rerender } = renderHook(
       ({ responsePage, responseVersion }) => {
         const [page, setPage] = useState(99);
-        useAuthFilesServerPageSync(true, responsePage, responseVersion, setPage);
+        useAuthFilesServerPageSync(99, responsePage, responseVersion, setPage);
         return page;
       },
       { initialProps: { responsePage: 99, responseVersion: 1 } }
