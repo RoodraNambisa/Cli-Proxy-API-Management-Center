@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { parse } from 'yaml';
@@ -56,10 +56,12 @@ const extra = '# future fields\nfuture-field:\n  count: 9007199254740993 # keep 
 let yaml: string;
 let tag: string | undefined;
 const source = () => screen.getByRole('textbox', { name: 'YAML' }) as HTMLTextAreaElement;
-const button = (key: string) =>
-  screen.getByRole('button', {
+const button = (key: string) => {
+  const header = screen.getByRole('region', { name: i18n.t('config_management.title') });
+  return within(header).getByRole<HTMLButtonElement>('button', {
     name: i18n.t('config_management.' + key),
-  }) as HTMLButtonElement;
+  });
+};
 const edit = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
 const proxy = () => document.getElementById('config-proxy-url') as HTMLInputElement;
 const pending = async () => (await screen.findByTestId('pending')).textContent!;
