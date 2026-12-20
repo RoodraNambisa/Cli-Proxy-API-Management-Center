@@ -1,3 +1,4 @@
+import { useModelSelection } from '@/features/providerEditors/shared/modelSelection';
 import {
   targetChanged,
   useEditorRoute,
@@ -19,7 +20,7 @@ import { isValidCredentialWeight } from '@/utils/credentialWeight';
 import { tierDraftKey } from '@/utils/serviceTierPolicy';
 import { isValidModelContextLength } from '@/utils/modelContextLength';
 import { copyModelThinking, isValidModelThinking } from '@/utils/modelThinking';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
@@ -195,6 +196,61 @@ export function AiProvidersOpenAIEditLayout() {
   return <OpenAIEditor key={route.key} route={route} />;
 }
 
+function useOpenAIChanges(
+  form: OpenAIFormState,
+  testModel: string,
+  baseline: OpenAIEditBaseline | null
+) {
+  const normalizedHeaders = useMemo(() => normalizeHeaderEntries(form.headers), [form.headers]);
+  const normalizedModels = useMemo(
+    () => normalizeModelEntries(form.modelEntries),
+    [form.modelEntries]
+  );
+  const normalizedApiKeyEntries = useMemo(
+    () => normalizeApiKeyEntries(form.apiKeyEntries),
+    [form.apiKeyEntries]
+  );
+  const normalizedPriority = useMemo(() => {
+    return form.priority !== undefined && Number.isFinite(form.priority)
+      ? Math.trunc(form.priority)
+      : null;
+  }, [form.priority]);
+  const normalizedTestModel = useMemo(() => String(testModel ?? '').trim(), [testModel]);
+  const isHeadersDirty = useMemo(() => {
+    if (!baseline) return false;
+    return !areKeyValueEntriesEqual(baseline.headers, normalizedHeaders);
+  }, [baseline, normalizedHeaders]);
+  const isModelsDirty = useMemo(() => {
+    if (!baseline) return false;
+    return !areModelEntriesEqual(baseline.models, normalizedModels);
+  }, [baseline, normalizedModels]);
+  const isApiKeyEntriesDirty = useMemo(() => {
+    if (!baseline) return false;
+    return !areNormalizedApiKeyEntriesEqual(baseline.apiKeyEntries, normalizedApiKeyEntries);
+  }, [baseline, normalizedApiKeyEntries]);
+  const isDirty =
+    baseline !== null &&
+    (baseline.name !== form.name.trim() ||
+      baseline.priority !== normalizedPriority ||
+      baseline.requestRetry !== (form.requestRetry ?? null) ||
+      (baseline.tiers ?? '{}') !== tierDraftKey(form.serviceTiers) ||
+      baseline.requestScopedErrors !== JSON.stringify(form.requestScopedErrors ?? []) ||
+      baseline.prefix !== form.prefix.trim() ||
+      baseline.baseUrl !== form.baseUrl.trim() ||
+      baseline.testModel !== normalizedTestModel ||
+      isHeadersDirty ||
+      isApiKeyEntriesDirty ||
+      isModelsDirty);
+  return {
+    isDirty,
+    isHeadersDirty,
+    isApiKeyEntriesDirty,
+    isModelsDirty,
+    normalizedPriority,
+    normalizedTestModel,
+  };
+}
+
 function OpenAIEditor({ route }: { route: EditorRoute }) {
   const {
     draft,
@@ -238,47 +294,14 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
   } = useOpenAIEditorDraft(route);
 
   const baseline = draft?.baseline ?? null;
-  const normalizedHeaders = useMemo(() => normalizeHeaderEntries(form.headers), [form.headers]);
-  const normalizedModels = useMemo(
-    () => normalizeModelEntries(form.modelEntries),
-    [form.modelEntries]
-  );
-  const normalizedApiKeyEntries = useMemo(
-    () => normalizeApiKeyEntries(form.apiKeyEntries),
-    [form.apiKeyEntries]
-  );
-  const normalizedPriority = useMemo(() => {
-    return form.priority !== undefined && Number.isFinite(form.priority)
-      ? Math.trunc(form.priority)
-      : null;
-  }, [form.priority]);
-  const normalizedTestModel = useMemo(() => String(testModel ?? '').trim(), [testModel]);
-  const isHeadersDirty = useMemo(() => {
-    if (!baseline) return false;
-    return !areKeyValueEntriesEqual(baseline.headers, normalizedHeaders);
-  }, [baseline, normalizedHeaders]);
-  const isModelsDirty = useMemo(() => {
-    if (!baseline) return false;
-    return !areModelEntriesEqual(baseline.models, normalizedModels);
-  }, [baseline, normalizedModels]);
-  const isApiKeyEntriesDirty = useMemo(() => {
-    if (!baseline) return false;
-    return !areNormalizedApiKeyEntriesEqual(baseline.apiKeyEntries, normalizedApiKeyEntries);
-  }, [baseline, normalizedApiKeyEntries]);
-  const isDirty =
-    Boolean(draft?.initialized) &&
-    baseline !== null &&
-    (baseline.name !== form.name.trim() ||
-      baseline.priority !== normalizedPriority ||
-      baseline.requestRetry !== (form.requestRetry ?? null) ||
-      (baseline.tiers ?? '{}') !== tierDraftKey(form.serviceTiers) ||
-      baseline.requestScopedErrors !== JSON.stringify(form.requestScopedErrors ?? []) ||
-      baseline.prefix !== form.prefix.trim() ||
-      baseline.baseUrl !== form.baseUrl.trim() ||
-      baseline.testModel !== normalizedTestModel ||
-      isHeadersDirty ||
-      isApiKeyEntriesDirty ||
-      isModelsDirty);
+  const {
+    isDirty,
+    isHeadersDirty,
+    isApiKeyEntriesDirty,
+    isModelsDirty,
+    normalizedPriority,
+    normalizedTestModel,
+  } = useOpenAIChanges(form, testModel, baseline);
   const editorRootPath = useMemo(() => {
     if (hasIndexParam) {
       return `/ai-providers/openai/${params.index ?? ''}`;
@@ -303,7 +326,9 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
     },
   });
 
+  const submitting = useRef(false);
   const handleSave = useCallback(async () => {
+    if (submitting.current) return;
     if (disableControls || saving || !source || invalidIndex || invalidIndexParam) return;
     const request = begin();
     if (!request) return;
@@ -345,6 +370,7 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
       showNotification(t('provider_draft.key_required'), 'error');
       return;
     }
+    submitting.current = true;
     setSaving(true);
     setSaveError('');
     try {
@@ -404,7 +430,8 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
       setSaveError(message);
       showNotification(`${t('notification.update_failed')}: ${message}`, 'error');
     } finally {
-      if (request.current()) setSaving(false);
+      submitting.current = false;
+      setSaving(false);
     }
   }, [
     setSaving,
@@ -633,59 +660,19 @@ function useOpenAIEditorDraft(route: EditorRoute) {
     };
   }, [active, attempt, begin, draftKey, initDraft, invalidIndexParam, route, source]);
 
-  useEffect(() => {
-    if (loading) return;
+  const mergeDiscoveredModels = useModelSelection({
+    form,
+    setForm,
+    loading: loading,
+    availableModels,
+    testModel,
+    setTestModel,
+    setTestStatus,
+    setTestMessage,
+    onAdded: (count) =>
+      showNotification(t('ai_providers.openai_models_fetch_added', { count }), 'success'),
+  });
 
-    if (availableModels.length === 0) {
-      if (testModel) {
-        setTestModel('');
-        setTestStatus('idle');
-        setTestMessage('');
-      }
-      return;
-    }
-
-    if (!testModel || !availableModels.includes(testModel)) {
-      setTestModel(availableModels[0]);
-      setTestStatus('idle');
-      setTestMessage('');
-    }
-  }, [availableModels, loading, setTestMessage, setTestModel, setTestStatus, testModel]);
-
-  const mergeDiscoveredModels = useCallback(
-    (selectedModels: ModelInfo[]) => {
-      if (!selectedModels.length) return;
-
-      let addedCount = 0;
-      setForm((prev) => {
-        const mergedEntries = prev.modelEntries.filter(
-          (entry) => entry.name.trim() || entry.alias.trim()
-        );
-        const existing = new Set(mergedEntries.map((entry) => entry.name.trim()));
-
-        selectedModels.forEach((model) => {
-          const name = model.name.trim();
-          if (!name || existing.has(name)) return;
-          existing.add(name);
-          mergedEntries.push({ name, alias: model.alias ?? '' });
-          addedCount += 1;
-        });
-
-        return {
-          ...prev,
-          modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
-        };
-      });
-
-      if (addedCount > 0) {
-        showNotification(
-          t('ai_providers.openai_models_fetch_added', { count: addedCount }),
-          'success'
-        );
-      }
-    },
-    [setForm, showNotification, t]
-  );
   return {
     draft,
     form,

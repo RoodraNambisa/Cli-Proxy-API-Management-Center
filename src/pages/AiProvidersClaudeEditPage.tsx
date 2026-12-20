@@ -35,10 +35,11 @@ const resolveBearerTokenFromAuthorization = (headers: Record<string, string>): s
 
 function useClaudeConnectivity(editor: ClaudeEditOutletContext, t: TFunction) {
   const { form, setTestStatus, setTestMessage } = editor;
-  const { modelName, options, report } = useProviderConnectivity(editor);
+  const { modelName, options, report, getTestSignal } = useProviderConnectivity(editor);
   const [isTesting, setIsTesting] = useState(false);
   const run = async () => {
-    if (isTesting) return;
+    const signal = getTestSignal();
+    if (isTesting || !signal || signal.aborted) return;
     if (!modelName) return report(t('ai_providers.claude_test_model_required'), 'error');
 
     const customHeaders = buildHeaderObject(form.headers);
@@ -76,18 +77,23 @@ function useClaudeConnectivity(editor: ClaudeEditOutletContext, t: TFunction) {
     setTestMessage(t('ai_providers.claude_test_running'));
 
     try {
-      await checkModelResponse({
-        method: 'POST',
-        url: endpoint,
-        header: headers,
-        data: JSON.stringify({
-          model: modelName,
-          max_tokens: 8,
-          messages: [{ role: 'user', content: 'Hi' }],
-        }),
-      });
+      await checkModelResponse(
+        {
+          method: 'POST',
+          url: endpoint,
+          header: headers,
+          data: JSON.stringify({
+            model: modelName,
+            max_tokens: 8,
+            messages: [{ role: 'user', content: 'Hi' }],
+          }),
+        },
+        signal
+      );
+      if (signal.aborted) return;
       report(t('ai_providers.claude_test_success'), 'success');
     } catch (err) {
+      if (signal.aborted) return;
       report(connectivityError(err, 'claude', t), 'error');
     } finally {
       setIsTesting(false);

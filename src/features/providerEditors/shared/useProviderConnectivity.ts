@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { TFunction } from 'i18next';
 import type { ModelEntry } from '@/components/ui/modelInputListUtils';
 import { apiCallApi, getApiCallErrorMessage } from '@/services/api';
@@ -58,17 +59,28 @@ export function useProviderConnectivity(
   const { apiKey, baseUrl, headers, modelEntries } = form;
   const options = useMemo(() => modelTestOptions(modelEntries), [modelEntries]);
   // OpenAI keeps per-row status. Only changes to common inputs reset every row.
-  const signature = useMemo(() => {
-    const headerValues = headers
-      .map((entry) => `${entry.key.trim()}:${entry.value.trim()}`)
-      .join('|');
-    const models = modelEntries
-      .map((entry) => `${entry.name.trim()}:${entry.alias.trim()}`)
-      .join('|');
-    const parts = [baseUrl?.trim() ?? '', testModel.trim(), headerValues, models];
-    if (apiKey !== undefined) parts.unshift(apiKey.trim());
-    return parts.join('||');
-  }, [apiKey, baseUrl, headers, modelEntries, testModel]);
+  const signature = useMemo(
+    () =>
+      JSON.stringify([
+        apiKey?.trim(),
+        baseUrl?.trim() ?? '',
+        testModel.trim(),
+        headers.map(({ key, value }) => [key.trim(), value.trim()]),
+        modelEntries.map(({ name, alias }) => [name.trim(), alias.trim()]),
+      ]),
+    [apiKey, baseUrl, headers, modelEntries, testModel]
+  );
+  const active = usePageTransitionLayer()?.isCurrentLayer ?? true;
+  const tests = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    tests.current = controller;
+    return () => {
+      tests.current = null;
+      controller.abort();
+    };
+  }, [active, signature]);
   const previous = useRef(signature);
   const count = rows?.count;
   const reset = rows?.reset;
@@ -87,6 +99,7 @@ export function useProviderConnectivity(
   };
   return {
     options,
+    getTestSignal: () => tests.current?.signal,
     modelName: testModel.trim() || availableModels[0] || '',
     report,
     showNotification,

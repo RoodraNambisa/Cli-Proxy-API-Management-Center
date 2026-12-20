@@ -1,4 +1,8 @@
-import { useEditorRoute, type EditorRoute } from '@/features/providers/useEditorSession';
+import {
+  targetChanged,
+  useEditorRoute,
+  type EditorRoute,
+} from '@/features/providers/useEditorSession';
 import { useKeyEditor } from '@/features/providers/useKeyEditor';
 import { CredentialRequestRetryInput } from '@/components/providers/CredentialRequestRetryInput';
 import { CredentialRequestScopedErrorsEditor } from '@/components/providers/RequestScopedErrorsEditor';
@@ -431,7 +435,9 @@ function useVertexEditorDraft(route: EditorRoute) {
   const { allowNextNavigation } = useUnsavedChangesGuard({
     enabled: canGuard,
     shouldBlock: ({ currentLocation, nextLocation }) =>
-      isDirty && currentLocation.pathname !== nextLocation.pathname,
+      isDirty &&
+      (currentLocation.pathname !== nextLocation.pathname ||
+        targetChanged(route, nextLocation.state)),
     dialog: {
       title: t('common.unsaved_changes_title'),
       message: t('common.unsaved_changes_message'),

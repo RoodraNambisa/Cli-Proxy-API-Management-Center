@@ -1,3 +1,4 @@
+import { mergeModelEntries } from '@/features/providerEditors/shared/modelSelection';
 import { useMemo } from 'react';
 import type { GeminiFormState } from '@/components/providers';
 import { excludedModelsToText, parseExcludedModels } from '@/components/providers/utils';
@@ -121,20 +122,7 @@ export function useGeminiDirty(form: GeminiFormState, baseline: ReturnType<typeo
 }
 
 export function mergeGeminiModels(entries: ModelEntry[], selected: ModelInfo[]) {
-  // Gemini resource names may be prefixed. Matching remains case-sensitive.
-  const merged = entries.filter((entry) => entry.name.trim() || entry.alias.trim());
-  const originalCount = merged.length;
-  const existing = new Set(merged.map((entry) => stripGeminiModelResourceName(entry.name)));
-  for (const model of selected) {
-    const name = stripGeminiModelResourceName(model.name);
-    if (!name || existing.has(name)) continue;
-    existing.add(name);
-    merged.push({ name, alias: model.alias ?? '' });
-  }
-  return {
-    entries: merged.length ? merged : [{ name: '', alias: '' }],
-    added: merged.length - originalCount,
-  };
+  return mergeModelEntries(entries, selected, stripGeminiModelResourceName);
 }
 
 export function prepareGeminiSubmission(

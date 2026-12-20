@@ -1,3 +1,4 @@
+import { useModelSelection } from '@/features/providerEditors/shared/modelSelection';
 import {
   targetChanged,
   useEditorRoute,
@@ -171,59 +172,18 @@ function ClaudeEditor({ route }: { route: EditorRoute }) {
     testMessage,
   } = useClaudeEditorDraft(route);
 
-  useEffect(() => {
-    if (resolvedLoading) return;
-
-    if (availableModels.length === 0) {
-      if (testModel) {
-        setTestModel('');
-        setTestStatus('idle');
-        setTestMessage('');
-      }
-      return;
-    }
-
-    if (!testModel || !availableModels.includes(testModel)) {
-      setTestModel(availableModels[0]);
-      setTestStatus('idle');
-      setTestMessage('');
-    }
-  }, [availableModels, resolvedLoading, setTestMessage, setTestModel, setTestStatus, testModel]);
-
-  const mergeDiscoveredModels = useCallback(
-    (selectedModels: ModelInfo[]) => {
-      if (!selectedModels.length) return;
-
-      let addedCount = 0;
-      setForm((prev) => {
-        const mergedEntries = prev.modelEntries.filter(
-          (entry) => entry.name.trim() || entry.alias.trim()
-        );
-        const existing = new Set(mergedEntries.map((entry) => entry.name.trim()));
-
-        selectedModels.forEach((model) => {
-          const name = model.name.trim();
-          if (!name || existing.has(name)) return;
-          existing.add(name);
-          mergedEntries.push({ name, alias: model.alias ?? '' });
-          addedCount += 1;
-        });
-
-        return {
-          ...prev,
-          modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
-        };
-      });
-
-      if (addedCount > 0) {
-        showNotification(
-          t('ai_providers.claude_models_fetch_added', { count: addedCount }),
-          'success'
-        );
-      }
-    },
-    [setForm, showNotification, t]
-  );
+  const mergeDiscoveredModels = useModelSelection({
+    form,
+    setForm,
+    loading: resolvedLoading,
+    availableModels,
+    testModel,
+    setTestModel,
+    setTestStatus,
+    setTestMessage,
+    onAdded: (count) =>
+      showNotification(t('ai_providers.claude_models_fetch_added', { count }), 'success'),
+  });
 
   const handleSave = useCallback(async () => {
     if (form.modelEntries.some(missingModelName)) {
