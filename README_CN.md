@@ -89,6 +89,8 @@
 
 ## 本地开发
 
+[配置开发与发布指南](docs/config-iteration_CN.md) 介绍如何添加 Codex 开关、验证配置往返和核对更新说明。
+
 使用兼容本仓库锁文件的 Node.js 和 npm。开发与预览地址以 Vite 输出为准。单文件产物为 `dist/index.html`。发布工作流将它命名为 `management.html`。
 
 ```sh
