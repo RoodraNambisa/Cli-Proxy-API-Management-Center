@@ -241,7 +241,11 @@ export const chatGptWebApi = {
     return apiClient.delete(`/chatgpt-web/login-tasks/${encodeURIComponent(id)}`);
   },
 
-  getLoginProxy(): Promise<ChatGptWebLoginProxyConfig> {
+  getLoginProxy(
+    connection?: ApiClientConnectionSnapshot,
+    signal?: AbortSignal
+  ): Promise<ChatGptWebLoginProxyConfig> {
+    if (connection) return apiClient.getAtConnection(connection, '/chatgpt-web/login-proxy', { signal });
     return apiClient.get('/chatgpt-web/login-proxy');
   },
 
@@ -289,7 +293,11 @@ export const chatGptWebApi = {
     return apiClient.delete(`/chatgpt-web/conversion-tasks/${encodeURIComponent(id)}`);
   },
 
-  getImport(): Promise<ChatGptWebImportSnapshot> {
+  getImport(
+    connection?: ApiClientConnectionSnapshot,
+    signal?: AbortSignal
+  ): Promise<ChatGptWebImportSnapshot> {
+    if (connection) return apiClient.getAtConnection(connection, '/chatgpt-web/import', { signal });
     return apiClient.get('/chatgpt-web/import');
   },
 
@@ -471,7 +479,11 @@ export const chatGptWebApi = {
     return version ? version.write('PATCH', '/chatgpt-web/sentinel', config) : apiClient.patch('/chatgpt-web/sentinel', config);
   },
 
-  getUsageCache(): Promise<ChatGptWebUsageSnapshot> {
+  getUsageCache(
+    connection?: ApiClientConnectionSnapshot,
+    signal?: AbortSignal
+  ): Promise<ChatGptWebUsageSnapshot> {
+    if (connection) return apiClient.getAtConnection(connection, '/chatgpt-web/usage-cache', { signal });
     return apiClient.get('/chatgpt-web/usage-cache');
   },
 

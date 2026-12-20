@@ -85,6 +85,38 @@ describe('ChatGPT Web fast import settings', () => {
     });
   });
 
+  test('an old connection completing its save cannot trigger a reload against the new one', async () => {
+    const ref = createRef<ChatGptWebImportPanelHandle>();
+    const get = vi
+      .spyOn(chatGptWebApi, 'getImport')
+      .mockResolvedValueOnce(createSnapshot(4))
+      .mockResolvedValue(createSnapshot(12));
+    let complete!: (value: unknown) => void;
+    vi.spyOn(chatGptWebApi, 'patchImport').mockReturnValueOnce(
+      new Promise((done) => {
+        complete = done;
+      })
+    );
+    const panel = (key: string) => (
+      <ChatGptWebImportPanel ref={ref} connectionGenerationKey={key} />
+    );
+    const view = render(panel('one'));
+    const worker = (await screen.findByDisplayValue('4')) as HTMLInputElement;
+    fireEvent.change(worker, { target: { value: '8' } });
+    let saved!: Promise<boolean>;
+    act(() => {
+      saved = ref.current!.save();
+    });
+    view.rerender(panel('two'));
+    await screen.findByDisplayValue('12');
+    expect(worker.disabled).toBe(false);
+    await act(async () => {
+      complete({});
+      expect(await saved).toBe(false);
+    });
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(worker.value).toBe('12');
+  });
   test('loads runtime counters and saves only changed fields', async () => {
     const panelRef = createRef<ChatGptWebImportPanelHandle>();
     const getImport = vi

@@ -1,4 +1,4 @@
-import { createRef } from 'react';
+import { createRef, StrictMode } from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { parse } from 'yaml';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -244,6 +244,34 @@ describe('ChatGPT Web management compatibility', () => {
     expect(getLoginProxy).toHaveBeenCalledTimes(2);
   });
 
+  test('loads a login proxy exactly once under Strict Mode and guards a stale save callback', async () => {
+    localStorage.setItem('config-management:chatgpt-web-login-proxy-expanded', 'true');
+    const ref = createRef<ChatGptWebLoginProxyPanelHandle>();
+    const initial = createLoginProxyConfig();
+    const get = vi.spyOn(chatGptWebApi, 'getLoginProxy').mockResolvedValue(initial);
+    const patch = vi.spyOn(chatGptWebApi, 'patchLoginProxy').mockResolvedValue({});
+    const panel = (key: string) => (
+      <StrictMode>
+        <ChatGptWebLoginProxyPanel ref={ref} connectionGenerationKey={key} />
+      </StrictMode>
+    );
+    const view = render(panel('a'));
+    await act(async () => {});
+    const input = () =>
+      document.getElementById('chatgpt-web-login-proxy-template') as HTMLInputElement;
+    expect(input()?.disabled).toBe(false);
+    expect(get).toHaveBeenCalledOnce();
+    fireEvent.change(input(), { target: { value: 'http://fixture.invalid:6001' } });
+    const submit = ref.current!.save;
+    await act(async () => view.rerender(panel('b')));
+    expect(input().value).toBe('http://fixture.invalid:6001');
+    await act(async () => {
+      expect(await submit()).toBe(false);
+    });
+    expect(patch).not.toHaveBeenCalled();
+    act(() => ref.current!.reset());
+    expect(input().value).toBe('');
+  });
   test('blocks invalid login proxy templates before sending a management update', async () => {
     vi.spyOn(chatGptWebApi, 'getLoginProxy').mockResolvedValue(
       createLoginProxyConfig({

@@ -5249,6 +5249,7 @@
         "hint": "使用账号、密码和可选 2FA 登录"
       },
       "import": {
+      "server_configuration_changed_draft_retained": "编辑期间服务器配置已变化；请先还原为最新配置。",
         "label": "Web JSON 导入",
         "hint": "导入已有 ChatGPT Web 凭证文件"
       }

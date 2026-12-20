@@ -5297,6 +5297,7 @@
         "hint": "使用帳號、密碼和選用 2FA 登入"
       },
       "import": {
+      "server_configuration_changed_draft_retained": "編輯期間伺服器設定已變更；請先還原為最新設定。",
         "label": "Web JSON 匯入",
         "hint": "匯入既有 ChatGPT Web 憑證檔案"
       }

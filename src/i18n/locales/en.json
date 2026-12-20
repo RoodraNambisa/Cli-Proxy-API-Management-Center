@@ -5249,6 +5249,7 @@
         "hint": "Log in with account, password, and optional 2FA"
       },
       "import": {
+      "server_configuration_changed_draft_retained": "The server settings changed while editing. Reset to the latest settings before saving.",
         "label": "Import Web JSON",
         "hint": "Import existing ChatGPT Web credential files"
       }
