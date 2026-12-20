@@ -56,12 +56,36 @@ describe('Codex Live media editor', () => {
     for (const locale of [en, ru, zhCN, zhTW]) {
       expect(Object.keys(locale.config_management.visual.sections.codex_media)).toEqual(Object.keys(en.config_management.visual.sections.codex_media));
       for (const text of Object.values(locale.config_management.visual.sections.codex_media)) expect(text.length).toBeGreaterThan(0);
-      const { codex_live: live, network } = locale.config_management.visual.sections;
+      const { codex_live: live, codex_media: relay, network } = locale.config_management.visual.sections;
       expect(Object.keys(live)).toEqual(Object.keys(en.config_management.visual.sections.codex_live));
+      expect(live.enabled).toContain('Codex OAuth');
+      expect(live.sessions).toContain('API');
+      expect([live.enabled, live.sessions, relay.shared_description].join(' ')).not.toMatch(/1\.2/);
+      expect(live.oauth_channels).toMatch(/WebRTC.*Realtime WebSocket/);
+      expect(live.sessions_channel).toContain('WebRTC');
+      expect(live.sessions_channel).not.toContain('WebSocket');
+      for (const term of ['WebRTC', 'gpt-live-1.2', '/v1/realtime', 'gpt-live-*', 'gpt-live-1-codex', 'gpt-realtime']) {
+        expect(live.enabled_desc).toContain(term);
+      }
+      expect(live.models_hint).toMatch(/Codex OAuth.*WebSocket.*WebRTC/);
+      expect(live.model_mapping).toContain('{{model}}');
+      expect(relay.shared_description).toContain('Codex OAuth');
+      expect(relay.shared_description).toContain('API');
+      expect(relay.shared_description).toContain('ICE');
+      expect(relay.shared_enabled_desc).toContain('Realtime WebSocket');
       expect(live.video_desc).toContain('32');
       expect(live.video_desc).toContain('15');
       expect(live.sessions_desc).toContain('POST /v1/live/sessions');
       expect(live.sessions_desc).toContain('GPT-Live-1.2');
+      for (const term of ['OpenAI', 'Codex API', 'WebRTC']) {
+        expect(live.sessions_api_channels).toContain(term);
+        expect(live.sessions_api_desc).toContain(term);
+      }
+      for (const term of ['POST /v1/live/sessions', 'gpt-live-1.2', 'Responses WebSocket', 'Codex OAuth']) {
+        expect(live.sessions_api_desc).toContain(term);
+      }
+      expect(live.sessions_api_desc).toMatch(/原名|original name|исходное имя/);
+      expect(live.sessions_api_desc).toMatch(/不重试|不會重試|does not retry|повторной попытки не будет/);
       expect(network.cooldown_status_code.length).toBeGreaterThan(0);
       expect(network.cooldown_status_code_placeholder.length).toBeGreaterThan(0);
       expect(network.cooldown_status_code_hint).toContain('429');
