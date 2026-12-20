@@ -1,3 +1,5 @@
+import { readCodexPolicyValues } from '@/utils/codexPolicy';
+import type { CodexPolicyValues } from './codexBooleanPolicies';
 import { defaultStorage, storageFields } from '@/features/config/observabilityDefaults';
 import {
   readCaptureValues,
@@ -387,7 +389,7 @@ export type CodexCustomModelValidationErrors = Record<
   }
 >;
 
-export type VisualConfigValues = CaptureValues & {
+export type VisualConfigValues = CaptureValues & CodexPolicyValues & {
   videoBindingTTL: string;
   network:NetworkSettings;
   grok: GrokVisualConfig;
@@ -437,28 +439,20 @@ export type VisualConfigValues = CaptureValues & {
   codexCatalogSource: string;
   devinCatalogSource: string;
   codexBaseUrl: string;
-  codexAllowClientServiceTier: boolean;
   codexServiceTierRules: CodexServiceTierRule[];
   codexUpstreamRequestCompression: CodexRequestCompression;
   codexLiveEnabled: boolean;
   multimediaCodexVideo: boolean;
   multimediaLiveSessions: boolean;
   codexLiveMediaRelay: CodexLiveMediaVisualConfig;
-  codexPassthroughPromptCacheKey: boolean;
-  codexStreamBootstrapBuffering: boolean;
   codexStreamBootstrapTimeout: string;
-  codexResponseSteering: boolean;
-  codexEstimateClaudeInputTokens: boolean;
-  codexObserveQuota: boolean;
   codexQuotaAutoDisable: CodexQuotaAutoDisableConfig;
   codexTimeContext: TimeContext;
   codexAutoCookie: boolean;
   codexAutoCookieOverride: boolean;
   codexStateOverride: CodexStateOverride;
   codexResponseGuard: CodexResponseGuard;
-  codexOrphanDelegationCompatibility: boolean;
   codexClientTools: CodexClientTools;
-  codexOptimizeMultiAgentV2: boolean;
   codexSpoofSessionIdentity: boolean;
   codexTurnStatePolicy: CodexTurnStatePolicy;
   codexEnforceSoftwareIdentity: boolean;
@@ -616,30 +610,23 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   codexCatalogSource: '',
   devinCatalogSource: '',
   codexBaseUrl: '',
-  codexAllowClientServiceTier: false,
   codexServiceTierRules: [],
   videoBindingTTL: '3h',
   network: defaultNetwork,
   codexUpstreamRequestCompression: 'off',
+  ...readCodexPolicyValues(null),
   codexLiveEnabled: false,
   multimediaCodexVideo: false,
   multimediaLiveSessions: false,
   codexLiveMediaRelay: DEFAULT_CODEX_LIVE_MEDIA,
-  codexPassthroughPromptCacheKey: false,
-  codexStreamBootstrapBuffering: false,
   codexStreamBootstrapTimeout: '',
-  codexResponseSteering: false,
-  codexEstimateClaudeInputTokens: false,
-  codexObserveQuota: false,
   codexQuotaAutoDisable: DEFAULT_CODEX_QUOTA_AUTO_DISABLE,
   codexTimeContext: timeContextDefaults,
   codexAutoCookie: false,
   codexAutoCookieOverride: true,
   codexStateOverride: DEFAULT_CODEX_STATE,
   codexResponseGuard: readResponseGuard(undefined),
-  codexOrphanDelegationCompatibility: false,
   codexClientTools: defaultClientTools,
-  codexOptimizeMultiAgentV2: false,
   codexSpoofSessionIdentity: false,
   codexTurnStatePolicy: DEFAULT_CODEX_TURN_STATE_POLICY,
   codexEnforceSoftwareIdentity: true,

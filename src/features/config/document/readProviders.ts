@@ -6,7 +6,11 @@ import { readResponseGuard } from '@/utils/codexResponseGuard';
 import { readCodexState } from '@/utils/codexStateOverride';
 import { readCodexQuotaAutoDisable } from '@/utils/codexQuotaAutoDisable';
 import { readCodexStreamTimeout } from '@/utils/codexStreamTimeout';
-import { readCodexBooleanPolicy, readCodexRequestCompression } from '@/utils/codexPolicy';
+import {
+  readCodexBooleanPolicy,
+  readCodexPolicyValues,
+  readCodexRequestCompression,
+} from '@/utils/codexPolicy';
 import { readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
 import {
   normalizeCodexFingerprintMode,
@@ -24,39 +28,9 @@ export function readProviderPolicies(document: YamlDocument) {
     codex,
     modelSources,
     baseUrl: readCodexBaseUrl(codex?.['base-url'] ?? codex?.baseUrl),
-    allowClientServiceTier: readCodexBooleanPolicy(
-      codex,
-      'allow-client-service-tier',
-      'allowClientServiceTier'
-    ),
+    flags: readCodexPolicyValues(codex),
     upstreamRequestCompression: readCodexRequestCompression(codex),
     liveEnabled: readCodexBooleanPolicy(codex, 'live-enabled', 'liveEnabled'),
-    passthroughPromptCacheKey: readCodexBooleanPolicy(
-      codex,
-      'passthrough-prompt-cache-key',
-      'passthroughPromptCacheKey'
-    ),
-    streamBootstrapBuffering: readCodexBooleanPolicy(
-      codex,
-      'stream-bootstrap-buffering',
-      'streamBootstrapBuffering'
-    ),
-    estimateClaudeInputTokens: readCodexBooleanPolicy(
-      codex,
-      'estimate-claude-input-tokens',
-      'estimateClaudeInputTokens'
-    ),
-    observeQuota: readCodexBooleanPolicy(codex, 'observe-quota', 'observeQuota'),
-    orphanDelegationCompatibility: readCodexBooleanPolicy(
-      codex,
-      'orphan-delegation-compatibility',
-      'orphanDelegationCompatibility'
-    ),
-    optimizeMultiAgentV2: readCodexBooleanPolicy(
-      codex,
-      'optimize-multi-agent-v2',
-      'optimizeMultiAgentV2'
-    ),
   };
 }
 
@@ -85,7 +59,6 @@ export function readProviders(
     devinCatalogSource,
     codexClientTools: readClientTools(readMergedYamlField(document, ['client'])),
     codexBaseUrl: policies.baseUrl,
-    codexAllowClientServiceTier: policies.allowClientServiceTier,
     codexServiceTierRules: readCodexServiceTiers(codex?.['service-tier-rules']),
   };
 }
@@ -93,20 +66,14 @@ export function readProviders(
 export function readCodexRuntime(policies: ProviderPolicies) {
   const { codex } = policies;
   return {
-    codexPassthroughPromptCacheKey: policies.passthroughPromptCacheKey,
-    codexStreamBootstrapBuffering: policies.streamBootstrapBuffering,
+    ...policies.flags,
     codexStreamBootstrapTimeout: readCodexStreamTimeout(codex) ?? '',
-    codexResponseSteering: readCodexBooleanPolicy(codex, 'response-steering', 'responseSteering'),
-    codexEstimateClaudeInputTokens: policies.estimateClaudeInputTokens,
-    codexObserveQuota: policies.observeQuota,
     codexTimeContext: readTimeContext(codex?.['time-context']),
     codexAutoCookie: codex?.['auto-cookie'] === true,
     codexAutoCookieOverride: codex?.['auto-cookie-override'] !== false,
     codexStateOverride: readCodexState(codex?.['state-override']),
     codexResponseGuard: readResponseGuard(codex?.['response-guard']),
     codexQuotaAutoDisable: readCodexQuotaAutoDisable(codex?.['quota-auto-disable']),
-    codexOrphanDelegationCompatibility: policies.orphanDelegationCompatibility,
-    codexOptimizeMultiAgentV2: policies.optimizeMultiAgentV2,
     codexSpoofSessionIdentity: Boolean(
       codex?.['spoof-session-identity'] ?? codex?.spoofSessionIdentity
     ),

@@ -1,3 +1,4 @@
+import { codexBooleanPolicies } from '@/types/codexBooleanPolicies';
 import { isAlias, isMap, isScalar, type YAMLMap } from 'yaml';
 import { timeContextDefaults } from '@/features/proxyIp/settings';
 import { writeCodexServiceTiers } from '@/utils/codexServiceTiers';
@@ -82,45 +83,102 @@ function prepareMap(doc: YamlDocument, key: string, alias?: string) {
   doc.setIn([key], doc.createNode(asRecord(inherited) ?? {}));
 }
 
-const booleanPolicies = [
-  ['codexAllowClientServiceTier', 'allow-client-service-tier', 'allowClientServiceTier'],
-  ['codexPassthroughPromptCacheKey', 'passthrough-prompt-cache-key', 'passthroughPromptCacheKey'],
-  ['codexStreamBootstrapBuffering', 'stream-bootstrap-buffering', 'streamBootstrapBuffering'],
-  ['codexResponseSteering', 'response-steering', 'responseSteering'],
-  ['codexEstimateClaudeInputTokens', 'estimate-claude-input-tokens', 'estimateClaudeInputTokens'],
-  ['codexObserveQuota', 'observe-quota', 'observeQuota'],
-  [
-    'codexOrphanDelegationCompatibility',
-    'orphan-delegation-compatibility',
-    'orphanDelegationCompatibility',
-  ],
-  ['codexOptimizeMultiAgentV2', 'optimize-multi-agent-v2', 'optimizeMultiAgentV2'],
-] as const;
+// setIn updates anchored scalars in place. Keep existing consumers on the old value.
+function scalarPath(doc: YamlDocument, ...path: string[]) {
+  const node = doc.getIn(path, true);
+  if (isScalar(node) && node.anchor) detachErrorRuleAliases(doc, node);
+  return path;
+}
 
-export function writeProviders({ doc, values, baselineValues, dirtyFields }: WriteContext) {
-  // setIn updates anchored scalars in place. Keep existing consumers on the old value.
-  const scalarPath = (...path: string[]) => {
-    const node = doc.getIn(path, true);
-    if (isScalar(node) && node.anchor) detachErrorRuleAliases(doc, node);
-    return path;
-  };
+// Reuse each section's validation and conversion, but retain the original
+// YAML nodes (including comments) for fields the user did not edit.
+function writeCodexSection<T extends object>(
+  doc: YamlDocument,
+  key: string,
+  before: T,
+  after: T,
+  write: () => void
+) {
+  if (key === 'live-media-relay') {
+    resolveMediaKey(doc, ['codex'], key);
+    if (!doc.hasIn(['codex', key])) canonicalKey(doc, ['codex'], key, 'liveMediaRelay');
+  }
+  const path = ['codex', key];
+  const node = doc.getIn(path, true);
+  const source = key === 'live-media-relay' && isAlias(node) ? node.resolve(doc) : undefined;
+  let original = node;
+  if (isMap(source)) {
+    // Keep an inherited bitrate linked to its defaults. Expanding it into an
+    // explicit override would require media support even for a capacity edit.
+    original =
+      source.has('<<') && !source.has('max-video-kbps')
+        ? doc.createNode({ '<<': node })
+        : copyMergedYamlMap(doc, source);
+  }
+  const inherited =
+    isAlias(original) || (isMap(original) && original.has('<<'))
+      ? asRecord(readMergedYamlField(doc, ['codex']))?.[key]
+      : null;
+  write();
+  const converted = doc.getIn(path, true);
+  doc.setIn(path, isMap(original) ? original : doc.createNode(asRecord(inherited) ?? {}));
+  for (const name of Object.keys({ ...before, ...after })) {
+    const field = name as keyof T;
+    if (
+      before[field] === after[field] ||
+      JSON.stringify(before[field]) === JSON.stringify(after[field])
+    )
+      continue;
+    const yamlKey =
+      key === 'live-media-relay' ? name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) : name;
+    if (key === 'live-media-relay') resolveMediaKey(doc, path, yamlKey);
+    if (name !== yamlKey) canonicalKey(doc, path, yamlKey, name);
+    const value = isMap(converted) ? converted.get(yamlKey) : asRecord(converted)?.[yamlKey];
+    if (value === undefined) {
+      if (isMap(original) && original.has('<<')) expandMerge(doc, original, inherited);
+      doc.deleteIn([...path, yamlKey]);
+    } else {
+      // setIn reuses scalar nodes. A stale octal spelling such as 0100
+      // would otherwise be reused when the user enters decimal 100.
+      if (key === 'live-media-relay' && typeof value === 'number') {
+        const previous = doc.getIn([...path, yamlKey], true);
+        if (isScalar(previous)) delete previous.source;
+      }
+      doc.setIn([...path, yamlKey], value);
+    }
+  }
+  deleteIfMapEmpty(doc, path);
+}
 
+export function writeProviders(ctx: WriteContext) {
+  writeProviderRoots(ctx);
+  writeCodex(ctx);
+  writeFingerprint(ctx);
+  writeHeaderDefaults(ctx);
+}
+
+function writeProviderRoots({ doc, values, baselineValues, dirtyFields }: WriteContext) {
   if (dirtyFields.has('grok')) writeGrokConfig(doc, values.grok, baselineValues.grok);
-  if (dirtyFields.has('proxyUrl')) setStringInDoc(doc, scalarPath('proxy-url'), values.proxyUrl);
+  if (dirtyFields.has('proxyUrl'))
+    setStringInDoc(doc, scalarPath(doc, 'proxy-url'), values.proxyUrl);
   if (dirtyFields.has('forceModelPrefix'))
-    setBooleanInDoc(doc, scalarPath('force-model-prefix'), values.forceModelPrefix);
+    setBooleanInDoc(doc, scalarPath(doc, 'force-model-prefix'), values.forceModelPrefix);
   if (dirtyFields.has('requestRetry'))
-    setIntFromStringInDoc(doc, scalarPath('request-retry'), values.requestRetry);
+    setIntFromStringInDoc(doc, scalarPath(doc, 'request-retry'), values.requestRetry);
   if (dirtyFields.has('maxRetryCredentials'))
-    setIntFromStringInDoc(doc, scalarPath('max-retry-credentials'), values.maxRetryCredentials);
+    setIntFromStringInDoc(
+      doc,
+      scalarPath(doc, 'max-retry-credentials'),
+      values.maxRetryCredentials
+    );
   if (dirtyFields.has('maxRetryInterval'))
-    setIntFromStringInDoc(doc, scalarPath('max-retry-interval'), values.maxRetryInterval);
+    setIntFromStringInDoc(doc, scalarPath(doc, 'max-retry-interval'), values.maxRetryInterval);
 
   const changedSources = catalogSourceFields.filter(([field]) => dirtyFields.has(field));
   if (changedSources.length) {
     prepareMap(doc, 'models');
     for (const [field, key] of changedSources) {
-      doc.setIn(scalarPath('models', key), values[field].trim());
+      doc.setIn(scalarPath(doc, 'models', key), values[field].trim());
     }
   }
 
@@ -133,9 +191,11 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
     prepareMap(doc, 'multimedia');
     resolveMediaKey(doc, ['multimedia'], key);
     canonicalKey(doc, ['multimedia'], key, alias);
-    doc.setIn(scalarPath('multimedia', key), values[field]);
+    doc.setIn(scalarPath(doc, 'multimedia', key), values[field]);
   }
+}
 
+function writeCodex({ doc, values, baselineValues, dirtyFields }: WriteContext) {
   if (dirtyFields.has('codexLiveMediaRelay')) resolveMediaKey(doc, [], 'codex');
   let codexReady = false;
   const prepareCodex = () => {
@@ -145,14 +205,14 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
   const setCodex = (key: string, value: boolean | string | undefined, alias?: string) => {
     prepareCodex();
     if (alias) canonicalKey(doc, ['codex'], key, alias);
-    const path = scalarPath('codex', key);
+    const path = scalarPath(doc, 'codex', key);
     if (value === undefined) doc.deleteIn(path);
     else doc.setIn(path, value);
   };
 
   // A null canonical value means false. Remove a contradictory legacy key
   // so older readers cannot accidentally enable the option on the next save.
-  for (const [field, name, alias] of booleanPolicies) {
+  for (const [field, name, alias] of codexBooleanPolicies) {
     if (
       dirtyFields.has(field) ||
       (doc.getIn(['codex', name]) === null && doc.hasIn(['codex', alias]))
@@ -160,62 +220,6 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
       setCodex(name, values[field], alias);
     }
   }
-
-  // Reuse each section's validation and conversion, but retain the original
-  // YAML nodes (including comments) for fields the user did not edit.
-  function writeSection<T extends object>(key: string, before: T, after: T, write: () => void) {
-    prepareCodex();
-    if (key === 'live-media-relay') {
-      resolveMediaKey(doc, ['codex'], key);
-      if (!doc.hasIn(['codex', key])) canonicalKey(doc, ['codex'], key, 'liveMediaRelay');
-    }
-    const path = ['codex', key];
-    const node = doc.getIn(path, true);
-    const source = key === 'live-media-relay' && isAlias(node) ? node.resolve(doc) : undefined;
-    let original = node;
-    if (isMap(source)) {
-      // Keep an inherited bitrate linked to its defaults. Expanding it into an
-      // explicit override would require media support even for a capacity edit.
-      original =
-        source.has('<<') && !source.has('max-video-kbps')
-          ? doc.createNode({ '<<': node })
-          : copyMergedYamlMap(doc, source);
-    }
-    const inherited =
-      isAlias(original) || (isMap(original) && original.has('<<'))
-        ? asRecord(readMergedYamlField(doc, ['codex']))?.[key]
-        : null;
-    write();
-    const converted = doc.getIn(path, true);
-    doc.setIn(path, isMap(original) ? original : doc.createNode(asRecord(inherited) ?? {}));
-    for (const name of Object.keys({ ...before, ...after })) {
-      const field = name as keyof T;
-      if (
-        before[field] === after[field] ||
-        JSON.stringify(before[field]) === JSON.stringify(after[field])
-      )
-        continue;
-      const yamlKey =
-        key === 'live-media-relay' ? name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) : name;
-      if (key === 'live-media-relay') resolveMediaKey(doc, path, yamlKey);
-      if (name !== yamlKey) canonicalKey(doc, path, yamlKey, name);
-      const value = isMap(converted) ? converted.get(yamlKey) : asRecord(converted)?.[yamlKey];
-      if (value === undefined) {
-        if (isMap(original) && original.has('<<')) expandMerge(doc, original, inherited);
-        doc.deleteIn([...path, yamlKey]);
-      } else {
-        // setIn reuses scalar nodes. A stale octal spelling such as 0100
-        // would otherwise be reused when the user enters decimal 100.
-        if (key === 'live-media-relay' && typeof value === 'number') {
-          const previous = doc.getIn([...path, yamlKey], true);
-          if (isScalar(previous)) delete previous.source;
-        }
-        doc.setIn([...path, yamlKey], value);
-      }
-    }
-    deleteIfMapEmpty(doc, path);
-  }
-
   if (dirtyFields.has('codexTimeContext')) {
     const context = values.codexTimeContext;
     const keys = Object.keys(timeContextDefaults) as (keyof typeof context)[];
@@ -229,7 +233,7 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
         const codex = isAlias(node) ? asRecord(readMergedYamlField(doc, ['codex'])) : null;
         doc.setIn(path, doc.createNode(asRecord(codex?.['time-context']) ?? {}));
       }
-      for (const key of changed) doc.setIn(scalarPath(...path, key), context[key]);
+      for (const key of changed) doc.setIn(scalarPath(doc, ...path, key), context[key]);
     }
   }
   if (dirtyFields.has('codexServiceTierRules')) {
@@ -251,7 +255,9 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
   if (dirtyFields.has('codexLiveEnabled'))
     setCodex('live-enabled', values.codexLiveEnabled, 'liveEnabled');
   if (dirtyFields.has('codexResponseGuard')) {
-    writeSection(
+    prepareCodex();
+    writeCodexSection(
+      doc,
       'response-guard',
       baselineValues.codexResponseGuard,
       values.codexResponseGuard,
@@ -259,7 +265,9 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
     );
   }
   if (dirtyFields.has('codexStateOverride')) {
-    writeSection(
+    prepareCodex();
+    writeCodexSection(
+      doc,
       'state-override',
       baselineValues.codexStateOverride,
       values.codexStateOverride,
@@ -270,7 +278,9 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
   if (dirtyFields.has('codexAutoCookieOverride'))
     setCodex('auto-cookie-override', values.codexAutoCookieOverride);
   if (dirtyFields.has('codexQuotaAutoDisable')) {
-    writeSection(
+    prepareCodex();
+    writeCodexSection(
+      doc,
       'quota-auto-disable',
       baselineValues.codexQuotaAutoDisable,
       values.codexQuotaAutoDisable,
@@ -278,7 +288,9 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
     );
   }
   if (dirtyFields.has('codexLiveMediaRelay')) {
-    writeSection(
+    prepareCodex();
+    writeCodexSection(
+      doc,
       'live-media-relay',
       comparableLiveMedia(baselineValues.codexLiveMediaRelay),
       comparableLiveMedia(values.codexLiveMediaRelay),
@@ -313,7 +325,9 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
   if (codexReady) {
     deleteIfMapEmpty(doc, ['codex']);
   }
+}
 
+function writeFingerprint({ doc, values, baselineValues, dirtyFields }: WriteContext) {
   const fingerprint = ['codex-fingerprint'];
   const ja3Changed = dirtyFields.has('codexFingerprintJA3');
   const forceChanged = dirtyFields.has('codexFingerprintForceHTTP1');
@@ -325,15 +339,15 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
     const ja3 = values.codexFingerprintJA3;
     if (ja3Changed) {
       canonicalKey(doc, fingerprint, 'ja3', 'JA3');
-      doc.setIn(scalarPath(...fingerprint, 'ja3'), ja3);
-      doc.deleteIn(scalarPath(...fingerprint, 'browser-headers'));
-      doc.deleteIn(scalarPath(...fingerprint, 'stabilize-per-account'));
+      doc.setIn(scalarPath(doc, ...fingerprint, 'ja3'), ja3);
+      doc.deleteIn(scalarPath(doc, ...fingerprint, 'browser-headers'));
+      doc.deleteIn(scalarPath(doc, ...fingerprint, 'stabilize-per-account'));
     }
     if (forceChanged || (ja3Changed && ja3 && baselineValues.codexFingerprintForceHTTP1)) {
       canonicalKey(doc, fingerprint, 'force-http1', 'forceHTTP1');
       canonicalKey(doc, fingerprint, 'force-http1', 'forceHttp1');
       doc.setIn(
-        scalarPath(...fingerprint, 'force-http1'),
+        scalarPath(doc, ...fingerprint, 'force-http1'),
         !ja3 && values.codexFingerprintForceHTTP1
       );
     }
@@ -341,7 +355,7 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
       canonicalKey(doc, fingerprint, 'images-force-http1', 'imagesForceHTTP1');
       canonicalKey(doc, fingerprint, 'images-force-http1', 'imagesForceHttp1');
       doc.setIn(
-        scalarPath(...fingerprint, 'images-force-http1'),
+        scalarPath(doc, ...fingerprint, 'images-force-http1'),
         !ja3 && values.codexFingerprintImagesForceHTTP1
       );
     }
@@ -349,17 +363,22 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
       canonicalKey(doc, fingerprint, 'session-identity-pool-size', 'sessionIdentityPoolSize');
       setIntFromStringInDoc(
         doc,
-        scalarPath(...fingerprint, 'session-identity-pool-size'),
+        scalarPath(doc, ...fingerprint, 'session-identity-pool-size'),
         values.codexFingerprintSessionIdentityPoolSize
       );
     }
     if (modeChanged) {
       canonicalKey(doc, fingerprint, 'default-mode', 'defaultMode');
-      doc.setIn(scalarPath(...fingerprint, 'default-mode'), values.codexFingerprintDefaultMode);
+      doc.setIn(
+        scalarPath(doc, ...fingerprint, 'default-mode'),
+        values.codexFingerprintDefaultMode
+      );
     }
     deleteIfMapEmpty(doc, fingerprint);
   }
+}
 
+function writeHeaderDefaults({ doc, values, dirtyFields }: WriteContext) {
   const headers = ['codex-header-defaults'];
   const userAgent = dirtyFields.has('codexHeaderDefaultsUserAgent');
   const beta = dirtyFields.has('codexHeaderDefaultsBetaFeatures');
@@ -370,7 +389,7 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
       canonicalKey(doc, headers, 'user-agent', 'userAgent');
       setStringInDoc(
         doc,
-        scalarPath(...headers, 'user-agent'),
+        scalarPath(doc, ...headers, 'user-agent'),
         values.codexHeaderDefaultsUserAgent
       );
     }
@@ -378,14 +397,14 @@ export function writeProviders({ doc, values, baselineValues, dirtyFields }: Wri
       canonicalKey(doc, headers, 'beta-features', 'betaFeatures');
       setStringInDoc(
         doc,
-        scalarPath(...headers, 'beta-features'),
+        scalarPath(doc, ...headers, 'beta-features'),
         values.codexHeaderDefaultsBetaFeatures
       );
     }
     if (originator)
       setStringInDoc(
         doc,
-        scalarPath(...headers, 'originator'),
+        scalarPath(doc, ...headers, 'originator'),
         values.codexHeaderDefaultsOriginator
       );
     deleteIfMapEmpty(doc, headers);

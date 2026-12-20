@@ -1,3 +1,4 @@
+import { codexPolicyFields } from '@/types/codexBooleanPolicies';
 import { captureFields } from './requestCapture';
 import { parseUsageMemoryInput, usageMemoryFields } from '../usageMemory';
 import { clientToolsEqual } from '@/utils/codexClientTools';
@@ -71,16 +72,11 @@ const scalarFields = new Set<keyof VisualConfigValues>([
   'codexIdentityConfuseRequireSessionAffinity',
   'codexIdentityConfuseRestoreResponse',
   'codexBaseUrl',
-  'codexPassthroughPromptCacheKey',
+  ...codexPolicyFields,
   'codexSpoofSessionIdentity',
-  'codexStreamBootstrapBuffering',
-  'codexEstimateClaudeInputTokens',
-  'codexObserveQuota',
-  'codexOrphanDelegationCompatibility',
   'codexLiveEnabled',
   'multimediaCodexVideo',
   'multimediaLiveSessions',
-  'codexOptimizeMultiAgentV2',
   'codexTurnStatePolicy',
   'codexEnforceSoftwareIdentity',
   'codexFingerprintJA3',
@@ -311,10 +307,8 @@ const updateAccess = groupChanges({
 });
 
 const updatePolicies = groupChanges({
-  codexAllowClientServiceTier: sameValue,
   codexUpstreamRequestCompression: sameValue,
   codexStreamBootstrapTimeout: sameValue,
-  codexResponseSteering: sameValue,
   codexTimeContext: sameJson,
   codexAutoCookie: sameValue,
   codexAutoCookieOverride: sameValue,
