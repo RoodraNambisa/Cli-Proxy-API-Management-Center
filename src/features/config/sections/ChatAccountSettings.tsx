@@ -15,76 +15,19 @@ import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
 const CHATGPT_WEB_AUTO_DELETE_STATS_POLL_MS = 15_000;
 
-export function ChatAccountSettings({
-  values,
-  baselineValues,
-  validationErrors,
-  disabled,
-  dirtyFields,
-  chatGptWebConnectionGenerationKey,
-  onChange,
-  activePageId,
-  focusTarget,
-}: SettingsSectionProps) {
+export function ChatAccountSettings(props: SettingsSectionProps) {
+  const {
+    values,
+    baselineValues,
+    validationErrors,
+    disabled,
+    chatGptWebConnectionGenerationKey,
+    onChange,
+    activePageId,
+    focusTarget,
+  } = props;
   const { t } = useTranslation();
 
-  const [chatGptWebAutoDeletedCount, setChatGptWebAutoDeletedCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    setChatGptWebAutoDeletedCount(null);
-    if (
-      disabled ||
-      activePageId !== 'provider-chatgpt-web' ||
-      chatGptWebConnectionGenerationKey.trim() === ''
-    ) {
-      return;
-    }
-
-    const controller = new AbortController();
-    let disposed = false;
-    let loadingStats = false;
-    const loadStats = async () => {
-      if (loadingStats) return;
-      loadingStats = true;
-      try {
-        const stats = await chatGptWebApi.getAutoDeleteDeadStats(controller.signal);
-        if (disposed) return;
-        const count = Number(stats.deleted_count);
-        setChatGptWebAutoDeletedCount(Number.isSafeInteger(count) && count >= 0 ? count : null);
-      } catch {
-        if (!disposed) setChatGptWebAutoDeletedCount(null);
-      } finally {
-        loadingStats = false;
-      }
-    };
-    void loadStats();
-    const timer = window.setInterval(() => void loadStats(), CHATGPT_WEB_AUTO_DELETE_STATS_POLL_MS);
-    return () => {
-      disposed = true;
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, [activePageId, chatGptWebConnectionGenerationKey, disabled]);
-
-  const chatGptWebAutoDeleteDeadPrioritiesError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebAutoDeleteDeadPriorities
-  );
-
-  const chatGptWebAutoReloginWorkersError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebAutoReloginWorkers
-  );
-
-  const chatGptWebAutoReloginQueueSizeError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebAutoReloginQueueSize
-  );
-
-  const chatGptWebManualReloginConcurrencyError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebManualReloginConcurrency
-  );
   return (
     <>
       <div className={styles.providerHubHeader}>
@@ -111,186 +54,8 @@ export function ChatAccountSettings({
         disabled={disabled}
         onChange={(chatgptWebAutoRelogin) => onChange({ chatgptWebAutoRelogin })}
       />
-      <SettingsDisclosure
-        id="config-chatgpt-web-auto-relogin-capacity"
-        title={t('config_management.settings_center.chatgpt_web.auto_relogin_capacity_title')}
-        description={t(
-          'config_management.settings_center.chatgpt_web.auto_relogin_capacity_description'
-        )}
-        summary={t('config_management.settings_center.chatgpt_web.auto_relogin_capacity_summary', {
-          workers: values.chatgptWebAutoReloginWorkers,
-          queue: values.chatgptWebAutoReloginQueueSize,
-          manual: values.chatgptWebManualReloginConcurrency,
-        })}
-        focusTarget={focusTarget}
-        targetIds={[
-          'config-chatgpt-web-auto-relogin-workers',
-          'config-chatgpt-web-auto-relogin-queue-size',
-          'config-chatgpt-web-manual-relogin-concurrency',
-        ]}
-        dirty={hasDirtyConfigField(dirtyFields, [
-          'chatgptWebAutoReloginWorkers',
-          'chatgptWebAutoReloginQueueSize',
-          'chatgptWebManualReloginConcurrency',
-        ])}
-        errorCount={
-          Number(Boolean(chatGptWebAutoReloginWorkersError)) +
-          Number(Boolean(chatGptWebAutoReloginQueueSizeError)) +
-          Number(Boolean(chatGptWebManualReloginConcurrencyError))
-        }
-      >
-        <SectionGrid>
-          <Input
-            id="config-chatgpt-web-auto-relogin-workers"
-            type="number"
-            min={1}
-            max={256}
-            step={1}
-            label={t('config_management.settings_center.chatgpt_web.auto_relogin_workers')}
-            hint={t(
-              'config_management.settings_center.chatgpt_web.auto_relogin_workers_description'
-            )}
-            error={chatGptWebAutoReloginWorkersError}
-            value={values.chatgptWebAutoReloginWorkers}
-            disabled={disabled}
-            onChange={(event) => onChange({ chatgptWebAutoReloginWorkers: event.target.value })}
-          />
-          <Input
-            id="config-chatgpt-web-auto-relogin-queue-size"
-            type="number"
-            min={1}
-            max={1_000_000}
-            step={1}
-            label={t('config_management.settings_center.chatgpt_web.auto_relogin_queue_size')}
-            hint={t(
-              'config_management.settings_center.chatgpt_web.auto_relogin_queue_size_description'
-            )}
-            error={chatGptWebAutoReloginQueueSizeError}
-            value={values.chatgptWebAutoReloginQueueSize}
-            disabled={disabled}
-            onChange={(event) => onChange({ chatgptWebAutoReloginQueueSize: event.target.value })}
-          />
-          <Input
-            id="config-chatgpt-web-manual-relogin-concurrency"
-            type="number"
-            min={1}
-            step={1}
-            label={t('config_management.settings_center.chatgpt_web.manual_relogin_concurrency')}
-            hint={t(
-              'config_management.settings_center.chatgpt_web.manual_relogin_concurrency_description'
-            )}
-            error={chatGptWebManualReloginConcurrencyError}
-            value={values.chatgptWebManualReloginConcurrency}
-            disabled={disabled}
-            onChange={(event) =>
-              onChange({ chatgptWebManualReloginConcurrency: event.target.value })
-            }
-          />
-        </SectionGrid>
-      </SettingsDisclosure>
-      <div id="config-chatgpt-web-api798-auto-login">
-        <ToggleRow
-          title={t('config_management.settings_center.chatgpt_web.api798_auto_login')}
-          description={t(
-            'config_management.settings_center.chatgpt_web.api798_auto_login_description'
-          )}
-          checked={values.chatgptWebApi798AutoLoginEnabled}
-          disabled={disabled}
-          onChange={(chatgptWebApi798AutoLoginEnabled) =>
-            onChange({ chatgptWebApi798AutoLoginEnabled })
-          }
-        />
-      </div>
-      <div id="config-chatgpt-web-session-cookie-refresh-on-token-failure">
-        <ToggleRow
-          title={t(
-            'config_management.settings_center.chatgpt_web.session_cookie_refresh_on_token_failure'
-          )}
-          description={t(
-            'config_management.settings_center.chatgpt_web.session_cookie_refresh_on_token_failure_description'
-          )}
-          checked={values.chatgptWebSessionCookieRefreshOnTokenFailure}
-          disabled={disabled}
-          onChange={(chatgptWebSessionCookieRefreshOnTokenFailure) =>
-            onChange({ chatgptWebSessionCookieRefreshOnTokenFailure })
-          }
-        />
-      </div>
-      <div id="config-chatgpt-web-force-session-refresh-on-import">
-        <ToggleRow
-          title={t('config_management.settings_center.chatgpt_web.force_session_refresh_on_import')}
-          description={t(
-            'config_management.settings_center.chatgpt_web.force_session_refresh_on_import_description'
-          )}
-          checked={values.chatgptWebForceSessionRefreshOnImport}
-          disabled={disabled}
-          onChange={(chatgptWebForceSessionRefreshOnImport) =>
-            onChange({ chatgptWebForceSessionRefreshOnImport })
-          }
-        />
-      </div>
-      <div id="config-chatgpt-web-auto-delete-dead">
-        <ToggleRow
-          title={t('config_management.settings_center.chatgpt_web.auto_delete_dead_auths')}
-          description={t(
-            'config_management.settings_center.chatgpt_web.auto_delete_dead_auths_description'
-          )}
-          checked={values.chatgptWebAutoDeleteDeadAuths}
-          disabled={disabled}
-          onChange={(chatgptWebAutoDeleteDeadAuths) => onChange({ chatgptWebAutoDeleteDeadAuths })}
-        />
-        <div id="config-chatgpt-web-invalid-passkey-response-as-dead">
-          <ToggleRow
-            title={t(
-              'config_management.settings_center.chatgpt_web.invalid_passkey_response_as_dead'
-            )}
-            description={t(
-              'config_management.settings_center.chatgpt_web.invalid_passkey_response_as_dead_description'
-            )}
-            checked={values.chatgptWebInvalidPasskeyResponseAsDead}
-            disabled={disabled}
-            onChange={(chatgptWebInvalidPasskeyResponseAsDead) =>
-              onChange({ chatgptWebInvalidPasskeyResponseAsDead })
-            }
-          />
-        </div>
-        <div className={styles.autoDeleteRuntimeCount} role="status" aria-live="polite">
-          <span>
-            {t('config_management.settings_center.chatgpt_web.auto_delete_dead_runtime_count')}
-          </span>
-          <strong>
-            {chatGptWebAutoDeletedCount === null
-              ? '—'
-              : chatGptWebAutoDeletedCount.toLocaleString()}
-          </strong>
-          <small>
-            {t('config_management.settings_center.chatgpt_web.auto_delete_dead_runtime_count_hint')}
-          </small>
-        </div>
-        <div id="config-chatgpt-web-auto-delete-dead-priorities">
-          <FieldShell
-            label={t('config_management.settings_center.chatgpt_web.auto_delete_dead_priorities')}
-            hint={t(
-              'config_management.settings_center.chatgpt_web.auto_delete_dead_priorities_description'
-            )}
-            error={chatGptWebAutoDeleteDeadPrioritiesError}
-          >
-            <TagListEditor
-              value={values.chatgptWebAutoDeleteDeadPriorities}
-              disabled={disabled}
-              placeholder={t(
-                'config_management.settings_center.chatgpt_web.auto_delete_dead_priorities_placeholder'
-              )}
-              emptyLabel={t(
-                'config_management.settings_center.chatgpt_web.auto_delete_dead_priorities_empty'
-              )}
-              onChange={(chatgptWebAutoDeleteDeadPriorities) =>
-                onChange({ chatgptWebAutoDeleteDeadPriorities })
-              }
-            />
-          </FieldShell>
-        </div>
-      </div>
+      <AccountReloginSettings {...props} />
+      <DeadAccountCleanupSettings {...props} />
       <SectionGrid>
         <FieldShell
           htmlFor="config-chatgpt-web-image-reasoning-mode"
@@ -430,5 +195,268 @@ export function ChatAccountSettings({
         />
       </div>
     </>
+  );
+}
+
+function AccountReloginSettings({
+  values,
+  validationErrors,
+  disabled,
+  dirtyFields,
+  onChange,
+  focusTarget,
+}: SettingsSectionProps) {
+  const { t } = useTranslation();
+  const chatGptWebAutoReloginWorkersError = getValidationMessage(
+    t,
+    validationErrors?.chatgptWebAutoReloginWorkers
+  );
+
+  const chatGptWebAutoReloginQueueSizeError = getValidationMessage(
+    t,
+    validationErrors?.chatgptWebAutoReloginQueueSize
+  );
+
+  const chatGptWebManualReloginConcurrencyError = getValidationMessage(
+    t,
+    validationErrors?.chatgptWebManualReloginConcurrency
+  );
+  return (
+    <>
+      <SettingsDisclosure
+        id="config-chatgpt-web-auto-relogin-capacity"
+        title={t('config_management.settings_center.chatgpt_web.auto_relogin_capacity_title')}
+        description={t(
+          'config_management.settings_center.chatgpt_web.auto_relogin_capacity_description'
+        )}
+        summary={t('config_management.settings_center.chatgpt_web.auto_relogin_capacity_summary', {
+          workers: values.chatgptWebAutoReloginWorkers,
+          queue: values.chatgptWebAutoReloginQueueSize,
+          manual: values.chatgptWebManualReloginConcurrency,
+        })}
+        focusTarget={focusTarget}
+        targetIds={[
+          'config-chatgpt-web-auto-relogin-workers',
+          'config-chatgpt-web-auto-relogin-queue-size',
+          'config-chatgpt-web-manual-relogin-concurrency',
+        ]}
+        dirty={hasDirtyConfigField(dirtyFields, [
+          'chatgptWebAutoReloginWorkers',
+          'chatgptWebAutoReloginQueueSize',
+          'chatgptWebManualReloginConcurrency',
+        ])}
+        errorCount={
+          Number(Boolean(chatGptWebAutoReloginWorkersError)) +
+          Number(Boolean(chatGptWebAutoReloginQueueSizeError)) +
+          Number(Boolean(chatGptWebManualReloginConcurrencyError))
+        }
+      >
+        <SectionGrid>
+          <Input
+            id="config-chatgpt-web-auto-relogin-workers"
+            type="number"
+            min={1}
+            max={256}
+            step={1}
+            label={t('config_management.settings_center.chatgpt_web.auto_relogin_workers')}
+            hint={t(
+              'config_management.settings_center.chatgpt_web.auto_relogin_workers_description'
+            )}
+            error={chatGptWebAutoReloginWorkersError}
+            value={values.chatgptWebAutoReloginWorkers}
+            disabled={disabled}
+            onChange={(event) => onChange({ chatgptWebAutoReloginWorkers: event.target.value })}
+          />
+          <Input
+            id="config-chatgpt-web-auto-relogin-queue-size"
+            type="number"
+            min={1}
+            max={1_000_000}
+            step={1}
+            label={t('config_management.settings_center.chatgpt_web.auto_relogin_queue_size')}
+            hint={t(
+              'config_management.settings_center.chatgpt_web.auto_relogin_queue_size_description'
+            )}
+            error={chatGptWebAutoReloginQueueSizeError}
+            value={values.chatgptWebAutoReloginQueueSize}
+            disabled={disabled}
+            onChange={(event) => onChange({ chatgptWebAutoReloginQueueSize: event.target.value })}
+          />
+          <Input
+            id="config-chatgpt-web-manual-relogin-concurrency"
+            type="number"
+            min={1}
+            step={1}
+            label={t('config_management.settings_center.chatgpt_web.manual_relogin_concurrency')}
+            hint={t(
+              'config_management.settings_center.chatgpt_web.manual_relogin_concurrency_description'
+            )}
+            error={chatGptWebManualReloginConcurrencyError}
+            value={values.chatgptWebManualReloginConcurrency}
+            disabled={disabled}
+            onChange={(event) =>
+              onChange({ chatgptWebManualReloginConcurrency: event.target.value })
+            }
+          />
+        </SectionGrid>
+      </SettingsDisclosure>
+      <div id="config-chatgpt-web-api798-auto-login">
+        <ToggleRow
+          title={t('config_management.settings_center.chatgpt_web.api798_auto_login')}
+          description={t(
+            'config_management.settings_center.chatgpt_web.api798_auto_login_description'
+          )}
+          checked={values.chatgptWebApi798AutoLoginEnabled}
+          disabled={disabled}
+          onChange={(chatgptWebApi798AutoLoginEnabled) =>
+            onChange({ chatgptWebApi798AutoLoginEnabled })
+          }
+        />
+      </div>
+      <div id="config-chatgpt-web-session-cookie-refresh-on-token-failure">
+        <ToggleRow
+          title={t(
+            'config_management.settings_center.chatgpt_web.session_cookie_refresh_on_token_failure'
+          )}
+          description={t(
+            'config_management.settings_center.chatgpt_web.session_cookie_refresh_on_token_failure_description'
+          )}
+          checked={values.chatgptWebSessionCookieRefreshOnTokenFailure}
+          disabled={disabled}
+          onChange={(chatgptWebSessionCookieRefreshOnTokenFailure) =>
+            onChange({ chatgptWebSessionCookieRefreshOnTokenFailure })
+          }
+        />
+      </div>
+      <div id="config-chatgpt-web-force-session-refresh-on-import">
+        <ToggleRow
+          title={t('config_management.settings_center.chatgpt_web.force_session_refresh_on_import')}
+          description={t(
+            'config_management.settings_center.chatgpt_web.force_session_refresh_on_import_description'
+          )}
+          checked={values.chatgptWebForceSessionRefreshOnImport}
+          disabled={disabled}
+          onChange={(chatgptWebForceSessionRefreshOnImport) =>
+            onChange({ chatgptWebForceSessionRefreshOnImport })
+          }
+        />
+      </div>
+    </>
+  );
+}
+
+function DeadAccountCleanupSettings({
+  values,
+  validationErrors,
+  disabled,
+  chatGptWebConnectionGenerationKey,
+  onChange,
+  activePageId,
+}: SettingsSectionProps) {
+  const { t } = useTranslation();
+  const [chatGptWebAutoDeletedCount, setChatGptWebAutoDeletedCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    setChatGptWebAutoDeletedCount(null);
+    if (
+      disabled ||
+      activePageId !== 'provider-chatgpt-web' ||
+      chatGptWebConnectionGenerationKey.trim() === ''
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    let disposed = false;
+    let loadingStats = false;
+    const loadStats = async () => {
+      if (loadingStats) return;
+      loadingStats = true;
+      try {
+        const stats = await chatGptWebApi.getAutoDeleteDeadStats(controller.signal);
+        if (disposed) return;
+        const count = Number(stats.deleted_count);
+        setChatGptWebAutoDeletedCount(Number.isSafeInteger(count) && count >= 0 ? count : null);
+      } catch {
+        if (!disposed) setChatGptWebAutoDeletedCount(null);
+      } finally {
+        loadingStats = false;
+      }
+    };
+    void loadStats();
+    const timer = window.setInterval(() => void loadStats(), CHATGPT_WEB_AUTO_DELETE_STATS_POLL_MS);
+    return () => {
+      disposed = true;
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [activePageId, chatGptWebConnectionGenerationKey, disabled]);
+
+  const chatGptWebAutoDeleteDeadPrioritiesError = getValidationMessage(
+    t,
+    validationErrors?.chatgptWebAutoDeleteDeadPriorities
+  );
+
+  return (
+    <div id="config-chatgpt-web-auto-delete-dead">
+      <ToggleRow
+        title={t('config_management.settings_center.chatgpt_web.auto_delete_dead_auths')}
+        description={t(
+          'config_management.settings_center.chatgpt_web.auto_delete_dead_auths_description'
+        )}
+        checked={values.chatgptWebAutoDeleteDeadAuths}
+        disabled={disabled}
+        onChange={(chatgptWebAutoDeleteDeadAuths) => onChange({ chatgptWebAutoDeleteDeadAuths })}
+      />
+      <div id="config-chatgpt-web-invalid-passkey-response-as-dead">
+        <ToggleRow
+          title={t(
+            'config_management.settings_center.chatgpt_web.invalid_passkey_response_as_dead'
+          )}
+          description={t(
+            'config_management.settings_center.chatgpt_web.invalid_passkey_response_as_dead_description'
+          )}
+          checked={values.chatgptWebInvalidPasskeyResponseAsDead}
+          disabled={disabled}
+          onChange={(chatgptWebInvalidPasskeyResponseAsDead) =>
+            onChange({ chatgptWebInvalidPasskeyResponseAsDead })
+          }
+        />
+      </div>
+      <div className={styles.autoDeleteRuntimeCount} role="status" aria-live="polite">
+        <span>
+          {t('config_management.settings_center.chatgpt_web.auto_delete_dead_runtime_count')}
+        </span>
+        <strong>
+          {chatGptWebAutoDeletedCount === null ? '—' : chatGptWebAutoDeletedCount.toLocaleString()}
+        </strong>
+        <small>
+          {t('config_management.settings_center.chatgpt_web.auto_delete_dead_runtime_count_hint')}
+        </small>
+      </div>
+      <div id="config-chatgpt-web-auto-delete-dead-priorities">
+        <FieldShell
+          label={t('config_management.settings_center.chatgpt_web.auto_delete_dead_priorities')}
+          hint={t(
+            'config_management.settings_center.chatgpt_web.auto_delete_dead_priorities_description'
+          )}
+          error={chatGptWebAutoDeleteDeadPrioritiesError}
+        >
+          <TagListEditor
+            value={values.chatgptWebAutoDeleteDeadPriorities}
+            disabled={disabled}
+            placeholder={t(
+              'config_management.settings_center.chatgpt_web.auto_delete_dead_priorities_placeholder'
+            )}
+            emptyLabel={t(
+              'config_management.settings_center.chatgpt_web.auto_delete_dead_priorities_empty'
+            )}
+            onChange={(chatgptWebAutoDeleteDeadPriorities) =>
+              onChange({ chatgptWebAutoDeleteDeadPriorities })
+            }
+          />
+        </FieldShell>
+      </div>
+    </div>
   );
 }

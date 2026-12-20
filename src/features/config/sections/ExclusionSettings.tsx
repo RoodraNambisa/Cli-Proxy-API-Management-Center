@@ -47,52 +47,11 @@ export function ExclusionSettings({
 
   const authModelExclusionsDirty = hasDirtyConfigField(dirtyFields, ['authModelExclusions']);
 
-  const handleAuthModelExclusionsChange = useCallback(
-    (authModelExclusions: AuthModelExclusionVisualEntry[]) => onChange({ authModelExclusions }),
-    [onChange]
+  const rules = useAuthModelExclusionRules(
+    { values, onChange, validationErrors, imagePrioritySupported, providerOptions },
+    t
   );
-
-  const addAuthModelExclusion = useCallback(() => {
-    handleAuthModelExclusionsChange([
-      ...values.authModelExclusions,
-      {
-        clientId: makeClientId(),
-        providers: [],
-        models: [''],
-        priorities: [],
-        keywordContains: [],
-        disableImageGeneration: false,
-      },
-    ]);
-  }, [handleAuthModelExclusionsChange, values.authModelExclusions]);
-
-  const updateAuthModelExclusion = useCallback(
-    (clientId: string, patch: Partial<AuthModelExclusionVisualEntry>) => {
-      handleAuthModelExclusionsChange(
-        values.authModelExclusions.map((rule) =>
-          rule.clientId === clientId ? { ...rule, ...patch } : rule
-        )
-      );
-    },
-    [handleAuthModelExclusionsChange, values.authModelExclusions]
-  );
-
-  const removeAuthModelExclusion = useCallback(
-    (clientId: string) => {
-      handleAuthModelExclusionsChange(
-        values.authModelExclusions.filter((rule) => rule.clientId !== clientId)
-      );
-    },
-    [handleAuthModelExclusionsChange, values.authModelExclusions]
-  );
-
-  const getAuthModelExclusionError = useCallback(
-    (
-      clientId: string,
-      field: 'models' | 'priorities' | 'match' | 'disableImageGenerationPriorities'
-    ) => getValidationMessage(t, validationErrors?.[`authModelExclusions.${clientId}.${field}`]),
-    [t, validationErrors]
-  );
+  const { addAuthModelExclusion } = rules;
   return (
     <>
       <PageGroup active={activePageId === 'global-credentials'}>
@@ -156,233 +115,309 @@ export function ExclusionSettings({
                 t('config_management.visual.common.actions'),
               ]}
             >
-              {values.authModelExclusions.map((rule, index) => {
-                const modelsError = getAuthModelExclusionError(rule.clientId, 'models');
-                const prioritiesError = getAuthModelExclusionError(rule.clientId, 'priorities');
-                const matchError = getAuthModelExclusionError(rule.clientId, 'match');
-                const modelTags = normalizeAuthModelExclusionModels(rule.models);
-                const allModelMode = isAuthModelExclusionAllMode(modelTags);
-                const matchedPriorities = rule.priorities.length
-                  ? t('auth_image_priority.priority', { priority: rule.priorities.join('、') })
-                  : t('auth_image_priority.all');
-                const imagePriorities =
-                  authImagePriorityScope(rule) === 'selected'
-                    ? rule.disableImageGenerationPriorities?.length
-                      ? t('auth_image_priority.priority', {
-                          priority: rule.disableImageGenerationPriorities.join('、'),
-                        })
-                      : t('auth_image_priority.empty')
-                    : matchedPriorities;
-
-                return (
-                  <ConfigTableRow
-                    key={rule.clientId}
-                    title={t('config_management.visual.sections.auth.auth_model_exclusions_rule', {
-                      index: index + 1,
-                    })}
-                    initialExpanded={
-                      !baselineValues.authModelExclusions.some(
-                        (saved) => saved.clientId === rule.clientId
-                      )
-                    }
-                    invalid={Object.entries(validationErrors ?? {}).some(
-                      ([key, error]) =>
-                        Boolean(error) && key.startsWith(`authModelExclusions.${rule.clientId}.`)
-                    )}
-                    labels={[
-                      t('config_management.visual.common.rule_column'),
-                      t('config_management.visual.common.match_column'),
-                      t('config_management.visual.common.effect_column'),
-                    ]}
-                    cells={[
-                      <strong>#{index + 1}</strong>,
-                      <ConfigSummary
-                        entries={[
-                          ['providers', rule.providers.join(', ')],
-                          ['priorities', rule.priorities.join(', ')],
-                          ['keyword-contains', rule.keywordContains.join(', ')],
-                        ]}
-                      />,
-                      <div>
-                        <ConfigSummary entries={[['models', modelTags.join(', ')]]} />
-                        {modelTags.length > 0 && (
-                          <div>
-                            {t('auth_image_priority.models_summary', {
-                              priorities: matchedPriorities,
-                            })}
-                          </div>
-                        )}
-                        {rule.disableImageGeneration && (
-                          <strong>
-                            {t('auth_image_priority.image_summary', {
-                              priorities: imagePriorities,
-                            })}
-                          </strong>
-                        )}
-                      </div>,
-                    ]}
-                    actions={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={disabled}
-                        className={styles.destructiveAction}
-                        onClick={() => removeAuthModelExclusion(rule.clientId)}
-                      >
-                        {t('config_management.visual.common.delete')}
-                      </Button>
-                    }
-                  >
-                    <ToggleRow
-                      title={t(
-                        'config_management.visual.sections.auth.auth_model_exclusions_disable_image_generation'
-                      )}
-                      description={t(
-                        imagePrioritySupported
-                          ? 'auth_image_priority.description'
-                          : 'config_management.visual.sections.auth.auth_model_exclusions_disable_image_generation_desc'
-                      )}
-                      checked={rule.disableImageGeneration}
-                      disabled={disabled}
-                      onChange={(disableImageGeneration) =>
-                        updateAuthModelExclusion(rule.clientId, {
-                          disableImageGeneration,
-                        })
-                      }
-                    />
-                    {rule.disableImageGeneration && imagePrioritySupported && (
-                      <AuthImagePriorityFields
-                        rule={rule}
-                        disabled={disabled}
-                        error={getAuthModelExclusionError(
-                          rule.clientId,
-                          'disableImageGenerationPriorities'
-                        )}
-                        onChange={(patch) => updateAuthModelExclusion(rule.clientId, patch)}
-                      />
-                    )}
-                    {rule.disableImageGeneration &&
-                      !imagePrioritySupported &&
-                      authImagePriorityScope(rule) === 'selected' && (
-                        <div className="error-box" role="alert">
-                          {t('auth_image_priority.upgrade')}
-                        </div>
-                      )}
-                    <FieldShell
-                      label={t(
-                        'config_management.visual.sections.auth.auth_model_exclusions_models'
-                      )}
-                      hint={t(
-                        rule.disableImageGeneration
-                          ? imagePrioritySupported
-                            ? 'auth_image_priority.models_hint'
-                            : 'config_management.visual.sections.auth.auth_model_exclusions_models_hint_disable_image'
-                          : 'config_management.visual.sections.auth.auth_model_exclusions_models_hint'
-                      )}
-                      error={modelsError}
-                    >
-                      <TagListEditor
-                        value={modelTags}
-                        disabled={disabled}
-                        placeholder={t(
-                          'config_management.visual.sections.auth.auth_model_exclusions_models_placeholder'
-                        )}
-                        emptyLabel={t(
-                          'config_management.visual.sections.auth.auth_model_exclusions_models_empty'
-                        )}
-                        onChange={(models) =>
-                          updateAuthModelExclusion(rule.clientId, {
-                            models: normalizeAuthModelExclusionModels(models),
-                          })
-                        }
-                      />
-                      {allModelMode ? (
-                        <div className={styles.fieldHint}>
-                          {t(
-                            'config_management.visual.sections.auth.auth_model_exclusions_models_all_mode_hint'
-                          )}
-                        </div>
-                      ) : null}
-                    </FieldShell>
-                    <FieldShell
-                      label={t(
-                        'config_management.visual.sections.auth.auth_model_exclusions_providers'
-                      )}
-                      hint={t(
-                        'config_management.visual.sections.auth.auth_model_exclusions_providers_hint'
-                      )}
-                      error={matchError}
-                    >
-                      <TagListEditor
-                        value={rule.providers}
-                        suggestionOptions={providerOptions}
-                        disabled={disabled}
-                        placeholder={t(
-                          'config_management.visual.sections.auth.auth_model_exclusions_providers_placeholder'
-                        )}
-                        emptyLabel={t(
-                          'config_management.visual.sections.auth.auth_model_exclusions_providers_empty'
-                        )}
-                        onChange={(providers) =>
-                          updateAuthModelExclusion(rule.clientId, { providers })
-                        }
-                      />
-                    </FieldShell>
-                    <div className={styles.authModelExclusionGrid}>
-                      <FieldShell
-                        label={t(
-                          'config_management.visual.sections.auth.auth_model_exclusions_priorities'
-                        )}
-                        hint={t(
-                          'config_management.visual.sections.auth.auth_model_exclusions_priorities_hint'
-                        )}
-                        error={prioritiesError}
-                      >
-                        <TagListEditor
-                          value={rule.priorities}
-                          disabled={disabled}
-                          placeholder={t(
-                            'config_management.visual.sections.auth.auth_model_exclusions_priorities_placeholder'
-                          )}
-                          emptyLabel={t(
-                            'config_management.visual.sections.auth.auth_model_exclusions_priorities_empty'
-                          )}
-                          onChange={(priorities) =>
-                            updateAuthModelExclusion(rule.clientId, { priorities })
-                          }
-                        />
-                      </FieldShell>
-                      <FieldShell
-                        label={t(
-                          'config_management.visual.sections.auth.auth_model_exclusions_keyword_contains'
-                        )}
-                        hint={t(
-                          'config_management.visual.sections.auth.auth_model_exclusions_keyword_contains_hint'
-                        )}
-                      >
-                        <TagListEditor
-                          value={rule.keywordContains}
-                          disabled={disabled}
-                          placeholder={t(
-                            'config_management.visual.sections.auth.auth_model_exclusions_keyword_contains_placeholder'
-                          )}
-                          emptyLabel={t(
-                            'config_management.visual.sections.auth.auth_model_exclusions_keyword_contains_empty'
-                          )}
-                          onChange={(keywordContains) =>
-                            updateAuthModelExclusion(rule.clientId, { keywordContains })
-                          }
-                        />
-                      </FieldShell>
-                    </div>
-                  </ConfigTableRow>
-                );
-              })}
+              {values.authModelExclusions.map((rule, index) => (
+                <AuthModelExclusionRow
+                  key={rule.clientId}
+                  rule={rule}
+                  index={index}
+                  baselineValues={baselineValues}
+                  disabled={disabled}
+                  rules={rules}
+                />
+              ))}
             </ConfigTable>
           )}
         </SettingsDisclosure>
       </PageGroup>
     </>
+  );
+}
+
+function useAuthModelExclusionRules(
+  {
+    values,
+    onChange,
+    validationErrors,
+    imagePrioritySupported,
+    providerOptions,
+  }: Pick<SettingsSectionProps, 'values' | 'onChange' | 'validationErrors' | 'providerOptions'> & {
+    imagePrioritySupported: boolean;
+  },
+  t: ReturnType<typeof useTranslation>['t']
+) {
+  const handleAuthModelExclusionsChange = useCallback(
+    (authModelExclusions: AuthModelExclusionVisualEntry[]) => onChange({ authModelExclusions }),
+    [onChange]
+  );
+
+  const addAuthModelExclusion = useCallback(() => {
+    handleAuthModelExclusionsChange([
+      ...values.authModelExclusions,
+      {
+        clientId: makeClientId(),
+        providers: [],
+        models: [''],
+        priorities: [],
+        keywordContains: [],
+        disableImageGeneration: false,
+      },
+    ]);
+  }, [handleAuthModelExclusionsChange, values.authModelExclusions]);
+
+  const updateAuthModelExclusion = useCallback(
+    (clientId: string, patch: Partial<AuthModelExclusionVisualEntry>) => {
+      handleAuthModelExclusionsChange(
+        values.authModelExclusions.map((rule) =>
+          rule.clientId === clientId ? { ...rule, ...patch } : rule
+        )
+      );
+    },
+    [handleAuthModelExclusionsChange, values.authModelExclusions]
+  );
+
+  const removeAuthModelExclusion = useCallback(
+    (clientId: string) => {
+      handleAuthModelExclusionsChange(
+        values.authModelExclusions.filter((rule) => rule.clientId !== clientId)
+      );
+    },
+    [handleAuthModelExclusionsChange, values.authModelExclusions]
+  );
+
+  const getAuthModelExclusionError = useCallback(
+    (
+      clientId: string,
+      field: 'models' | 'priorities' | 'match' | 'disableImageGenerationPriorities'
+    ) => getValidationMessage(t, validationErrors?.[`authModelExclusions.${clientId}.${field}`]),
+    [t, validationErrors]
+  );
+  return {
+    addAuthModelExclusion,
+    updateAuthModelExclusion,
+    removeAuthModelExclusion,
+    getAuthModelExclusionError,
+    imagePrioritySupported,
+    providerOptions,
+    validationErrors,
+  };
+}
+
+type AuthModelExclusionRowProps = Pick<SettingsSectionProps, 'baselineValues' | 'disabled'> & {
+  rule: AuthModelExclusionVisualEntry;
+  index: number;
+  rules: ReturnType<typeof useAuthModelExclusionRules>;
+};
+
+function AuthModelExclusionRow({
+  rule,
+  index,
+  baselineValues,
+  disabled,
+  rules,
+}: AuthModelExclusionRowProps) {
+  const { t } = useTranslation();
+  const {
+    updateAuthModelExclusion,
+    removeAuthModelExclusion,
+    getAuthModelExclusionError,
+    imagePrioritySupported,
+    providerOptions,
+    validationErrors,
+  } = rules;
+  const modelsError = getAuthModelExclusionError(rule.clientId, 'models');
+  const prioritiesError = getAuthModelExclusionError(rule.clientId, 'priorities');
+  const matchError = getAuthModelExclusionError(rule.clientId, 'match');
+  const modelTags = normalizeAuthModelExclusionModels(rule.models);
+  const allModelMode = isAuthModelExclusionAllMode(modelTags);
+  const matchedPriorities = rule.priorities.length
+    ? t('auth_image_priority.priority', { priority: rule.priorities.join('、') })
+    : t('auth_image_priority.all');
+  const imagePriorities =
+    authImagePriorityScope(rule) === 'selected'
+      ? rule.disableImageGenerationPriorities?.length
+        ? t('auth_image_priority.priority', {
+            priority: rule.disableImageGenerationPriorities.join('、'),
+          })
+        : t('auth_image_priority.empty')
+      : matchedPriorities;
+
+  return (
+    <ConfigTableRow
+      title={t('config_management.visual.sections.auth.auth_model_exclusions_rule', {
+        index: index + 1,
+      })}
+      initialExpanded={
+        !baselineValues.authModelExclusions.some((saved) => saved.clientId === rule.clientId)
+      }
+      invalid={Object.entries(validationErrors ?? {}).some(
+        ([key, error]) => Boolean(error) && key.startsWith(`authModelExclusions.${rule.clientId}.`)
+      )}
+      labels={[
+        t('config_management.visual.common.rule_column'),
+        t('config_management.visual.common.match_column'),
+        t('config_management.visual.common.effect_column'),
+      ]}
+      cells={[
+        <strong>#{index + 1}</strong>,
+        <ConfigSummary
+          entries={[
+            ['providers', rule.providers.join(', ')],
+            ['priorities', rule.priorities.join(', ')],
+            ['keyword-contains', rule.keywordContains.join(', ')],
+          ]}
+        />,
+        <div>
+          <ConfigSummary entries={[['models', modelTags.join(', ')]]} />
+          {modelTags.length > 0 && (
+            <div>
+              {t('auth_image_priority.models_summary', {
+                priorities: matchedPriorities,
+              })}
+            </div>
+          )}
+          {rule.disableImageGeneration && (
+            <strong>
+              {t('auth_image_priority.image_summary', {
+                priorities: imagePriorities,
+              })}
+            </strong>
+          )}
+        </div>,
+      ]}
+      actions={
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          className={styles.destructiveAction}
+          onClick={() => removeAuthModelExclusion(rule.clientId)}
+        >
+          {t('config_management.visual.common.delete')}
+        </Button>
+      }
+    >
+      <ToggleRow
+        title={t(
+          'config_management.visual.sections.auth.auth_model_exclusions_disable_image_generation'
+        )}
+        description={t(
+          imagePrioritySupported
+            ? 'auth_image_priority.description'
+            : 'config_management.visual.sections.auth.auth_model_exclusions_disable_image_generation_desc'
+        )}
+        checked={rule.disableImageGeneration}
+        disabled={disabled}
+        onChange={(disableImageGeneration) =>
+          updateAuthModelExclusion(rule.clientId, {
+            disableImageGeneration,
+          })
+        }
+      />
+      {rule.disableImageGeneration && imagePrioritySupported && (
+        <AuthImagePriorityFields
+          rule={rule}
+          disabled={disabled}
+          error={getAuthModelExclusionError(rule.clientId, 'disableImageGenerationPriorities')}
+          onChange={(patch) => updateAuthModelExclusion(rule.clientId, patch)}
+        />
+      )}
+      {rule.disableImageGeneration &&
+        !imagePrioritySupported &&
+        authImagePriorityScope(rule) === 'selected' && (
+          <div className="error-box" role="alert">
+            {t('auth_image_priority.upgrade')}
+          </div>
+        )}
+      <FieldShell
+        label={t('config_management.visual.sections.auth.auth_model_exclusions_models')}
+        hint={t(
+          rule.disableImageGeneration
+            ? imagePrioritySupported
+              ? 'auth_image_priority.models_hint'
+              : 'config_management.visual.sections.auth.auth_model_exclusions_models_hint_disable_image'
+            : 'config_management.visual.sections.auth.auth_model_exclusions_models_hint'
+        )}
+        error={modelsError}
+      >
+        <TagListEditor
+          value={modelTags}
+          disabled={disabled}
+          placeholder={t(
+            'config_management.visual.sections.auth.auth_model_exclusions_models_placeholder'
+          )}
+          emptyLabel={t(
+            'config_management.visual.sections.auth.auth_model_exclusions_models_empty'
+          )}
+          onChange={(models) =>
+            updateAuthModelExclusion(rule.clientId, {
+              models: normalizeAuthModelExclusionModels(models),
+            })
+          }
+        />
+        {allModelMode ? (
+          <div className={styles.fieldHint}>
+            {t('config_management.visual.sections.auth.auth_model_exclusions_models_all_mode_hint')}
+          </div>
+        ) : null}
+      </FieldShell>
+      <FieldShell
+        label={t('config_management.visual.sections.auth.auth_model_exclusions_providers')}
+        hint={t('config_management.visual.sections.auth.auth_model_exclusions_providers_hint')}
+        error={matchError}
+      >
+        <TagListEditor
+          value={rule.providers}
+          suggestionOptions={providerOptions}
+          disabled={disabled}
+          placeholder={t(
+            'config_management.visual.sections.auth.auth_model_exclusions_providers_placeholder'
+          )}
+          emptyLabel={t(
+            'config_management.visual.sections.auth.auth_model_exclusions_providers_empty'
+          )}
+          onChange={(providers) => updateAuthModelExclusion(rule.clientId, { providers })}
+        />
+      </FieldShell>
+      <div className={styles.authModelExclusionGrid}>
+        <FieldShell
+          label={t('config_management.visual.sections.auth.auth_model_exclusions_priorities')}
+          hint={t('config_management.visual.sections.auth.auth_model_exclusions_priorities_hint')}
+          error={prioritiesError}
+        >
+          <TagListEditor
+            value={rule.priorities}
+            disabled={disabled}
+            placeholder={t(
+              'config_management.visual.sections.auth.auth_model_exclusions_priorities_placeholder'
+            )}
+            emptyLabel={t(
+              'config_management.visual.sections.auth.auth_model_exclusions_priorities_empty'
+            )}
+            onChange={(priorities) => updateAuthModelExclusion(rule.clientId, { priorities })}
+          />
+        </FieldShell>
+        <FieldShell
+          label={t('config_management.visual.sections.auth.auth_model_exclusions_keyword_contains')}
+          hint={t(
+            'config_management.visual.sections.auth.auth_model_exclusions_keyword_contains_hint'
+          )}
+        >
+          <TagListEditor
+            value={rule.keywordContains}
+            disabled={disabled}
+            placeholder={t(
+              'config_management.visual.sections.auth.auth_model_exclusions_keyword_contains_placeholder'
+            )}
+            emptyLabel={t(
+              'config_management.visual.sections.auth.auth_model_exclusions_keyword_contains_empty'
+            )}
+            onChange={(keywordContains) =>
+              updateAuthModelExclusion(rule.clientId, { keywordContains })
+            }
+          />
+        </FieldShell>
+      </div>
+    </ConfigTableRow>
   );
 }
