@@ -60,7 +60,19 @@ describe('shared traffic visibility configuration', () => {
     }
   );
 
-  it('keeps both reads scoped to the original connection and ignores a signed-out result', async () => {
+  it('pins both reads to a single management connection', async () => {
+    const connection = { apiBase: 'http://fixture.invalid/v0/management', managementKey: 'fixture', timeout: 1000 };
+    vi.spyOn(apiClient, 'captureConnection').mockReturnValueOnce(connection);
+    const get = vi.spyOn(apiClient, 'getAtConnection')
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce('management-ui: {credential-traffic: false}');
+    await useConfigStore.getState().fetchConfig();
+    expect(get.mock.calls.map(call => call[1])).toEqual(['/config', '/config.yaml']);
+    expect(get.mock.calls.every(call => call[0] === connection)).toBe(true);
+    expect(get.mock.calls[0][2]?.signal).toBe(get.mock.calls[1][2]?.signal);
+  });
+
+  it('cancels a signed-out read before fetching YAML', async () => {
     const connection = { apiBase: 'http://old.invalid/v0/management', managementKey: 'fixture', timeout: 1000 };
     vi.spyOn(apiClient, 'captureConnection').mockReturnValue(connection);
     let finish!: (value: unknown) => void;
@@ -70,7 +82,8 @@ describe('shared traffic visibility configuration', () => {
     const pending = useConfigStore.getState().fetchConfig();
     useConfigStore.getState().clearCache();
     finish({});
-    await pending;
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(get).toHaveBeenCalledOnce();
     expect(get.mock.calls.every(call => call[0] === connection)).toBe(true);
     expect(useConfigStore.getState().config).toBeNull();
   });
