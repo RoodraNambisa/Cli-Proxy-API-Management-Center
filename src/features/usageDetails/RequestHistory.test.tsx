@@ -531,9 +531,9 @@ test('uses one server execution filter for WS pagination, export and switching f
   expect(screen.getByText('第 201–201 条，共 201 条')).toBeTruthy();
   click('导出 JSON');
   expect(JSON.parse(await fileContents())).toMatchObject([{ model: 'last' }]);
-  await choose('WS 恢复记录');
+  await choose('WS 中断与恢复');
   await screen.findByText('没有匹配结果');
-  expect(screen.getByText('WS 恢复记录')).toBeTruthy();
+  expect(screen.getByText('WS 中断与恢复')).toBeTruthy();
   click('全部');
   await screen.findByText('reset');
   const params = read.mock.calls.map(([, config]) => config?.params);
@@ -552,7 +552,7 @@ test.each([undefined, false, 'true'])('hides WS filters for flag %j', async (fla
   render(<RequestEventsDetailsCard {...props} />);
   await openExecutionOptions();
   expect(screen.getByRole('option', { name: '兼容转换' })).toBeTruthy();
-  expect(screen.queryByRole('option', { name: /WebSocket|WS 恢复/ })).toBeNull();
+  expect(screen.queryByRole('option', { name: /WebSocket|WS 中断与恢复/ })).toBeNull();
 });
 
 test('blocks unverified rows and exports when only the WS capability disappears', async () => {
@@ -563,7 +563,7 @@ test('blocks unverified rows and exports when only the WS capability disappears'
     .mockResolvedValueOnce(paged([{ model: 'reset' }]));
   render(<RequestEventsDetailsCard {...props} />);
   await openExecutionOptions();
-  fireEvent.click(screen.getByRole('option', { name: 'WS 恢复记录' }));
+  fireEvent.click(screen.getByRole('option', { name: 'WS 中断与恢复' }));
   await screen.findByRole('alert');
   expect(screen.queryByRole('table')).toBeNull();
   expect(useUsageStatsStore.getState().usageDetails).toEqual([]);
@@ -611,7 +611,7 @@ test('keeps local transport columns across legacy pages without offering executi
   click('更多筛选');
   click('切换列');
   expect(screen.getByText('仅此浏览器')).toBeTruthy();
-  for (const name of ['上游协议', 'WS 恢复']) {
+  for (const name of ['上游协议', 'WS 中断与恢复']) {
     fireEvent.click(screen.getByRole('checkbox', { name }));
   }
   click('完成');
@@ -620,7 +620,7 @@ test('keeps local transport columns across legacy pages without offering executi
   click('下一页');
   await screen.findByText('second');
   expect(body().getByText('WebSocket')).toBeTruthy();
-  expect(body().getByRole('columnheader', { name: 'WS 恢复' })).toBeTruthy();
+  expect(body().getByRole('columnheader', { name: 'WS 中断与恢复' })).toBeTruthy();
   view.unmount();
   render(<RequestEventsDetailsCard {...props} />);
   await screen.findByText('first');

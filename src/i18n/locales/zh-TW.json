@@ -2734,7 +2734,7 @@
     "filter_changed": "參數調整",
     "filter_retried": "已重試",
     "filter_websocket": "WebSocket 請求",
-    "filter_ws_recovery": "WS 復原記錄",
+    "filter_ws_recovery": "WS 中斷與復原",
     "show_session": "只看本次對話",
     "this_session": "本次對話",
     "stop_session": "取消對話篩選",

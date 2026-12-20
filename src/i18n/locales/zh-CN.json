@@ -2690,7 +2690,7 @@
     "filter_changed": "参数调整",
     "filter_retried": "已重试",
     "filter_websocket": "WebSocket 请求",
-    "filter_ws_recovery": "WS 恢复记录",
+    "filter_ws_recovery": "WS 中断与恢复",
     "show_session": "只看本会话",
     "this_session": "本会话",
     "stop_session": "取消会话筛选",

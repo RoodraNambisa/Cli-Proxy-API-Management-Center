@@ -2741,7 +2741,7 @@
     "filter_changed": "С изменениями",
     "filter_retried": "С повторами",
     "filter_websocket": "WebSocket",
-    "filter_ws_recovery": "Восстановление WS",
+    "filter_ws_recovery": "Прерывания и восстановление WS",
     "show_session": "Этот сеанс",
     "this_session": "Текущий сеанс",
     "stop_session": "Сбросить сеанс",

@@ -2690,7 +2690,7 @@
     "filter_changed": "Adjusted",
     "filter_retried": "Retried",
     "filter_websocket": "WebSocket",
-    "filter_ws_recovery": "WS recovery",
+    "filter_ws_recovery": "WS interrupts and recovery",
     "show_session": "Same session",
     "this_session": "Current session",
     "stop_session": "Clear session",
