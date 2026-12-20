@@ -203,32 +203,138 @@ export function readCodexState(raw: unknown): CodexStateOverride {
 export const DEFAULT_CODEX_STATE = readCodexState(undefined);
 export const codexStateEqual = (a: CodexStateOverride, b: CodexStateOverride) =>
   JSON.stringify(a) === JSON.stringify(b);
-export function codexStateError(v: CodexStateOverride): boolean {
-  if (!readStateModelOverrides(v['model-overrides'])) return true;
-  const strategyRaw = {
-    ...v,
-    'ttl-seconds': v['ttl-seconds'] === '' ? undefined : Number(v['ttl-seconds']),
-    'refresh-before-seconds':
-      v['refresh-before-seconds'] === '' ? undefined : Number(v['refresh-before-seconds']),
-    'cookie-backup-count': Number(v['cookie-backup-count']),
-    'cookie-max-age-seconds': Number(v['cookie-max-age-seconds']),
-    'cookie-refresh-before-seconds': Number(v['cookie-refresh-before-seconds']),
-  };
-  if (stateStrategySettingsInvalid(strategyRaw)) return true;
-  if (v.strategy === 'cookie-only' && v['cookie-pool-mode'] === 'shared' && !v['cookie-pool-group'])
-    return true;
-  const stateTTL =
-    v['ttl-seconds'] === '' ? Number(v['ttl-minutes']) * 60 : Number(v['ttl-seconds']);
-  const stateLead =
-    v['refresh-before-seconds'] === ''
-      ? Number(v['refresh-before-minutes']) * 60
-      : Number(v['refresh-before-seconds']);
-  if (v.strategy !== 'cookie-only' && stateLead >= stateTTL) return true;
+function stateRuleModelOverridesInvalid(v: CodexStateOverride, r: CodexStateRule): boolean {
+  if (r['model-overrides'] !== undefined) {
+    if (!Array.isArray(r['model-overrides']) || r['model-overrides'].length > 256) return true;
+    const ids = new Set<string>(),
+      models = new Set<string>();
+    for (const item of r['model-overrides']) {
+      if (
+        !item ||
+        typeof item.id !== 'string' ||
+        !item.id.trim() ||
+        ids.has(item.id) ||
+        item.id.length > 128 ||
+        /[\r\n\0]/.test(item.id) ||
+        (item.enabled !== undefined && typeof item.enabled !== 'boolean')
+      )
+        return true;
+      ids.add(item.id);
+      if (
+        !Array.isArray(item.models) ||
+        !item.models.length ||
+        item.models.length > 256 ||
+        new Set(item.models).size !== item.models.length ||
+        item.models.some(
+          (m) => typeof m !== 'string' || stateListItemError(m, 'model') || /[*?]/.test(m)
+        )
+      )
+        return true;
+      for (const model of item.models) {
+        if (item.enabled === false) continue;
+        if (models.has(model)) return true;
+        models.add(model);
+      }
+      if (!item.settings || typeof item.settings !== 'object' || Array.isArray(item.settings))
+        return true;
+      if (
+        codexStateError({
+          ...v,
+          rules: [
+            {
+              ...r,
+              'model-overrides': undefined,
+              settings: mergeStateSettings(r.settings, item.settings),
+            },
+          ],
+        })
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+function stateRuleSettingsInvalid(v: CodexStateOverride, r: CodexStateRule): boolean {
+  const settings = r.settings;
   if (
-    Number(v['cookie-max-age-seconds']) > 0 &&
-    Number(v['cookie-refresh-before-seconds']) >= Number(v['cookie-max-age-seconds'])
+    [
+      'mode',
+      'missing-policy',
+      'acquisition',
+      'proxy-mode',
+      'prompt',
+      'error-type',
+      'error-code',
+    ].some(
+      (key) =>
+        key in settings && (typeof settings[key] !== 'string' || !String(settings[key]).trim())
+    )
   )
     return true;
+  if (
+    ['proxy-url', 'response-contains', 'error-message'].some(
+      (key) => key in settings && typeof settings[key] !== 'string'
+    )
+  )
+    return true;
+
+  const effective = readCodexState(
+    mergeStateSettings(
+      serializeCodexState({ ...v, rules: undefined }),
+      Object.fromEntries(
+        Object.entries(settings).filter(([key]) =>
+          [
+            ...STATE_STRATEGY_KEYS,
+            ...Object.keys(STATE_NUMBER_DEFAULTS).filter((key) => key !== 'concurrency'),
+            'mode',
+            'missing-policy',
+            'acquisition',
+            'proxy-mode',
+            'proxy-url',
+            'lengths',
+            'match-model',
+            'prompt',
+            'response-contains',
+            'error-type',
+            'error-code',
+            'error-message',
+            'invalidate-on-state-length-mismatch',
+            'invalidate-on-model-mismatch',
+          ].includes(key)
+        )
+      )
+    )
+  );
+  if (stateStrategySettingsInvalid(settings)) return true;
+  if (
+    Object.entries(STATE_NUMBER_DEFAULTS).some(
+      ([key]) =>
+        key in settings &&
+        (typeof settings[key] !== 'number' ||
+          !Number.isInteger(settings[key]) ||
+          Number(settings[key]) < (key === 'max-retry-rounds' || key.startsWith('cookie-') ? 0 : 1))
+    )
+  )
+    return true;
+  if (
+    ['match-model', 'invalidate-on-state-length-mismatch', 'invalidate-on-model-mismatch'].some(
+      (key) => key in settings && typeof settings[key] !== 'boolean'
+    )
+  )
+    return true;
+  if (
+    'lengths' in settings &&
+    (!Array.isArray(settings.lengths) ||
+      settings.lengths.some(
+        (x) => typeof x !== 'number' || stateListItemError(String(x), 'length')
+      ))
+  )
+    return true;
+  return codexStateError(effective);
+}
+
+function stateRulesInvalid(v: CodexStateOverride): boolean {
   if (v.rules !== undefined) {
     if (v.rules.length > 128) return true;
     const seen = new Set<string>();
@@ -257,133 +363,13 @@ export function codexStateError(v: CodexStateOverride): boolean {
         )
       )
         return true;
-      const settings = r.settings;
-      if (
-        [
-          'mode',
-          'missing-policy',
-          'acquisition',
-          'proxy-mode',
-          'prompt',
-          'error-type',
-          'error-code',
-        ].some(
-          (key) =>
-            key in settings && (typeof settings[key] !== 'string' || !String(settings[key]).trim())
-        )
-      )
-        return true;
-      if (
-        ['proxy-url', 'response-contains', 'error-message'].some(
-          (key) => key in settings && typeof settings[key] !== 'string'
-        )
-      )
-        return true;
-
-      const effective = readCodexState(
-        mergeStateSettings(
-          serializeCodexState({ ...v, rules: undefined }),
-          Object.fromEntries(
-            Object.entries(settings).filter(([key]) =>
-              [
-                ...STATE_STRATEGY_KEYS,
-                ...Object.keys(STATE_NUMBER_DEFAULTS).filter((key) => key !== 'concurrency'),
-                'mode',
-                'missing-policy',
-                'acquisition',
-                'proxy-mode',
-                'proxy-url',
-                'lengths',
-                'match-model',
-                'prompt',
-                'response-contains',
-                'error-type',
-                'error-code',
-                'error-message',
-                'invalidate-on-state-length-mismatch',
-                'invalidate-on-model-mismatch',
-              ].includes(key)
-            )
-          )
-        )
-      );
-      if (stateStrategySettingsInvalid(settings)) return true;
-      if (
-        Object.entries(STATE_NUMBER_DEFAULTS).some(
-          ([key]) =>
-            key in settings &&
-            (typeof settings[key] !== 'number' ||
-              !Number.isInteger(settings[key]) ||
-              Number(settings[key]) <
-                (key === 'max-retry-rounds' || key.startsWith('cookie-') ? 0 : 1))
-        )
-      )
-        return true;
-      if (
-        ['match-model', 'invalidate-on-state-length-mismatch', 'invalidate-on-model-mismatch'].some(
-          (key) => key in settings && typeof settings[key] !== 'boolean'
-        )
-      )
-        return true;
-      if (
-        'lengths' in settings &&
-        (!Array.isArray(settings.lengths) ||
-          settings.lengths.some(
-            (x) => typeof x !== 'number' || stateListItemError(String(x), 'length')
-          ))
-      )
-        return true;
-      if (codexStateError(effective)) return true;
-      if (r['model-overrides'] !== undefined) {
-        if (!Array.isArray(r['model-overrides']) || r['model-overrides'].length > 256) return true;
-        const ids = new Set<string>(),
-          models = new Set<string>();
-        for (const item of r['model-overrides']) {
-          if (
-            !item ||
-            typeof item.id !== 'string' ||
-            !item.id.trim() ||
-            ids.has(item.id) ||
-            item.id.length > 128 ||
-            /[\r\n\0]/.test(item.id) ||
-            (item.enabled !== undefined && typeof item.enabled !== 'boolean')
-          )
-            return true;
-          ids.add(item.id);
-          if (
-            !Array.isArray(item.models) ||
-            !item.models.length ||
-            item.models.length > 256 ||
-            new Set(item.models).size !== item.models.length ||
-            item.models.some(
-              (m) => typeof m !== 'string' || stateListItemError(m, 'model') || /[*?]/.test(m)
-            )
-          )
-            return true;
-          for (const model of item.models) {
-            if (item.enabled === false) continue;
-            if (models.has(model)) return true;
-            models.add(model);
-          }
-          if (!item.settings || typeof item.settings !== 'object' || Array.isArray(item.settings))
-            return true;
-          if (
-            codexStateError({
-              ...v,
-              rules: [
-                {
-                  ...r,
-                  'model-overrides': undefined,
-                  settings: mergeStateSettings(r.settings, item.settings),
-                },
-              ],
-            })
-          )
-            return true;
-        }
-      }
+      if (stateRuleSettingsInvalid(v, r) || stateRuleModelOverridesInvalid(v, r)) return true;
     }
   }
+  return false;
+}
+
+function planLengthsInvalid(v: CodexStateOverride): boolean {
   if (v['plan-lengths'].length > 64) return true;
   for (const rule of v['plan-lengths']) {
     const plans = splitStateList(rule.planTypes),
@@ -399,59 +385,66 @@ export function codexStateError(v: CodexStateOverride): boolean {
     )
       return true;
   }
-  try {
-    const overrides: unknown = JSON.parse(v['model-overrides'] || '[]');
-    if (!Array.isArray(overrides) || overrides.length > 256) return true;
-    const models = new Set<string>();
-    for (const raw of overrides) {
-      const item = record(raw);
-      if (stateStrategySettingsInvalid(item)) return true;
-      const effective = mergeStateSettings(strategyRaw, item);
-      if (
-        (effective.strategy === 'cookie-only' &&
-          effective['cookie-pool-mode'] === 'shared' &&
-          !effective['cookie-pool-group']) ||
-        (effective.strategy !== 'cookie-only' &&
-          Number(effective['refresh-before-seconds'] ?? Number(v['refresh-before-minutes']) * 60) >=
-            Number(effective['ttl-seconds'] ?? Number(v['ttl-minutes']) * 60))
-      )
-        return true;
-      if (
-        Number(effective['cookie-max-age-seconds']) > 0 &&
-        Number(effective['cookie-refresh-before-seconds']) >=
-          Number(effective['cookie-max-age-seconds'])
-      )
-        return true;
-      if (
-        typeof item.model !== 'string' ||
-        !item.model.trim() ||
-        models.has(item.model) ||
-        item.model.length > 256 ||
-        /[\r\n\0]/.test(item.model)
-      )
-        return true;
-      models.add(item.model);
-      if (
-        item.lengths != null &&
-        (!Array.isArray(item.lengths) ||
-          item.lengths.length > 32 ||
-          item.lengths.some(
-            (n) => typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 8192
-          ))
-      )
-        return true;
-      if (item['match-model'] != null && typeof item['match-model'] !== 'boolean') return true;
-      if (item.prompt != null && (typeof item.prompt !== 'string' || item.prompt.length > 4096))
-        return true;
-      if (
-        item['response-contains'] != null &&
-        (typeof item['response-contains'] !== 'string' || item['response-contains'].length > 1024)
-      )
-        return true;
-    }
-  } catch {
-    return true;
+  return false;
+}
+
+function stateModelOverridesInvalid(
+  v: CodexStateOverride,
+  strategyRaw: Record<string, unknown>,
+  overrides: Record<string, unknown>[]
+): boolean {
+  if (overrides.length > 256) return true;
+  const models = new Set<string>();
+  for (const raw of overrides) {
+    const item = record(raw);
+    if (stateStrategySettingsInvalid(item)) return true;
+    const effective = mergeStateSettings(strategyRaw, item);
+    if (
+      (effective.strategy === 'cookie-only' &&
+        effective['cookie-pool-mode'] === 'shared' &&
+        !effective['cookie-pool-group']) ||
+      (effective.strategy !== 'cookie-only' &&
+        Number(effective['refresh-before-seconds'] ?? Number(v['refresh-before-minutes']) * 60) >=
+          Number(effective['ttl-seconds'] ?? Number(v['ttl-minutes']) * 60))
+    )
+      return true;
+    if (
+      Number(effective['cookie-max-age-seconds']) > 0 &&
+      Number(effective['cookie-refresh-before-seconds']) >=
+        Number(effective['cookie-max-age-seconds'])
+    )
+      return true;
+    if (
+      typeof item.model !== 'string' ||
+      !item.model.trim() ||
+      models.has(item.model) ||
+      item.model.length > 256 ||
+      /[\r\n\0]/.test(item.model)
+    )
+      return true;
+    models.add(item.model);
+    if (
+      item.lengths != null &&
+      (!Array.isArray(item.lengths) ||
+        item.lengths.length > 32 ||
+        item.lengths.some(
+          (n) => typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 8192
+        ))
+    )
+      return true;
+    if (item['match-model'] != null && typeof item['match-model'] !== 'boolean') return true;
+    if (item.prompt != null && (typeof item.prompt !== 'string' || item.prompt.length > 4096))
+      return true;
+    if (
+      item['response-contains'] != null &&
+      (typeof item['response-contains'] !== 'string' || item['response-contains'].length > 1024)
+    )
+      return true;
   }
+  return false;
+}
+
+function stateFieldsInvalid(v: CodexStateOverride): boolean {
   const bounds: Record<StateNumberField, [number, number]> = {
     'cookie-backup-count': [0, 10],
     'cookie-max-age-seconds': [0, 86400],
@@ -489,6 +482,10 @@ export function codexStateError(v: CodexStateOverride): boolean {
     splitStateList(v.lengths).some((n) => !/^\d+$/.test(n) || Number(n) < 1 || Number(n) > 8192)
   )
     return true;
+  return false;
+}
+
+function customProxyInvalid(v: CodexStateOverride): boolean {
   if (v['proxy-mode'] === 'custom') {
     if (v['proxy-url'].length > 4096 || /[\r\n\0]/.test(v['proxy-url'])) return true;
     const matches = [...v['proxy-url'].matchAll(/\{(\d+)\}/g)];
@@ -509,6 +506,44 @@ export function codexStateError(v: CodexStateOverride): boolean {
       return true;
     }
   }
+  return false;
+}
+
+export function codexStateError(v: CodexStateOverride): boolean {
+  const overrides = readStateModelOverrides(v['model-overrides']);
+  if (!overrides) return true;
+  const strategyRaw = {
+    ...v,
+    'ttl-seconds': v['ttl-seconds'] === '' ? undefined : Number(v['ttl-seconds']),
+    'refresh-before-seconds':
+      v['refresh-before-seconds'] === '' ? undefined : Number(v['refresh-before-seconds']),
+    'cookie-backup-count': Number(v['cookie-backup-count']),
+    'cookie-max-age-seconds': Number(v['cookie-max-age-seconds']),
+    'cookie-refresh-before-seconds': Number(v['cookie-refresh-before-seconds']),
+  };
+  if (stateStrategySettingsInvalid(strategyRaw)) return true;
+  if (v.strategy === 'cookie-only' && v['cookie-pool-mode'] === 'shared' && !v['cookie-pool-group'])
+    return true;
+  const stateTTL =
+    v['ttl-seconds'] === '' ? Number(v['ttl-minutes']) * 60 : Number(v['ttl-seconds']);
+  const stateLead =
+    v['refresh-before-seconds'] === ''
+      ? Number(v['refresh-before-minutes']) * 60
+      : Number(v['refresh-before-seconds']);
+  if (v.strategy !== 'cookie-only' && stateLead >= stateTTL) return true;
+  if (
+    Number(v['cookie-max-age-seconds']) > 0 &&
+    Number(v['cookie-refresh-before-seconds']) >= Number(v['cookie-max-age-seconds'])
+  )
+    return true;
+  if (
+    stateRulesInvalid(v) ||
+    planLengthsInvalid(v) ||
+    stateModelOverridesInvalid(v, strategyRaw, overrides) ||
+    stateFieldsInvalid(v) ||
+    customProxyInvalid(v)
+  )
+    return true;
   return (
     v.prompt.length > 4096 ||
     v['response-contains'].length > 1024 ||
@@ -523,6 +558,7 @@ export function codexStateError(v: CodexStateOverride): boolean {
     splitStateList(v['excluded-credentials']).length > 1024
   );
 }
+
 export function writeCodexState(doc: Document, value: CodexStateOverride) {
   if (codexStateError(value)) throw new Error('Invalid codex.state-override configuration');
   const path = ['codex', 'state-override'];

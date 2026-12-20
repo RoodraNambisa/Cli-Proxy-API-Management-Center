@@ -3,6 +3,17 @@ import { parseDocument } from 'yaml';
 import { readCodexState, writeCodexState, codexStateError } from './codexStateOverride';
 
 describe('managed Codex state configuration', () => {
+  it('rejects malformed model lists and checks timing against inherited strategy fields', () => {
+    const state = readCodexState({ 'ttl-seconds': 600, 'refresh-before-seconds': 60 });
+    for (const value of ['{', '[null]', '[[]]', '[{"model":"m"},{"model":"m"}]']) {
+      state['model-overrides'] = value;
+      expect(codexStateError(state)).toBe(true);
+    }
+    state['model-overrides'] = '[{"model":"m","refresh-before-seconds":600}]';
+    expect(codexStateError(state)).toBe(true);
+    state['model-overrides'] = '[{"model":"m","refresh-before-seconds":599}]';
+    expect(codexStateError(state)).toBe(false);
+  });
   it('round-trips the hide policy in defaults and rule overrides', () => {
     const value = readCodexState({
       'missing-policy': 'hide',
