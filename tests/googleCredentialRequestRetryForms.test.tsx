@@ -1,3 +1,4 @@
+import { mockListPut } from './providerListFixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -51,7 +52,7 @@ describe('Google credential request retry forms', () => {
         },
       ];
       const rawCopy = (value: unknown) => JSON.parse(JSON.stringify(value));
-      vi.spyOn(apiClient, 'get').mockImplementation(async () => ({ [section]: rawCopy(saved) }));
+      vi.spyOn(apiClient, 'getAtConnection').mockImplementation(async () => ({ [section]: rawCopy(saved) }));
       vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => {
         const config = normalizeConfigResponse({ [section]: saved });
         return section === 'vertex-api-key'
@@ -60,10 +61,7 @@ describe('Google credential request retry forms', () => {
             ? config.interactionsApiKeys
             : config.geminiApiKeys;
       });
-      const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => {
-        saved = rawCopy(body);
-        return {};
-      });
+      const put = mockListPut(section, (rows) => { saved = rows; });
       const patch = vi.spyOn(apiClient, 'patch').mockImplementation(async (_url, body) => {
         const payload = body as { index: number; value: Record<string, unknown> };
         const values = rawCopy(payload.value);

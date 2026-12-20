@@ -1,3 +1,4 @@
+import { mockListPut } from './providerListFixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -23,12 +24,12 @@ test.each(forms)('$section validates, saves, reloads and clears capacity with mo
   const copy = (value: unknown) => JSON.parse(JSON.stringify(value));
   const baseModel = { name: 'gemini-test', alias: 'local', 'display-name': 'Label', 'force-mapping': true, future: { keep: true } };
   let saved: Array<Record<string, unknown>> = [{ 'api-key': 'fixture', 'base-url': 'https://example.invalid', weight: 7, models: [{ ...baseModel, 'max-context-length': 131072 }] }];
-  vi.spyOn(apiClient, 'get').mockImplementation(async () => ({ [section]: copy(saved) }));
+  vi.spyOn(apiClient, 'getAtConnection').mockImplementation(async () => ({ [section]: copy(saved) }));
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => {
     const config = normalizeConfigResponse({ [section]: saved });
     return section === 'vertex-api-key' ? config.vertexApiKeys : section === 'interactions-api-key' ? config.interactionsApiKeys : config.geminiApiKeys;
   });
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = copy(body); return {}; });
+  const put = mockListPut(section, (rows) => { saved = rows; });
   const patch = vi.spyOn(apiClient, 'patch').mockImplementation(async (_url, body) => {
     const payload = body as { index: number; value: Record<string, unknown> };
     Object.assign(saved[payload.index], copy(payload.value)); return {};

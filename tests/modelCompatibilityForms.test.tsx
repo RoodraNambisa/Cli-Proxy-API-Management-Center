@@ -1,3 +1,4 @@
+import { mockListPut } from './providerListFixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -34,11 +35,11 @@ test.each(forms)('$kind compatibility alone becomes dirty, survives rejection an
   const model = { name: 'upstream', alias: kind === 'vertex' ? 'upstream' : 'local', 'display-name': 'Label', 'max-context-length': 131072, thinking: { levels: [], future: true }, future: { keep: true } };
   let saved: Array<Record<string, unknown>> = [{ 'api-key': 'fixture', 'base-url': 'https://example.invalid', weight: 7, models: [model] }, { 'api-key': 'untouched', models: [{ name: 'other', alias: kind === 'vertex' ? 'other' : 'other-local', 'is-compat': true }] }];
   const untouched = copy(saved[1]);
-  vi.spyOn(apiClient, 'get').mockImplementation(async () => ({ [section]: copy(saved) }));
+  vi.spyOn(apiClient, 'getAtConnection').mockImplementation(async () => ({ [section]: copy(saved) }));
   vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ [section]: saved })[field]);
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = copy(body); return {}; });
+  const put = mockListPut(section, (rows) => { saved = rows; });
   const patch = vi.spyOn(apiClient, 'patch').mockImplementation(async (_url, body) => {
     const payload = body as { index: number; value: Record<string, unknown> };
     Object.assign(saved[payload.index], copy(payload.value)); return {};
@@ -90,11 +91,11 @@ test('compatibility dirty comparison treats missing and false as the same defaul
 
 test.each(forms)('$kind keeps the editor open on help Escape and rejects an alias without a model', async ({ kind, section, field, element }) => {
   const source = [{ 'api-key': 'fixture', 'base-url': 'https://example.invalid', models: [{ name: 'upstream', alias: 'local' }] }];
-  vi.spyOn(apiClient, 'get').mockResolvedValue({ [section]: source });
+  vi.spyOn(apiClient, 'getAtConnection').mockResolvedValue({ [section]: source });
   vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ [section]: source })[field]);
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = vi.spyOn(apiClient, 'put').mockResolvedValue({});
+  const put = mockListPut(section, () => {});
   const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue({});
   render(<MemoryRouter initialEntries={['/ai-providers/' + kind + '/0']}><Routes>
     <Route path={`/ai-providers/${kind}/:index`} element={element}>{kind === 'claude' && <Route index element={<AiProvidersClaudeEditPage />} />}</Route>

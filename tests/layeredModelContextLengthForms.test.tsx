@@ -1,3 +1,4 @@
+import { mockListPut } from './providerListFixture';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -38,14 +39,14 @@ const dirty = () => (mocks.guard.mock.lastCall?.[0] as unknown as { shouldBlock:
 test.each(forms)('$key retains context capacity drafts across layers, rejection, save and reload', async ({ key, section, layout, page, credential }) => {
   const model = { name: 'upstream', alias: 'local', 'display-name': 'Label', thinking: { levels: [] }, 'force-mapping': true, future: { keep: true } };
   let saved: Array<Record<string, unknown>> = [{ ...credential, 'base-url': 'https://example.invalid', models: [{ ...model, 'max-context-length': 131072 }] }];
-  vi.spyOn(apiClient, 'get').mockImplementation(async () => ({ [section]: saved }));
+  vi.spyOn(apiClient, 'getAtConnection').mockImplementation(async () => ({ [section]: saved }));
   vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => {
     const config = normalizeConfigResponse({ [section]: saved });
     return key === 'openai' ? config.openaiCompatibility : config.claudeApiKeys;
   });
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
+  const put = mockListPut(section, (rows) => { saved = rows; });
   const mount = (viewer = false) => render(<MemoryRouter initialEntries={[`/ai-providers/${key}/0`]}><Routes>
     <Route path={`/ai-providers/${key}/:index`} element={layout}><Route index element={viewer ? <DraftViewer /> : page} /></Route>
     <Route path="/ai-providers" element={<div>saved</div>} />
