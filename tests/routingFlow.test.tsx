@@ -910,7 +910,9 @@ describe('review and guarded writes', () => {
       kind: 'file',
       changes: [atlas, delta].map((row) => ({ ...revision(row), weight: 4 })),
     });
-    expect(transport.getAtConnection).toHaveBeenCalledWith(connection, '/config');
+    expect(transport.getAtConnection).toHaveBeenCalledWith(connection, '/config', {
+      signal: expect.any(AbortSignal),
+    });
     const remaining = [{ ...revision(delta), weight: 4 }];
     expectDiagnostic({ ...query, ...first, draft: remaining });
     expect(guardActive()).toBe(true);
@@ -1041,7 +1043,9 @@ describe('global routing strategy', () => {
         data: JSON.stringify('random'),
       })
     );
-    expect(transport.getAtConnection).toHaveBeenCalledWith(connection, '/config');
+    expect(transport.getAtConnection).toHaveBeenCalledWith(connection, '/config', {
+      signal: expect.any(AbortSignal),
+    });
     expectDiagnostic(query);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(patch).not.toHaveBeenCalled();
