@@ -52,24 +52,9 @@ type Props = {
   renderCard: (file: AuthFileItem, quota: CredentialQuotaSource) => ReactNode;
 };
 
-export function CredentialList({
-  view,
-  summaries,
-  showCost,
-  onReorder,
-  getStatusAction,
-  files,
-  selectable,
-  selected,
-  theme,
-  asOf,
-  traffic,
-  onToggle,
-  onSelectPage,
-  getEditAction,
-  getCodexRenewalActions,
-  renderCard,
-}: Props) {
+function useCredentialRows(props: Props) {
+  const { view, files, selectable, selected, theme, asOf, traffic, getCodexRenewalActions } = props;
+
   const { t } = useTranslation();
   const grid = view !== 'list';
   // Expire visible quota observations even when live request polling is off.
@@ -139,6 +124,30 @@ export function CredentialList({
         ? 'traffic.stale'
         : 'traffic.unavailable'
       : null;
+  return {
+    props,
+    expanded,
+    t,
+    id,
+    grid,
+    setExpanded,
+    selectableNames,
+    showSignIn,
+    panel,
+    rowButton,
+    quotaAsOf,
+    trafficNotice,
+    checkAll,
+    all,
+    rows,
+  };
+}
+
+export function CredentialList(props: Props) {
+  const rowContext = useCredentialRows(props);
+  const { traffic, showCost, selectable, onSelectPage, view } = props;
+  const { showSignIn, trafficNotice, t, grid, checkAll, all, expanded, rows } = rowContext;
+
   return (
     <div
       className={styles.list}
@@ -186,266 +195,281 @@ export function CredentialList({
         data-compact={view === 'compact'}
         data-expanded={!!expanded}
       >
-        {rows.map((row, index) => {
-          const {
-            file,
-            ref,
-            providerLabel,
-            icon,
-            rowKey,
-            authIndex,
-            label,
-            name,
-            identifier,
-            status,
-            priority,
-            source,
-          } = row;
-          const open = expanded === rowKey;
-          const summary = authIndex ? summaries.get(authIndex) : undefined;
-          const point = traffic.visible && authIndex ? traffic.items[authIndex] : undefined;
-          const quota = (authIndex && traffic.quotas?.get(authIndex)) || file;
-          const checked = selected.has(file.name);
-          const edit = getEditAction(file);
-          const editLabel = t(
-            ref ? 'credential_actions.edit_channel' : 'credential_actions.edit_file'
-          );
-          const nameId = id + '-name-' + index;
-          const signIn = row.needsSignIn ? getCodexRenewalActions?.(file) : undefined;
-          const editButton = edit && (
-            <button
-              type="button"
-              className={styles.rowEdit}
-              aria-label={editLabel}
-              aria-describedby={nameId}
-              aria-haspopup="dialog"
-              title={grid && !ref ? t('auth_files.prefix_proxy_button') : editLabel}
-              disabled={edit.disabled}
-              onClick={edit.open}
-            >
-              <IconEdit size={16} aria-hidden="true" />
-            </button>
-          );
-          const onExpand = () => setExpanded(open ? null : rowKey);
-          const action = getStatusAction(file);
-          const toggle = action && (
-            <button
-              type="button"
-              role="switch"
-              aria-label={t('credential_desk.enable', { name })}
-              title={
-                ref?.parent_disabled
-                  ? t('credential_desk.parent_disabled')
-                  : t(file.disabled ? 'auth_files.batch_enable' : 'auth_files.batch_disable')
-              }
-              aria-busy={action.pending}
-              aria-checked={!file.disabled}
-              disabled={action.disabled}
-              className={summaryStyles.switch}
-              onClick={() => action.setEnabled(!!file.disabled)}
-            />
-          );
-          const selection = selectableNames.has(file.name) && (
-            <label className={styles.listCheck}>
-              <input
-                type="checkbox"
-                checked={checked}
-                aria-label={t('credential_desk.select', { name })}
-                onChange={() => onToggle(file.name)}
-              />
-            </label>
-          );
-          const actions = showSignIn ? (
-            <div className={renewalStyles.rowActions}>
-              {signIn && (
-                <button
-                  type="button"
-                  className={`${styles.rowEdit} ${renewalStyles.signIn}`}
-                  aria-label={t('codex_renewal.for_file', { name: name || authIndex })}
-                  title={t('codex_renewal.reauthorize')}
-                  aria-haspopup="dialog"
-                  disabled={signIn.disabled}
-                  onClick={() => signIn.open(file)}
-                >
-                  <IconKey size={16} aria-hidden="true" />
-                </button>
-              )}
-              {editButton}
-            </div>
-          ) : (
-            editButton
-          );
-          const detail = open && (
-            <div
-              className={styles.rowDetail}
-              ref={panel}
-              tabIndex={-1}
-              id={id}
-              role="region"
-              aria-label={name}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Escape' &&
-                  !event.defaultPrevented &&
-                  event.currentTarget.contains(event.target as Node)
-                ) {
-                  event.stopPropagation();
-                  rowButton.current?.focus();
-                  setExpanded(null);
-                }
-              }}
-            >
-              {grid && (
-                <button
-                  type="button"
-                  className={summaryStyles.close}
-                  aria-label={t('credential_desk.collapse')}
-                  title={t('credential_desk.collapse')}
-                  onClick={() => {
-                    rowButton.current?.focus();
-                    setExpanded(null);
-                  }}
-                >
-                  <IconX size={16} aria-hidden="true" />
-                </button>
-              )}
-              {renderCard(file, quota)}
-            </div>
-          );
-          if (grid) {
-            return (
-              <Fragment key={rowKey}>
-                <li
-                  className={summaryStyles.card}
-                  data-selected={checked}
-                  data-disabled={!!file.disabled}
-                  data-expanded={open}
-                >
-                  <CredentialSummaryCard
-                    row={row}
-                    nameId={nameId}
-                    asOf={quotaAsOf}
-                    compact={view === 'compact'}
-                    live={traffic.visible}
-                    point={point}
-                    quota={quota}
-                    summary={summary}
-                    showCost={showCost}
-                    selection={selection}
-                    toggle={toggle}
-                    actions={actions}
-                    expanded={open}
-                    triggerRef={open ? rowButton : undefined}
-                    detailId={id}
-                    onExpand={onExpand}
-                    onReorder={
-                      onReorder && action && !action.disabled ? () => onReorder(file) : undefined
-                    }
-                  />
-                </li>
-                {detail && (
-                  <li role="presentation" className={summaryStyles.inspector}>
-                    {detail}
-                  </li>
-                )}
-              </Fragment>
-            );
-          }
-          return (
-            <li
-              key={rowKey}
-              className={styles.listEntry}
-              data-selected={checked}
-              data-expanded={open}
-            >
-              <div
-                className={
-                  showSignIn ? [styles.listRow, renewalStyles.signInRow].join(' ') : styles.listRow
-                }
-              >
-                {selection || <span />}
-                <button
-                  type="button"
-                  className={styles.listColumns}
-                  ref={open ? rowButton : undefined}
-                  aria-expanded={open}
-                  aria-controls={open ? id : undefined}
-                  onClick={onExpand}
-                >
-                  <span className={styles.rowName} id={nameId}>
-                    {icon ? (
-                      <img src={icon} alt="" />
-                    ) : (
-                      <span aria-hidden="true" className={styles.rowFallback}>
-                        {providerLabel.slice(0, 1)}
-                      </span>
-                    )}
-                    <span
-                      className={styles.rowText}
-                      title={[name, authIndex].filter(Boolean).join(' · ')}
-                    >
-                      {label}
-                    </span>
-                    {identifier && (
-                      <span className={summaryStyles.identifier}>{identifier}</span>
-                    )}
-                  </span>
-                  <span className={styles.rowSource} title={providerLabel + ' · ' + source}>
-                    <span>{providerLabel}</span>
-                    {!ref && <span>{source}</span>}
-                  </span>
-                  <span
-                    className={styles.rowStatus}
-                    title={status.title}
-                    data-warning={!!status.warning}
-                    data-disabled={!!file.disabled}
-                  >
-                    <span className={signIn ? renewalStyles.signInLabel : undefined}>
-                      {status.label}
-                    </span>
-                    {file.disabled && status.warning && <span>{status.warning}</span>}
-                  </span>
-                  <span className={styles.rowQuota}>
-                    <span className={styles.metricLabel}>{t('credential_desk.remaining')} </span>
-                    <CredentialQuota file={file} source={quota} asOf={quotaAsOf} inline />
-                  </span>
-                  {showCost && <CredentialUsageCost cost={summary?.cost} column />}
-                  <span className={styles.rowPriority}>
-                    <span className={styles.metricLabel}>{t('common.priority')} </span>
-                    {priority}
-                  </span>
-                  {traffic.visible && (
-                    <>
-                      <span className={styles.rowConcurrency}>
-                        <span className={styles.metricLabel}>{t('traffic.concurrency')} </span>
-                        {point ? (
-                          <>
-                            {point.active}
-                            <span className={styles.rowLimit}>
-                              {' '}
-                              / {point.concurrency_limit || t('traffic.unlimited')}
-                            </span>
-                          </>
-                        ) : (
-                          '—'
-                        )}
-                      </span>
-                      <span className={styles.rowRpm}>
-                        <span className={styles.metricLabel}>RPM </span>
-                        {point?.rpm_60s ?? '—'}
-                      </span>
-                    </>
-                  )}
-                  <IconChevronRight className={styles.rowChevron} size={15} aria-hidden="true" />
-                </button>
-                <span className={styles.rowSwitch}>{toggle}</span>
-                {actions}
-              </div>
-              {detail}
-            </li>
-          );
-        })}
+        {rows.map((row, index) => renderCredentialListRow(row, index, rowContext))}
       </ul>
     </div>
+  );
+}
+
+function renderCredentialListRow(
+  row: ReturnType<typeof useCredentialRows>['rows'][number],
+  index: number,
+  context: ReturnType<typeof useCredentialRows>
+) {
+  const {
+    expanded,
+    t,
+    id,
+    grid,
+    setExpanded,
+    selectableNames,
+    showSignIn,
+    panel,
+    rowButton,
+    quotaAsOf,
+  } = context;
+  const {
+    summaries,
+    traffic,
+    selected,
+    getEditAction,
+    getCodexRenewalActions,
+    getStatusAction,
+    onToggle,
+    renderCard,
+    view,
+    showCost,
+    onReorder,
+  } = context.props;
+  const {
+    file,
+    ref,
+    providerLabel,
+    icon,
+    rowKey,
+    authIndex,
+    label,
+    name,
+    identifier,
+    status,
+    priority,
+    source,
+  } = row;
+  const open = expanded === rowKey;
+  const summary = authIndex ? summaries.get(authIndex) : undefined;
+  const point = traffic.visible && authIndex ? traffic.items[authIndex] : undefined;
+  const quota = (authIndex && traffic.quotas?.get(authIndex)) || file;
+  const checked = selected.has(file.name);
+  const edit = getEditAction(file);
+  const editLabel = t(ref ? 'credential_actions.edit_channel' : 'credential_actions.edit_file');
+  const nameId = id + '-name-' + index;
+  const signIn = row.needsSignIn ? getCodexRenewalActions?.(file) : undefined;
+  const editButton = edit && (
+    <button
+      type="button"
+      className={styles.rowEdit}
+      aria-label={editLabel}
+      aria-describedby={nameId}
+      aria-haspopup="dialog"
+      title={grid && !ref ? t('auth_files.prefix_proxy_button') : editLabel}
+      disabled={edit.disabled}
+      onClick={edit.open}
+    >
+      <IconEdit size={16} aria-hidden="true" />
+    </button>
+  );
+  const onExpand = () => setExpanded(open ? null : rowKey);
+  const action = getStatusAction(file);
+  const toggle = action && (
+    <button
+      type="button"
+      role="switch"
+      aria-label={t('credential_desk.enable', { name })}
+      title={
+        ref?.parent_disabled
+          ? t('credential_desk.parent_disabled')
+          : t(file.disabled ? 'auth_files.batch_enable' : 'auth_files.batch_disable')
+      }
+      aria-busy={action.pending}
+      aria-checked={!file.disabled}
+      disabled={action.disabled}
+      className={summaryStyles.switch}
+      onClick={() => action.setEnabled(!!file.disabled)}
+    />
+  );
+  const selection = selectableNames.has(file.name) && (
+    <label className={styles.listCheck}>
+      <input
+        type="checkbox"
+        checked={checked}
+        aria-label={t('credential_desk.select', { name })}
+        onChange={() => onToggle(file.name)}
+      />
+    </label>
+  );
+  const actions = showSignIn ? (
+    <div className={renewalStyles.rowActions}>
+      {signIn && (
+        <button
+          type="button"
+          className={`${styles.rowEdit} ${renewalStyles.signIn}`}
+          aria-label={t('codex_renewal.for_file', { name: name || authIndex })}
+          title={t('codex_renewal.reauthorize')}
+          aria-haspopup="dialog"
+          disabled={signIn.disabled}
+          onClick={() => signIn.open(file)}
+        >
+          <IconKey size={16} aria-hidden="true" />
+        </button>
+      )}
+      {editButton}
+    </div>
+  ) : (
+    editButton
+  );
+  const detail = open && (
+    <div
+      className={styles.rowDetail}
+      ref={panel}
+      tabIndex={-1}
+      id={id}
+      role="region"
+      aria-label={name}
+      onKeyDown={(event) => {
+        if (
+          event.key === 'Escape' &&
+          !event.defaultPrevented &&
+          event.currentTarget.contains(event.target as Node)
+        ) {
+          event.stopPropagation();
+          rowButton.current?.focus();
+          setExpanded(null);
+        }
+      }}
+    >
+      {grid && (
+        <button
+          type="button"
+          className={summaryStyles.close}
+          aria-label={t('credential_desk.collapse')}
+          title={t('credential_desk.collapse')}
+          onClick={() => {
+            rowButton.current?.focus();
+            setExpanded(null);
+          }}
+        >
+          <IconX size={16} aria-hidden="true" />
+        </button>
+      )}
+      {renderCard(file, quota)}
+    </div>
+  );
+  if (grid) {
+    return (
+      <Fragment key={rowKey}>
+        <li
+          className={summaryStyles.card}
+          data-selected={checked}
+          data-disabled={!!file.disabled}
+          data-expanded={open}
+        >
+          <CredentialSummaryCard
+            row={row}
+            nameId={nameId}
+            asOf={quotaAsOf}
+            compact={view === 'compact'}
+            live={traffic.visible}
+            point={point}
+            quota={quota}
+            summary={summary}
+            showCost={showCost}
+            selection={selection}
+            toggle={toggle}
+            actions={actions}
+            expanded={open}
+            triggerRef={open ? rowButton : undefined}
+            detailId={id}
+            onExpand={onExpand}
+            onReorder={onReorder && action && !action.disabled ? () => onReorder(file) : undefined}
+          />
+        </li>
+        {detail && (
+          <li role="presentation" className={summaryStyles.inspector}>
+            {detail}
+          </li>
+        )}
+      </Fragment>
+    );
+  }
+  return (
+    <li key={rowKey} className={styles.listEntry} data-selected={checked} data-expanded={open}>
+      <div
+        className={
+          showSignIn ? [styles.listRow, renewalStyles.signInRow].join(' ') : styles.listRow
+        }
+      >
+        {selection || <span />}
+        <button
+          type="button"
+          className={styles.listColumns}
+          ref={open ? rowButton : undefined}
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={onExpand}
+        >
+          <span className={styles.rowName} id={nameId}>
+            {icon ? (
+              <img src={icon} alt="" />
+            ) : (
+              <span aria-hidden="true" className={styles.rowFallback}>
+                {providerLabel.slice(0, 1)}
+              </span>
+            )}
+            <span className={styles.rowText} title={[name, authIndex].filter(Boolean).join(' · ')}>
+              {label}
+            </span>
+            {identifier && <span className={summaryStyles.identifier}>{identifier}</span>}
+          </span>
+          <span className={styles.rowSource} title={providerLabel + ' · ' + source}>
+            <span>{providerLabel}</span>
+            {!ref && <span>{source}</span>}
+          </span>
+          <span
+            className={styles.rowStatus}
+            title={status.title}
+            data-warning={!!status.warning}
+            data-disabled={!!file.disabled}
+          >
+            <span className={signIn ? renewalStyles.signInLabel : undefined}>{status.label}</span>
+            {file.disabled && status.warning && <span>{status.warning}</span>}
+          </span>
+          <span className={styles.rowQuota}>
+            <span className={styles.metricLabel}>{t('credential_desk.remaining')} </span>
+            <CredentialQuota file={file} source={quota} asOf={quotaAsOf} inline />
+          </span>
+          {showCost && <CredentialUsageCost cost={summary?.cost} column />}
+          <span className={styles.rowPriority}>
+            <span className={styles.metricLabel}>{t('common.priority')} </span>
+            {priority}
+          </span>
+          {traffic.visible && (
+            <>
+              <span className={styles.rowConcurrency}>
+                <span className={styles.metricLabel}>{t('traffic.concurrency')} </span>
+                {point ? (
+                  <>
+                    {point.active}
+                    <span className={styles.rowLimit}>
+                      {' '}
+                      / {point.concurrency_limit || t('traffic.unlimited')}
+                    </span>
+                  </>
+                ) : (
+                  '—'
+                )}
+              </span>
+              <span className={styles.rowRpm}>
+                <span className={styles.metricLabel}>RPM </span>
+                {point?.rpm_60s ?? '—'}
+              </span>
+            </>
+          )}
+          <IconChevronRight className={styles.rowChevron} size={15} aria-hidden="true" />
+        </button>
+        <span className={styles.rowSwitch}>{toggle}</span>
+        {actions}
+      </div>
+      {detail}
+    </li>
   );
 }

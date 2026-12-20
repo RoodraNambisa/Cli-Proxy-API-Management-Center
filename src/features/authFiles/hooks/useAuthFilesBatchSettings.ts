@@ -1,4 +1,4 @@
-import { patchCredentialEntries } from "@/features/providerCredentials/operations";
+import { patchCredentialEntries } from '@/features/providerCredentials/operations';
 import { isValidCredentialWeight } from '@/utils/credentialWeight';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -136,7 +136,10 @@ const isCodexAuthFile = (file: AuthFileItem): boolean =>
 
 export const buildBatchSettingsPatch = (
   state: AuthFilesBatchSettingsState
-): { patch: BatchSettingsPatch; errorKey: AuthFileHeadersErrorKey | 'ai_providers.weight_invalid' | null } => {
+): {
+  patch: BatchSettingsPatch;
+  errorKey: AuthFileHeadersErrorKey | 'ai_providers.weight_invalid' | null;
+} => {
   const patch: BatchSettingsPatch = {};
 
   if (state.prefix.trim()) {
@@ -242,12 +245,16 @@ export function useAuthFilesBatchSettings(
   const [batchSettings, setBatchSettings] = useState<AuthFilesBatchSettingsState>(
     createEmptyBatchSettingsState
   );
-  const [conversionTask, setConversionTask] = useState<ChatGptWebMutationTask | null>(null);
-  const [conversionRefreshing, setConversionRefreshing] = useState(false);
-  const [conversionCanceling, setConversionCanceling] = useState(false);
-  const handledConversionTaskIdRef = useRef('');
-  const conversionPollErrorNotifiedRef = useRef(false);
-  const conversionFieldFailureNamesRef = useRef<string[]>([]);
+  const {
+    conversionTask,
+    conversionRefreshing,
+    conversionCanceling,
+    refreshConversionTask,
+    cancelConversionTask,
+    applyConversionTask,
+    resetConversion,
+    startConversion,
+  } = useBatchConversion(options, t, showNotification);
 
   const batchSettingsDirty = useMemo(
     () =>
@@ -276,9 +283,7 @@ export function useAuthFilesBatchSettings(
       return;
     }
     setBatchSettings(createEmptyBatchSettingsState());
-    setConversionTask(null);
-    handledConversionTaskIdRef.current = '';
-    conversionFieldFailureNamesRef.current = [];
+    resetConversion(false);
   };
 
   const openBatchSettings = (names: string[]) => {
@@ -294,10 +299,7 @@ export function useAuthFilesBatchSettings(
       names: targets.map((file) => file.name),
       codexNames: targets.filter(isCodexAuthFile).map((file) => file.name),
     });
-    setConversionTask(null);
-    handledConversionTaskIdRef.current = '';
-    conversionPollErrorNotifiedRef.current = false;
-    conversionFieldFailureNamesRef.current = [];
+    resetConversion(true);
   };
 
   const handleBatchSettingsChange = (field: AuthFilesBatchSettingsField, value: string) => {
@@ -327,6 +329,206 @@ export function useAuthFilesBatchSettings(
     });
   };
 
+  const saveBatchSettings = async () => {
+    if (disableControls || batchSettings.saving) return;
+
+    const targets = resolveTargetFiles(batchSettings.names, files);
+    if (targets.length === 0) {
+      showNotification(t('auth_files.batch_settings_no_targets'), 'warning');
+      return;
+    }
+
+    const { patch, errorKey } = buildBatchSettingsPatch(batchSettings);
+    if (errorKey) {
+      showNotification(t(errorKey), 'error');
+      return;
+    }
+    const shouldCreateWebCopies =
+      batchSettings.createChatGptWebCopy && batchSettings.codexNames.length > 0;
+    const patchRequests = buildBatchSettingsRequests(targets, patch);
+    const shouldPatchFields = patchRequests.length > 0;
+    if (!shouldPatchFields && !shouldCreateWebCopies) {
+      showNotification(t('auth_files.batch_settings_no_fields'), 'warning');
+      return;
+    }
+
+    setBatchSettings((prev) => ({ ...prev, saving: true, failures: [] }));
+
+    try {
+      const result = {
+        status: 'ok',
+        matched: 0,
+        updated: 0,
+        files: [] as string[],
+        failed: [] as AuthFileBatchFailure[],
+      };
+      for (const request of patchRequests) {
+        try {
+          const partial = await patchCredentialEntries(request.names, targets, request.patch);
+          result.matched += partial.matched;
+          result.updated += partial.updated;
+          result.files.push(...partial.files);
+          result.failed.push(...partial.failed);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error ?? '');
+          result.failed.push(
+            ...request.names.map((name) => ({
+              name,
+              error: message || t('auth_files.batch_settings_request_failed'),
+            }))
+          );
+        }
+      }
+      const failedNames = result.failed.map((failure) => failure.name).filter(Boolean);
+
+      if (shouldCreateWebCopies) {
+        const conversionNames = targets.filter(isCodexAuthFile).map((file) => file.name);
+        if (conversionNames.length === 0) {
+          const retainedNames =
+            failedNames.length > 0 ? failedNames : targets.map((file) => file.name);
+          replaceSelection(retainedNames);
+          setBatchSettings((prev) => ({
+            ...prev,
+            names: retainedNames,
+            saving: false,
+            failures: result.failed,
+          }));
+          if (result.updated > 0) void loadFiles().catch(() => {});
+          showNotification(t('auth_files.chatgpt_web_conversion_no_sources'), 'warning');
+          return;
+        }
+
+        let nextTask: ChatGptWebMutationTask;
+        try {
+          nextTask = await chatGptWebApi.startConversionTask(conversionNames);
+        } catch (error) {
+          const retryNames = Array.from(new Set([...conversionNames, ...failedNames]));
+          replaceSelection(retryNames);
+          setBatchSettings((prev) => ({
+            ...prev,
+            names: retryNames,
+            saving: false,
+            failures: result.failed,
+          }));
+          if (result.updated > 0) void loadFiles().catch(() => {});
+          const message = error instanceof Error ? error.message : '';
+          showNotification(
+            t('auth_files.chatgpt_web_conversion_start_failed', { message }),
+            'error'
+          );
+          return;
+        }
+        startConversion(nextTask, failedNames);
+        setBatchSettings({
+          ...createEmptyBatchSettingsState(),
+          open: true,
+          names: Array.from(new Set([...conversionNames, ...failedNames])),
+          codexNames: conversionNames,
+          failures: result.failed,
+        });
+        deselectAll();
+        if (isChatGptWebMutationTaskTerminal(nextTask.state)) {
+          applyConversionTask(nextTask);
+        }
+        if (result.updated > 0) void loadFiles().catch(() => {});
+
+        if (result.failed.length > 0) {
+          showNotification(
+            t('auth_files.batch_settings_partial', {
+              success: result.updated,
+              failed: result.failed.length,
+            }),
+            'warning'
+          );
+        }
+        showNotification(
+          t('auth_files.chatgpt_web_conversion_started', { count: conversionNames.length }),
+          'success'
+        );
+        return;
+      }
+
+      if (result.failed.length === 0) {
+        deselectAll();
+        setBatchSettings(createEmptyBatchSettingsState());
+        void loadFiles().catch(() => {});
+        showNotification(
+          t('auth_files.batch_settings_success', { count: result.updated }),
+          'success'
+        );
+        return;
+      }
+
+      const retainedNames = failedNames.length > 0 ? failedNames : targets.map((file) => file.name);
+      replaceSelection(retainedNames);
+      setBatchSettings((prev) => ({
+        ...prev,
+        names: retainedNames,
+        saving: false,
+        failures: result.failed,
+      }));
+      if (result.updated > 0) {
+        void loadFiles().catch(() => {});
+      }
+
+      showNotification(
+        result.updated > 0
+          ? t('auth_files.batch_settings_partial', {
+              success: result.updated,
+              failed: result.failed.length,
+            })
+          : t('auth_files.batch_settings_failed', { failed: result.failed.length }),
+        result.updated > 0 ? 'warning' : 'error'
+      );
+    } catch (err: unknown) {
+      setBatchSettings((prev) => ({ ...prev, saving: false }));
+      const message = err instanceof Error ? err.message : '';
+      showNotification(
+        `${t('auth_files.batch_settings_failed', { failed: targets.length })}${message ? `: ${message}` : ''}`,
+        'error'
+      );
+    }
+  };
+
+  return {
+    batchSettings,
+    batchSettingsDirty,
+    conversionTask,
+    conversionRefreshing,
+    conversionCanceling,
+    openBatchSettings,
+    closeBatchSettings,
+    handleBatchSettingsChange,
+    saveBatchSettings,
+    refreshConversionTask,
+    cancelConversionTask,
+  };
+}
+
+function useBatchConversion(
+  { replaceSelection, deselectAll, loadFiles }: UseAuthFilesBatchSettingsOptions,
+  t: ReturnType<typeof useTranslation>['t'],
+  showNotification: ReturnType<typeof useNotificationStore.getState>['showNotification']
+) {
+  const [conversionTask, setConversionTask] = useState<ChatGptWebMutationTask | null>(null);
+  const [conversionRefreshing, setConversionRefreshing] = useState(false);
+  const [conversionCanceling, setConversionCanceling] = useState(false);
+  const handledConversionTaskIdRef = useRef('');
+  const conversionPollErrorNotifiedRef = useRef(false);
+  const conversionFieldFailureNamesRef = useRef<string[]>([]);
+
+  function resetConversion(opening: boolean) {
+    setConversionTask(null);
+    handledConversionTaskIdRef.current = '';
+    if (opening) conversionPollErrorNotifiedRef.current = false;
+    conversionFieldFailureNamesRef.current = [];
+  }
+  function startConversion(nextTask: ChatGptWebMutationTask, failedNames: string[]) {
+    handledConversionTaskIdRef.current = '';
+    conversionPollErrorNotifiedRef.current = false;
+    conversionFieldFailureNamesRef.current = failedNames;
+    setConversionTask(nextTask);
+  }
   const applyConversionTask = useCallback(
     (nextTask: ChatGptWebMutationTask) => {
       setConversionTask(nextTask);
@@ -454,181 +656,14 @@ export function useAuthFilesBatchSettings(
     }
   }, [applyConversionTask, conversionCanceling, conversionTask, showNotification, t]);
 
-  const saveBatchSettings = async () => {
-    if (disableControls || batchSettings.saving) return;
-
-    const targets = resolveTargetFiles(batchSettings.names, files);
-    if (targets.length === 0) {
-      showNotification(t('auth_files.batch_settings_no_targets'), 'warning');
-      return;
-    }
-
-    const { patch, errorKey } = buildBatchSettingsPatch(batchSettings);
-    if (errorKey) {
-      showNotification(t(errorKey), 'error');
-      return;
-    }
-    const shouldCreateWebCopies =
-      batchSettings.createChatGptWebCopy && batchSettings.codexNames.length > 0;
-    const patchRequests = buildBatchSettingsRequests(targets, patch);
-    const shouldPatchFields = patchRequests.length > 0;
-    if (!shouldPatchFields && !shouldCreateWebCopies) {
-      showNotification(t('auth_files.batch_settings_no_fields'), 'warning');
-      return;
-    }
-
-    setBatchSettings((prev) => ({ ...prev, saving: true, failures: [] }));
-
-    try {
-      const result = {
-        status: 'ok',
-        matched: 0,
-        updated: 0,
-        files: [] as string[],
-        failed: [] as AuthFileBatchFailure[],
-      };
-      for (const request of patchRequests) {
-        try {
-          const partial = await patchCredentialEntries(request.names, targets, request.patch);
-          result.matched += partial.matched;
-          result.updated += partial.updated;
-          result.files.push(...partial.files);
-          result.failed.push(...partial.failed);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error ?? '');
-          result.failed.push(
-            ...request.names.map((name) => ({
-              name,
-              error: message || t('auth_files.batch_settings_request_failed'),
-            }))
-          );
-        }
-      }
-      const failedNames = result.failed.map((failure) => failure.name).filter(Boolean);
-
-      if (shouldCreateWebCopies) {
-        const conversionNames = targets.filter(isCodexAuthFile).map((file) => file.name);
-        if (conversionNames.length === 0) {
-          const retainedNames =
-            failedNames.length > 0 ? failedNames : targets.map((file) => file.name);
-          replaceSelection(retainedNames);
-          setBatchSettings((prev) => ({
-            ...prev,
-            names: retainedNames,
-            saving: false,
-            failures: result.failed,
-          }));
-          if (result.updated > 0) void loadFiles().catch(() => {});
-          showNotification(t('auth_files.chatgpt_web_conversion_no_sources'), 'warning');
-          return;
-        }
-
-        let nextTask: ChatGptWebMutationTask;
-        try {
-          nextTask = await chatGptWebApi.startConversionTask(conversionNames);
-        } catch (error) {
-          const retryNames = Array.from(new Set([...conversionNames, ...failedNames]));
-          replaceSelection(retryNames);
-          setBatchSettings((prev) => ({
-            ...prev,
-            names: retryNames,
-            saving: false,
-            failures: result.failed,
-          }));
-          if (result.updated > 0) void loadFiles().catch(() => {});
-          const message = error instanceof Error ? error.message : '';
-          showNotification(
-            t('auth_files.chatgpt_web_conversion_start_failed', { message }),
-            'error'
-          );
-          return;
-        }
-        handledConversionTaskIdRef.current = '';
-        conversionPollErrorNotifiedRef.current = false;
-        conversionFieldFailureNamesRef.current = failedNames;
-        setConversionTask(nextTask);
-        setBatchSettings({
-          ...createEmptyBatchSettingsState(),
-          open: true,
-          names: Array.from(new Set([...conversionNames, ...failedNames])),
-          codexNames: conversionNames,
-          failures: result.failed,
-        });
-        deselectAll();
-        if (isChatGptWebMutationTaskTerminal(nextTask.state)) {
-          applyConversionTask(nextTask);
-        }
-        if (result.updated > 0) void loadFiles().catch(() => {});
-
-        if (result.failed.length > 0) {
-          showNotification(
-            t('auth_files.batch_settings_partial', {
-              success: result.updated,
-              failed: result.failed.length,
-            }),
-            'warning'
-          );
-        }
-        showNotification(
-          t('auth_files.chatgpt_web_conversion_started', { count: conversionNames.length }),
-          'success'
-        );
-        return;
-      }
-
-      if (result.failed.length === 0) {
-        deselectAll();
-        setBatchSettings(createEmptyBatchSettingsState());
-        void loadFiles().catch(() => {});
-        showNotification(
-          t('auth_files.batch_settings_success', { count: result.updated }),
-          'success'
-        );
-        return;
-      }
-
-      const retainedNames = failedNames.length > 0 ? failedNames : targets.map((file) => file.name);
-      replaceSelection(retainedNames);
-      setBatchSettings((prev) => ({
-        ...prev,
-        names: retainedNames,
-        saving: false,
-        failures: result.failed,
-      }));
-      if (result.updated > 0) {
-        void loadFiles().catch(() => {});
-      }
-
-      showNotification(
-        result.updated > 0
-          ? t('auth_files.batch_settings_partial', {
-              success: result.updated,
-              failed: result.failed.length,
-            })
-          : t('auth_files.batch_settings_failed', { failed: result.failed.length }),
-        result.updated > 0 ? 'warning' : 'error'
-      );
-    } catch (err: unknown) {
-      setBatchSettings((prev) => ({ ...prev, saving: false }));
-      const message = err instanceof Error ? err.message : '';
-      showNotification(
-        `${t('auth_files.batch_settings_failed', { failed: targets.length })}${message ? `: ${message}` : ''}`,
-        'error'
-      );
-    }
-  };
-
   return {
-    batchSettings,
-    batchSettingsDirty,
     conversionTask,
     conversionRefreshing,
     conversionCanceling,
-    openBatchSettings,
-    closeBatchSettings,
-    handleBatchSettingsChange,
-    saveBatchSettings,
     refreshConversionTask,
     cancelConversionTask,
+    applyConversionTask,
+    resetConversion,
+    startConversion,
   };
 }
