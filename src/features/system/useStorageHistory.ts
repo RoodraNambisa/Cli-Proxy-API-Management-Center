@@ -110,6 +110,47 @@ function usePrunePolling(
   }, [activeId, connection, current]);
 }
 
+function usePruneNotifications() {
+  const { t } = useTranslation();
+  const showNotification = useNotificationStore((state) => state.showNotification);
+  const completed = useRef(new Set<string>());
+  // A 409 or a restored snapshot can identify work to follow, never a successful submission.
+  const acceptedId = useRef<string | null>(null);
+  function notifyResult(next: PruneTask) {
+    if (next.id && completed.current.has(next.id)) return;
+    if (next.id) {
+      // Match the management API's window of 16 recent jobs.
+      const recent = completed.current;
+      recent.add(next.id);
+      const oldest = recent.values().next();
+      if (recent.size > 16 && !oldest.done) recent.delete(oldest.value);
+    }
+    const submitted = acceptedId.current === next.id;
+    if (submitted) acceptedId.current = null;
+    if (next.status === 'completed') {
+      showNotification(
+        t(
+          submitted
+            ? 'system_info.history_storage.cleanup_success'
+            : 'system_workspace.followed_cleanup_complete',
+          { count: next.pruned }
+        ),
+        submitted ? 'success' : 'info'
+      );
+    } else {
+      showNotification(
+        next.error?.message ||
+          t('system_info.history_storage.cleanup_task_failed', {
+            code: next.error?.code || 'usage_prune_failed',
+          }),
+        'error'
+      );
+    }
+  }
+
+  return { completed, acceptedId, notifyResult };
+}
+
 export function useStorageHistory(connectionKey: string) {
   const { t } = useTranslation();
   const current = useSystemSession();
@@ -136,9 +177,7 @@ export function useStorageHistory(connectionKey: string) {
   const [cleaning, setCleaning] = useState<StorageKind | null>(null);
   const [cleanupError, setCleanupError] = useState('');
   const sequence = useRef(0);
-  const completed = useRef(new Set<string>());
-  // A 409 or a restored snapshot can identify work to follow, never a successful submission.
-  const acceptedId = useRef<string | null>(null);
+  const { completed, acceptedId, notifyResult } = usePruneNotifications();
   const busy = useRef(false);
   const activeId = task && !task.terminal ? task.id : '';
   const showNotification = useNotificationStore((state) => state.showNotification);
@@ -194,38 +233,6 @@ export function useStorageHistory(connectionKey: string) {
       sequence.current += 1;
     };
   }, []);
-
-  function notifyResult(next: PruneTask) {
-    if (next.id && completed.current.has(next.id)) return;
-    if (next.id) {
-      // Match the management API's window of 16 recent jobs.
-      const recent = completed.current;
-      recent.add(next.id);
-      const oldest = recent.values().next();
-      if (recent.size > 16 && !oldest.done) recent.delete(oldest.value);
-    }
-    const submitted = acceptedId.current === next.id;
-    if (submitted) acceptedId.current = null;
-    if (next.status === 'completed') {
-      showNotification(
-        t(
-          submitted
-            ? 'system_info.history_storage.cleanup_success'
-            : 'system_workspace.followed_cleanup_complete',
-          { count: next.pruned }
-        ),
-        submitted ? 'success' : 'info'
-      );
-    } else {
-      showNotification(
-        next.error?.message ||
-          t('system_info.history_storage.cleanup_task_failed', {
-            code: next.error?.code || 'usage_prune_failed',
-          }),
-        'error'
-      );
-    }
-  }
 
   usePrunePolling(
     pollStopped ? '' : activeId,

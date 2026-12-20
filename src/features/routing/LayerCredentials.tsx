@@ -81,27 +81,12 @@ export function LayerCredentials({
     bar?.scrollIntoView?.({ block: 'nearest' });
     onPage({ ...filter, page: next });
   };
-  const reasons = Object.entries(layer.reasons).sort((a, b) => b[1] - a[1]);
+  const { reasons, availableScopes } = layerScopes(t, layer, filter.state);
   const rows = page?.items ?? [];
   const asOf = Date.parse(view.as_of);
   const editable = rows.filter((c) => !!c.revision);
   const selectedHere = editable.filter((c) => selected.has(c.auth_index)).length;
   const all = selectedHere > 0 && selectedHere === editable.length;
-  const availableScopes: { label: string; value: string }[] = [
-    { value: '', label: t('route_board.all') + '  ' + layer.total },
-    { value: 'available', label: t('route_board.available') + '  ' + layer.available },
-    { value: 'candidate', label: t('route_board.candidate') + '  ' + layer.candidates },
-    { value: 'blocked', label: t('route_board.blocked') + '  ' + (layer.total - layer.available) },
-    ...reasons.map(([reason, count]) => ({
-      value: reason,
-      label: t('route_board.reason.' + reason) + '  ' + count,
-    })),
-  ];
-  if (!availableScopes.some((o) => o.value === filter.state))
-    availableScopes.push({
-      value: filter.state,
-      label: t('route_board.reason.' + filter.state) + '  0',
-    });
   const setScope = (state: string) => onPage({ ...filter, state: state as Scope, page: 1 });
   useEffect(() => {
     if (page && page.page > 1 && page.total <= (page.page - 1) * page.page_size)
@@ -351,4 +336,24 @@ function CredentialMetrics({
       </span>
     </>
   );
+}
+
+function layerScopes(t: TFunction, layer: RoutingLayer, state: Scope) {
+  const reasons = Object.entries(layer.reasons).sort((a, b) => b[1] - a[1]);
+  const availableScopes: { label: string; value: string }[] = [
+    { value: '', label: t('route_board.all') + '  ' + layer.total },
+    { value: 'available', label: t('route_board.available') + '  ' + layer.available },
+    { value: 'candidate', label: t('route_board.candidate') + '  ' + layer.candidates },
+    { value: 'blocked', label: t('route_board.blocked') + '  ' + (layer.total - layer.available) },
+    ...reasons.map(([reason, count]) => ({
+      value: reason,
+      label: t('route_board.reason.' + reason) + '  ' + count,
+    })),
+  ];
+  if (!availableScopes.some((o) => o.value === state))
+    availableScopes.push({
+      value: state,
+      label: t('route_board.reason.' + state) + '  0',
+    });
+  return { reasons, availableScopes };
 }

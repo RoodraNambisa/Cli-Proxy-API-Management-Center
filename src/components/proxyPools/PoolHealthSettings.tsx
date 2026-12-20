@@ -60,8 +60,8 @@ export function PoolHealthSettings({
 
   const moveHealthEndpoint = (index: number, direction: -1 | 1) => {
     const target = index + direction;
-    if (target < 0 || target >= healthConfig.endpoints.length) return;
     setHealthConfig((current) => {
+      if (!current.endpoints[index] || !current.endpoints[target]) return current;
       const endpoints = [...current.endpoints];
       [endpoints[index], endpoints[target]] = [endpoints[target], endpoints[index]];
       return { ...current, endpoints };
@@ -144,31 +144,7 @@ export function PoolHealthSettings({
           }
           disabled={disabled}
         />
-        <div className={styles.healthRuntime}>
-          <span>
-            {t('proxy_workspace.activity', {
-              active: healthRuntime?.active ?? '—',
-              limit: healthRuntime?.limit ?? healthConfig.concurrency,
-              queued: healthRuntime?.queued ?? '—',
-            })}
-          </span>
-          <details className={styles.help}>
-            <summary>{t('proxy_pools.health_settings.runtime')}</summary>
-
-            <span>
-              {t('proxy_pools.health_settings.runtime_value', {
-                active: healthRuntime?.active ?? 0,
-                limit: healthRuntime?.limit ?? healthConfig.concurrency,
-                queued: healthRuntime?.queued ?? 0,
-                peak: healthRuntime?.peak_active ?? 0,
-                peakQueued: healthRuntime?.peak_queued ?? 0,
-                completed: healthRuntime?.completed ?? 0,
-                succeeded: healthRuntime?.succeeded ?? 0,
-                failed: healthRuntime?.failed ?? 0,
-              })}
-            </span>
-          </details>
-        </div>
+        <HealthRuntime healthRuntime={healthRuntime} concurrency={healthConfig.concurrency} />
       </div>
       <div className={styles.endpointHeader}>
         <div>
@@ -295,5 +271,42 @@ export function PoolHealthSettings({
         ))}
       </details>
     </section>
+  );
+}
+
+function HealthRuntime({
+  healthRuntime,
+  concurrency,
+}: {
+  healthRuntime: ProxyHealthCheckRuntime | null;
+  concurrency: ProxyHealthCheckConfig['concurrency'];
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.healthRuntime}>
+      <span>
+        {t('proxy_workspace.activity', {
+          active: healthRuntime?.active ?? '—',
+          limit: healthRuntime?.limit ?? concurrency,
+          queued: healthRuntime?.queued ?? '—',
+        })}
+      </span>
+      <details className={styles.help}>
+        <summary>{t('proxy_pools.health_settings.runtime')}</summary>
+
+        <span>
+          {t('proxy_pools.health_settings.runtime_value', {
+            active: healthRuntime?.active ?? 0,
+            limit: healthRuntime?.limit ?? concurrency,
+            queued: healthRuntime?.queued ?? 0,
+            peak: healthRuntime?.peak_active ?? 0,
+            peakQueued: healthRuntime?.peak_queued ?? 0,
+            completed: healthRuntime?.completed ?? 0,
+            succeeded: healthRuntime?.succeeded ?? 0,
+            failed: healthRuntime?.failed ?? 0,
+          })}
+        </span>
+      </details>
+    </div>
   );
 }

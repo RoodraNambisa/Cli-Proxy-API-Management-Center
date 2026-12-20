@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -47,15 +47,12 @@ export function PoolEditor({
   const root = useRef<HTMLFieldSetElement>(null);
   const [focusTarget, setFocusTarget] = useState<PoolFocusTarget>();
 
-  const term = query.trim().toLowerCase();
-  const matches = draft.entries
-    .map((entry, index) => ({ entry, index }))
-    .filter(
-      ({ entry, index }) => !term || editingIndex === index || entry.id.toLowerCase().includes(term)
-    );
-  const pageCount = Math.ceil(matches.length / PAGE_SIZE);
-  const page = Math.max(0, Math.min(currentPage, pageCount - 1));
-  const start = page * PAGE_SIZE;
+  const { visible, total, pageCount, page } = useEntryPage(
+    draft.entries,
+    query,
+    editingIndex,
+    currentPage
+  );
 
   const changeSearch = (value: string) => {
     setQuery(value);
@@ -186,46 +183,19 @@ export function PoolEditor({
         />
       )}
       {(draft.entries.length > 1 || query) && (
-        <div className={styles.toolbar}>
-          <PoolSearch
-            value={query}
-            label={t('proxy_workspace.search_entries')}
-            onChange={changeSearch}
-          />
-          <span className={styles.pageInfo} role="status">
-            {t('proxy_workspace.entry_range', {
-              first: matches.length ? start + 1 : 0,
-              last: Math.min(start + PAGE_SIZE, matches.length),
-              total: matches.length,
-            })}
-          </span>
-          {pageCount > 1 && (
-            <div className={styles.rowActions}>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={disabled || !page}
-                aria-label={t('auth_files.pagination_prev')}
-                onClick={() => setCurrentPage(page - 1)}
-              >
-                <IconChevronLeft size={16} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={disabled || page >= pageCount - 1}
-                aria-label={t('auth_files.pagination_next')}
-                onClick={() => setCurrentPage(page + 1)}
-              >
-                <IconChevronRight size={16} />
-              </Button>
-            </div>
-          )}
-        </div>
+        <EntryPageControls
+          disabled={disabled}
+          query={query}
+          changeSearch={changeSearch}
+          page={page}
+          pageCount={pageCount}
+          setCurrentPage={setCurrentPage}
+          total={total}
+        />
       )}
-      {query && !matches.length && <NoMatches reset={() => changeSearch('')} />}
+      {query && !total && <NoMatches reset={() => changeSearch('')} />}
       <div className={styles.entryList}>
-        {matches.slice(start, start + PAGE_SIZE).map(({ entry, index }) => (
+        {visible.map(({ entry, index }) => (
           <div key={index} data-index={index} className={styles.entryItem}>
             <Input
               data-field="id"
@@ -372,4 +342,90 @@ function PoolRegionOptions({
       </div>
     </details>
   );
+}
+
+function EntryPageControls({
+  disabled,
+  query,
+  changeSearch,
+  page,
+  pageCount,
+  total,
+  setCurrentPage,
+}: {
+  disabled: boolean;
+  query: string;
+  changeSearch: (next: string) => void;
+  page: number;
+  pageCount: number;
+  total: number;
+  setCurrentPage: (next: number) => void;
+}) {
+  const { t } = useTranslation();
+  const start = page * PAGE_SIZE;
+  return (
+    <div className={styles.toolbar}>
+      <PoolSearch
+        value={query}
+        label={t('proxy_workspace.search_entries')}
+        onChange={changeSearch}
+      />
+      <span className={styles.pageInfo} role="status">
+        {t('proxy_workspace.entry_range', {
+          first: total ? start + 1 : 0,
+          last: Math.min(start + PAGE_SIZE, total),
+          total: total,
+        })}
+      </span>
+      {pageCount > 1 && (
+        <div className={styles.rowActions}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled || !page}
+            aria-label={t('auth_files.pagination_prev')}
+            onClick={() => setCurrentPage(page - 1)}
+          >
+            <IconChevronLeft size={16} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled || page >= pageCount - 1}
+            aria-label={t('auth_files.pagination_next')}
+            onClick={() => setCurrentPage(page + 1)}
+          >
+            <IconChevronRight size={16} />
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function useEntryPage(
+  entries: ProxyPoolEntry[],
+  query: string,
+  editingIndex: number | null,
+  currentPage: number
+) {
+  const term = query.trim().toLowerCase();
+  const matches = useMemo(() => {
+    // The unfiltered page only needs to inspect its visible entries.
+    if (!term) return;
+    const found: number[] = [];
+    entries.forEach((entry, index) => {
+      if (index === editingIndex || entry.id.toLowerCase().includes(term)) found.push(index);
+    });
+    return found;
+  }, [term, entries, editingIndex]);
+  const total = matches?.length ?? entries.length;
+  const pageCount = Math.ceil(total / PAGE_SIZE);
+  const page = Math.max(0, Math.min(currentPage, pageCount - 1));
+  const start = page * PAGE_SIZE;
+  const visible = Array.from({ length: Math.min(PAGE_SIZE, total - start) }, (_, i) => {
+    const index = matches?.[start + i] ?? start + i;
+    return { index, entry: entries[index] };
+  });
+  return { visible, total, pageCount, page };
 }
