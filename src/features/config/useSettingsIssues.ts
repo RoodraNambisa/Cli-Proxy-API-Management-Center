@@ -88,7 +88,7 @@ export function useSettingsIssues({
     () => ({
       'global-basics': countErrors(['port', 'rmAccessPath']),
       'global-interface': 0,
-      'global-credentials': authModelExclusionsErrorCount + countErrors(['oauthSettings']),
+      'global-credentials': authModelExclusionsErrorCount + countErrors(['oauthSettings', 'wsAuth']),
       'global-network':
         countErrors([
           'network',

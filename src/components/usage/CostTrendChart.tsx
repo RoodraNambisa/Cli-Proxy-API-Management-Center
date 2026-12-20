@@ -54,10 +54,16 @@ export function CostTrendChart({ resource, range, onPrices }: CostTrendChartProp
     <>
       <div className={styles.costSummaryRow}>
         <span>
-          {t('usage_stats.request_coverage')} {formatCoverage(costs?.coverage?.request_coverage)}
+          {t('usage_stats.request_coverage')}{' '}
+          {formatCoverage(
+            costs?.coverage?.calculation_request_coverage ?? costs?.coverage?.request_coverage
+          )}
         </span>
         <span>
-          {t('usage_stats.token_coverage')} {formatCoverage(costs?.coverage?.token_coverage)}
+          {t('usage_stats.token_coverage')}{' '}
+          {formatCoverage(
+            costs?.coverage?.calculation_token_coverage ?? costs?.coverage?.token_coverage
+          )}
         </span>
         <Button variant="secondary" size="sm" onClick={onPrices}>
           {t('usage_stats.model_price_title')}

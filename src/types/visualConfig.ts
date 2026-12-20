@@ -41,6 +41,7 @@ export type VisualConfigFieldPath =
   | CaptureField
   | 'videoBindingTTL'
   | 'network'
+  | 'wsAuth'
   | 'codexBaseUrl'
   | 'codexStreamBootstrapTimeout'
   | 'codexClientTools.cacheTTL'

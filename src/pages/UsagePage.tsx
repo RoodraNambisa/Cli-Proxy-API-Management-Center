@@ -273,7 +273,10 @@ function UsageWorkspace() {
   };
   const endLabel = end.toLocaleString(i18n.language, { ...dateFormat, timeZoneName: 'short' });
   const busy = exporting || importing || clearing;
-  const hasPrices = modelDetails?.hasCosts || Object.keys(modelPrices).length > 0;
+  const hasPrices =
+    modelDetails?.hasCosts ||
+    Object.keys(modelPrices).length > 0 ||
+    Object.keys(pricesResource.data?.media_defaults ?? {}).length > 0;
   const refresh = () => void loadUsage().catch(() => {});
   const openPrices = () => {
     setTool('prices');

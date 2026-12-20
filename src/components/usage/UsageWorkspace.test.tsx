@@ -727,6 +727,69 @@ describe('usage workspace', () => {
     expect(button(cn.usage_stats.export_json).hasAttribute('disabled')).toBe(false);
   });
 
+  it('uses calculated request coverage and server media subtotals without loading details', async () => {
+    const { costs, summary, details } = mockUsage();
+    const models = { video: { total_requests: 1 }, image: { total_requests: 1 } };
+    summary.mockResolvedValue({
+      usage: { total_requests: 2, apis: { endpoint: { total_requests: 2, models } } },
+    });
+    costs.mockResolvedValue({
+      total: { amount_micros: 123456 },
+      coverage: {
+        estimated: true,
+        total_requests: 2,
+        priced_requests: 2,
+        calculated_requests: 1,
+        request_coverage: 1,
+        calculation_request_coverage: 0.5,
+        token_coverage: 1,
+        calculation_token_coverage: 0.75,
+      },
+      by_model: [
+        { model: 'video', media_status: 'estimated', cost: { amount_micros: 123456 } },
+        { model: 'image', media_status: 'unknown', priced: true, cost: { amount_micros: 0 } },
+      ],
+      uncalculated_models: [{ model: 'image', requests: 1 }],
+    });
+    render(<UsagePage />);
+    await screen.findByRole('slider', { name: cn.usage_stats.requests_trend });
+    const stat = button(/预估费用/);
+    expect(stat.textContent).toContain(formatCost(0.123456, 'zh-CN'));
+    expect(stat.textContent).toContain('请求覆盖率 50.0%');
+    expect(stat.textContent).toContain(cn.usage_stats.media_billing.cost_partial);
+    expect(stat.textContent).toContain(cn.usage_workspace.estimated);
+    fireEvent.click(stat);
+    expect(history().getByText('Token 覆盖率 75.0%')).toBeTruthy();
+    expect(history().getByText(cn.usage_stats.media_billing.estimate_hint)).toBeTruthy();
+    expect(history().getByText(cn.usage_stats.media_billing.cost_hint)).toBeTruthy();
+    expect(history().queryByText(cn.usage_workspace.estimated_hint)).toBeNull();
+    fireEvent.click(tab('模型与 API'));
+    const table = within(history().getByRole('table'));
+    expect(table.getByText(cn.usage_stats.media_billing.cost_unknown)).toBeTruthy();
+    expect(table.getByText(/0.123456（部分估算）/)).toBeTruthy();
+    expect(table.queryByText(formatCost(0, 'zh-CN'))).toBeNull();
+    expect(details).not.toHaveBeenCalled();
+  });
+
+  it('describes reported usage as the basis for an estimate even with full coverage', async () => {
+    const { costs } = mockUsage();
+    const amount = { amount_micros: 7040 };
+    costs.mockResolvedValue({
+      total: amount,
+      coverage: { calculated_requests: 8, calculation_request_coverage: 1 },
+      by_model: [{ model: 'alpha', media_status: 'reported', cost: amount }],
+    });
+    render(<UsagePage />);
+    await screen.findByRole('slider', { name: cn.usage_stats.requests_trend });
+    fireEvent.click(tab('模型与 API'));
+    const labels = cn.usage_stats.media_billing;
+    expect(history().getByText(labels.estimate_hint)).toBeTruthy();
+    expect(history().queryByText(labels.cost_hint)).toBeNull();
+    expect(history().getByRole('table').textContent).toContain(
+      formatCost(0.00704, 'zh-CN') + ' · ' + labels.cost_reported
+    );
+  });
+
   it('labels truncated costs separately from full-range counts and sorts unknown costs last', async () => {
     const { costs, summary } = mockUsage();
     localStorage.setItem(rangeKey, 'all');
@@ -1245,6 +1308,11 @@ describe('usage workspace', () => {
       Object.entries(bundle).map(([key, value]) => [key, value.match(/{{\w+}}/g) ?? []]);
     for (const locale of [en, ru, tw]) {
       expect(entries(locale.usage_workspace)).toEqual(entries(cn.usage_workspace));
+      expect(entries(locale.usage_stats.media_billing)).toEqual(
+        entries(cn.usage_stats.media_billing)
+      );
+      expect(locale.usage_stats.media_realtime).toBeTruthy();
+      expect(locale.usage_stats.media_live).toBeTruthy();
     }
   });
 });

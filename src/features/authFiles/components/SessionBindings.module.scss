@@ -23,10 +23,10 @@
   padding: 10px;
   border-radius: 8px;
   background: var(--bg-secondary);
+}
 
-  strong {
-    flex: 1 1 220px;
-    font-size: 13px;
-    line-height: 1.5;
-  }
+.confirmText {
+  flex: 1 1 220px;
+  font-size: 13px;
+  line-height: 1.5;
 }

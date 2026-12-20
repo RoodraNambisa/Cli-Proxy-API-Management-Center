@@ -12,6 +12,7 @@ import type {
 } from '@/types';
 import { parseTimestampMs } from '@/utils/timestamp';
 import { normalizeUsageResponseMetrics } from '@/utils/usage/responseMetrics';
+import { normalizeUsageMedia } from '@/utils/usage/media';
 import { normalizeUsageFailureDetails } from '@/utils/usage/failureDetails';
 import { normalizeUsageRequestRoute } from '@/utils/usage/requestRoute';
 import {
@@ -294,6 +295,7 @@ export const normalizeUsageDetail = (detail: unknown, _index: number): UsageDeta
       | null,
     latency_ms: latencyMs ?? undefined,
     ...normalizeUsageResponseMetrics(record),
+    ...normalizeUsageMedia(record),
     ...normalizeUsageFailureDetails(record),
     ...route,
     tokens: {

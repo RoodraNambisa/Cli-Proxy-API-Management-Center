@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { ApiKeysCardEditor } from '@/components/config/ApiKeysCardEditor';
-import { hasDirtyConfigField } from '@/features/config/settingsFields';
-import { SectionGrid, PageGroup } from '@/features/config/SettingsLayout';
+import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
+import { SectionGrid, PageGroup, ToggleRow } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
 export function CredentialAccess({
@@ -12,6 +12,7 @@ export function CredentialAccess({
   baselineValues,
   disabled,
   dirtyFields,
+  validationErrors,
   onChange,
   pendingLimits,
   focusTarget,
@@ -22,6 +23,7 @@ export function CredentialAccess({
   const credentialAccessDirty = hasDirtyConfigField(dirtyFields, ['rmSecretKey', 'authDir']);
 
   const apiKeysDirty = hasDirtyConfigField(dirtyFields, ['apiKeysText', 'apiKeyNames']);
+  const wsAuthError = getValidationMessage(t, validationErrors?.wsAuth);
 
   const handleApiKeysTextChange = useCallback(
     (apiKeysText: string, apiKeyNames?: Record<string, string>) =>
@@ -81,6 +83,30 @@ export function CredentialAccess({
               active={active && expanded}
               onChange={handleApiKeysTextChange}
             />
+          )}
+        </SettingsDisclosure>
+        <SettingsDisclosure
+          id="config-ai-studio"
+          title={t('config_management.visual.sections.ai_studio.title')}
+          summary="/v1/ws"
+          focusTarget={focusTarget}
+          targetIds={['config-ws-auth']}
+          dirty={hasDirtyConfigField(dirtyFields, ['wsAuth'])}
+          errorCount={wsAuthError ? 1 : 0}
+        >
+          <ToggleRow
+            id="config-ws-auth"
+            title={t('config_management.visual.sections.ai_studio.ws_auth')}
+            description={t('config_management.visual.sections.ai_studio.ws_auth_desc')}
+            notice={t('config_management.visual.sections.ai_studio.ws_auth_notice')}
+            checked={values.wsAuth}
+            disabled={disabled}
+            onChange={(wsAuth) => onChange({ wsAuth })}
+          />
+          {wsAuthError && (
+            <div className="error-box" role="alert">
+              {wsAuthError}
+            </div>
           )}
         </SettingsDisclosure>
       </PageGroup>

@@ -1,4 +1,5 @@
 import { executionColumns, evidenceFields, persistentFields } from '@/utils/usage/execution';
+import { audioScenarios, audioTokenEstimates, mediaDurations } from '@/utils/usage/media';
 import { downloadBlob } from '@/utils/download';
 import type { UsageFailureDetails } from '@/utils/usage/failureDetails';
 import type { RequestEventRow } from './rows';
@@ -18,6 +19,18 @@ export function exportEventCsv(rows: RequestEventRow[]) {
   const hasTTFTData = rows.some((row) => row.ttftMs !== null);
   const hasFirstPacketData = rows.some((row) => row.firstPacketMs !== null);
   const columns = executionColumns(rows);
+  const mediaUsage = (['kind', 'status', ...mediaDurations, 'project'] as const).filter((key) =>
+    rows.some((row) => row.record.media_usage?.[key] !== undefined)
+  );
+  const mediaCost = (
+    [
+      'status',
+      'amount_micros',
+      'estimate_method',
+      ...audioTokenEstimates,
+      ...audioScenarios,
+    ] as const
+  ).filter((key) => rows.some((row) => row.record.media_cost?.[key] !== undefined));
 
   const hasPrevious = rows.some((row) => row.previousEffort);
   const hasAttempts = rows.some((row) => row.attempts?.length);
@@ -82,6 +95,8 @@ export function exportEventCsv(rows: RequestEventRow[]) {
     ...columns.tiers,
     ...columns.fields,
     ...columns.media,
+    ...mediaUsage.map((key) => 'media_usage_' + key),
+    ...mediaCost.map((key) => 'media_cost_' + key),
     ...(hasTransport ? ['upstream_transport'] : []),
     ...evidence.map((key) => 'execution_' + key),
     ...persistent.map((key) => 'persistent_' + key),
@@ -116,6 +131,8 @@ export function exportEventCsv(rows: RequestEventRow[]) {
       ...columns.tiers.map((field) => row.execution[field] ?? ''),
       ...columns.fields.map((field) => row.execution[field] ?? ''),
       ...columns.media.map((field) => row.media[field] ?? ''),
+      ...mediaUsage.map((key) => String(row.record.media_usage?.[key] ?? '')),
+      ...mediaCost.map((key) => String(row.record.media_cost?.[key] ?? '')),
       ...(hasTransport ? [row.transport ?? ''] : []),
       ...evidence.map((key) => String(row.evidence?.[key] ?? '')),
       ...persistent.map((key) => String(row.record.persistent?.[key] ?? '')),
@@ -161,6 +178,8 @@ export function exportEventJson(rows: RequestEventRow[]) {
     ...(row.ttftMs !== null ? { ttft_ms: row.ttftMs } : {}),
     ...(row.firstPacketMs !== null ? { first_packet_ms: row.firstPacketMs } : {}),
     ...row.execution,
+    ...(row.record.media_usage && { media_usage: row.record.media_usage }),
+    ...(row.record.media_cost && { media_cost: row.record.media_cost }),
     ...(row.transport ? { upstream_transport: row.transport } : {}),
     ...(row.evidence ? { execution: row.evidence } : {}),
     ...(row.record.persistent ? { persistent: row.record.persistent } : {}),

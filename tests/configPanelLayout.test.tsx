@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { parse } from 'yaml';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { prioritySection, tierSection } from '@/features/config/findSettings';
 import cn from '@/i18n/locales/zh-CN.json';
@@ -127,7 +128,8 @@ test('renders global defaults before the overview and the priority editor', () =
 test('keeps session switches together and puts TTL, policy and model exceptions in their own rows', async () => {
   mount('config-network-session');
   const switches = get('config-session-affinity').parentElement!;
-  expect(switches.querySelectorAll('input[type="checkbox"]')).toHaveLength(9);
+  expect(switches.querySelectorAll('input[type="checkbox"]')).toHaveLength(8);
+  expect(document.getElementById('config-ws-auth')).toBeNull();
   expect(
     switches.querySelector('input:not([type="checkbox"]),[aria-haspopup="listbox"],textarea')
   ).toBeNull();
@@ -149,6 +151,80 @@ test('keeps session switches together and puts TTL, policy and model exceptions 
     'session-affinity-rebind-on-models': ['demo', 'second'],
     'session-affinity-use-history': true,
   });
+});
+
+test('the ws-auth deep link opens AI Studio and edits only the existing root setting', async () => {
+  localStorage.setItem('config-management:config-ai-studio-expanded', 'false');
+  mount('config-ws-auth');
+  const studio = cn.config_management.visual.sections.ai_studio;
+  const toggle = screen.getByRole<HTMLInputElement>('checkbox', { name: studio.ws_auth });
+  await waitFor(() => expect(document.activeElement).toBe(toggle));
+  expect(get('config-ai-studio').contains(toggle)).toBe(true);
+  expect(get('config-ws-auth').textContent).toContain(studio.ws_auth_notice);
+  expect(toggle.checked).toBe(false);
+  expect(saved()).toEqual(parse(original));
+  fireEvent.click(toggle);
+  expect(saved()).toEqual({ ...parse(original), 'ws-auth': true });
+  expect(get('config-ai-studio').querySelector('[aria-label="modified"]')).toBeTruthy();
+  const dirtyPages = document.querySelectorAll('nav button:has([aria-label="modified"])');
+  expect(dirtyPages).toHaveLength(1);
+  expect(dirtyPages[0].textContent).toBe(
+    cn.config_management.settings_center.pages.global_credentials.title
+  );
+  fireEvent.click(toggle);
+  expect(saved()).toEqual(parse(original));
+  expect(get('config-ai-studio').querySelector('[aria-label="modified"]')).toBeNull();
+});
+
+test('AI Studio owns gateway validation and respects read-only mode', () => {
+  const change = vi.fn();
+  render(
+    <I18nextProvider i18n={i18n}>
+      <MemoryRouter initialEntries={['/config?section=global-credentials']}>
+        <VisualConfigEditor
+          values={{ ...DEFAULT_VISUAL_VALUES, wsAuth: true }}
+          baselineValues={DEFAULT_VISUAL_VALUES}
+          validationErrors={{ wsAuth: 'network_settings_invalid' }}
+          onChange={change}
+          disabled
+        />
+      </MemoryRouter>
+    </I18nextProvider>
+  );
+  expect(get('config-ai-studio').querySelector('button')?.getAttribute('aria-expanded')).toBe(
+    'true'
+  );
+  expect(get('config-ai-studio').querySelector('[role="alert"]')?.textContent).toBe(
+    cn.config_management.visual.validation.network_settings_invalid
+  );
+  const { global_credentials, global_network } = cn.config_management.settings_center.pages;
+  expect(screen.getByRole('button', { name: global_network.title })).toBeTruthy();
+  const currentPage = within(screen.getByRole('button', { current: 'page' }));
+  expect(currentPage.getByText(global_credentials.title)).toBeTruthy();
+  expect(currentPage.getByText('1')).toBeTruthy();
+  expect(get('config-ws-auth').querySelector('input')).toMatchObject({
+    checked: true,
+    disabled: true,
+  });
+  expect(change).not.toHaveBeenCalled();
+});
+
+test('searching the AI Studio gateway from network settings focuses the toggle without editing', async () => {
+  mount('config-network-session');
+  const box = screen.getByRole('combobox');
+  for (const term of ['ws-auth', 'AIStudio', 'Google AI Studio', 'WebSocket 鉴权', '/v1/ws']) {
+    fireEvent.change(box, { target: { value: term } });
+    expect(screen.getAllByRole('option')[0].textContent).toContain('AI Studio WebSocket 网关认证');
+  }
+  fireEvent.keyDown(box, { key: 'Enter' });
+  const toggle = screen.getByRole('checkbox', { name: 'AI Studio WebSocket 网关认证' });
+  await waitFor(() => expect(document.activeElement).toBe(toggle));
+  expect(localStorage.getItem('config-management:visual-page')).toBe('global-credentials');
+  fireEvent.click(get('config-ws-auth').querySelector('button')!);
+  expect((await screen.findByRole('dialog')).textContent).toContain(
+    cn.config_management.visual.sections.ai_studio.ws_auth_desc
+  );
+  expect(saved()).toEqual(parse(original));
 });
 
 test('keeps retry, capacity and subscription edits independent across search and disclosure changes', async () => {

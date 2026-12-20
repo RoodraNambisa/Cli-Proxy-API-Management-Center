@@ -79,7 +79,7 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
     group: 'global',
     titleKey: 'config_management.settings_center.pages.global_credentials.title',
     descriptionKey: 'config_management.settings_center.pages.global_credentials.description',
-    dirtyPrefixes: ['authDir', 'rmSecretKey', 'apiKeysText', 'apiKeyNames', 'authModelExclusions'],
+    dirtyPrefixes: ['authDir', 'rmSecretKey', 'apiKeysText', 'apiKeyNames', 'wsAuth', 'authModelExclusions'],
   },
   {
     id: 'global-network',
@@ -93,7 +93,6 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
       'maxRetry',
       'routing',
       'forceModelPrefix',
-      'wsAuth',
     ],
   },
   {
@@ -345,6 +344,19 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     aliases: ['API Key','apikey','客户端密钥','用戶端金鑰','last-used', '最近使用', '密钥名称', 'key name', '优先级限制', 'priority allowlist', 'priority exclusions', '固定凭证测试', 'fixed credential test'],
   },
   {
+    id: 'config-ws-auth',
+    pageId: 'global-credentials',
+    labelKey: 'config_management.visual.sections.ai_studio.ws_auth',
+    yamlKeys: ['ws-auth'],
+    aliases: [
+      '/v1/ws', 'AI Studio', 'AIStudio', 'AI-Studio', 'Google AI Studio', 'Google AI Studio 反代',
+      'Google AI Studio 反向代理', 'Google AI Studio reverse proxy', 'Обратный прокси Google AI Studio',
+      'AI Studio gateway', 'AI Studio 网关', 'AI Studio 閘道', 'AI Studio WebSocket', 'WebSocket auth',
+      'WebSocket authentication', 'WebSocket 认证', 'WebSocket 鉴权', 'WebSocket 驗證', 'WebSocket 認證',
+      'WebSocket 鑑權', 'Аутентификация WebSocket',
+    ],
+  },
+  {
     id: 'config-oauth-settings',
     pageId: 'global-credentials',
     labelKey: 'oauth_model_alias.windows_title',
@@ -531,13 +543,6 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'global-network',
     labelKey: 'config_management.visual.sections.network.force_model_prefix',
     yamlKeys: ['force-model-prefix'],
-  },
-  {
-    id: 'config-ws-auth',
-    pageId: 'global-network',
-    labelKey: 'config_management.visual.sections.network.ws_auth',
-    yamlKeys: ['ws-auth'],
-    aliases: ['websocket auth', 'WebSocket 鉴权'],
   },
   {
     id: 'config-session-affinity-ttl',
@@ -1697,6 +1702,7 @@ export function isConfigPageId(value: string | null | undefined): value is Confi
 }
 
 const CONFIG_SECTION_ALIASES: Record<string, { pageId: ConfigPageId; targetId?: string }> = {
+  'config-ai-studio': { pageId: 'global-credentials', targetId: 'config-ws-auth' },
   'config-network-proxy': { pageId: 'global-network', targetId: 'config-network-proxy' },
   'config-network-retry': { pageId: 'global-network', targetId: 'config-network-retry' },
   'config-network-routing': { pageId: 'global-network', targetId: 'config-network-routing' },

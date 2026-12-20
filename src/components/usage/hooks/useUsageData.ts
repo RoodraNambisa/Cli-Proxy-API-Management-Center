@@ -583,6 +583,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
         (response) =>
           !response.billing &&
           Object.keys(response.models).length === 0 &&
+          Object.keys(response.media_defaults ?? {}).length === 0 &&
           Object.keys(response.defaults ?? {}).length === 0 &&
           Object.keys(response.fast_defaults ?? {}).length === 0 &&
           Object.keys(response.ultrafast_defaults ?? {}).length === 0,
@@ -598,6 +599,7 @@ export function useUsageData({ timeRange }: UseUsageDataOptions): UseUsageDataRe
             previous &&
             (previous.billing_revision !== next.billing_revision ||
               previous.defaults_as_of !== next.defaults_as_of ||
+              previous.media_defaults_as_of !== next.media_defaults_as_of ||
               !sameModelPrices(previous.models ?? {}, next.models))
           ) {
             useUsageStatsStore.getState().invalidateUsageAuths();
