@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -8,7 +8,7 @@ import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { modelsApi } from '@/services/api';
-import type { ModelInfo } from '@/utils/models';
+import { useDiscoveredModelSelection } from '@/features/providers/useDiscoveredModelSelection';
 import { buildHeaderObject } from '@/utils/headers';
 import type { ClaudeEditOutletContext } from './AiProvidersClaudeEditLayout';
 import styles from './AiProvidersPage.module.scss';
@@ -32,31 +32,22 @@ export function AiProvidersClaudeModelsPage() {
   } = useOutletContext<ClaudeEditOutletContext>();
 
   const [endpoint, setEndpoint] = useState('');
-  const [models, setModels] = useState<ModelInfo[]>([]);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const {
+    models,
+    setModels,
+    search,
+    setSearch,
+    selected,
+    setSelected,
+    filteredModels,
+    allVisibleSelected,
+    toggleSelection,
+    handleSelectVisible,
+    handleClearSelection,
+  } = useDiscoveredModelSelection();
   const autoFetchSignatureRef = useRef<string>('');
-
-  const filteredModels = useMemo(() => {
-    const filter = search.trim().toLowerCase();
-    if (!filter) return models;
-    return models.filter((model) => {
-      const name = (model.name || '').toLowerCase();
-      const alias = (model.alias || '').toLowerCase();
-      const desc = (model.description || '').toLowerCase();
-      return name.includes(filter) || alias.includes(filter) || desc.includes(filter);
-    });
-  }, [models, search]);
-  const visibleModelNames = useMemo(
-    () => filteredModels.map((model) => model.name),
-    [filteredModels]
-  );
-  const allVisibleSelected = useMemo(
-    () => visibleModelNames.length > 0 && visibleModelNames.every((name) => selected.has(name)),
-    [selected, visibleModelNames]
-  );
 
   const fetchClaudeModelDiscovery = useCallback(async () => {
     setFetching(true);
@@ -89,7 +80,7 @@ export function AiProvidersClaudeModelsPage() {
     } finally {
       setFetching(false);
     }
-  }, [form.apiKey, form.baseUrl, form.headers, t]);
+  }, [form.apiKey, form.baseUrl, form.headers, t, setModels]);
 
   useEffect(() => {
     if (initialLoading) return;
@@ -124,23 +115,16 @@ export function AiProvidersClaudeModelsPage() {
     autoFetchSignatureRef.current = signature;
 
     void fetchClaudeModelDiscovery();
-  }, [fetchClaudeModelDiscovery, form.apiKey, form.baseUrl, form.headers, initialLoading]);
-
-  useEffect(() => {
-    const availableNames = new Set(models.map((model) => model.name));
-    setSelected((prev) => {
-      let changed = false;
-      const next = new Set<string>();
-      prev.forEach((name) => {
-        if (availableNames.has(name)) {
-          next.add(name);
-        } else {
-          changed = true;
-        }
-      });
-      return changed ? next : prev;
-    });
-  }, [models]);
+  }, [
+    fetchClaudeModelDiscovery,
+    setSearch,
+    setSelected,
+    setModels,
+    form.apiKey,
+    form.baseUrl,
+    form.headers,
+    initialLoading,
+  ]);
 
   const handleBack = useCallback(() => {
     navigate(-1);
@@ -157,30 +141,6 @@ export function AiProvidersClaudeModelsPage() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleBack]);
-
-  const toggleSelection = (name: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) {
-        next.delete(name);
-      } else {
-        next.add(name);
-      }
-      return next;
-    });
-  };
-
-  const handleSelectVisible = useCallback(() => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      visibleModelNames.forEach((name) => next.add(name));
-      return next;
-    });
-  }, [visibleModelNames]);
-
-  const handleClearSelection = useCallback(() => {
-    setSelected(new Set());
-  }, []);
 
   const handleApply = () => {
     const selectedModels = models.filter((model) => selected.has(model.name));

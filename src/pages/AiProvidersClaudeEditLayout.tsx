@@ -9,12 +9,21 @@ import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { providersApi } from '@/services/api';
-import { useAuthStore, useClaudeEditDraftStore, useConfigStore, useNotificationStore } from '@/stores';
+import {
+  useAuthStore,
+  useClaudeEditDraftStore,
+  useConfigStore,
+  useNotificationStore,
+} from '@/stores';
 import type { ProviderKeyConfig } from '@/types';
 import type { ModelInfo } from '@/utils/models';
 import type { ModelEntry, ProviderFormState } from '@/components/providers/types';
 import { buildHeaderObject, headersToEntries, normalizeHeaderEntries } from '@/utils/headers';
-import { areKeyValueEntriesEqual, areModelEntriesEqual, areStringArraysEqual } from '@/utils/compare';
+import {
+  areKeyValueEntriesEqual,
+  areModelEntriesEqual,
+  areStringArraysEqual,
+} from '@/utils/compare';
 import { excludedModelsToText, parseExcludedModels } from '@/components/providers/utils';
 import {
   missingModelName,
@@ -82,13 +91,23 @@ const normalizeClaudeModelEntries = (entries: ModelEntry[]) =>
       alias = alias || name;
     }
     if (!name && !alias) return acc;
-    acc.push({ name, alias, displayName: entry.displayName?.trim() || undefined, maxContextLength: entry.maxContextLength, thinking: copyModelThinking(entry.thinking), isCompat: entry.isCompat === true });
+    acc.push({
+      name,
+      alias,
+      displayName: entry.displayName?.trim() || undefined,
+      maxContextLength: entry.maxContextLength,
+      thinking: copyModelThinking(entry.thinking),
+      isCompat: entry.isCompat === true,
+    });
     return acc;
   }, []);
 
 const normalizeCloakConfig = (cloak: ProviderFormState['cloak']) => {
   if (!cloak) return null;
-  const mode = String(cloak.mode ?? '').trim().toLowerCase() || 'auto';
+  const mode =
+    String(cloak.mode ?? '')
+      .trim()
+      .toLowerCase() || 'auto';
   const strictMode = Boolean(cloak.strictMode);
   const sensitiveWords = Array.isArray(cloak.sensitiveWords)
     ? cloak.sensitiveWords.map((word) => String(word ?? '').trim()).filter(Boolean)
@@ -106,7 +125,9 @@ const buildClaudeBaseline = (form: ProviderFormState): ClaudeEditBaseline => ({
   requestRetry: form.requestRetry ?? null,
   requestScopedErrors: JSON.stringify(form.requestScopedErrors ?? []),
   priority:
-    form.priority !== undefined && Number.isFinite(form.priority) ? Math.trunc(form.priority) : null,
+    form.priority !== undefined && Number.isFinite(form.priority)
+      ? Math.trunc(form.priority)
+      : null,
   prefix: String(form.prefix ?? '').trim(),
   baseUrl: String(form.baseUrl ?? '').trim(),
   proxyUrl: String(form.proxyUrl ?? '').trim(),
@@ -116,7 +137,10 @@ const buildClaudeBaseline = (form: ProviderFormState): ClaudeEditBaseline => ({
   cloak: normalizeCloakConfig(form.cloak),
 });
 
-const areCloakConfigsEqual = (left: ClaudeEditBaseline['cloak'], right: ClaudeEditBaseline['cloak']) => {
+const areCloakConfigsEqual = (
+  left: ClaudeEditBaseline['cloak'],
+  right: ClaudeEditBaseline['cloak']
+) => {
   if (left === right) return true;
   if (!left || !right) return false;
   if (left.mode !== right.mode || left.strictMode !== right.strictMode) return false;
@@ -127,6 +151,223 @@ const areCloakConfigsEqual = (left: ClaudeEditBaseline['cloak'], right: ClaudeEd
 };
 
 export function AiProvidersClaudeEditLayout() {
+  const {
+    resolvedLoading,
+    availableModels,
+    testModel,
+    setTestModel,
+    setTestStatus,
+    setTestMessage,
+    setForm,
+    showNotification,
+    t,
+    form,
+    disableControls,
+    saving,
+    invalidIndexParam,
+    invalidIndex,
+    setSaving,
+    initialData,
+    editIndex,
+    configs,
+    setConfigs,
+    updateConfigValue,
+    clearCache,
+    allowNextNavigation,
+    setDraftBaseline,
+    draftKey,
+    handleBack,
+    hasIndexParam,
+    testStatus,
+    testMessage,
+  } = useClaudeEditorDraft();
+
+  useEffect(() => {
+    if (resolvedLoading) return;
+
+    if (availableModels.length === 0) {
+      if (testModel) {
+        setTestModel('');
+        setTestStatus('idle');
+        setTestMessage('');
+      }
+      return;
+    }
+
+    if (!testModel || !availableModels.includes(testModel)) {
+      setTestModel(availableModels[0]);
+      setTestStatus('idle');
+      setTestMessage('');
+    }
+  }, [availableModels, resolvedLoading, setTestMessage, setTestModel, setTestStatus, testModel]);
+
+  const mergeDiscoveredModels = useCallback(
+    (selectedModels: ModelInfo[]) => {
+      if (!selectedModels.length) return;
+
+      let addedCount = 0;
+      setForm((prev) => {
+        const mergedEntries = prev.modelEntries.filter(
+          (entry) => entry.name.trim() || entry.alias.trim()
+        );
+        const existing = new Set(mergedEntries.map((entry) => entry.name.trim()));
+
+        selectedModels.forEach((model) => {
+          const name = model.name.trim();
+          if (!name || existing.has(name)) return;
+          existing.add(name);
+          mergedEntries.push({ name, alias: model.alias ?? '' });
+          addedCount += 1;
+        });
+
+        return {
+          ...prev,
+          modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
+        };
+      });
+
+      if (addedCount > 0) {
+        showNotification(
+          t('ai_providers.claude_models_fetch_added', { count: addedCount }),
+          'success'
+        );
+      }
+    },
+    [setForm, showNotification, t]
+  );
+
+  const handleSave = useCallback(async () => {
+    if (form.modelEntries.some(missingModelName)) {
+      showNotification(t('notification.openai_model_name_required'), 'error');
+      return;
+    }
+    if (form.modelEntries.some((entry) => !isValidModelThinking(entry.thinking))) {
+      showNotification(t('model_thinking.invalid'), 'error');
+      return;
+    }
+    if (form.modelEntries.some((entry) => !isValidModelContextLength(entry.maxContextLength))) {
+      showNotification(t('common.model_context_length_invalid'), 'error');
+      return;
+    }
+    const ruleIssue = form.requestScopedErrors?.map(validateRequestScopedErrorRule).find(Boolean);
+    if (ruleIssue) {
+      showNotification(t(`request_scoped_errors.invalid_${ruleIssue}`), 'error');
+      return;
+    }
+    if (!isValidCredentialRequestRetry(form.requestRetry)) {
+      showNotification(t('ai_providers.request_retry_invalid'), 'error');
+      return;
+    }
+    if (!isValidCredentialWeight(form.weight)) {
+      showNotification(t('ai_providers.weight_invalid'), 'error');
+      return;
+    }
+    const canSave =
+      !disableControls && !saving && !resolvedLoading && !invalidIndexParam && !invalidIndex;
+    if (!canSave) return;
+
+    setSaving(true);
+    try {
+      const payload: ProviderKeyConfig = {
+        ...initialData,
+        weight: form.weight,
+        requestRetry: form.requestRetry,
+        requestScopedErrors: form.requestScopedErrors,
+        apiKey: form.apiKey.trim(),
+        priority: form.priority !== undefined ? Math.trunc(form.priority) : undefined,
+        prefix: form.prefix?.trim() || undefined,
+        baseUrl: (form.baseUrl ?? '').trim() || undefined,
+        proxyUrl: form.proxyUrl?.trim() || undefined,
+        headers: buildHeaderObject(form.headers),
+        models: form.modelEntries
+          .map((entry) => {
+            const name = entry.name.trim();
+            if (!name) return null;
+            const alias = entry.alias.trim();
+            return { ...modelEntryForSave(entry), name, alias: alias || name };
+          })
+          .filter(Boolean) as ProviderKeyConfig['models'],
+        excludedModels: parseExcludedModels(form.excludedText),
+        cloak: form.cloak,
+      };
+
+      const nextList =
+        editIndex !== null
+          ? configs.map((item, idx) => (idx === editIndex ? payload : item))
+          : [...configs, payload];
+
+      if (initialData?.credentialId && editIndex !== null)
+        await providersApi.updateClaudeConfig(editIndex, payload);
+      else await providersApi.saveClaudeConfigs(nextList);
+      setConfigs(nextList);
+      updateConfigValue('claude-api-key', nextList);
+      clearCache('claude-api-key');
+      showNotification(
+        editIndex !== null
+          ? t('notification.claude_config_updated')
+          : t('notification.claude_config_added'),
+        'success'
+      );
+      allowNextNavigation();
+      setDraftBaseline(draftKey, buildClaudeBaseline(form));
+      handleBack();
+    } catch (err: unknown) {
+      showNotification(`${t('notification.update_failed')}: ${getErrorMessage(err)}`, 'error');
+    } finally {
+      setSaving(false);
+    }
+  }, [
+    setConfigs,
+    setSaving,
+    allowNextNavigation,
+    clearCache,
+    configs,
+    draftKey,
+    disableControls,
+    editIndex,
+    form,
+    handleBack,
+    initialData,
+    invalidIndex,
+    invalidIndexParam,
+    resolvedLoading,
+    setDraftBaseline,
+    saving,
+    showNotification,
+    t,
+    updateConfigValue,
+  ]);
+
+  return (
+    <Outlet
+      context={
+        {
+          hasIndexParam,
+          editIndex,
+          invalidIndexParam,
+          invalidIndex,
+          disableControls,
+          loading: resolvedLoading,
+          saving,
+          form,
+          setForm,
+          testModel,
+          setTestModel,
+          testStatus,
+          setTestStatus,
+          testMessage,
+          setTestMessage,
+          availableModels,
+          handleBack,
+          handleSave,
+          mergeDiscoveredModels,
+        } satisfies ClaudeEditOutletContext
+      }
+    />
+  );
+}
+
+function useClaudeEditorDraft() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -147,7 +388,12 @@ export function AiProvidersClaudeEditLayout() {
   const clearCache = useConfigStore((state) => state.clearCache);
 
   const [configs, setConfigs] = useState<ProviderKeyConfig[]>(() => config?.claudeApiKeys ?? []);
-  const [loading, setLoading] = useState(() => !isCacheValid('claude-api-key'));
+  const loader = useMemo(
+    () => ({ fetchConfig, t, showNotification }),
+    [fetchConfig, t, showNotification]
+  );
+  const [completed, setCompleted] = useState<typeof loader | null>(null);
+  const loading = completed !== loader && !isCacheValid('claude-api-key');
   const [saving, setSaving] = useState(false);
 
   const draftKey = useMemo(() => {
@@ -227,11 +473,7 @@ export function AiProvidersClaudeEditLayout() {
 
   useEffect(() => {
     let cancelled = false;
-    const hasValidCache = isCacheValid('claude-api-key');
-    if (!hasValidCache) {
-      setLoading(true);
-    }
-
+    const { fetchConfig, t, showNotification } = loader;
     fetchConfig('claude-api-key')
       .then((value) => {
         if (cancelled) return;
@@ -244,13 +486,13 @@ export function AiProvidersClaudeEditLayout() {
       })
       .finally(() => {
         if (cancelled) return;
-        setLoading(false);
+        setCompleted(loader);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [fetchConfig, isCacheValid, showNotification, t]);
+  }, [loader]);
 
   useEffect(() => {
     if (loading) return;
@@ -345,8 +587,7 @@ export function AiProvidersClaudeEditLayout() {
     enabled: canGuard,
     shouldBlock: ({ nextLocation }) => {
       const nextPath = nextLocation.pathname;
-      const isWithinRoot =
-        nextPath === editorRootPath || nextPath.startsWith(`${editorRootPath}/`);
+      const isWithinRoot = nextPath === editorRootPath || nextPath.startsWith(`${editorRootPath}/`);
       return isDirty && !isWithinRoot;
     },
     dialog: {
@@ -357,177 +598,34 @@ export function AiProvidersClaudeEditLayout() {
       variant: 'danger',
     },
   });
-
-  useEffect(() => {
-    if (resolvedLoading) return;
-
-    if (availableModels.length === 0) {
-      if (testModel) {
-        setTestModel('');
-        setTestStatus('idle');
-        setTestMessage('');
-      }
-      return;
-    }
-
-    if (!testModel || !availableModels.includes(testModel)) {
-      setTestModel(availableModels[0]);
-      setTestStatus('idle');
-      setTestMessage('');
-    }
-  }, [availableModels, resolvedLoading, setTestMessage, setTestModel, setTestStatus, testModel]);
-
-  const mergeDiscoveredModels = useCallback(
-    (selectedModels: ModelInfo[]) => {
-      if (!selectedModels.length) return;
-
-      let addedCount = 0;
-      setForm((prev) => {
-        const mergedEntries = prev.modelEntries.filter(
-          (entry) => entry.name.trim() || entry.alias.trim()
-        );
-        const existing = new Set(mergedEntries.map((entry) => entry.name.trim()));
-
-        selectedModels.forEach((model) => {
-          const name = model.name.trim();
-          if (!name || existing.has(name)) return;
-          existing.add(name);
-          mergedEntries.push({ name, alias: model.alias ?? '' });
-          addedCount += 1;
-        });
-
-        return {
-          ...prev,
-          modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
-        };
-      });
-
-      if (addedCount > 0) {
-        showNotification(t('ai_providers.claude_models_fetch_added', { count: addedCount }), 'success');
-      }
-    },
-    [setForm, showNotification, t]
-  );
-
-  const handleSave = useCallback(async () => {
-    if (form.modelEntries.some(missingModelName)) {
-      showNotification(t('notification.openai_model_name_required'), 'error');
-      return;
-    }
-    if (form.modelEntries.some((entry) => !isValidModelThinking(entry.thinking))) {
-      showNotification(t('model_thinking.invalid'), 'error');
-      return;
-    }
-    if (form.modelEntries.some((entry) => !isValidModelContextLength(entry.maxContextLength))) {
-      showNotification(t('common.model_context_length_invalid'), 'error');
-      return;
-    }
-    const ruleIssue = form.requestScopedErrors?.map(validateRequestScopedErrorRule).find(Boolean);
-    if (ruleIssue) {
-      showNotification(t(`request_scoped_errors.invalid_${ruleIssue}`), 'error');
-      return;
-    }
-    if (!isValidCredentialRequestRetry(form.requestRetry)) {
-      showNotification(t('ai_providers.request_retry_invalid'), 'error');
-      return;
-    }
-    if (!isValidCredentialWeight(form.weight)) {
-      showNotification(t('ai_providers.weight_invalid'), 'error');
-      return;
-    }
-    const canSave =
-      !disableControls && !saving && !resolvedLoading && !invalidIndexParam && !invalidIndex;
-    if (!canSave) return;
-
-    setSaving(true);
-    try {
-      const payload: ProviderKeyConfig = {
-        ...initialData,
-        weight: form.weight,
-        requestRetry: form.requestRetry,
-        requestScopedErrors: form.requestScopedErrors,
-        apiKey: form.apiKey.trim(),
-        priority: form.priority !== undefined ? Math.trunc(form.priority) : undefined,
-        prefix: form.prefix?.trim() || undefined,
-        baseUrl: (form.baseUrl ?? '').trim() || undefined,
-        proxyUrl: form.proxyUrl?.trim() || undefined,
-        headers: buildHeaderObject(form.headers),
-        models: form.modelEntries
-          .map((entry) => {
-            const name = entry.name.trim();
-            if (!name) return null;
-            const alias = entry.alias.trim();
-            return { ...modelEntryForSave(entry), name, alias: alias || name };
-          })
-          .filter(Boolean) as ProviderKeyConfig['models'],
-        excludedModels: parseExcludedModels(form.excludedText),
-        cloak: form.cloak,
-      };
-
-      const nextList =
-        editIndex !== null
-          ? configs.map((item, idx) => (idx === editIndex ? payload : item))
-          : [...configs, payload];
-
-      if (initialData?.credentialId && editIndex !== null) await providersApi.updateClaudeConfig(editIndex, payload); else await providersApi.saveClaudeConfigs(nextList);
-      setConfigs(nextList);
-      updateConfigValue('claude-api-key', nextList);
-      clearCache('claude-api-key');
-      showNotification(
-        editIndex !== null ? t('notification.claude_config_updated') : t('notification.claude_config_added'),
-        'success'
-      );
-      allowNextNavigation();
-      setDraftBaseline(draftKey, buildClaudeBaseline(form));
-      handleBack();
-    } catch (err: unknown) {
-      showNotification(`${t('notification.update_failed')}: ${getErrorMessage(err)}`, 'error');
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    allowNextNavigation,
-    clearCache,
-    configs,
-    draftKey,
-    disableControls,
-    editIndex,
-    form,
-    handleBack,
-    initialData,
-    invalidIndex,
-    invalidIndexParam,
+  return {
     resolvedLoading,
-    setDraftBaseline,
-    saving,
+    availableModels,
+    testModel,
+    setTestModel,
+    setTestStatus,
+    setTestMessage,
+    setForm,
     showNotification,
     t,
+    form,
+    disableControls,
+    saving,
+    invalidIndexParam,
+    invalidIndex,
+    setSaving,
+    initialData,
+    editIndex,
+    configs,
+    setConfigs,
     updateConfigValue,
-  ]);
-
-  return (
-    <Outlet
-      context={{
-        hasIndexParam,
-        editIndex,
-        invalidIndexParam,
-        invalidIndex,
-        disableControls,
-        loading: resolvedLoading,
-        saving,
-        form,
-        setForm,
-        testModel,
-        setTestModel,
-        testStatus,
-        setTestStatus,
-        testMessage,
-        setTestMessage,
-        availableModels,
-        handleBack,
-        handleSave,
-        mergeDiscoveredModels,
-      } satisfies ClaudeEditOutletContext}
-    />
-  );
+    clearCache,
+    allowNextNavigation,
+    setDraftBaseline,
+    draftKey,
+    handleBack,
+    hasIndexParam,
+    testStatus,
+    testMessage,
+  };
 }
