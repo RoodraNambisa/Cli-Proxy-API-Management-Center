@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -8,27 +8,38 @@ import { useAuthStore, useNotificationStore } from '@/stores';
 import { apiClient } from '@/services/api/client';
 import { proxyPoolsApi } from '@/services/api/proxyPools';
 import type { RegionPagination } from '@/services/api/proxyIp';
-import type { ProxyBindingStatus, ProxyRebindResult } from '@/types';
+import type { ProxyBindingStatus } from '@/types';
 import { ProxyRegionFieldStatus, ProxyRegionApplicationDetails } from './ProxyRegionApplication';
 import { proxyCredentialLabels } from './credentialOptions';
 import styles from '@/pages/ProxyPoolsPage.module.scss';
 import regionStyles from './ProxyRegionStatus.module.scss';
 
-export function ProxyBindingsPanel({
-  revision,
-  onRebound,
-}: {
-  revision: number;
-  onRebound: () => void;
-}) {
-  const { t } = useTranslation();
+type PanelProps = { revision: number; onRebound: () => void };
+export function ProxyBindingsPanel(props: PanelProps) {
   const key = useAuthStore((s) =>
     JSON.stringify([s.apiBase, s.managementAccessPath, s.connectionGeneration, s.connectionStatus])
   );
   const disabled = useAuthStore((s) => s.connectionStatus !== 'connected');
-  const connection = useMemo(() => ({ key, api: apiClient.captureConnection() }), [key]);
-  const current = useRef(connection);
-  current.current = connection;
+  return <ConnectionBindings key={key} {...props} disabled={disabled} />;
+}
+
+function useBindings({ revision, onRebound, disabled }: PanelProps & { disabled: boolean }) {
+  const { t } = useTranslation();
+  const [connection] = useState(() => apiClient.captureConnection());
+  const mounted = useRef(false);
+  const writing = useRef(false);
+  const retry = useRef<{
+    failed: Set<string>;
+    search: string;
+    page: number;
+    revision: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const notify = useNotificationStore((s) => s.showNotification);
   const [rows, setRows] = useState<ProxyBindingStatus[]>([]);
   const [pagination, setPagination] = useState<RegionPagination | null>(null);
@@ -45,36 +56,38 @@ export function ProxyBindingsPanel({
   );
   const [reload, setReload] = useState(0);
   useEffect(() => {
-    setRows([]);
-    setPage(1);
-    setSearch('');
-    setSelected(new Set());
-    setDetail(null);
-    setError('');
-    setRebinding(false);
-  }, [connection]);
-  useEffect(() => {
     if (disabled) return;
     const a = new AbortController();
+    const pending = retry.current;
+    retry.current = null;
     setLoading(true);
     setError('');
     setRows([]);
+    setPagination(null);
     setSelected(new Set());
     setDetail(null);
     const timer = setTimeout(() => {
       void proxyPoolsApi
-        .getBindingsPage(connection.api, page, search, a.signal)
+        .getBindingsPage(connection, page, search, a.signal)
         .then((r) => {
-          if (a.signal.aborted || current.current !== connection) return;
+          if (a.signal.aborted || !mounted.current) return;
           setRows(r.bindings);
           setPagination(r.pagination ?? null);
-          if (r.pagination) setPage(r.pagination.page);
+          if (
+            pending &&
+            pending.page === (r.pagination?.page ?? page) &&
+            pending.search === search &&
+            pending.revision === revision
+          ) {
+            const ids = r.bindings.map((row) => row.auth_id).filter((id) => pending.failed.has(id));
+            setSelected(new Set(ids));
+          }
         })
         .catch((e) => {
-          if (!a.signal.aborted && current.current === connection) setError((e as Error).message);
+          if (!a.signal.aborted && mounted.current) setError((e as Error).message);
         })
         .finally(() => {
-          if (!a.signal.aborted && current.current === connection) setLoading(false);
+          if (!a.signal.aborted && mounted.current) setLoading(false);
         });
     }, 250);
     return () => {
@@ -83,20 +96,24 @@ export function ProxyBindingsPanel({
     };
   }, [connection, disabled, page, search, revision, reload]);
   const rebind = async () => {
+    if (!mounted.current || writing.current || !selected.size || loading || disabled) return;
+    writing.current = true;
     setRebinding(true);
     setError('');
     try {
-      const response = await apiClient.postAtConnection<{ results: ProxyRebindResult[] }>(
-        connection.api,
-        '/proxy-bindings/rebind',
-        { auth_ids: [...selected] }
-      );
-      if (current.current !== connection) return;
-      const failed = response.results.filter((r) => !r.updated).length;
+      const results = await proxyPoolsApi.rebind({ auth_ids: [...selected] }, connection);
+      if (!mounted.current) return;
+      // Only an explicit success on the selected credential acknowledges the write.
+      const remaining = new Set(selected);
+      for (const result of results) if (result.updated === true) remaining.delete(result.auth_id);
+      const failed = remaining.size;
+      retry.current = failed
+        ? { page: pagination?.page ?? page, search, revision, failed: remaining }
+        : null;
       notify(
         t(failed ? 'proxy_pools.rebind_partial' : 'proxy_pools.rebind_success', {
           failed,
-          total: response.results.length,
+          total: selected.size,
         }),
         failed ? 'warning' : 'success'
       );
@@ -104,11 +121,53 @@ export function ProxyBindingsPanel({
       setReload((n) => n + 1);
       onRebound();
     } catch (e) {
-      if (current.current === connection) setError((e as Error).message);
+      if (mounted.current) setError((e as Error).message);
     } finally {
-      if (current.current === connection) setRebinding(false);
+      writing.current = false;
+      if (mounted.current) setRebinding(false);
     }
   };
+  return {
+    t,
+    disabled,
+    loading,
+    rebinding,
+    selected,
+    setSelected,
+    rebind,
+    search,
+    setSearch,
+    page: pagination?.page ?? page,
+    setPage,
+    error,
+    rows,
+    detail,
+    setDetail,
+    pagination,
+    labels,
+  };
+}
+
+function ConnectionBindings(props: PanelProps & { disabled: boolean }) {
+  const {
+    t,
+    disabled,
+    loading,
+    rebinding,
+    selected,
+    setSelected,
+    rebind,
+    search,
+    setSearch,
+    page,
+    setPage,
+    error,
+    rows,
+    detail,
+    setDetail,
+    pagination,
+    labels,
+  } = useBindings(props);
   const formatTime = (value?: string) => (value ? new Date(value).toLocaleString() : '—');
   return (
     <section className={styles.viewSection}>
@@ -262,8 +321,8 @@ export function ProxyBindingsPanel({
         <Button
           size="sm"
           variant="secondary"
-          disabled={loading || rebinding || page <= 1}
-          onClick={() => setPage((p) => p - 1)}
+          disabled={disabled || loading || rebinding || page <= 1}
+          onClick={() => setPage(page - 1)}
         >
           {t('proxy_ip.previous_page')}
         </Button>
@@ -273,8 +332,10 @@ export function ProxyBindingsPanel({
         <Button
           size="sm"
           variant="secondary"
-          disabled={loading || rebinding || !pagination || page >= pagination.total_pages}
-          onClick={() => setPage((p) => p + 1)}
+          disabled={
+            disabled || loading || rebinding || !pagination || page >= pagination.total_pages
+          }
+          onClick={() => setPage(page + 1)}
         >
           {t('proxy_ip.next_page')}
         </Button>

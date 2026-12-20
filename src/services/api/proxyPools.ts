@@ -198,14 +198,20 @@ export const proxyPoolsApi = {
     return Array.isArray(response?.bindings) ? response.bindings : [];
   },
 
-  async rebind(request: {
-    auth_ids?: string[];
-    auth_indexes?: string[];
-  }): Promise<ProxyRebindResult[]> {
-    const response = await apiClient.post<{ results?: ProxyRebindResult[] }>(
-      '/proxy-bindings/rebind',
-      request
-    );
+  async rebind(
+    request: {
+      auth_ids?: string[];
+      auth_indexes?: string[];
+    },
+    connection?: ApiClientConnectionSnapshot
+  ): Promise<ProxyRebindResult[]> {
+    const response = connection
+      ? await apiClient.postAtConnection<{ results?: ProxyRebindResult[] }>(
+          connection,
+          '/proxy-bindings/rebind',
+          request
+        )
+      : await apiClient.post<{ results?: ProxyRebindResult[] }>('/proxy-bindings/rebind', request);
     return Array.isArray(response?.results) ? response.results : [];
   },
 };

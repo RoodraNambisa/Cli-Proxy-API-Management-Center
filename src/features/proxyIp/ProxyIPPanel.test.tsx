@@ -9,13 +9,14 @@ const mock = vi.hoisted(() => ({
   preview: vi.fn(),
   credentials: vi.fn(),
   generation: 1,
+  connected: true,
 }));
 const t = vi.hoisted(() => (key: string) => key);
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t }) }));
 vi.mock('@/stores', () => ({
   useAuthStore: (select: (v: unknown) => unknown) =>
     select({
-      connectionStatus: 'connected',
+      connectionStatus: mock.connected ? 'connected' : 'disconnected',
       apiBase: 'https://test',
       connectionGeneration: mock.generation,
     }),
@@ -35,6 +36,7 @@ describe('Proxy IP shared settings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mock.generation = 1;
+    mock.connected = true;
     mock.get.mockResolvedValue({
       config: proxyIPDefaults,
       capabilities: { proxy_ip: true, region_lifecycle: true },
@@ -46,6 +48,19 @@ describe('Proxy IP shared settings', () => {
     });
     mock.status.mockResolvedValue({ entries: [], route_count: 0, ip_count: 0 });
   });
+
+  it('defers settings and region reads while disconnected', async () => {
+    mock.connected = false;
+    const view = render(<ProxyIPPanel />);
+    expect(screen.getByRole('status').textContent).toBe('config_management.status_disconnected');
+    expect(mock.get).not.toHaveBeenCalled();
+    expect(mock.status).not.toHaveBeenCalled();
+    mock.connected = true;
+    view.rerender(<ProxyIPPanel />);
+    await ready();
+    expect(mock.get).toHaveBeenCalledOnce();
+  });
+
   it('saves only chosen metadata policy without changing pool intervals', async () => {
     render(<ProxyIPPanel />);
     await ready();
@@ -162,6 +177,26 @@ describe('Proxy IP shared settings', () => {
     render(<ProxyIPPanel />);
     await screen.findByText('proxy_ip.failed');
     expect(screen.queryByText('proxy_ip.upgrade')).toBeNull();
+  });
+
+  it('a refresh supersedes an unfinished initial status read', async () => {
+    let finish!: (data: unknown) => void;
+    mock.status.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    render(<ProxyIPPanel />);
+    await ready();
+    await waitFor(() => expect(mock.status).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: 'common.refresh' }));
+    await screen.findByText('proxy_ip.empty_title');
+    await act(async () =>
+      finish({ entries: [{ ip: '203.0.113.51' }], route_count: 1, ip_count: 1 })
+    );
+    expect(mock.status.mock.calls[0][2].aborted).toBe(true);
+    expect(screen.queryByText('203.0.113.51')).toBeNull();
+    expect(screen.getByText('proxy_ip.empty_title')).toBeTruthy();
   });
   it('distinguishes a status read failure from an empty cache and allows retry', async () => {
     mock.status.mockRejectedValueOnce(new Error('unavailable'));

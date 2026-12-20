@@ -1,9 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProxyBindingsPanel } from './ProxyBindingsPanel';
-const mock = vi.hoisted(() => ({ page: vi.fn(), post: vi.fn(), generation: 1 }));
+const mock = vi.hoisted(() => ({ page: vi.fn(), post: vi.fn(), notify: vi.fn(), generation: 1 }));
 const t = vi.hoisted(() => (k: string) => k);
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t }) }));
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t }),
+}));
 vi.mock('@/stores', () => ({
   useAuthStore: (select: (s: unknown) => unknown) =>
     select({
@@ -11,7 +14,8 @@ vi.mock('@/stores', () => ({
       connectionGeneration: mock.generation,
       connectionStatus: 'connected',
     }),
-  useNotificationStore: (select: (s: unknown) => unknown) => select({ showNotification: () => {} }),
+  useNotificationStore: (select: (s: unknown) => unknown) =>
+    select({ showNotification: mock.notify }),
 }));
 vi.mock('@/services/api/client', () => ({
   apiClient: {
@@ -19,7 +23,10 @@ vi.mock('@/services/api/client', () => ({
     postAtConnection: mock.post,
   },
 }));
-vi.mock('@/services/api/proxyPools', () => ({ proxyPoolsApi: { getBindingsPage: mock.page } }));
+vi.mock('@/services/api/proxyPools', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/services/api/proxyPools')>();
+  return { proxyPoolsApi: { ...original.proxyPoolsApi, getBindingsPage: mock.page } };
+});
 const row = (id: string) => ({
   auth_id: id,
   auth_index: id,
@@ -56,6 +63,50 @@ describe('binding region status', () => {
     mock.page.mockResolvedValue(result());
     mock.post.mockResolvedValue({ results: [] });
   });
+
+  it('keeps only visible failed or unconfirmed rows after the rebind refresh', async () => {
+    const bindings = ['first', 'second', 'third', 'fourth'].map(row);
+    mock.page
+      .mockResolvedValueOnce({ bindings })
+      .mockResolvedValue({ bindings: bindings.slice(0, 3) });
+    mock.post.mockResolvedValue({
+      results: [
+        { auth_id: 'first', updated: true },
+        { auth_id: 'second', updated: false },
+        { auth_id: 'fourth', updated: false },
+      ],
+    });
+    render(<ProxyBindingsPanel revision={0} onRebound={vi.fn()} />);
+    fireEvent.click(await screen.findByLabelText('region_status.select_page'));
+    fireEvent.click(screen.getByRole('button', { name: 'proxy_pools.rebind_selected' }));
+    await waitFor(() => expect(mock.page).toHaveBeenCalledTimes(2));
+    await screen.findByText('first.json');
+    expect((screen.getByLabelText('first.json') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText('second.json') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('third.json') as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText('fourth.json')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'proxy_pools.rebind_selected' }));
+    await waitFor(() => expect(mock.post).toHaveBeenCalledTimes(2));
+    expect(mock.post.mock.calls[1][2]).toEqual({ auth_ids: ['second', 'third'] });
+  });
+
+  it('cannot report success or refresh after an in-flight rebind is unmounted', async () => {
+    let finish!: (value: unknown) => void;
+    mock.post.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const onRebound = vi.fn();
+    const view = render(<ProxyBindingsPanel revision={0} onRebound={onRebound} />);
+    fireEvent.click(await screen.findByLabelText('region_status.select_page'));
+    fireEvent.click(screen.getByRole('button', { name: 'proxy_pools.rebind_selected' }));
+    view.unmount();
+    await act(async () => finish({ results: [{ auth_id: 'a', updated: true }] }));
+    expect(mock.notify).not.toHaveBeenCalled();
+    expect(onRebound).not.toHaveBeenCalled();
+  });
+
   it('shows independent application states and saved proxy details without requesting inference', async () => {
     render(<ProxyBindingsPanel revision={0} onRebound={() => {}} />);
     await screen.findByText('UTC');
@@ -86,9 +137,13 @@ describe('binding region status', () => {
     expect(first.checked).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'proxy_pools.rebind_selected' }));
     await waitFor(() =>
-      expect(mock.post).toHaveBeenCalledExactlyOnceWith(expect.anything(), '/proxy-bindings/rebind', {
-        auth_ids: ['runtime-1'],
-      })
+      expect(mock.post).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        '/proxy-bindings/rebind',
+        {
+          auth_ids: ['runtime-1'],
+        }
+      )
     );
   });
   it('keeps the full index in details and passes legacy searches through unchanged', async () => {
@@ -99,7 +154,12 @@ describe('binding region status', () => {
     render(<ProxyBindingsPanel revision={0} onRebound={() => {}} />);
     fireEvent.change(screen.getByLabelText('region_status.search'), { target: { value: index } });
     await screen.findByText('account.json');
-    expect(mock.page).toHaveBeenLastCalledWith(expect.anything(), 1, index, expect.any(AbortSignal));
+    expect(mock.page).toHaveBeenLastCalledWith(
+      expect.anything(),
+      1,
+      index,
+      expect.any(AbortSignal)
+    );
     expect(screen.getByRole('table').textContent).not.toContain(index);
     fireEvent.click(screen.getByRole('button', { name: 'region_status.details' }));
     expect(within(screen.getByRole('dialog')).getByText(index)).toBeTruthy();

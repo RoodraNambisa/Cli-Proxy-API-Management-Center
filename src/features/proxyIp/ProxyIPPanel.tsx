@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { ProxyRegionCredentialSelect } from './ProxyRegionCredentialSelect';
 import { ProxyRegionApplicationDetails } from './ProxyRegionApplication';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { ProxyIPStatus } from './ProxyIPStatus';
 import { useAuthStore } from '@/stores';
 import { apiClient } from '@/services/api/client';
 import { proxyIPApi, type RegionSnapshot } from '@/services/api/proxyIp';
@@ -11,10 +11,16 @@ import { proxyIPDefaults, validProxyIP, type ProxyIPConfig } from './settings';
 import styles from './ProxyIPPanel.module.scss';
 
 export function ProxyIPPanel() {
+  const { t } = useTranslation();
   const connectionKey = useAuthStore((s) =>
     JSON.stringify([s.apiBase, s.managementAccessPath, s.connectionGeneration, s.connectionStatus])
   );
-  return <ConnectionProxyIPPanel key={connectionKey} />;
+  const connected = useAuthStore((s) => s.connectionStatus === 'connected');
+  return connected ? (
+    <ConnectionProxyIPPanel key={connectionKey} />
+  ) : (
+    <p role="status">{t('config_management.status_disconnected')}</p>
+  );
 }
 
 function ConnectionProxyIPPanel() {
@@ -27,13 +33,9 @@ function ConnectionProxyIPPanel() {
     busy,
     field,
     dirty,
+    changes,
     baseline,
     save,
-    status,
-    reloadStatus,
-    statusError,
-    offset,
-    changePage,
     connection,
     index,
     setIndex,
@@ -41,8 +43,6 @@ function ConnectionProxyIPPanel() {
     lookup,
     preview,
   } = useConnectionProxyIP();
-  const formatTime = (value?: string) =>
-    value && !value.startsWith('0001-') ? new Date(value).toLocaleString() : '—';
   const modeHint =
     draft['refresh-mode'] === 'scheduled'
       ? 'scheduled_hint'
@@ -110,14 +110,12 @@ function ConnectionProxyIPPanel() {
         <div className={styles.saveBar}>
           {dirty && (
             <ul className={styles.changes}>
-              {Object.entries(draft)
-                .filter(([key, value]) => value !== baseline?.[key as keyof ProxyIPConfig])
-                .map(([key, value]) => (
-                  <li key={key}>
-                    {t(`proxy_ip.${key}`)}: {String(baseline?.[key as keyof ProxyIPConfig])} →{' '}
-                    {String(value)}
-                  </li>
-                ))}
+              {Object.entries(changes).map(([key, value]) => (
+                <li key={key}>
+                  {t(`proxy_ip.${key}`)}: {String(baseline?.[key as keyof ProxyIPConfig])} →{' '}
+                  {String(value)}
+                </li>
+              ))}
             </ul>
           )}
           <Button
@@ -130,140 +128,7 @@ function ConnectionProxyIPPanel() {
         </div>
       </div>
 
-      <section className={styles.statusSection} aria-label={t('proxy_ip.cache')}>
-        <div className={styles.sectionHeader}>
-          <div>
-            <h3>{t('proxy_ip.cache')}</h3>
-            <p className={styles.hint}>
-              {t('proxy_ip.counts', {
-                routes: status?.route_count ?? '—',
-                ips: status?.ip_count ?? '—',
-              })}
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!supported || busy}
-            onClick={() => void reloadStatus()}
-          >
-            {t('common.refresh')}
-          </Button>
-        </div>
-        <dl className={styles.stats}>
-          {['active_ips', 'idle_ips', 'pending', 'running'].map((key) => (
-            <div key={key}>
-              <dt>{t(`proxy_ip.stat_${key}`)}</dt>
-              <dd>{status ? (status.counts?.[key] ?? '—').toLocaleString() : '—'}</dd>
-            </div>
-          ))}
-        </dl>
-        {statusError && (
-          <p role="alert" className="error-box">
-            {t('proxy_ip.status_failed')}
-          </p>
-        )}
-        {status?.entries.length ? (
-          <>
-            <div
-              className={styles.scroll}
-              tabIndex={0}
-              role="region"
-              aria-label={t('proxy_ip.cache')}
-            >
-              <table>
-                <thead>
-                  <tr>
-                    {[
-                      'ip',
-                      'region_details',
-                      'cache_state',
-                      'refresh_state',
-                      'recent_activity',
-                      'next_retry',
-                    ].map((key) => (
-                      <th key={key} scope="col">
-                        {t(`proxy_ip.${key}`)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {status.entries.map((e) => (
-                    <tr key={e.route_id}>
-                      <td className={styles.ip}>{e.ip || '—'}</td>
-                      <td>
-                        <span>{e.timezone || '—'}</span>
-                        <span className={styles.secondary}>{e.suggested_language || '—'}</span>
-                      </td>
-                      <td>
-                        <span>{e.cache_state}</span>
-                        <span className={styles.secondary}>
-                          {t('proxy_ip.age')}: {e.cache_age_seconds}s
-                        </span>
-                      </td>
-                      <td className={styles.reason}>
-                        <span>{e.refresh_state}</span>
-                        {e.reason && <span className={styles.secondary}>{e.reason}</span>}
-                      </td>
-                      <td>
-                        <span className={styles.secondary}>
-                          {t('proxy_ip.last_success')}: {formatTime(e.detected_at)}
-                        </span>
-                        <span className={styles.secondary}>
-                          {t('proxy_ip.last_failure')}: {formatTime(e.last_failure)}
-                        </span>
-                      </td>
-                      <td>
-                        <span>{formatTime(e.next_retry)}</span>
-                        {!!e.retry_after_seconds && (
-                          <span className={styles.secondary}>{e.retry_after_seconds}s</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        ) : status && !statusError ? (
-          <EmptyState title={t('proxy_ip.empty_title')} description={t('proxy_ip.empty_hint')} />
-        ) : !statusError && supported ? (
-          <p className={styles.hint} role="status">
-            {t('common.loading')}
-          </p>
-        ) : null}
-        {(offset > 0 || (status && status.route_count > 50)) && (
-          <div className={styles.pagination}>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={offset === 0 || busy}
-              onClick={() => changePage(Math.max(0, offset - 50))}
-            >
-              {t('proxy_ip.previous_page')}
-            </Button>
-            {status && (
-              <span>
-                {status.entries.length ? offset + 1 : 0}–
-                {status.entries.length
-                  ? Math.min(offset + status.entries.length, status.route_count)
-                  : 0}{' '}
-                / {status.route_count}
-              </span>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={!status || offset + 50 >= status.route_count || busy}
-              onClick={() => changePage(offset + 50)}
-            >
-              {t('proxy_ip.next_page')}
-            </Button>
-          </div>
-        )}
-      </section>
-
+      <ProxyIPStatus connection={connection} supported={supported} busy={busy} />
       <section className={styles.previewSection} aria-label={t('proxy_ip.preview_section')}>
         <h3>{t('proxy_ip.preview_section')}</h3>
         <p className={styles.hint}>{t('proxy_ip.preview_hint')}</p>
@@ -312,18 +177,11 @@ function useConnectionProxyIP() {
     [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<'proxy_ip.upgrade' | 'proxy_ip.failed'>();
   const supported = baseline !== null;
-  const [status, setStatus] = useState<{
-      entries: RegionSnapshot[];
-      route_count: number;
-      ip_count: number;
-      counts?: Record<string, number>;
-    } | null>(null),
-    [offset, setOffset] = useState(0);
-  const [statusError, setStatusError] = useState(false);
   const [index, setIndex] = useState(''),
     [preview, setPreview] = useState<RegionSnapshot | null>(null);
   const aborts = useRef(new Set<AbortController>());
   const run = async (work: (signal: AbortSignal) => Promise<void>) => {
+    if (aborts.current.size) return;
     const a = new AbortController();
     aborts.current.add(a);
     setError('');
@@ -371,47 +229,22 @@ function useConnectionProxyIP() {
       active.clear();
     };
   }, [connection]);
-  useEffect(() => {
-    if (!supported) return;
-    const a = new AbortController();
-    void proxyIPApi
-      .status(connection, offset, a.signal)
-      .then((r) => {
-        if (!a.signal.aborted) setStatus(r);
-      })
-      .catch(() => {
-        if (!a.signal.aborted) setStatusError(true);
-      });
-    return () => a.abort();
-  }, [connection, supported, offset]);
-  const changePage = (nextOffset: number) => {
-    setOffset(nextOffset);
-    setStatus(null);
-    setStatusError(false);
-  };
+  const changes = Object.fromEntries(
+    Object.entries(draft).filter(([k, v]) => v !== baseline?.[k as keyof ProxyIPConfig])
+  );
   const save = () =>
     run(async (signal) => {
       if (!baseline || !validProxyIP(draft)) return;
-      const patch = Object.fromEntries(
-        Object.entries(draft).filter(([k, v]) => v !== baseline[k as keyof ProxyIPConfig])
-      );
-      await proxyIPApi.save(connection, patch, signal);
+      if (!Object.keys(changes).length) return;
+      await proxyIPApi.save(connection, changes, signal);
       if (!signal.aborted) setBaseline(draft);
-    });
-  const reloadStatus = () =>
-    run(async (signal) => {
-      const r = await proxyIPApi.status(connection, offset, signal);
-      if (!signal.aborted) {
-        setStatus(r);
-        setStatusError(false);
-      }
     });
   const lookup = (refresh: boolean) =>
     run(async (signal) => {
       const r = await proxyIPApi.preview(connection, index, refresh, signal);
       if (!signal.aborted) setPreview(r);
     });
-  const dirty = baseline !== null && JSON.stringify(baseline) !== JSON.stringify(draft);
+  const dirty = baseline !== null && Object.keys(changes).length > 0;
   const field = (key: keyof ProxyIPConfig) => (
     <label className={styles.field} key={key}>
       <span>
@@ -463,13 +296,9 @@ function useConnectionProxyIP() {
     busy,
     field,
     dirty,
+    changes,
     baseline,
     save,
-    status,
-    reloadStatus,
-    statusError,
-    offset,
-    changePage,
     connection,
     index,
     setIndex,
