@@ -115,9 +115,25 @@ const executionNames = {
   ],
   client_transport: transports,
   upstream_transport: transports,
-  ws_transfer: ['full', 'incremental', 'replay', 'replay_required'],
+  ws_transfer: ['full', 'incremental', 'replay', 'replay_required', 'client_replay'],
   ws_connection: ['new', 'reused'],
-  ws_recovery: ['switched', 'reconnected', 'fallback', 'replay_requested'],
+  ws_recovery: ['switched', 'reconnected', 'fallback', 'replay_requested', 'resumed'],
+  ws_recovery_reason: [
+    'interrupted',
+    'parent_missing',
+    'upstream_disconnected',
+    'send_error',
+    'upgrade_rejected',
+    'auth_changed',
+    'request_scope_changed',
+    'cache_session_changed',
+    'software_version',
+    'managed_state_model_changed',
+    'upstream_error',
+    'overload',
+    'stale_input',
+  ],
+  ws_interrupt: ['requested', 'accepted', 'rejected', 'local_cancel'],
 } as const;
 const executionKeys = Object.keys(executionNames) as (keyof typeof executionNames)[];
 export const evidenceFields = [
@@ -145,7 +161,9 @@ export function hasWebSocketEvidence(e?: UsageExecutionInfo) {
     e?.upstream_transport === 'websocket' ||
     e?.ws_transfer ||
     e?.ws_connection ||
-    e?.ws_recovery
+    e?.ws_recovery ||
+    e?.ws_recovery_reason ||
+    e?.ws_interrupt
   );
 }
 

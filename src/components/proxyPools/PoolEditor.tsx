@@ -125,64 +125,12 @@ export function PoolEditor({
         value={draft.name}
         onChange={(event) => updatePoolDraft({ name: event.target.value })}
       />
-      <details data-field="region" className={styles.advanced}>
-        <summary>{t('proxy_workspace.pool_options')}</summary>
-        <div className={styles.editorGrid}>
-          <Input
-            label={t('proxy_pools.placeholder_charset')}
-            value={draft['placeholder-charset'] ?? ''}
-            onChange={(event) => updatePoolDraft({ 'placeholder-charset': event.target.value })}
-            hint={t('proxy_pools.placeholder_charset_hint')}
-          />
-          <Input
-            type="number"
-            min="0"
-            step="1"
-            label={t('proxy_pools.check_interval_seconds')}
-            value={draft['check-interval-seconds'] ?? 0}
-            onChange={(event) =>
-              updatePoolDraft({
-                'check-interval-seconds': Math.max(0, Math.trunc(Number(event.target.value) || 0)),
-              })
-            }
-          />
-          <Input
-            type="number"
-            min="0"
-            max="20"
-            step="1"
-            label={t('proxy_pools.bind_attempts_label')}
-            value={draft['bind-attempts'] ?? 0}
-            onChange={(event) =>
-              updatePoolDraft({
-                'bind-attempts': Math.min(
-                  20,
-                  Math.max(0, Math.trunc(Number(event.target.value) || 0))
-                ),
-              })
-            }
-          />
-          <div className={styles.toggleField}>
-            <div>
-              <strong>{t('proxy_pools.spread_bindings')}</strong>
-              <p>{t('proxy_pools.spread_bindings_hint')}</p>
-            </div>
-            <ToggleSwitch
-              checked={Boolean(draft['spread-bindings'])}
-              onChange={(spreadBindings) => updatePoolDraft({ 'spread-bindings': spreadBindings })}
-              ariaLabel={t('proxy_pools.spread_bindings')}
-            />
-          </div>
-        </div>
-        <div className={styles.poolRegion}>
-          <ProxyRegionFields
-            scope="pool"
-            value={draft.region}
-            onChange={(region) => updatePoolDraft({ region })}
-            disabled={!regionSupported || disabled}
-          />
-        </div>
-      </details>
+      <PoolRegionOptions
+        draft={draft}
+        updatePoolDraft={updatePoolDraft}
+        regionSupported={regionSupported}
+        disabled={disabled}
+      />
       <div className={styles.entryHeader}>
         <div>
           <h3>{t('proxy_pools.entries_title')}</h3>
@@ -354,5 +302,74 @@ export function PoolEditor({
         <p>{t('proxy_pools.pool_list_description')}</p>
       </details>
     </fieldset>
+  );
+}
+
+function PoolRegionOptions({
+  draft,
+  updatePoolDraft,
+  regionSupported,
+  disabled,
+}: Pick<PoolEditorProps, 'draft' | 'updatePoolDraft' | 'regionSupported' | 'disabled'>) {
+  const { t } = useTranslation();
+  return (
+    <details data-field="region" className={styles.advanced}>
+      <summary>{t('proxy_workspace.pool_options')}</summary>
+      <div className={styles.editorGrid}>
+        <Input
+          label={t('proxy_pools.placeholder_charset')}
+          value={draft['placeholder-charset'] ?? ''}
+          onChange={(event) => updatePoolDraft({ 'placeholder-charset': event.target.value })}
+          hint={t('proxy_pools.placeholder_charset_hint')}
+        />
+        <Input
+          type="number"
+          min="0"
+          step="1"
+          label={t('proxy_pools.check_interval_seconds')}
+          value={draft['check-interval-seconds'] ?? 0}
+          onChange={(event) =>
+            updatePoolDraft({
+              'check-interval-seconds': Math.max(0, Math.trunc(Number(event.target.value) || 0)),
+            })
+          }
+        />
+        <Input
+          type="number"
+          min="0"
+          max="20"
+          step="1"
+          label={t('proxy_pools.bind_attempts_label')}
+          value={draft['bind-attempts'] ?? 0}
+          onChange={(event) =>
+            updatePoolDraft({
+              'bind-attempts': Math.min(
+                20,
+                Math.max(0, Math.trunc(Number(event.target.value) || 0))
+              ),
+            })
+          }
+        />
+        <div className={styles.toggleField}>
+          <div>
+            <strong>{t('proxy_pools.spread_bindings')}</strong>
+            <p>{t('proxy_pools.spread_bindings_hint')}</p>
+          </div>
+          <ToggleSwitch
+            checked={Boolean(draft['spread-bindings'])}
+            onChange={(spreadBindings) => updatePoolDraft({ 'spread-bindings': spreadBindings })}
+            ariaLabel={t('proxy_pools.spread_bindings')}
+          />
+        </div>
+      </div>
+      <div className={styles.poolRegion}>
+        <ProxyRegionFields
+          scope="pool"
+          value={draft.region}
+          onChange={(region) => updatePoolDraft({ region })}
+          disabled={!regionSupported || disabled}
+        />
+      </div>
+    </details>
   );
 }

@@ -205,7 +205,7 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
               showNotification(`${t('oauth_excluded.delete_failed')}: ${errorMessage}`, 'error');
             }
           }
-        }
+        },
       });
     },
     [loadExcluded, showConfirmation, showNotification, t]
@@ -227,12 +227,42 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
             const errorMessage = err instanceof Error ? err.message : '';
             showNotification(`${t('oauth_model_alias.delete_failed')}: ${errorMessage}`, 'error');
           }
-        }
+        },
       });
     },
     [loadModelAlias, showConfirmation, showNotification, t]
   );
 
+  const aliasActions = useAliasActions(
+    modelAlias,
+    loadModelAlias,
+    t,
+    showNotification,
+    showConfirmation
+  );
+
+  return {
+    excluded,
+    excludedError,
+    modelAlias,
+    modelAliasError,
+    allProviderModels,
+    providerList,
+    loadExcluded,
+    loadModelAlias,
+    deleteExcluded,
+    deleteModelAlias,
+    ...aliasActions,
+  };
+}
+
+function useAliasActions(
+  modelAlias: UseAuthFilesOauthResult['modelAlias'],
+  loadModelAlias: UseAuthFilesOauthResult['loadModelAlias'],
+  t: ReturnType<typeof useTranslation>['t'],
+  showNotification: ReturnType<typeof useNotificationStore.getState>['showNotification'],
+  showConfirmation: ReturnType<typeof useNotificationStore.getState>['showConfirmation']
+) {
   const handleMappingUpdate = useCallback(
     async (provider: string, sourceModel: string, newAlias: string) => {
       if (!provider || !sourceModel || !newAlias) return;
@@ -261,7 +291,7 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
 
       const nextMappings: OAuthModelAliasEntry[] = [
         ...currentMappings,
-        { name: nameTrim, alias: aliasTrim, fork: true }
+        { name: nameTrim, alias: aliasTrim, fork: true },
       ];
 
       try {
@@ -320,7 +350,7 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
             const errorMessage = err instanceof Error ? err.message : '';
             showNotification(`${t('oauth_model_alias.save_failed')}: ${errorMessage}`, 'error');
           }
-        }
+        },
       });
     },
     [loadModelAlias, modelAlias, showConfirmation, showNotification, t]
@@ -478,27 +508,16 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
           } else {
             showNotification(t('oauth_model_alias.delete_success'), 'success');
           }
-        }
+        },
       });
     },
     [loadModelAlias, modelAlias, showConfirmation, showNotification, t]
   );
-
   return {
-    excluded,
-    excludedError,
-    modelAlias,
-    modelAliasError,
-    allProviderModels,
-    providerList,
-    loadExcluded,
-    loadModelAlias,
-    deleteExcluded,
-    deleteModelAlias,
     handleMappingUpdate,
     handleDeleteLink,
     handleToggleFork,
     handleRenameAlias,
-    handleDeleteAlias
+    handleDeleteAlias,
   };
 }

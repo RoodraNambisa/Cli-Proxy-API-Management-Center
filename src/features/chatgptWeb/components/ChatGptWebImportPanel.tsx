@@ -72,182 +72,26 @@ const buildPatch = (
 export const ChatGptWebImportPanel = forwardRef<
   ChatGptWebImportPanelHandle,
   ChatGptWebImportPanelProps
->(function ChatGptWebImportPanel(
-  {
-    active = true,
-    disabled = false,
-    externalSaving = false,
-    focusTarget,
-    connectionGenerationKey,
-    onDirtyChange,
-    onErrorCountChange,
-  },
-  ref
-) {
-  const { t } = useTranslation();
-  const { showNotification } = useNotificationStore();
-  const requestSequenceRef = useRef(0);
-  const translateRef = useRef(t);
-  const notifyRef = useRef(showNotification);
-  const hasLoadedRef = useRef(false);
-  translateRef.current = t;
-  notifyRef.current = showNotification;
-  const [snapshot, setSnapshot] = useState<ChatGptWebImportSnapshot | null>(null);
-  const [draft, setDraft] = useState<ChatGptWebImportDraft>(DEFAULT_DRAFT);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [loadError, setLoadError] = useState('');
-  const [expanded, setExpanded] = useState(
-    () => localStorage.getItem(DISCLOSURE_STORAGE_KEY) === 'true'
-  );
-
-  const loadSnapshot = useCallback(
-    async (notifyOnError = true): Promise<ChatGptWebImportSnapshot | null> => {
-      const requestSequence = ++requestSequenceRef.current;
-      setLoading(true);
-      try {
-        const next = await chatGptWebApi.getImport();
-        if (requestSequence !== requestSequenceRef.current) return null;
-        setSnapshot(next);
-        setDraft(toDraft(next.config));
-        setLoadError('');
-        return next;
-      } catch (error) {
-        if (requestSequence !== requestSequenceRef.current) return null;
-        const message = getChatGptWebErrorMessage(error, translateRef.current);
-        setLoadError(message);
-        if (notifyOnError) {
-          notifyRef.current(
-            `${translateRef.current('chatgpt_web.import.load_failed')}: ${message}`,
-            'error'
-          );
-        }
-        return null;
-      } finally {
-        if (requestSequence === requestSequenceRef.current) setLoading(false);
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    requestSequenceRef.current += 1;
-    hasLoadedRef.current = false;
-    setSnapshot(null);
-    setDraft(DEFAULT_DRAFT);
-    setLoadError('');
-  }, [connectionGenerationKey]);
-
-  useEffect(() => {
-    if (disabled || !active || hasLoadedRef.current) return;
-    hasLoadedRef.current = true;
-    void loadSnapshot();
-  }, [active, connectionGenerationKey, disabled, loadSnapshot]);
-
-  useEffect(
-    () => () => {
-      requestSequenceRef.current += 1;
-    },
-    []
-  );
-
-  const parsedDraft = useMemo(() => readChatGptWebImportConfig(draft), [draft]);
-  const dirty = snapshot
-    ? JSON.stringify(draft) !== JSON.stringify(toDraft(snapshot.config))
-    : false;
-  const patch = useMemo(
-    () => (snapshot && parsedDraft.config ? buildPatch(snapshot.config, parsedDraft.config) : {}),
-    [parsedDraft.config, snapshot]
-  );
-  const errorCount = (parsedDraft.errorKey ? 1 : 0) + (loadError ? 1 : 0);
-  const controlsDisabled = disabled || externalSaving || loading || saving || !snapshot;
-
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-    return () => onDirtyChange?.(false);
-  }, [dirty, onDirtyChange]);
-
-  useEffect(() => {
-    onErrorCountChange?.(errorCount);
-    return () => onErrorCountChange?.(0);
-  }, [errorCount, onErrorCountChange]);
-
-  useEffect(() => {
-    if (!focusTarget?.startsWith('config-chatgpt-web-import')) return;
-    setExpanded(true);
-    const timer = window.setTimeout(() => {
-      const target = document.getElementById('config-chatgpt-web-import');
-      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [focusTarget]);
-
-  const runValidation = useCallback(() => {
-    const valid = parsedDraft.config !== null;
-    if (!valid) setExpanded(true);
-    return valid;
-  }, [parsedDraft.config]);
-
-  const handleSave = useCallback(async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
-    if (!dirty) return true;
-    if (!snapshot || !parsedDraft.config || saving) return false;
-    if (Object.keys(patch).length === 0) {
-      setDraft(toDraft(snapshot.config));
-      return true;
-    }
-    setSaving(true);
-    try {
-      await chatGptWebApi.patchImport(patch, ...version);
-      const refreshed = await loadSnapshot(false);
-      if (refreshed) {
-        showNotification(t('chatgpt_web.import.save_success'), 'success');
-      } else {
-        const nextSnapshot = {
-          ...snapshot,
-          config: { ...snapshot.config, ...parsedDraft.config },
-        };
-        setSnapshot(nextSnapshot);
-        setDraft(toDraft(nextSnapshot.config));
-        showNotification(t('chatgpt_web.import.saved_refresh_failed'), 'warning');
-      }
-      return true;
-    } catch (error) {
-      showNotification(
-        `${t('chatgpt_web.import.save_failed')}: ${getChatGptWebErrorMessage(error, t)}`,
-        'error'
-      );
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [dirty, loadSnapshot, parsedDraft.config, patch, saving, showNotification, snapshot, t]);
-
-  const handleReset = useCallback(() => {
-    if (!snapshot) return;
-    setDraft(toDraft(snapshot.config));
-  }, [snapshot]);
-
-  const handleExpandedChange = useCallback((nextExpanded: boolean) => {
-    setExpanded(nextExpanded);
-    localStorage.setItem(DISCLOSURE_STORAGE_KEY, String(nextExpanded));
-  }, []);
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      save: handleSave,
-      reload: async () => {
-        if (disabled || (!active && !hasLoadedRef.current)) return;
-        hasLoadedRef.current = true;
-        await loadSnapshot(false);
-      },
-      reset: handleReset,
-      validate: runValidation,
-    }),
-    [active, disabled, handleReset, handleSave, loadSnapshot, runValidation]
-  );
-
+>(function ChatGptWebImportPanel(props, ref) {
+  const {
+    snapshot,
+    t,
+    loadError,
+    dirty,
+    expanded,
+    errorCount,
+    handleExpandedChange,
+    controlsDisabled,
+    handleReset,
+    draft,
+    setDraft,
+    parsedDraft,
+    loadSnapshot,
+    loading,
+    disabled,
+    externalSaving,
+    saving,
+  } = useImportSettings(props, ref);
   const runtime = snapshot?.runtime;
   const summary = !snapshot
     ? t(loadError ? 'chatgpt_web.import.load_failed' : 'chatgpt_web.import.loading')
@@ -382,3 +226,203 @@ export const ChatGptWebImportPanel = forwardRef<
     </ConfigDisclosure>
   );
 });
+
+function useImportSettings(
+  {
+    active = true,
+    disabled = false,
+    externalSaving = false,
+    focusTarget,
+    connectionGenerationKey,
+    onDirtyChange,
+    onErrorCountChange,
+  }: ChatGptWebImportPanelProps,
+  ref: React.ForwardedRef<ChatGptWebImportPanelHandle>
+) {
+  const { t } = useTranslation();
+  const { showNotification } = useNotificationStore();
+  const requestSequenceRef = useRef(0);
+  const translateRef = useRef(t);
+  const notifyRef = useRef(showNotification);
+  const hasLoadedRef = useRef(false);
+  translateRef.current = t;
+  notifyRef.current = showNotification;
+  const [snapshot, setSnapshot] = useState<ChatGptWebImportSnapshot | null>(null);
+  const [draft, setDraft] = useState<ChatGptWebImportDraft>(DEFAULT_DRAFT);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [expanded, setExpanded] = useState(
+    () => localStorage.getItem(DISCLOSURE_STORAGE_KEY) === 'true'
+  );
+
+  const loadSnapshot = useCallback(
+    async (notifyOnError = true): Promise<ChatGptWebImportSnapshot | null> => {
+      const requestSequence = ++requestSequenceRef.current;
+      setLoading(true);
+      try {
+        const next = await chatGptWebApi.getImport();
+        if (requestSequence !== requestSequenceRef.current) return null;
+        setSnapshot(next);
+        setDraft(toDraft(next.config));
+        setLoadError('');
+        return next;
+      } catch (error) {
+        if (requestSequence !== requestSequenceRef.current) return null;
+        const message = getChatGptWebErrorMessage(error, translateRef.current);
+        setLoadError(message);
+        if (notifyOnError) {
+          notifyRef.current(
+            `${translateRef.current('chatgpt_web.import.load_failed')}: ${message}`,
+            'error'
+          );
+        }
+        return null;
+      } finally {
+        if (requestSequence === requestSequenceRef.current) setLoading(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    requestSequenceRef.current += 1;
+    hasLoadedRef.current = false;
+    setSnapshot(null);
+    setDraft(DEFAULT_DRAFT);
+    setLoadError('');
+  }, [connectionGenerationKey]);
+
+  useEffect(() => {
+    if (disabled || !active || hasLoadedRef.current) return;
+    hasLoadedRef.current = true;
+    void loadSnapshot();
+  }, [active, connectionGenerationKey, disabled, loadSnapshot]);
+
+  useEffect(
+    () => () => {
+      requestSequenceRef.current += 1;
+    },
+    []
+  );
+
+  const parsedDraft = useMemo(() => readChatGptWebImportConfig(draft), [draft]);
+  const dirty = snapshot
+    ? JSON.stringify(draft) !== JSON.stringify(toDraft(snapshot.config))
+    : false;
+  const patch = useMemo(
+    () => (snapshot && parsedDraft.config ? buildPatch(snapshot.config, parsedDraft.config) : {}),
+    [parsedDraft.config, snapshot]
+  );
+  const errorCount = (parsedDraft.errorKey ? 1 : 0) + (loadError ? 1 : 0);
+  const controlsDisabled = disabled || externalSaving || loading || saving || !snapshot;
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    onErrorCountChange?.(errorCount);
+    return () => onErrorCountChange?.(0);
+  }, [errorCount, onErrorCountChange]);
+
+  useEffect(() => {
+    if (!focusTarget?.startsWith('config-chatgpt-web-import')) return;
+    setExpanded(true);
+    const timer = window.setTimeout(() => {
+      const target = document.getElementById('config-chatgpt-web-import');
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focusTarget]);
+
+  const runValidation = useCallback(() => {
+    const valid = parsedDraft.config !== null;
+    if (!valid) setExpanded(true);
+    return valid;
+  }, [parsedDraft.config]);
+
+  const handleSave = useCallback(
+    async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
+      if (!dirty) return true;
+      if (!snapshot || !parsedDraft.config || saving) return false;
+      if (Object.keys(patch).length === 0) {
+        setDraft(toDraft(snapshot.config));
+        return true;
+      }
+      setSaving(true);
+      try {
+        await chatGptWebApi.patchImport(patch, ...version);
+        const refreshed = await loadSnapshot(false);
+        if (refreshed) {
+          showNotification(t('chatgpt_web.import.save_success'), 'success');
+        } else {
+          const nextSnapshot = {
+            ...snapshot,
+            config: { ...snapshot.config, ...parsedDraft.config },
+          };
+          setSnapshot(nextSnapshot);
+          setDraft(toDraft(nextSnapshot.config));
+          showNotification(t('chatgpt_web.import.saved_refresh_failed'), 'warning');
+        }
+        return true;
+      } catch (error) {
+        showNotification(
+          `${t('chatgpt_web.import.save_failed')}: ${getChatGptWebErrorMessage(error, t)}`,
+          'error'
+        );
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [dirty, loadSnapshot, parsedDraft.config, patch, saving, showNotification, snapshot, t]
+  );
+
+  const handleReset = useCallback(() => {
+    if (!snapshot) return;
+    setDraft(toDraft(snapshot.config));
+  }, [snapshot]);
+
+  const handleExpandedChange = useCallback((nextExpanded: boolean) => {
+    setExpanded(nextExpanded);
+    localStorage.setItem(DISCLOSURE_STORAGE_KEY, String(nextExpanded));
+  }, []);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      save: handleSave,
+      reload: async () => {
+        if (disabled || (!active && !hasLoadedRef.current)) return;
+        hasLoadedRef.current = true;
+        await loadSnapshot(false);
+      },
+      reset: handleReset,
+      validate: runValidation,
+    }),
+    [active, disabled, handleReset, handleSave, loadSnapshot, runValidation]
+  );
+
+  return {
+    snapshot,
+    t,
+    loadError,
+    dirty,
+    expanded,
+    errorCount,
+    handleExpandedChange,
+    controlsDisabled,
+    handleReset,
+    draft,
+    setDraft,
+    parsedDraft,
+    loadSnapshot,
+    loading,
+    disabled,
+    externalSaving,
+    saving,
+  };
+}

@@ -173,39 +173,12 @@ export function settingsSearch(
       match ??= { yamlKey: item.yamlKeys[0], rank: 4 };
     if (item.id === 'config-codex-service-tier-rules' && isTierTerm)
       match ??= { yamlKey: item.yamlKeys[0], rank: 4 };
-    if (
-      item.id === 'config-api-keys' &&
-      caps.admissionSupported &&
-      (limits.test(query) || rpm.test(query) || queue.test(query)) &&
-      !query.includes('.')
-    ) {
-      label = t('settings_hub.key_limits');
-      match = {
-        yamlKey: limits.test(query)
-          ? 'api-key-groups[].concurrency-limit'
-          : queue.test(query)
-            ? 'api-key-groups[].queue'
-            : 'api-key-groups[].rpm-limit',
-        rank: 4,
-      };
-    }
-    if (
-      item.id === prioritySection &&
-      caps.admissionSupported &&
-      !query.includes('.') &&
-      (limits.test(query) || rpm.test(query) || queue.test(query))
-    ) {
-      label = t('settings_hub.priority_limits');
-      match = {
-        yamlKey:
-          'routing.priority-overrides[].' +
-          (limits.test(query)
-            ? 'per-auth-concurrency'
-            : queue.test(query)
-              ? 'queue'
-              : 'per-auth-request-limit'),
-        rank: 4,
-      };
+    if (caps.admissionSupported) {
+      const limit = admissionLimitMatch(item.id, query, t);
+      if (limit) {
+        label = limit.label;
+        match = limit.match;
+      }
     }
     if (!match) continue;
     if (item.id === prioritySection) {
@@ -218,21 +191,7 @@ export function settingsSearch(
       /\.(?:concurrency-limit|rpm-limit|queue)(?:\.|$)/.test(match.yamlKey)
     )
       continue;
-    let rank = match.rank;
-    if (rank >= 4) {
-      if (item.id === tierSection && isTierTerm) rank = 0.4;
-      else if (item.id === 'config-routing-concurrency' && limits.test(query)) rank = 0.5;
-      else if (item.id === 'config-routing-queue' && queue.test(query)) rank = 0.5;
-      else if (item.id === 'config-routing-per-auth-request-limit' && rpm.test(query)) rank = 0.5;
-      else if (
-        item.id === prioritySection &&
-        ['优先级', '優先順序', 'priority', 'приоритет'].includes(query)
-      )
-        rank = 0.5;
-      else if (compact(label) === token || item.aliases?.some((alias) => compact(alias) === token))
-        rank = 3.1;
-      else if (!compact(label).includes(token)) rank = 5;
-    }
+    const rank = rankSetting(match.rank, item, label, query, token, isTierTerm);
     const targetId = match.rank < 3 ? (item.fieldTargets?.[match.yamlKey] ?? item.id) : item.id;
     const result: SettingsHit = {
       key: item.id,
@@ -317,4 +276,62 @@ export function settingsSearch(
   return hits
     .sort((a, b) => a.rank - b.rank || (a.rank === 3 ? b.yamlKey.length - a.yamlKey.length : 0))
     .slice(0, 12);
+}
+
+function admissionLimitMatch(id: string, query: string, t: TFunction) {
+  if (id !== 'config-api-keys' && id !== prioritySection) return;
+  if (query.includes('.') || !(limits.test(query) || rpm.test(query) || queue.test(query))) return;
+  if (id === 'config-api-keys') {
+    return {
+      label: t('settings_hub.key_limits'),
+      match: {
+        yamlKey: limits.test(query)
+          ? 'api-key-groups[].concurrency-limit'
+          : queue.test(query)
+            ? 'api-key-groups[].queue'
+            : 'api-key-groups[].rpm-limit',
+        rank: 4,
+      },
+    };
+  }
+  if (id === prioritySection) {
+    return {
+      label: t('settings_hub.priority_limits'),
+      match: {
+        yamlKey:
+          'routing.priority-overrides[].' +
+          (limits.test(query)
+            ? 'per-auth-concurrency'
+            : queue.test(query)
+              ? 'queue'
+              : 'per-auth-request-limit'),
+        rank: 4,
+      },
+    };
+  }
+}
+
+function rankSetting(
+  rank: number,
+  item: ConfigSearchDefinition,
+  label: string,
+  query: string,
+  token: string,
+  isTierTerm: boolean
+) {
+  if (rank >= 4) {
+    if (item.id === tierSection && isTierTerm) rank = 0.4;
+    else if (item.id === 'config-routing-concurrency' && limits.test(query)) rank = 0.5;
+    else if (item.id === 'config-routing-queue' && queue.test(query)) rank = 0.5;
+    else if (item.id === 'config-routing-per-auth-request-limit' && rpm.test(query)) rank = 0.5;
+    else if (
+      item.id === prioritySection &&
+      ['优先级', '優先順序', 'priority', 'приоритет'].includes(query)
+    )
+      rank = 0.5;
+    else if (compact(label) === token || item.aliases?.some((alias) => compact(alias) === token))
+      rank = 3.1;
+    else if (!compact(label).includes(token)) rank = 5;
+  }
+  return rank;
 }

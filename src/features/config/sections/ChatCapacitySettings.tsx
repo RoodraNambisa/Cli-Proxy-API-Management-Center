@@ -23,66 +23,7 @@ export function ChatCapacitySettings({
 }: SettingsSectionProps) {
   const { t } = useTranslation();
 
-  const chatGptWebImageMaxInFlightError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImageMaxInFlight
-  );
-
-  const chatGptWebImageAdmissionQueueSizeError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImageAdmissionQueueSize
-  );
-
-  const chatGptWebImageAdmissionWaitMillisecondsError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImageAdmissionWaitMilliseconds
-  );
-
-  const chatGptWebImageMaxFinalizersError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImageMaxFinalizers
-  );
-
-  const chatGptWebImageCompletionReserveMegabytesError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImageCompletionReserveMegabytes
-  );
-
-  const chatGptWebImageMemoryCapacityMegabytesError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImageMemoryCapacityMegabytes
-  );
-
-  const chatGptWebImagePollConcurrencyError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImagePollConcurrency
-  );
-
-  const chatGptWebImagePollStallSecondsError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImagePollStallSeconds
-  );
-
-  const chatGptWebImageRequestTimeoutSecondsError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImageRequestTimeoutSeconds
-  );
-
-  const chatGptWebImageBootstrapTimeoutError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImageBootstrapTimeoutSeconds
-  );
-
-  const chatGptWebImageBootstrapRetriesError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImageBootstrapRetries
-  );
-
-  const chatGptWebImageMemoryFinalizerConcurrencyError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebImageMemoryFinalizerConcurrency
-  );
-
+  const errors = imageCapacityErrors(t, validationErrors);
   const chatGptWebImageCapacityDirty = hasDirtyConfigField(dirtyFields, [
     'chatgptWebImageMaxInFlight',
     'chatgptWebImageAdmissionQueueSize',
@@ -99,20 +40,7 @@ export function ChatCapacitySettings({
     'chatgptWebImageMemoryFinalizerConcurrency',
   ]);
 
-  const chatGptWebImageCapacityErrorCount = [
-    chatGptWebImageMaxInFlightError,
-    chatGptWebImageAdmissionQueueSizeError,
-    chatGptWebImageAdmissionWaitMillisecondsError,
-    chatGptWebImageMaxFinalizersError,
-    chatGptWebImageCompletionReserveMegabytesError,
-    chatGptWebImageMemoryCapacityMegabytesError,
-    chatGptWebImagePollConcurrencyError,
-    chatGptWebImagePollStallSecondsError,
-    chatGptWebImageRequestTimeoutSecondsError,
-    chatGptWebImageBootstrapTimeoutError,
-    chatGptWebImageBootstrapRetriesError,
-    chatGptWebImageMemoryFinalizerConcurrencyError,
-  ].filter(Boolean).length;
+  const chatGptWebImageCapacityErrorCount = Object.values(errors).filter(Boolean).length;
   return (
     <>
       <SettingsDisclosure
@@ -155,7 +83,7 @@ export function ChatCapacitySettings({
               hint={t(
                 'config_management.settings_center.chatgpt_web.image_memory_capacity_megabytes_description'
               )}
-              error={chatGptWebImageMemoryCapacityMegabytesError}
+              error={errors.memoryCapacityMegabytes}
               value={values.chatgptWebImageMemoryCapacityMegabytes}
               disabled={disabled}
               onChange={(event) =>
@@ -173,7 +101,7 @@ export function ChatCapacitySettings({
               hint={t(
                 'config_management.settings_center.chatgpt_web.image_max_in_flight_description'
               )}
-              error={chatGptWebImageMaxInFlightError}
+              error={errors.maxInFlight}
               value={values.chatgptWebImageMaxInFlight}
               disabled={disabled}
               onChange={(event) => onChange({ chatgptWebImageMaxInFlight: event.target.value })}
@@ -187,7 +115,7 @@ export function ChatCapacitySettings({
               hint={t(
                 'config_management.settings_center.chatgpt_web.image_poll_concurrency_description'
               )}
-              error={chatGptWebImagePollConcurrencyError}
+              error={errors.pollConcurrency}
               value={values.chatgptWebImagePollConcurrency}
               disabled={disabled}
               onChange={(event) => onChange({ chatgptWebImagePollConcurrency: event.target.value })}
@@ -208,173 +136,12 @@ export function ChatCapacitySettings({
               }
             />
           </div>
-          <SectionGrid>
-            <SettingInput
-              id="config-chatgpt-web-image-poll-stall-seconds"
-              type="number"
-              min={30}
-              max={3600}
-              step={1}
-              label={t('config_management.settings_center.chatgpt_web.image_poll_stall_seconds')}
-              hint={t(
-                'config_management.settings_center.chatgpt_web.image_poll_stall_seconds_description'
-              )}
-              error={chatGptWebImagePollStallSecondsError}
-              value={values.chatgptWebImagePollStallSeconds}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({ chatgptWebImagePollStallSeconds: event.target.value })
-              }
-            />
-            <SettingInput
-              id="config-chatgpt-web-image-request-timeout-seconds"
-              type="number"
-              min={0}
-              max={86400}
-              step={1}
-              placeholder="0"
-              label={t(
-                'config_management.settings_center.chatgpt_web.image_request_timeout_seconds'
-              )}
-              hint={t(
-                'config_management.settings_center.chatgpt_web.image_request_timeout_seconds_description'
-              )}
-              error={chatGptWebImageRequestTimeoutSecondsError}
-              value={values.chatgptWebImageRequestTimeoutSeconds}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({ chatgptWebImageRequestTimeoutSeconds: event.target.value })
-              }
-            />
-            <SettingInput
-              id="config-chatgpt-web-image-bootstrap-timeout-seconds"
-              type="number"
-              min={0}
-              max={3600}
-              step={1}
-              placeholder="0"
-              label={t(
-                'config_management.settings_center.chatgpt_web.image_bootstrap_timeout_seconds'
-              )}
-              hint={t(
-                'config_management.settings_center.chatgpt_web.image_bootstrap_timeout_seconds_description'
-              )}
-              error={chatGptWebImageBootstrapTimeoutError}
-              value={values.chatgptWebImageBootstrapTimeoutSeconds}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({ chatgptWebImageBootstrapTimeoutSeconds: event.target.value })
-              }
-            />
-            <SettingInput
-              id="config-chatgpt-web-image-bootstrap-retries"
-              type="number"
-              min={0}
-              max={5}
-              step={1}
-              placeholder="0"
-              label={t('config_management.settings_center.chatgpt_web.image_bootstrap_retries')}
-              hint={t(
-                'config_management.settings_center.chatgpt_web.image_bootstrap_retries_description'
-              )}
-              error={chatGptWebImageBootstrapRetriesError}
-              value={values.chatgptWebImageBootstrapRetries}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({ chatgptWebImageBootstrapRetries: event.target.value })
-              }
-            />
-            <SettingInput
-              id="config-chatgpt-web-image-admission-queue-size"
-              type="number"
-              min={0}
-              step={1}
-              label={t('config_management.settings_center.chatgpt_web.image_admission_queue_size')}
-              hint={t(
-                'config_management.settings_center.chatgpt_web.image_admission_queue_size_description'
-              )}
-              error={chatGptWebImageAdmissionQueueSizeError}
-              value={values.chatgptWebImageAdmissionQueueSize}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({ chatgptWebImageAdmissionQueueSize: event.target.value })
-              }
-            />
-            <SettingInput
-              id="config-chatgpt-web-image-admission-wait-milliseconds"
-              type="number"
-              min={0}
-              step={1}
-              label={t(
-                'config_management.settings_center.chatgpt_web.image_admission_wait_milliseconds'
-              )}
-              hint={t(
-                'config_management.settings_center.chatgpt_web.image_admission_wait_milliseconds_description'
-              )}
-              error={chatGptWebImageAdmissionWaitMillisecondsError}
-              value={values.chatgptWebImageAdmissionWaitMilliseconds}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({
-                  chatgptWebImageAdmissionWaitMilliseconds: event.target.value,
-                })
-              }
-            />
-            <SettingInput
-              id="config-chatgpt-web-image-max-finalizers"
-              type="number"
-              min={1}
-              step={1}
-              label={t('config_management.settings_center.chatgpt_web.image_max_finalizers')}
-              hint={t(
-                'config_management.settings_center.chatgpt_web.image_max_finalizers_description'
-              )}
-              error={chatGptWebImageMaxFinalizersError}
-              value={values.chatgptWebImageMaxFinalizers}
-              disabled={disabled}
-              onChange={(event) => onChange({ chatgptWebImageMaxFinalizers: event.target.value })}
-            />
-            <SettingInput
-              id="config-chatgpt-web-image-completion-reserve-megabytes"
-              type="number"
-              min={0}
-              step={1}
-              label={t(
-                'config_management.settings_center.chatgpt_web.image_completion_reserve_megabytes'
-              )}
-              hint={t(
-                'config_management.settings_center.chatgpt_web.image_completion_reserve_megabytes_description'
-              )}
-              error={chatGptWebImageCompletionReserveMegabytesError}
-              value={values.chatgptWebImageCompletionReserveMegabytes}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({
-                  chatgptWebImageCompletionReserveMegabytes: event.target.value,
-                })
-              }
-            />
-            <SettingInput
-              id="config-chatgpt-web-image-memory-finalizer-concurrency"
-              type="number"
-              min={1}
-              step={1}
-              label={t(
-                'config_management.settings_center.chatgpt_web.image_memory_finalizer_concurrency'
-              )}
-              hint={t(
-                'config_management.settings_center.chatgpt_web.image_memory_finalizer_concurrency_description'
-              )}
-              error={chatGptWebImageMemoryFinalizerConcurrencyError}
-              value={values.chatgptWebImageMemoryFinalizerConcurrency}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({
-                  chatgptWebImageMemoryFinalizerConcurrency: event.target.value,
-                })
-              }
-            />
-          </SectionGrid>
+          <ImageProcessingLimits
+            values={values}
+            onChange={onChange}
+            disabled={disabled}
+            errors={errors}
+          />
         </SectionStack>
       </SettingsDisclosure>
       <div className={styles.providerHubActions}>
@@ -388,5 +155,209 @@ export function ChatCapacitySettings({
         </Button>
       </div>
     </>
+  );
+}
+
+function imageCapacityErrors(
+  t: ReturnType<typeof useTranslation>['t'],
+  validationErrors: SettingsSectionProps['validationErrors']
+) {
+  return {
+    maxInFlight: getValidationMessage(t, validationErrors?.chatgptWebImageMaxInFlight),
+    admissionQueueSize: getValidationMessage(
+      t,
+      validationErrors?.chatgptWebImageAdmissionQueueSize
+    ),
+    admissionWaitMilliseconds: getValidationMessage(
+      t,
+      validationErrors?.chatgptWebImageAdmissionWaitMilliseconds
+    ),
+    maxFinalizers: getValidationMessage(t, validationErrors?.chatgptWebImageMaxFinalizers),
+    completionReserveMegabytes: getValidationMessage(
+      t,
+      validationErrors?.chatgptWebImageCompletionReserveMegabytes
+    ),
+    memoryCapacityMegabytes: getValidationMessage(
+      t,
+      validationErrors?.chatgptWebImageMemoryCapacityMegabytes
+    ),
+    pollConcurrency: getValidationMessage(t, validationErrors?.chatgptWebImagePollConcurrency),
+    pollStallSeconds: getValidationMessage(t, validationErrors?.chatgptWebImagePollStallSeconds),
+    requestTimeoutSeconds: getValidationMessage(
+      t,
+      validationErrors?.chatgptWebImageRequestTimeoutSeconds
+    ),
+    bootstrapTimeout: getValidationMessage(
+      t,
+      validationErrors?.chatgptWebImageBootstrapTimeoutSeconds
+    ),
+    bootstrapRetries: getValidationMessage(t, validationErrors?.chatgptWebImageBootstrapRetries),
+    memoryFinalizerConcurrency: getValidationMessage(
+      t,
+      validationErrors?.chatgptWebImageMemoryFinalizerConcurrency
+    ),
+  };
+}
+function ImageProcessingLimits({
+  values,
+  onChange,
+  disabled,
+  errors,
+}: Pick<SettingsSectionProps, 'values' | 'onChange' | 'disabled'> & {
+  errors: ReturnType<typeof imageCapacityErrors>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SectionGrid>
+      <SettingInput
+        id="config-chatgpt-web-image-poll-stall-seconds"
+        type="number"
+        min={30}
+        max={3600}
+        step={1}
+        label={t('config_management.settings_center.chatgpt_web.image_poll_stall_seconds')}
+        hint={t(
+          'config_management.settings_center.chatgpt_web.image_poll_stall_seconds_description'
+        )}
+        error={errors.pollStallSeconds}
+        value={values.chatgptWebImagePollStallSeconds}
+        disabled={disabled}
+        onChange={(event) => onChange({ chatgptWebImagePollStallSeconds: event.target.value })}
+      />
+      <SettingInput
+        id="config-chatgpt-web-image-request-timeout-seconds"
+        type="number"
+        min={0}
+        max={86400}
+        step={1}
+        placeholder="0"
+        label={t('config_management.settings_center.chatgpt_web.image_request_timeout_seconds')}
+        hint={t(
+          'config_management.settings_center.chatgpt_web.image_request_timeout_seconds_description'
+        )}
+        error={errors.requestTimeoutSeconds}
+        value={values.chatgptWebImageRequestTimeoutSeconds}
+        disabled={disabled}
+        onChange={(event) => onChange({ chatgptWebImageRequestTimeoutSeconds: event.target.value })}
+      />
+      <SettingInput
+        id="config-chatgpt-web-image-bootstrap-timeout-seconds"
+        type="number"
+        min={0}
+        max={3600}
+        step={1}
+        placeholder="0"
+        label={t('config_management.settings_center.chatgpt_web.image_bootstrap_timeout_seconds')}
+        hint={t(
+          'config_management.settings_center.chatgpt_web.image_bootstrap_timeout_seconds_description'
+        )}
+        error={errors.bootstrapTimeout}
+        value={values.chatgptWebImageBootstrapTimeoutSeconds}
+        disabled={disabled}
+        onChange={(event) =>
+          onChange({ chatgptWebImageBootstrapTimeoutSeconds: event.target.value })
+        }
+      />
+      <SettingInput
+        id="config-chatgpt-web-image-bootstrap-retries"
+        type="number"
+        min={0}
+        max={5}
+        step={1}
+        placeholder="0"
+        label={t('config_management.settings_center.chatgpt_web.image_bootstrap_retries')}
+        hint={t(
+          'config_management.settings_center.chatgpt_web.image_bootstrap_retries_description'
+        )}
+        error={errors.bootstrapRetries}
+        value={values.chatgptWebImageBootstrapRetries}
+        disabled={disabled}
+        onChange={(event) => onChange({ chatgptWebImageBootstrapRetries: event.target.value })}
+      />
+      <SettingInput
+        id="config-chatgpt-web-image-admission-queue-size"
+        type="number"
+        min={0}
+        step={1}
+        label={t('config_management.settings_center.chatgpt_web.image_admission_queue_size')}
+        hint={t(
+          'config_management.settings_center.chatgpt_web.image_admission_queue_size_description'
+        )}
+        error={errors.admissionQueueSize}
+        value={values.chatgptWebImageAdmissionQueueSize}
+        disabled={disabled}
+        onChange={(event) => onChange({ chatgptWebImageAdmissionQueueSize: event.target.value })}
+      />
+      <SettingInput
+        id="config-chatgpt-web-image-admission-wait-milliseconds"
+        type="number"
+        min={0}
+        step={1}
+        label={t('config_management.settings_center.chatgpt_web.image_admission_wait_milliseconds')}
+        hint={t(
+          'config_management.settings_center.chatgpt_web.image_admission_wait_milliseconds_description'
+        )}
+        error={errors.admissionWaitMilliseconds}
+        value={values.chatgptWebImageAdmissionWaitMilliseconds}
+        disabled={disabled}
+        onChange={(event) =>
+          onChange({
+            chatgptWebImageAdmissionWaitMilliseconds: event.target.value,
+          })
+        }
+      />
+      <SettingInput
+        id="config-chatgpt-web-image-max-finalizers"
+        type="number"
+        min={1}
+        step={1}
+        label={t('config_management.settings_center.chatgpt_web.image_max_finalizers')}
+        hint={t('config_management.settings_center.chatgpt_web.image_max_finalizers_description')}
+        error={errors.maxFinalizers}
+        value={values.chatgptWebImageMaxFinalizers}
+        disabled={disabled}
+        onChange={(event) => onChange({ chatgptWebImageMaxFinalizers: event.target.value })}
+      />
+      <SettingInput
+        id="config-chatgpt-web-image-completion-reserve-megabytes"
+        type="number"
+        min={0}
+        step={1}
+        label={t(
+          'config_management.settings_center.chatgpt_web.image_completion_reserve_megabytes'
+        )}
+        hint={t(
+          'config_management.settings_center.chatgpt_web.image_completion_reserve_megabytes_description'
+        )}
+        error={errors.completionReserveMegabytes}
+        value={values.chatgptWebImageCompletionReserveMegabytes}
+        disabled={disabled}
+        onChange={(event) =>
+          onChange({
+            chatgptWebImageCompletionReserveMegabytes: event.target.value,
+          })
+        }
+      />
+      <SettingInput
+        id="config-chatgpt-web-image-memory-finalizer-concurrency"
+        type="number"
+        min={1}
+        step={1}
+        label={t(
+          'config_management.settings_center.chatgpt_web.image_memory_finalizer_concurrency'
+        )}
+        hint={t(
+          'config_management.settings_center.chatgpt_web.image_memory_finalizer_concurrency_description'
+        )}
+        error={errors.memoryFinalizerConcurrency}
+        value={values.chatgptWebImageMemoryFinalizerConcurrency}
+        disabled={disabled}
+        onChange={(event) =>
+          onChange({
+            chatgptWebImageMemoryFinalizerConcurrency: event.target.value,
+          })
+        }
+      />
+    </SectionGrid>
   );
 }

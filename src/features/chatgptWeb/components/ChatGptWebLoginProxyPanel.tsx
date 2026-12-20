@@ -220,270 +220,30 @@ const getErrorStatus = (error: unknown): number | undefined => {
 export const ChatGptWebLoginProxyPanel = forwardRef<
   ChatGptWebLoginProxyPanelHandle,
   ChatGptWebLoginProxyPanelProps
->(function ChatGptWebLoginProxyPanel(
-  {
-    active = true,
-    disabled = false,
-    connectionGenerationKey = '',
-    externalSaving = false,
-    focusTarget,
-    onDirtyChange,
-    onErrorCountChange,
-  },
-  ref
-) {
-  const { t } = useTranslation();
-  const showNotification = useNotificationStore((state) => state.showNotification);
-  const requestSequenceRef = useRef(0);
-  const connectionGenerationKeyRef = useRef(connectionGenerationKey);
-  const previousConnectionGenerationKeyRef = useRef(connectionGenerationKey);
-  const snapshotGenerationKeyRef = useRef<string | null>(null);
-  const hasLoadedRef = useRef(false);
-  const snapshotRef = useRef<ChatGptWebLoginProxyConfig | null>(null);
-  const draftVersionRef = useRef(0);
-  if (connectionGenerationKeyRef.current !== connectionGenerationKey) {
-    connectionGenerationKeyRef.current = connectionGenerationKey;
-    requestSequenceRef.current += 1;
-  }
-
-  const [snapshot, setSnapshot] = useState<ChatGptWebLoginProxyConfig | null>(null);
-  const [draft, setDraftState] = useState<LoginProxyDraft>(DEFAULT_DRAFT);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [loadError, setLoadError] = useState('');
-  const [unsupported, setUnsupported] = useState(false);
-  const [connectionConflict, setConnectionConflict] = useState(false);
-  const [serverConfigConflict, setServerConfigConflict] = useState(false);
-  const [expanded, setExpanded] = useState(
-    () => localStorage.getItem(DISCLOSURE_STORAGE_KEY) === 'true'
-  );
-
-  const setDraft = useCallback(
-    (next: LoginProxyDraft | ((current: LoginProxyDraft) => LoginProxyDraft)) => {
-      setDraftState((current) => {
-        const resolved = typeof next === 'function' ? next(current) : next;
-        draftVersionRef.current += 1;
-        return resolved;
-      });
-    },
-    []
-  );
-
-  const loadSnapshot = useCallback(
-    async (options: { notify?: boolean; preserveDraft?: boolean } = {}) => {
-      const requestSequence = ++requestSequenceRef.current;
-      const requestGenerationKey = connectionGenerationKeyRef.current;
-      const draftVersion = draftVersionRef.current;
-      setLoading(true);
-      try {
-        const next = await chatGptWebApi.getLoginProxy();
-        if (
-          requestSequence !== requestSequenceRef.current ||
-          requestGenerationKey !== connectionGenerationKeyRef.current
-        ) {
-          return null;
-        }
-        const previousSnapshot = snapshotRef.current;
-        const preserveDraft = options.preserveDraft || draftVersion !== draftVersionRef.current;
-        if (
-          preserveDraft &&
-          previousSnapshot &&
-          JSON.stringify(toDraft(previousSnapshot)) !== JSON.stringify(toDraft(next))
-        ) {
-          setServerConfigConflict(true);
-        }
-        snapshotRef.current = next;
-        setSnapshot(next);
-        snapshotGenerationKeyRef.current = requestGenerationKey;
-        if (!preserveDraft) {
-          setDraft(toDraft(next));
-          setConnectionConflict(false);
-          setServerConfigConflict(false);
-        }
-        setUnsupported(false);
-        setLoadError('');
-        return next;
-      } catch (error) {
-        if (
-          requestSequence !== requestSequenceRef.current ||
-          requestGenerationKey !== connectionGenerationKeyRef.current
-        ) {
-          return null;
-        }
-        if (getErrorStatus(error) === 404) {
-          setUnsupported(true);
-          setLoadError('');
-          return null;
-        }
-        const message = getChatGptWebErrorMessage(error, t);
-        setLoadError(message);
-        if (options.notify !== false) {
-          showNotification(`${t('chatgpt_web.login_proxy.load_failed')}: ${message}`, 'error');
-        }
-        return null;
-      } finally {
-        if (
-          requestSequence === requestSequenceRef.current &&
-          requestGenerationKey === connectionGenerationKeyRef.current
-        ) {
-          setLoading(false);
-        }
-      }
-    },
-    [setDraft, showNotification, t]
-  );
-
-  const parsedDraft = useMemo(() => readConfig(draft), [draft]);
-  const snapshotDirty = snapshot
-    ? JSON.stringify(draft) !== JSON.stringify(toDraft(snapshot))
-    : false;
-  const dirty = connectionConflict || serverConfigConflict || snapshotDirty;
-  const errorCount =
-    parsedDraft.errors.length +
-    (loadError ? 1 : 0) +
-    (connectionConflict ? 1 : 0) +
-    (serverConfigConflict ? 1 : 0);
-  const controlsDisabled =
-    disabled || externalSaving || loading || saving || unsupported || !snapshot;
-
-  useEffect(() => {
-    if (previousConnectionGenerationKeyRef.current !== connectionGenerationKey) {
-      previousConnectionGenerationKeyRef.current = connectionGenerationKey;
-      hasLoadedRef.current = false;
-      snapshotRef.current = null;
-      setSnapshot(null);
-      snapshotGenerationKeyRef.current = null;
-      if (!dirty) setDraft(DEFAULT_DRAFT);
-      setLoading(false);
-      setLoadError('');
-      setUnsupported(false);
-      setConnectionConflict(dirty);
-      setServerConfigConflict(false);
-    }
-    if (disabled || !active || hasLoadedRef.current) return;
-    hasLoadedRef.current = true;
-    void loadSnapshot({ preserveDraft: dirty });
-  }, [active, connectionGenerationKey, dirty, disabled, loadSnapshot, setDraft]);
-
-  useEffect(
-    () => () => {
-      requestSequenceRef.current += 1;
-    },
-    []
-  );
-
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-    return () => onDirtyChange?.(false);
-  }, [dirty, onDirtyChange]);
-
-  useEffect(() => {
-    onErrorCountChange?.(errorCount);
-    return () => onErrorCountChange?.(0);
-  }, [errorCount, onErrorCountChange]);
-
-  useEffect(() => {
-    if (!focusTarget?.startsWith('config-chatgpt-web-login-proxy')) return;
-    setExpanded(true);
-    const timer = window.setTimeout(() => {
-      const target = document.getElementById('config-chatgpt-web-login-proxy');
-      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [focusTarget]);
-
-  const handleSave = useCallback(async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
-    if (!dirty) return true;
-    if (
-      connectionConflict ||
-      serverConfigConflict ||
-      snapshotGenerationKeyRef.current !== connectionGenerationKeyRef.current ||
-      !snapshot ||
-      !parsedDraft.config ||
-      saving
-    ) {
-      return false;
-    }
-    const saveGenerationKey = connectionGenerationKeyRef.current;
-    setSaving(true);
-    try {
-      await chatGptWebApi.patchLoginProxy(parsedDraft.config, ...version);
-      if (saveGenerationKey !== connectionGenerationKeyRef.current) return false;
-      const refreshed = await loadSnapshot({ notify: false });
-      if (saveGenerationKey !== connectionGenerationKeyRef.current) return false;
-      if (!refreshed) {
-        snapshotRef.current = parsedDraft.config;
-        setSnapshot(parsedDraft.config);
-        setDraft(toDraft(parsedDraft.config));
-        setServerConfigConflict(false);
-        showNotification(t('chatgpt_web.login_proxy.saved_refresh_failed'), 'warning');
-      }
-      return true;
-    } catch (error) {
-      showNotification(
-        `${t('chatgpt_web.login_proxy.save_failed')}: ${getChatGptWebErrorMessage(error, t)}`,
-        'error'
-      );
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    connectionConflict,
-    dirty,
-    loadSnapshot,
-    parsedDraft.config,
-    saving,
-    serverConfigConflict,
-    setDraft,
-    showNotification,
-    snapshot,
+>(function ChatGptWebLoginProxyPanel(props, ref) {
+  const {
     t,
-  ]);
-
-  const handleReset = useCallback(() => {
-    if (!snapshot) return;
-    setDraft(toDraft(snapshot));
-    setConnectionConflict(false);
-    setServerConfigConflict(false);
-  }, [setDraft, snapshot]);
-
-  const runValidation = useCallback(() => {
-    const valid =
-      parsedDraft.config !== null && !connectionConflict && !serverConfigConflict && !unsupported;
-    if (!valid) setExpanded(true);
-    return valid;
-  }, [connectionConflict, parsedDraft.config, serverConfigConflict, unsupported]);
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      save: handleSave,
-      reload: async () => {
-        if (disabled || (!active && !hasLoadedRef.current)) return;
-        hasLoadedRef.current = true;
-        await loadSnapshot({ notify: false, preserveDraft: dirty });
-      },
-      reset: handleReset,
-      validate: runValidation,
-    }),
-    [active, dirty, disabled, handleReset, handleSave, loadSnapshot, runValidation]
-  );
-
-  const handleCopy = useCallback(async () => {
-    const copied = await copyToClipboard(draft.urlTemplate);
-    showNotification(
-      t(copied ? 'chatgpt_web.login_proxy.copy_success' : 'notification.copy_failed'),
-      copied ? 'success' : 'error'
-    );
-  }, [draft.urlTemplate, showNotification, t]);
-
-  const handleExpandedChange = useCallback((nextExpanded: boolean) => {
-    setExpanded(nextExpanded);
-    localStorage.setItem(DISCLOSURE_STORAGE_KEY, String(nextExpanded));
-  }, []);
-
+    unsupported,
+    draft,
+    dirty,
+    expanded,
+    errorCount,
+    handleExpandedChange,
+    externalSaving,
+    loading,
+    saving,
+    snapshot,
+    handleReset,
+    loadSnapshot,
+    disabled,
+    setDraft,
+    controlsDisabled,
+    handleCopy,
+    parsedDraft,
+    connectionConflict,
+    serverConfigConflict,
+    loadError,
+  } = useLoginProxySettings(props, ref);
   return (
     <ConfigDisclosure
       id="config-chatgpt-web-login-proxy"
@@ -673,3 +433,295 @@ export const ChatGptWebLoginProxyPanel = forwardRef<
     </ConfigDisclosure>
   );
 });
+
+function useLoginProxySettings(
+  {
+    active = true,
+    disabled = false,
+    connectionGenerationKey = '',
+    externalSaving = false,
+    focusTarget,
+    onDirtyChange,
+    onErrorCountChange,
+  }: ChatGptWebLoginProxyPanelProps,
+  ref: React.ForwardedRef<ChatGptWebLoginProxyPanelHandle>
+) {
+  const { t } = useTranslation();
+  const showNotification = useNotificationStore((state) => state.showNotification);
+  const requestSequenceRef = useRef(0);
+  const connectionGenerationKeyRef = useRef(connectionGenerationKey);
+  const previousConnectionGenerationKeyRef = useRef(connectionGenerationKey);
+  const snapshotGenerationKeyRef = useRef<string | null>(null);
+  const hasLoadedRef = useRef(false);
+  const snapshotRef = useRef<ChatGptWebLoginProxyConfig | null>(null);
+  const draftVersionRef = useRef(0);
+  if (connectionGenerationKeyRef.current !== connectionGenerationKey) {
+    connectionGenerationKeyRef.current = connectionGenerationKey;
+    requestSequenceRef.current += 1;
+  }
+
+  const [snapshot, setSnapshot] = useState<ChatGptWebLoginProxyConfig | null>(null);
+  const [draft, setDraftState] = useState<LoginProxyDraft>(DEFAULT_DRAFT);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [unsupported, setUnsupported] = useState(false);
+  const [connectionConflict, setConnectionConflict] = useState(false);
+  const [serverConfigConflict, setServerConfigConflict] = useState(false);
+  const [expanded, setExpanded] = useState(
+    () => localStorage.getItem(DISCLOSURE_STORAGE_KEY) === 'true'
+  );
+
+  const setDraft = useCallback(
+    (next: LoginProxyDraft | ((current: LoginProxyDraft) => LoginProxyDraft)) => {
+      setDraftState((current) => {
+        const resolved = typeof next === 'function' ? next(current) : next;
+        draftVersionRef.current += 1;
+        return resolved;
+      });
+    },
+    []
+  );
+
+  const loadSnapshot = useCallback(
+    async (options: { notify?: boolean; preserveDraft?: boolean } = {}) => {
+      const requestSequence = ++requestSequenceRef.current;
+      const requestGenerationKey = connectionGenerationKeyRef.current;
+      const draftVersion = draftVersionRef.current;
+      setLoading(true);
+      try {
+        const next = await chatGptWebApi.getLoginProxy();
+        if (
+          requestSequence !== requestSequenceRef.current ||
+          requestGenerationKey !== connectionGenerationKeyRef.current
+        ) {
+          return null;
+        }
+        const previousSnapshot = snapshotRef.current;
+        const preserveDraft = options.preserveDraft || draftVersion !== draftVersionRef.current;
+        if (
+          preserveDraft &&
+          previousSnapshot &&
+          JSON.stringify(toDraft(previousSnapshot)) !== JSON.stringify(toDraft(next))
+        ) {
+          setServerConfigConflict(true);
+        }
+        snapshotRef.current = next;
+        setSnapshot(next);
+        snapshotGenerationKeyRef.current = requestGenerationKey;
+        if (!preserveDraft) {
+          setDraft(toDraft(next));
+          setConnectionConflict(false);
+          setServerConfigConflict(false);
+        }
+        setUnsupported(false);
+        setLoadError('');
+        return next;
+      } catch (error) {
+        if (
+          requestSequence !== requestSequenceRef.current ||
+          requestGenerationKey !== connectionGenerationKeyRef.current
+        ) {
+          return null;
+        }
+        if (getErrorStatus(error) === 404) {
+          setUnsupported(true);
+          setLoadError('');
+          return null;
+        }
+        const message = getChatGptWebErrorMessage(error, t);
+        setLoadError(message);
+        if (options.notify !== false) {
+          showNotification(`${t('chatgpt_web.login_proxy.load_failed')}: ${message}`, 'error');
+        }
+        return null;
+      } finally {
+        if (
+          requestSequence === requestSequenceRef.current &&
+          requestGenerationKey === connectionGenerationKeyRef.current
+        ) {
+          setLoading(false);
+        }
+      }
+    },
+    [setDraft, showNotification, t]
+  );
+
+  const parsedDraft = useMemo(() => readConfig(draft), [draft]);
+  const snapshotDirty = snapshot
+    ? JSON.stringify(draft) !== JSON.stringify(toDraft(snapshot))
+    : false;
+  const dirty = connectionConflict || serverConfigConflict || snapshotDirty;
+  const errorCount =
+    parsedDraft.errors.length +
+    (loadError ? 1 : 0) +
+    (connectionConflict ? 1 : 0) +
+    (serverConfigConflict ? 1 : 0);
+  const controlsDisabled =
+    disabled || externalSaving || loading || saving || unsupported || !snapshot;
+
+  useEffect(() => {
+    if (previousConnectionGenerationKeyRef.current !== connectionGenerationKey) {
+      previousConnectionGenerationKeyRef.current = connectionGenerationKey;
+      hasLoadedRef.current = false;
+      snapshotRef.current = null;
+      setSnapshot(null);
+      snapshotGenerationKeyRef.current = null;
+      if (!dirty) setDraft(DEFAULT_DRAFT);
+      setLoading(false);
+      setLoadError('');
+      setUnsupported(false);
+      setConnectionConflict(dirty);
+      setServerConfigConflict(false);
+    }
+    if (disabled || !active || hasLoadedRef.current) return;
+    hasLoadedRef.current = true;
+    void loadSnapshot({ preserveDraft: dirty });
+  }, [active, connectionGenerationKey, dirty, disabled, loadSnapshot, setDraft]);
+
+  useEffect(
+    () => () => {
+      requestSequenceRef.current += 1;
+    },
+    []
+  );
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    onErrorCountChange?.(errorCount);
+    return () => onErrorCountChange?.(0);
+  }, [errorCount, onErrorCountChange]);
+
+  useEffect(() => {
+    if (!focusTarget?.startsWith('config-chatgpt-web-login-proxy')) return;
+    setExpanded(true);
+    const timer = window.setTimeout(() => {
+      const target = document.getElementById('config-chatgpt-web-login-proxy');
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focusTarget]);
+
+  const handleSave = useCallback(
+    async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
+      if (!dirty) return true;
+      if (
+        connectionConflict ||
+        serverConfigConflict ||
+        snapshotGenerationKeyRef.current !== connectionGenerationKeyRef.current ||
+        !snapshot ||
+        !parsedDraft.config ||
+        saving
+      ) {
+        return false;
+      }
+      const saveGenerationKey = connectionGenerationKeyRef.current;
+      setSaving(true);
+      try {
+        await chatGptWebApi.patchLoginProxy(parsedDraft.config, ...version);
+        if (saveGenerationKey !== connectionGenerationKeyRef.current) return false;
+        const refreshed = await loadSnapshot({ notify: false });
+        if (saveGenerationKey !== connectionGenerationKeyRef.current) return false;
+        if (!refreshed) {
+          snapshotRef.current = parsedDraft.config;
+          setSnapshot(parsedDraft.config);
+          setDraft(toDraft(parsedDraft.config));
+          setServerConfigConflict(false);
+          showNotification(t('chatgpt_web.login_proxy.saved_refresh_failed'), 'warning');
+        }
+        return true;
+      } catch (error) {
+        showNotification(
+          `${t('chatgpt_web.login_proxy.save_failed')}: ${getChatGptWebErrorMessage(error, t)}`,
+          'error'
+        );
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [
+      connectionConflict,
+      dirty,
+      loadSnapshot,
+      parsedDraft.config,
+      saving,
+      serverConfigConflict,
+      setDraft,
+      showNotification,
+      snapshot,
+      t,
+    ]
+  );
+
+  const handleReset = useCallback(() => {
+    if (!snapshot) return;
+    setDraft(toDraft(snapshot));
+    setConnectionConflict(false);
+    setServerConfigConflict(false);
+  }, [setDraft, snapshot]);
+
+  const runValidation = useCallback(() => {
+    const valid =
+      parsedDraft.config !== null && !connectionConflict && !serverConfigConflict && !unsupported;
+    if (!valid) setExpanded(true);
+    return valid;
+  }, [connectionConflict, parsedDraft.config, serverConfigConflict, unsupported]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      save: handleSave,
+      reload: async () => {
+        if (disabled || (!active && !hasLoadedRef.current)) return;
+        hasLoadedRef.current = true;
+        await loadSnapshot({ notify: false, preserveDraft: dirty });
+      },
+      reset: handleReset,
+      validate: runValidation,
+    }),
+    [active, dirty, disabled, handleReset, handleSave, loadSnapshot, runValidation]
+  );
+
+  const handleCopy = useCallback(async () => {
+    const copied = await copyToClipboard(draft.urlTemplate);
+    showNotification(
+      t(copied ? 'chatgpt_web.login_proxy.copy_success' : 'notification.copy_failed'),
+      copied ? 'success' : 'error'
+    );
+  }, [draft.urlTemplate, showNotification, t]);
+
+  const handleExpandedChange = useCallback((nextExpanded: boolean) => {
+    setExpanded(nextExpanded);
+    localStorage.setItem(DISCLOSURE_STORAGE_KEY, String(nextExpanded));
+  }, []);
+
+  return {
+    t,
+    unsupported,
+    draft,
+    dirty,
+    expanded,
+    errorCount,
+    handleExpandedChange,
+    externalSaving,
+    loading,
+    saving,
+    snapshot,
+    handleReset,
+    loadSnapshot,
+    disabled,
+    setDraft,
+    controlsDisabled,
+    handleCopy,
+    parsedDraft,
+    connectionConflict,
+    serverConfigConflict,
+    loadError,
+  };
+}

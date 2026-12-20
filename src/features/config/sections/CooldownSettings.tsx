@@ -12,18 +12,17 @@ import { getValidationMessage, hasDirtyConfigField } from '@/features/config/set
 import { ToggleRow, SectionGrid, PageGroup, FieldShell } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
-export function CooldownSettings({
-  values,
-  baselineValues,
-  validationErrors,
-  disabled,
-  dirtyFields,
-  onChange,
-  activePageId,
-  focusTarget,
-  fixedErrorCooldownsErrorCount,
-  cooldownSupported,
-}: SettingsSectionProps) {
+export function CooldownSettings(props: SettingsSectionProps) {
+  const {
+    values,
+    validationErrors,
+    disabled,
+    dirtyFields,
+    onChange,
+    activePageId,
+    focusTarget,
+    cooldownSupported,
+  } = props;
   const { t } = useTranslation();
 
   const noCooldownStatusCodesInputId = useId();
@@ -32,72 +31,13 @@ export function CooldownSettings({
 
   const noCooldownStatusCodesErrorId = `${noCooldownStatusCodesInputId}-error`;
 
-  const fixedErrorCooldownScopeOptions = useMemo(
-    () => [
-      {
-        value: 'model',
-        label: t('config_management.visual.sections.quota.fixed_error_cooldowns_scope_model'),
-      },
-      {
-        value: 'auth',
-        label: t('config_management.visual.sections.quota.fixed_error_cooldowns_scope_auth'),
-      },
-    ],
-    [t]
-  );
-
   const noCooldownStatusCodesError = getValidationMessage(
     t,
     validationErrors?.noCooldownStatusCodes
   );
 
-  const fixedErrorCooldownsDirty = hasDirtyConfigField(dirtyFields, ['fixedErrorCooldowns']);
-
   const noCooldownStatusCodesDirty = hasDirtyConfigField(dirtyFields, ['noCooldownStatusCodes']);
 
-  const handleFixedErrorCooldownsChange = useCallback(
-    (fixedErrorCooldowns: FixedErrorCooldownVisualEntry[]) => onChange({ fixedErrorCooldowns }),
-    [onChange]
-  );
-
-  const addFixedErrorCooldown = useCallback(() => {
-    handleFixedErrorCooldownsChange([
-      ...values.fixedErrorCooldowns,
-      {
-        clientId: makeClientId(),
-        statusCode: '',
-        messageContains: '',
-        cooldownSeconds: '',
-        scope: 'model',
-      },
-    ]);
-  }, [handleFixedErrorCooldownsChange, values.fixedErrorCooldowns]);
-
-  const updateFixedErrorCooldown = useCallback(
-    (clientId: string, patch: Partial<FixedErrorCooldownVisualEntry>) => {
-      handleFixedErrorCooldownsChange(
-        values.fixedErrorCooldowns.map((rule) =>
-          rule.clientId === clientId ? { ...rule, ...patch } : rule
-        )
-      );
-    },
-    [handleFixedErrorCooldownsChange, values.fixedErrorCooldowns]
-  );
-
-  const removeFixedErrorCooldown = useCallback(
-    (clientId: string) => {
-      handleFixedErrorCooldownsChange(
-        values.fixedErrorCooldowns.filter((rule) => rule.clientId !== clientId)
-      );
-    },
-    [handleFixedErrorCooldownsChange, values.fixedErrorCooldowns]
-  );
-
-  const getFixedErrorCooldownError = useCallback(
-    (clientId: string, field: 'statusCode' | 'messageContains' | 'cooldownSeconds') =>
-      getValidationMessage(t, validationErrors?.[`fixedErrorCooldowns.${clientId}.${field}`]),
-    [t, validationErrors]
-  );
   return (
     <>
       <PageGroup active={activePageId === 'global-request'}>
@@ -181,184 +121,7 @@ export function CooldownSettings({
             </SectionGrid>
           </SettingsDisclosure>
         )}
-        <SettingsDisclosure
-          id="config-fixed-error-cooldowns"
-          title={t('config_management.visual.sections.quota.fixed_error_cooldowns')}
-          description={t('config_management.visual.sections.quota.fixed_error_cooldowns_desc')}
-          summary={t('config_management.settings_center.rules_summary', {
-            count: values.fixedErrorCooldowns.length,
-          })}
-          focusTarget={focusTarget}
-          dirty={fixedErrorCooldownsDirty}
-          errorCount={fixedErrorCooldownsErrorCount}
-        >
-          <div className={styles.blockHeaderRow}>
-            <div className={styles.fieldHint}>
-              {t('config_management.visual.sections.quota.fixed_error_cooldowns_hint')}
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={addFixedErrorCooldown}
-              disabled={disabled}
-            >
-              {t('config_management.visual.sections.quota.fixed_error_cooldowns_add')}
-            </Button>
-          </div>
-          {values.fixedErrorCooldowns.length === 0 ? (
-            <div className={styles.emptyState}>
-              {t('config_management.visual.sections.quota.fixed_error_cooldowns_empty')}
-            </div>
-          ) : (
-            <ConfigTable
-              numbered
-              label={t('config_management.visual.sections.quota.fixed_error_cooldowns')}
-              columns={[
-                t('config_management.visual.common.rule_column'),
-                t('config_management.visual.common.match_column'),
-                t('config_management.visual.common.effect_column'),
-                t('config_management.visual.common.actions'),
-              ]}
-            >
-              {values.fixedErrorCooldowns.map((rule, index) => {
-                const statusCodeError = getFixedErrorCooldownError(rule.clientId, 'statusCode');
-                const cooldownSecondsError = getFixedErrorCooldownError(
-                  rule.clientId,
-                  'cooldownSeconds'
-                );
-                const messageContainsError = getFixedErrorCooldownError(
-                  rule.clientId,
-                  'messageContains'
-                );
-
-                return (
-                  <ConfigTableRow
-                    key={rule.clientId}
-                    title={t('config_management.visual.sections.quota.fixed_error_cooldowns_rule', {
-                      index: index + 1,
-                    })}
-                    initialExpanded={
-                      !baselineValues.fixedErrorCooldowns.some(
-                        (saved) => saved.clientId === rule.clientId
-                      )
-                    }
-                    invalid={Boolean(
-                      statusCodeError || cooldownSecondsError || messageContainsError
-                    )}
-                    labels={[
-                      t('config_management.visual.common.rule_column'),
-                      t('config_management.visual.common.match_column'),
-                      t('config_management.visual.common.effect_column'),
-                    ]}
-                    cells={[
-                      <strong>#{index + 1}</strong>,
-                      <ConfigSummary
-                        entries={[
-                          ['HTTP', rule.statusCode],
-                          ['message-contains', rule.messageContains],
-                        ]}
-                      />,
-                      <ConfigSummary
-                        entries={[
-                          ['cooldown-seconds', rule.cooldownSeconds],
-                          [
-                            'scope',
-                            fixedErrorCooldownScopeOptions.find(
-                              (option) => option.value === rule.scope
-                            )?.label,
-                          ],
-                        ]}
-                      />,
-                    ]}
-                    actions={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={disabled}
-                        className={styles.destructiveAction}
-                        onClick={() => removeFixedErrorCooldown(rule.clientId)}
-                      >
-                        {t('config_management.visual.common.delete')}
-                      </Button>
-                    }
-                  >
-                    <SectionGrid>
-                      <Input
-                        label={t(
-                          'config_management.visual.sections.quota.fixed_error_cooldowns_status_code'
-                        )}
-                        type="number"
-                        placeholder="401"
-                        value={rule.statusCode}
-                        onChange={(event) =>
-                          updateFixedErrorCooldown(rule.clientId, {
-                            statusCode: event.target.value,
-                          })
-                        }
-                        disabled={disabled}
-                        error={statusCodeError}
-                      />
-                      <Input
-                        label={t(
-                          'config_management.visual.sections.quota.fixed_error_cooldowns_cooldown_seconds'
-                        )}
-                        type="number"
-                        placeholder="2592000"
-                        value={rule.cooldownSeconds}
-                        onChange={(event) =>
-                          updateFixedErrorCooldown(rule.clientId, {
-                            cooldownSeconds: event.target.value,
-                          })
-                        }
-                        disabled={disabled}
-                        error={cooldownSecondsError}
-                      />
-                      <div className="form-group">
-                        <label>
-                          {t('config_management.visual.sections.quota.fixed_error_cooldowns_scope')}
-                        </label>
-                        <Select
-                          value={rule.scope}
-                          options={fixedErrorCooldownScopeOptions}
-                          disabled={disabled}
-                          ariaLabel={t(
-                            'config_management.visual.sections.quota.fixed_error_cooldowns_scope'
-                          )}
-                          onChange={(scope) =>
-                            updateFixedErrorCooldown(rule.clientId, {
-                              scope: scope as FixedErrorCooldownScope,
-                            })
-                          }
-                        />
-                      </div>
-                    </SectionGrid>
-                    <Input
-                      label={t(
-                        'config_management.visual.sections.quota.fixed_error_cooldowns_message_contains'
-                      )}
-                      placeholder={t(
-                        'config_management.visual.sections.quota.fixed_error_cooldowns_message_placeholder'
-                      )}
-                      value={rule.messageContains}
-                      onChange={(event) =>
-                        updateFixedErrorCooldown(rule.clientId, {
-                          messageContains: event.target.value,
-                        })
-                      }
-                      disabled={disabled}
-                      hint={t(
-                        'config_management.visual.sections.quota.fixed_error_cooldowns_message_hint'
-                      )}
-                      error={messageContainsError}
-                    />
-                  </ConfigTableRow>
-                );
-              })}
-            </ConfigTable>
-          )}
-        </SettingsDisclosure>
+        <FixedErrorCooldownRules {...props} />
         <SettingsDisclosure
           id="config-no-cooldown-status-codes"
           title={t('config_management.settings_center.disclosures.cooldown_exceptions.title')}
@@ -394,5 +157,252 @@ export function CooldownSettings({
         </SettingsDisclosure>
       </PageGroup>
     </>
+  );
+}
+
+function FixedErrorCooldownRules({
+  values,
+  baselineValues,
+  validationErrors,
+  disabled,
+  dirtyFields,
+  onChange,
+  focusTarget,
+  fixedErrorCooldownsErrorCount,
+}: SettingsSectionProps) {
+  const { t } = useTranslation();
+  const fixedErrorCooldownScopeOptions = useMemo(
+    () => [
+      {
+        value: 'model',
+        label: t('config_management.visual.sections.quota.fixed_error_cooldowns_scope_model'),
+      },
+      {
+        value: 'auth',
+        label: t('config_management.visual.sections.quota.fixed_error_cooldowns_scope_auth'),
+      },
+    ],
+    [t]
+  );
+  const fixedErrorCooldownsDirty = hasDirtyConfigField(dirtyFields, ['fixedErrorCooldowns']);
+  const handleFixedErrorCooldownsChange = useCallback(
+    (fixedErrorCooldowns: FixedErrorCooldownVisualEntry[]) => onChange({ fixedErrorCooldowns }),
+    [onChange]
+  );
+
+  const addFixedErrorCooldown = useCallback(() => {
+    handleFixedErrorCooldownsChange([
+      ...values.fixedErrorCooldowns,
+      {
+        clientId: makeClientId(),
+        statusCode: '',
+        messageContains: '',
+        cooldownSeconds: '',
+        scope: 'model',
+      },
+    ]);
+  }, [handleFixedErrorCooldownsChange, values.fixedErrorCooldowns]);
+
+  const updateFixedErrorCooldown = useCallback(
+    (clientId: string, patch: Partial<FixedErrorCooldownVisualEntry>) => {
+      handleFixedErrorCooldownsChange(
+        values.fixedErrorCooldowns.map((rule) =>
+          rule.clientId === clientId ? { ...rule, ...patch } : rule
+        )
+      );
+    },
+    [handleFixedErrorCooldownsChange, values.fixedErrorCooldowns]
+  );
+
+  const removeFixedErrorCooldown = useCallback(
+    (clientId: string) => {
+      handleFixedErrorCooldownsChange(
+        values.fixedErrorCooldowns.filter((rule) => rule.clientId !== clientId)
+      );
+    },
+    [handleFixedErrorCooldownsChange, values.fixedErrorCooldowns]
+  );
+
+  const getFixedErrorCooldownError = useCallback(
+    (clientId: string, field: 'statusCode' | 'messageContains' | 'cooldownSeconds') =>
+      getValidationMessage(t, validationErrors?.[`fixedErrorCooldowns.${clientId}.${field}`]),
+    [t, validationErrors]
+  );
+  return (
+    <SettingsDisclosure
+      id="config-fixed-error-cooldowns"
+      title={t('config_management.visual.sections.quota.fixed_error_cooldowns')}
+      description={t('config_management.visual.sections.quota.fixed_error_cooldowns_desc')}
+      summary={t('config_management.settings_center.rules_summary', {
+        count: values.fixedErrorCooldowns.length,
+      })}
+      focusTarget={focusTarget}
+      dirty={fixedErrorCooldownsDirty}
+      errorCount={fixedErrorCooldownsErrorCount}
+    >
+      <div className={styles.blockHeaderRow}>
+        <div className={styles.fieldHint}>
+          {t('config_management.visual.sections.quota.fixed_error_cooldowns_hint')}
+        </div>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={addFixedErrorCooldown}
+          disabled={disabled}
+        >
+          {t('config_management.visual.sections.quota.fixed_error_cooldowns_add')}
+        </Button>
+      </div>
+      {values.fixedErrorCooldowns.length === 0 ? (
+        <div className={styles.emptyState}>
+          {t('config_management.visual.sections.quota.fixed_error_cooldowns_empty')}
+        </div>
+      ) : (
+        <ConfigTable
+          numbered
+          label={t('config_management.visual.sections.quota.fixed_error_cooldowns')}
+          columns={[
+            t('config_management.visual.common.rule_column'),
+            t('config_management.visual.common.match_column'),
+            t('config_management.visual.common.effect_column'),
+            t('config_management.visual.common.actions'),
+          ]}
+        >
+          {values.fixedErrorCooldowns.map((rule, index) => {
+            const statusCodeError = getFixedErrorCooldownError(rule.clientId, 'statusCode');
+            const cooldownSecondsError = getFixedErrorCooldownError(
+              rule.clientId,
+              'cooldownSeconds'
+            );
+            const messageContainsError = getFixedErrorCooldownError(
+              rule.clientId,
+              'messageContains'
+            );
+
+            return (
+              <ConfigTableRow
+                key={rule.clientId}
+                title={t('config_management.visual.sections.quota.fixed_error_cooldowns_rule', {
+                  index: index + 1,
+                })}
+                initialExpanded={
+                  !baselineValues.fixedErrorCooldowns.some(
+                    (saved) => saved.clientId === rule.clientId
+                  )
+                }
+                invalid={Boolean(statusCodeError || cooldownSecondsError || messageContainsError)}
+                labels={[
+                  t('config_management.visual.common.rule_column'),
+                  t('config_management.visual.common.match_column'),
+                  t('config_management.visual.common.effect_column'),
+                ]}
+                cells={[
+                  <strong>#{index + 1}</strong>,
+                  <ConfigSummary
+                    entries={[
+                      ['HTTP', rule.statusCode],
+                      ['message-contains', rule.messageContains],
+                    ]}
+                  />,
+                  <ConfigSummary
+                    entries={[
+                      ['cooldown-seconds', rule.cooldownSeconds],
+                      [
+                        'scope',
+                        fixedErrorCooldownScopeOptions.find((option) => option.value === rule.scope)
+                          ?.label,
+                      ],
+                    ]}
+                  />,
+                ]}
+                actions={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={disabled}
+                    className={styles.destructiveAction}
+                    onClick={() => removeFixedErrorCooldown(rule.clientId)}
+                  >
+                    {t('config_management.visual.common.delete')}
+                  </Button>
+                }
+              >
+                <SectionGrid>
+                  <Input
+                    label={t(
+                      'config_management.visual.sections.quota.fixed_error_cooldowns_status_code'
+                    )}
+                    type="number"
+                    placeholder="401"
+                    value={rule.statusCode}
+                    onChange={(event) =>
+                      updateFixedErrorCooldown(rule.clientId, {
+                        statusCode: event.target.value,
+                      })
+                    }
+                    disabled={disabled}
+                    error={statusCodeError}
+                  />
+                  <Input
+                    label={t(
+                      'config_management.visual.sections.quota.fixed_error_cooldowns_cooldown_seconds'
+                    )}
+                    type="number"
+                    placeholder="2592000"
+                    value={rule.cooldownSeconds}
+                    onChange={(event) =>
+                      updateFixedErrorCooldown(rule.clientId, {
+                        cooldownSeconds: event.target.value,
+                      })
+                    }
+                    disabled={disabled}
+                    error={cooldownSecondsError}
+                  />
+                  <div className="form-group">
+                    <label>
+                      {t('config_management.visual.sections.quota.fixed_error_cooldowns_scope')}
+                    </label>
+                    <Select
+                      value={rule.scope}
+                      options={fixedErrorCooldownScopeOptions}
+                      disabled={disabled}
+                      ariaLabel={t(
+                        'config_management.visual.sections.quota.fixed_error_cooldowns_scope'
+                      )}
+                      onChange={(scope) =>
+                        updateFixedErrorCooldown(rule.clientId, {
+                          scope: scope as FixedErrorCooldownScope,
+                        })
+                      }
+                    />
+                  </div>
+                </SectionGrid>
+                <Input
+                  label={t(
+                    'config_management.visual.sections.quota.fixed_error_cooldowns_message_contains'
+                  )}
+                  placeholder={t(
+                    'config_management.visual.sections.quota.fixed_error_cooldowns_message_placeholder'
+                  )}
+                  value={rule.messageContains}
+                  onChange={(event) =>
+                    updateFixedErrorCooldown(rule.clientId, {
+                      messageContains: event.target.value,
+                    })
+                  }
+                  disabled={disabled}
+                  hint={t(
+                    'config_management.visual.sections.quota.fixed_error_cooldowns_message_hint'
+                  )}
+                  error={messageContainsError}
+                />
+              </ConfigTableRow>
+            );
+          })}
+        </ConfigTable>
+      )}
+    </SettingsDisclosure>
   );
 }

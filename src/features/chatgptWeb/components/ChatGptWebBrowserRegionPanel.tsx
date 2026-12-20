@@ -46,271 +46,34 @@ const panelID = 'config-chatgpt-web-browser-region';
 const textFields = ['timezone', 'timezone-offset-minutes', 'language'] as const;
 
 export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPanelHandle, Props>(
-  function ChatGptWebBrowserRegionPanel(
-    {
-      active = true,
-      disabled = false,
-      externalSaving = false,
-      connectionGenerationKey = '',
-      focusTarget,
-      onDirtyChange,
-      onErrorCountChange,
-    },
-    ref
-  ) {
-    const { t } = useTranslation();
-    const notify = useNotificationStore((state) => state.showNotification);
-    const connection = useMemo(
-      () => ({ key: connectionGenerationKey, api: apiClient.captureConnection() }),
-      [connectionGenerationKey]
-    );
-    const current = useRef(connection);
-    current.current = connection;
-    const mounted = useRef(true);
-    const requests = useRef(new Set<AbortController>());
-    const loadedConnection = useRef<typeof connection | null>(null);
-    const loadVersion = useRef(0);
-    const [expanded, setExpanded] = useState(false);
-    const [baseline, setBaseline] = useState<BrowserRegionConfig | null>(null);
-    const [draft, setDraft] = useState<BrowserRegionDraft>(() =>
-      regionToDraft(browserRegionDefaults)
-    );
-    const [unsupported, setUnsupported] = useState(false);
-    const [loading, setLoading] = useState(false);
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
-    const [authIndex, setAuthIndex] = useState('');
-    const [preview, setPreview] = useState<BrowserRegionPreview | null>(null);
-    const [refreshing, setRefreshing] = useState(false);
-    const [pollStopped, setPollStopped] = useState(false);
-    const parsed = useMemo(() => parseBrowserRegionDraft(draft), [draft]);
-    const dirty =
-      baseline !== null && JSON.stringify(draft) !== JSON.stringify(regionToDraft(baseline));
-    const valid = parsed !== null;
-    const readOnly =
-      disabled ||
-      externalSaving ||
-      saving ||
-      loading ||
-      unsupported ||
-      loadedConnection.current !== connection;
-    const label = (key: string) => t(`chatgpt_web.browser_region.${key}`);
-    const isCurrent = useCallback(
-      () => mounted.current && current.current === connection,
-      [connection]
-    );
-    const newRequest = useCallback(() => {
-      const abort = new AbortController();
-      requests.current.add(abort);
-      return abort;
-    }, []);
-    const reportError = useCallback(
-      (err: unknown, capabilityCheck = false) => {
-        const status = (err as { status?: number })?.status;
-        if (capabilityCheck && (status === 404 || status === 405 || status === 501)) {
-          setUnsupported(true);
-          return;
-        }
-        const reason = (err as { details?: { reason?: unknown } })?.details?.reason;
-        const known = [
-          'queue_full',
-          'refresh_cooldown',
-          'route_unresolved',
-          'closed',
-          'unavailable',
-        ];
-        setError(
-          typeof reason === 'string' && known.includes(reason)
-            ? t(`chatgpt_web.browser_region.values.${reason}`)
-            : t('chatgpt_web.browser_region.request_failed')
-        );
-      },
-      [t]
-    );
-    const reload = useCallback(async () => {
-      const version = ++loadVersion.current;
-      const abort = newRequest();
-      setLoading(true);
-      setError('');
-      try {
-        const config = await browserRegionApi.get(connection.api, abort.signal);
-        if (!isCurrent() || abort.signal.aborted || version !== loadVersion.current) return;
-        if (
-          !config ||
-          !Object.entries(browserRegionDefaults).every(([key, defaultValue]) => {
-            const value = config[key as keyof BrowserRegionConfig];
-            if (key === 'timezone-offset-minutes')
-              return value === null || (typeof value === 'number' && Number.isFinite(value));
-            return typeof value === typeof defaultValue;
-          })
-        ) {
-          setUnsupported(true);
-          return;
-        }
-        setBaseline(config);
-        setDraft(regionToDraft(config));
-        setUnsupported(false);
-        loadedConnection.current = connection;
-      } catch (err) {
-        if (isCurrent() && !abort.signal.aborted && version === loadVersion.current)
-          reportError(err, true);
-      } finally {
-        requests.current.delete(abort);
-        if (isCurrent() && version === loadVersion.current) setLoading(false);
-      }
-    }, [connection, isCurrent, newRequest, reportError]);
-    useEffect(() => {
-      mounted.current = true;
-      const pending = requests.current;
-      return () => {
-        mounted.current = false;
-        pending.forEach((r) => r.abort());
-        pending.clear();
-      };
-    }, []);
-    useEffect(() => {
-      setBaseline(null);
-      setDraft(regionToDraft(browserRegionDefaults));
-      setPreview(null);
-      setAuthIndex('');
-      setUnsupported(false);
-      setError('');
-      setRefreshing(false);
-      setSaving(false);
-      loadedConnection.current = null;
-      const pending = requests.current;
-      return () => {
-        pending.forEach((r) => r.abort());
-        pending.clear();
-      };
-    }, [connection]);
-    useEffect(() => {
-      if (active && loadedConnection.current !== connection) void reload();
-      if (!active) requests.current.forEach((request) => request.abort());
-    }, [active, connection, reload]);
-    useEffect(() => {
-      onDirtyChange?.(dirty);
-    }, [dirty, onDirtyChange]);
-    useEffect(() => {
-      onErrorCountChange?.(dirty && !valid ? 1 : 0);
-    }, [dirty, valid, onErrorCountChange]);
-    useEffect(() => {
-      if (focusTarget?.startsWith(panelID)) setExpanded(true);
-    }, [focusTarget]);
-
-    const save = useCallback(async (...version: [ConfigWriteVersion?]) => {
-      if (
-        disabled ||
-        saving ||
-        unsupported ||
-        !baseline ||
-        !parsed ||
-        loadedConnection.current !== connection
-      )
-        return false;
-      const patch = Object.fromEntries(
-        Object.entries(parsed).filter(
-          ([key, value]) => value !== baseline[key as keyof BrowserRegionConfig]
-        )
-      );
-      const abort = newRequest();
-      setSaving(true);
-      setError('');
-      try {
-        await browserRegionApi.save(connection.api, patch, abort.signal, ...version);
-        if (!isCurrent() || abort.signal.aborted) return false;
-        setBaseline(parsed);
-        setDraft(regionToDraft(parsed));
-        notify(t('config_management.save_success'), 'success');
-        return true;
-      } catch (err) {
-        if (isCurrent() && !abort.signal.aborted) reportError(err);
-        return false;
-      } finally {
-        requests.current.delete(abort);
-        if (isCurrent()) setSaving(false);
-      }
-    }, [
-      baseline,
-      connection,
-      disabled,
-      isCurrent,
-      newRequest,
-      notify,
-      parsed,
-      reportError,
-      saving,
-      t,
-      unsupported,
-    ]);
-    useImperativeHandle(
-      ref,
-      () => ({
-        save,
-        reload,
-        reset: () => {
-          if (baseline) setDraft(regionToDraft(baseline));
-        },
-        validate: () => valid,
-      }),
-      [baseline, reload, save, valid]
-    );
-
-    useEffect(() => {
-      setPreview(null);
-      setPollStopped(false);
-      if (!active || !expanded || !authIndex || unsupported) return;
-      if (loadedConnection.current !== connection) return;
-      const abort = newRequest();
-      const pending = requests.current;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let remaining = 60;
-      const read = async () => {
-        try {
-          const value = await browserRegionApi.preview(connection.api, authIndex, abort.signal);
-          if (!isCurrent() || abort.signal.aborted) return;
-          setPreview(value);
-          if (value.refresh_state === 'queued' || value.refresh_state === 'running') {
-            if (--remaining > 0) timer = setTimeout(() => void read(), 1000);
-            else setPollStopped(true);
-          }
-        } catch (err) {
-          if (isCurrent() && !abort.signal.aborted) reportError(err);
-        }
-      };
-      void read();
-      return () => {
-        clearTimeout(timer);
-        abort.abort();
-        pending.delete(abort);
-      };
-    }, [
-      active,
-      authIndex,
-      baseline,
-      connection,
+  function ChatGptWebBrowserRegionPanel(props, ref) {
+    const {
+      label,
+      draft,
+      readOnly,
+      setDraft,
       expanded,
-      isCurrent,
-      newRequest,
-      refreshing,
-      reportError,
+      setExpanded,
+      dirty,
+      valid,
       unsupported,
-    ]);
-
-    const refresh = async () => {
-      if (readOnly || !authIndex || refreshing) return;
-      const abort = newRequest();
-      setRefreshing(true);
-      setError('');
-      try {
-        await browserRegionApi.refresh(connection.api, authIndex, abort.signal);
-      } catch (err) {
-        if (isCurrent() && !abort.signal.aborted) reportError(err);
-      } finally {
-        requests.current.delete(abort);
-        if (isCurrent()) setRefreshing(false);
-      }
-    };
+      loading,
+      t,
+      connection,
+      authIndex,
+      setAuthIndex,
+      setPreview,
+      refreshing,
+      active,
+      baseline,
+      refresh,
+      preview,
+      pollStopped,
+      error,
+      saving,
+      reload,
+      save,
+    } = useBrowserRegionSettings(props, ref);
     const fieldLabel = (key: (typeof textFields)[number]) =>
       key === 'language'
         ? label(draft['auto-language'] ? 'fallback_language' : 'fixed_language')
@@ -457,3 +220,294 @@ export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPa
     );
   }
 );
+
+function useBrowserRegionSettings(
+  {
+    active = true,
+    disabled = false,
+    externalSaving = false,
+    connectionGenerationKey = '',
+    focusTarget,
+    onDirtyChange,
+    onErrorCountChange,
+  }: Props,
+  ref: React.ForwardedRef<ChatGptWebBrowserRegionPanelHandle>
+) {
+  const { t } = useTranslation();
+  const notify = useNotificationStore((state) => state.showNotification);
+  const connection = useMemo(
+    () => ({ key: connectionGenerationKey, api: apiClient.captureConnection() }),
+    [connectionGenerationKey]
+  );
+  const current = useRef(connection);
+  current.current = connection;
+  const mounted = useRef(true);
+  const requests = useRef(new Set<AbortController>());
+  const loadedConnection = useRef<typeof connection | null>(null);
+  const loadVersion = useRef(0);
+  const [expanded, setExpanded] = useState(false);
+  const [baseline, setBaseline] = useState<BrowserRegionConfig | null>(null);
+  const [draft, setDraft] = useState<BrowserRegionDraft>(() =>
+    regionToDraft(browserRegionDefaults)
+  );
+  const [unsupported, setUnsupported] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [authIndex, setAuthIndex] = useState('');
+  const [preview, setPreview] = useState<BrowserRegionPreview | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pollStopped, setPollStopped] = useState(false);
+  const parsed = useMemo(() => parseBrowserRegionDraft(draft), [draft]);
+  const dirty =
+    baseline !== null && JSON.stringify(draft) !== JSON.stringify(regionToDraft(baseline));
+  const valid = parsed !== null;
+  const readOnly =
+    disabled ||
+    externalSaving ||
+    saving ||
+    loading ||
+    unsupported ||
+    loadedConnection.current !== connection;
+  const label = (key: string) => t(`chatgpt_web.browser_region.${key}`);
+  const isCurrent = useCallback(
+    () => mounted.current && current.current === connection,
+    [connection]
+  );
+  const newRequest = useCallback(() => {
+    const abort = new AbortController();
+    requests.current.add(abort);
+    return abort;
+  }, []);
+  const reportError = useCallback(
+    (err: unknown, capabilityCheck = false) => {
+      const status = (err as { status?: number })?.status;
+      if (capabilityCheck && (status === 404 || status === 405 || status === 501)) {
+        setUnsupported(true);
+        return;
+      }
+      const reason = (err as { details?: { reason?: unknown } })?.details?.reason;
+      const known = ['queue_full', 'refresh_cooldown', 'route_unresolved', 'closed', 'unavailable'];
+      setError(
+        typeof reason === 'string' && known.includes(reason)
+          ? t(`chatgpt_web.browser_region.values.${reason}`)
+          : t('chatgpt_web.browser_region.request_failed')
+      );
+    },
+    [t]
+  );
+  const reload = useCallback(async () => {
+    const version = ++loadVersion.current;
+    const abort = newRequest();
+    setLoading(true);
+    setError('');
+    try {
+      const config = await browserRegionApi.get(connection.api, abort.signal);
+      if (!isCurrent() || abort.signal.aborted || version !== loadVersion.current) return;
+      if (
+        !config ||
+        !Object.entries(browserRegionDefaults).every(([key, defaultValue]) => {
+          const value = config[key as keyof BrowserRegionConfig];
+          if (key === 'timezone-offset-minutes')
+            return value === null || (typeof value === 'number' && Number.isFinite(value));
+          return typeof value === typeof defaultValue;
+        })
+      ) {
+        setUnsupported(true);
+        return;
+      }
+      setBaseline(config);
+      setDraft(regionToDraft(config));
+      setUnsupported(false);
+      loadedConnection.current = connection;
+    } catch (err) {
+      if (isCurrent() && !abort.signal.aborted && version === loadVersion.current)
+        reportError(err, true);
+    } finally {
+      requests.current.delete(abort);
+      if (isCurrent() && version === loadVersion.current) setLoading(false);
+    }
+  }, [connection, isCurrent, newRequest, reportError]);
+  useEffect(() => {
+    mounted.current = true;
+    const pending = requests.current;
+    return () => {
+      mounted.current = false;
+      pending.forEach((r) => r.abort());
+      pending.clear();
+    };
+  }, []);
+  useEffect(() => {
+    setBaseline(null);
+    setDraft(regionToDraft(browserRegionDefaults));
+    setPreview(null);
+    setAuthIndex('');
+    setUnsupported(false);
+    setError('');
+    setRefreshing(false);
+    setSaving(false);
+    loadedConnection.current = null;
+    const pending = requests.current;
+    return () => {
+      pending.forEach((r) => r.abort());
+      pending.clear();
+    };
+  }, [connection]);
+  useEffect(() => {
+    if (active && loadedConnection.current !== connection) void reload();
+    if (!active) requests.current.forEach((request) => request.abort());
+  }, [active, connection, reload]);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    onErrorCountChange?.(dirty && !valid ? 1 : 0);
+  }, [dirty, valid, onErrorCountChange]);
+  useEffect(() => {
+    if (focusTarget?.startsWith(panelID)) setExpanded(true);
+  }, [focusTarget]);
+
+  const save = useCallback(
+    async (...version: [ConfigWriteVersion?]) => {
+      if (
+        disabled ||
+        saving ||
+        unsupported ||
+        !baseline ||
+        !parsed ||
+        loadedConnection.current !== connection
+      )
+        return false;
+      const patch = Object.fromEntries(
+        Object.entries(parsed).filter(
+          ([key, value]) => value !== baseline[key as keyof BrowserRegionConfig]
+        )
+      );
+      const abort = newRequest();
+      setSaving(true);
+      setError('');
+      try {
+        await browserRegionApi.save(connection.api, patch, abort.signal, ...version);
+        if (!isCurrent() || abort.signal.aborted) return false;
+        setBaseline(parsed);
+        setDraft(regionToDraft(parsed));
+        notify(t('config_management.save_success'), 'success');
+        return true;
+      } catch (err) {
+        if (isCurrent() && !abort.signal.aborted) reportError(err);
+        return false;
+      } finally {
+        requests.current.delete(abort);
+        if (isCurrent()) setSaving(false);
+      }
+    },
+    [
+      baseline,
+      connection,
+      disabled,
+      isCurrent,
+      newRequest,
+      notify,
+      parsed,
+      reportError,
+      saving,
+      t,
+      unsupported,
+    ]
+  );
+  useImperativeHandle(
+    ref,
+    () => ({
+      save,
+      reload,
+      reset: () => {
+        if (baseline) setDraft(regionToDraft(baseline));
+      },
+      validate: () => valid,
+    }),
+    [baseline, reload, save, valid]
+  );
+
+  useEffect(() => {
+    setPreview(null);
+    setPollStopped(false);
+    if (!active || !expanded || !authIndex || unsupported) return;
+    if (loadedConnection.current !== connection) return;
+    const abort = newRequest();
+    const pending = requests.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let remaining = 60;
+    const read = async () => {
+      try {
+        const value = await browserRegionApi.preview(connection.api, authIndex, abort.signal);
+        if (!isCurrent() || abort.signal.aborted) return;
+        setPreview(value);
+        if (value.refresh_state === 'queued' || value.refresh_state === 'running') {
+          if (--remaining > 0) timer = setTimeout(() => void read(), 1000);
+          else setPollStopped(true);
+        }
+      } catch (err) {
+        if (isCurrent() && !abort.signal.aborted) reportError(err);
+      }
+    };
+    void read();
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+      pending.delete(abort);
+    };
+  }, [
+    active,
+    authIndex,
+    baseline,
+    connection,
+    expanded,
+    isCurrent,
+    newRequest,
+    refreshing,
+    reportError,
+    unsupported,
+  ]);
+
+  const refresh = async () => {
+    if (readOnly || !authIndex || refreshing) return;
+    const abort = newRequest();
+    setRefreshing(true);
+    setError('');
+    try {
+      await browserRegionApi.refresh(connection.api, authIndex, abort.signal);
+    } catch (err) {
+      if (isCurrent() && !abort.signal.aborted) reportError(err);
+    } finally {
+      requests.current.delete(abort);
+      if (isCurrent()) setRefreshing(false);
+    }
+  };
+  return {
+    label,
+    draft,
+    readOnly,
+    setDraft,
+    expanded,
+    setExpanded,
+    dirty,
+    valid,
+    unsupported,
+    loading,
+    t,
+    connection,
+    authIndex,
+    setAuthIndex,
+    setPreview,
+    refreshing,
+    active,
+    baseline,
+    refresh,
+    preview,
+    pollStopped,
+    error,
+    saving,
+    reload,
+    save,
+  };
+}

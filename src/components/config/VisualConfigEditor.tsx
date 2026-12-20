@@ -97,7 +97,273 @@ const CONFIG_PAGE_ICONS: Record<ConfigPageId, ComponentType<IconProps>> = {
 };
 
 const CONFIG_PAGE_GROUPS: ConfigPageGroupId[] = ['global', 'providers', 'advanced'];
-export function VisualConfigEditor({
+export function VisualConfigEditor(props: VisualConfigEditorProps) {
+  const {
+    pages,
+    t,
+    activePageId,
+    handlePageChange,
+    caps,
+    values,
+    jumpTo,
+    focusRequest,
+    shell,
+    currentLayer,
+    activePage,
+    sectionProps,
+    renderRequestBodyPanels,
+    focusTarget,
+    renderChatGptWebSentinel,
+    credentialsSelected,
+    pending,
+    chatGptWebConnectionGenerationKey,
+    revision,
+    visualActive,
+    disabled,
+    onChange,
+  } = useVisualConfigNavigation(props);
+  const invalidPage = pages.find((page) => page.errorCount > 0);
+  const mobilePageOptions = pages.map((page) => {
+    const status = [
+      page.dirty ? t('config_management.status_dirty_short') : '',
+      page.errorCount > 0
+        ? `${t('config_management.visual.validation_blocked_short')} (${page.errorCount})`
+        : '',
+    ].filter(Boolean);
+    return {
+      value: page.id,
+      label: `${t(`config_management.settings_center.groups.${page.group}`)} / ${page.title}${
+        status.length > 0 ? ` - ${status.join(', ')}` : ''
+      }`,
+    };
+  });
+
+  const navContent = (
+    <nav className={styles.settingsNav} aria-label={t('config_management.settings_center.nav')}>
+      {CONFIG_PAGE_GROUPS.map((group) => (
+        <div key={group} className={styles.navGroup}>
+          <div className={styles.navGroupLabel}>
+            {t(`config_management.settings_center.groups.${group}`)}
+          </div>
+          <div className={styles.navList}>
+            {pages
+              .filter((page) => page.group === group)
+              .map((page) => {
+                const Icon = page.icon;
+                return (
+                  <button
+                    key={page.id}
+                    aria-current={activePageId === page.id ? 'page' : undefined}
+                    type="button"
+                    className={`${styles.navButton} ${
+                      activePageId === page.id ? styles.navButtonActive : ''
+                    }`}
+                    onClick={() => handlePageChange(page.id)}
+                  >
+                    <span className={styles.navIcon}>
+                      <Icon size={15} />
+                    </span>
+                    <span className={styles.navLabel}>{page.title}</span>
+                    {page.dirty || page.errorCount > 0 ? (
+                      <span className={styles.navMeta}>
+                        {page.dirty ? (
+                          <span className={styles.navDirty} aria-label="modified" />
+                        ) : null}
+                        {page.errorCount > 0 ? (
+                          <span className={styles.navBadge}>{page.errorCount}</span>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+  const lookup = (
+    <SettingsSearch pages={pages} capabilities={caps} values={values} onJump={jumpTo} />
+  );
+  return (
+    <ConfigFocusContext.Provider value={focusRequest}>
+      <div className={styles.visualEditor}>
+        <div className={styles.settingsToolbar} data-embedded={!!shell?.host}>
+          {currentLayer && (shell?.host ? createPortal(lookup, shell.host) : lookup)}
+          <div className={styles.mobilePagePicker}>
+            <Select
+              value={activePageId}
+              options={mobilePageOptions}
+              ariaLabel={t('config_management.settings_center.nav')}
+              onChange={(pageId) => handlePageChange(pageId as ConfigPageId)}
+            />
+          </div>
+        </div>
+        {invalidPage && (
+          <button
+            type="button"
+            className={styles.validationStatus}
+            aria-label={t('config_management.visual.validation.validation_blocked')}
+            onClick={() => handlePageChange(invalidPage.id)}
+          >
+            <span>{t('config_management.visual.validation.validation_blocked')}</span>
+            <span>
+              {invalidPage.title} · {invalidPage.errorCount}
+            </span>
+          </button>
+        )}
+        <div className={styles.workspace}>
+          <aside className={styles.sidebar}>{navContent}</aside>
+          <div className={styles.settingsContent}>
+            {activePage ? (
+              <header className={styles.activePageHeader}>
+                <h2>{activePage.title}</h2>
+                <div className={styles.activePageMeta}>
+                  {activePage.dirty ? (
+                    <span>{t('config_management.status_dirty_short')}</span>
+                  ) : null}
+                  {activePage.errorCount > 0 ? (
+                    <span className={styles.activePageError}>{activePage.errorCount}</span>
+                  ) : null}
+                </div>
+              </header>
+            ) : null}
+            <div className={styles.sections}>
+              {activePageId === 'global-interface' && <InterfaceSettings {...sectionProps} />}
+              <div className={styles.requestBodyPanels} hidden={activePageId !== 'global-request'}>
+                {renderRequestBodyPanels?.({ focusTarget })}
+              </div>
+              <section
+                id="config-chatgpt-web-auto-relogin"
+                className={styles.providerHub}
+                hidden={activePageId !== 'provider-chatgpt-web'}
+                aria-labelledby="chatgpt-web-provider-hub-title"
+              >
+                <ChatAccountSettings {...sectionProps} />
+                <ChatImageSettings {...sectionProps} />
+                <ChatCapacitySettings {...sectionProps} />
+              </section>
+              <div
+                className={styles.providerSidecarPanels}
+                hidden={activePageId !== 'provider-chatgpt-web'}
+              >
+                {renderChatGptWebSentinel?.({
+                  active: activePageId === 'provider-chatgpt-web',
+                  focusTarget,
+                })}
+              </div>
+              <GrokSettings {...sectionProps} />
+              {activePageId === 'global-basics' && <BasicSettings {...sectionProps} />}
+              {(credentialsSelected || pending > 0) && (
+                <div hidden={!credentialsSelected}>
+                  <ConfigSection id="config-key-access" title={activePage.title} hideHeading>
+                    <SectionStack>
+                      <CredentialAccess
+                        key={JSON.stringify([chatGptWebConnectionGenerationKey, revision])}
+                        {...sectionProps}
+                        pendingLimits={pending > 0}
+                        active={credentialsSelected && currentLayer && visualActive}
+                      />
+                    </SectionStack>
+                  </ConfigSection>
+                </div>
+              )}
+              <ConfigSection
+                id="auth"
+                hideHeading
+                hidden={!['global-credentials', 'provider-codex'].includes(activePageId)}
+                title={activePage.title}
+              >
+                <SectionStack>
+                  {activePageId === 'provider-codex' && <CatalogSettings {...sectionProps} />}
+                  {activePageId === 'global-credentials' && <ExclusionSettings {...sectionProps} />}
+                  {activePageId === 'provider-codex' && (
+                    <CodexImageToolSettings {...sectionProps} />
+                  )}
+                </SectionStack>
+              </ConfigSection>
+              {activePageId === 'global-observability' && (
+                <ObservabilitySettings
+                  {...sectionProps}
+                  storageActive={currentLayer && visualActive}
+                />
+              )}
+              <ConfigSection
+                id="network"
+                hideHeading
+                hidden={
+                  !['global-network', 'global-request', 'provider-codex'].includes(activePageId)
+                }
+                title={activePage.title}
+              >
+                <SectionStack>
+                  <PageGroup active={activePageId === 'global-network'}>
+                    <ProxySettings {...sectionProps} />
+                    <RetrySettings {...sectionProps} />
+                    <RoutingSettings {...sectionProps} />
+                    <AffinitySettings {...sectionProps} />
+                    {caps.tierSupported && <TierSettings {...sectionProps} />}
+                    <PrioritySettings {...sectionProps} />
+                  </PageGroup>
+                  {activePageId === 'global-request' && <ErrorRuleSettings {...sectionProps} />}
+                  {activePageId === 'global-request' && (
+                    <ResponseRewriteSettings {...sectionProps} />
+                  )}
+                  {activePageId === 'provider-codex' && <CodexRequestSettings {...sectionProps} />}
+                  {activePageId === 'provider-codex' && <CodexRuntimeSettings {...sectionProps} />}
+                </SectionStack>
+              </ConfigSection>
+              {activePageId === 'provider-codex' && <CodexLiveSettings {...sectionProps} />}
+              {activePageId === 'provider-codex' && <ImageEndpoints {...sectionProps} />}
+              <ConfigSection
+                id="quota"
+                hidden={!['global-request', 'provider-antigravity'].includes(activePageId)}
+                icon={<IconTimer size={16} />}
+                title={t(
+                  activePageId === 'provider-antigravity'
+                    ? 'config_management.settings_center.subsections.antigravity_credits'
+                    : 'config_management.visual.sections.quota.title'
+                )}
+                description={t(
+                  activePageId === 'provider-antigravity'
+                    ? 'config_management.settings_center.subsections.antigravity_credits_desc'
+                    : 'config_management.visual.sections.quota.description'
+                )}
+              >
+                <SectionStack>
+                  <PageGroup
+                    id="config-antigravity-credits"
+                    active={activePageId === 'provider-antigravity'}
+                  >
+                    <SectionGrid>
+                      <ToggleRow
+                        title={t('config_management.visual.sections.quota.antigravity_credits')}
+                        description={t(
+                          'config_management.visual.sections.quota.antigravity_credits_desc'
+                        )}
+                        checked={values.quotaAntigravityCredits}
+                        disabled={disabled}
+                        onChange={(quotaAntigravityCredits) =>
+                          onChange({ quotaAntigravityCredits })
+                        }
+                      />
+                    </SectionGrid>
+                  </PageGroup>
+                  {activePageId === 'global-request' && <CooldownSettings {...sectionProps} />}
+                </SectionStack>
+              </ConfigSection>
+              {activePageId === 'global-observability' && <MaintenanceSettings {...sectionProps} />}
+              {activePageId === 'global-streaming' && <StreamingSettings {...sectionProps} />}
+              {activePageId === 'advanced-payload' && <PayloadSettings {...sectionProps} />}
+            </div>
+          </div>
+        </div>
+      </div>
+    </ConfigFocusContext.Provider>
+  );
+}
+
+function useVisualConfigNavigation({
   sourceYaml,
   openVisual,
   currentLayer = true,
@@ -286,66 +552,6 @@ export function VisualConfigEditor({
     },
     [jumpTo]
   );
-  const invalidPage = pages.find((page) => page.errorCount > 0);
-  const mobilePageOptions = pages.map((page) => {
-    const status = [
-      page.dirty ? t('config_management.status_dirty_short') : '',
-      page.errorCount > 0
-        ? `${t('config_management.visual.validation_blocked_short')} (${page.errorCount})`
-        : '',
-    ].filter(Boolean);
-    return {
-      value: page.id,
-      label: `${t(`config_management.settings_center.groups.${page.group}`)} / ${page.title}${
-        status.length > 0 ? ` - ${status.join(', ')}` : ''
-      }`,
-    };
-  });
-
-  const navContent = (
-    <nav className={styles.settingsNav} aria-label={t('config_management.settings_center.nav')}>
-      {CONFIG_PAGE_GROUPS.map((group) => (
-        <div key={group} className={styles.navGroup}>
-          <div className={styles.navGroupLabel}>
-            {t(`config_management.settings_center.groups.${group}`)}
-          </div>
-          <div className={styles.navList}>
-            {pages
-              .filter((page) => page.group === group)
-              .map((page) => {
-                const Icon = page.icon;
-                return (
-                  <button
-                    key={page.id}
-                    aria-current={activePageId === page.id ? 'page' : undefined}
-                    type="button"
-                    className={`${styles.navButton} ${
-                      activePageId === page.id ? styles.navButtonActive : ''
-                    }`}
-                    onClick={() => handlePageChange(page.id)}
-                  >
-                    <span className={styles.navIcon}>
-                      <Icon size={15} />
-                    </span>
-                    <span className={styles.navLabel}>{page.title}</span>
-                    {page.dirty || page.errorCount > 0 ? (
-                      <span className={styles.navMeta}>
-                        {page.dirty ? (
-                          <span className={styles.navDirty} aria-label="modified" />
-                        ) : null}
-                        {page.errorCount > 0 ? (
-                          <span className={styles.navBadge}>{page.errorCount}</span>
-                        ) : null}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-          </div>
-        </div>
-      ))}
-    </nav>
-  );
   const sectionProps: SettingsSectionProps = {
     sourceYaml,
     values,
@@ -368,183 +574,28 @@ export function VisualConfigEditor({
     ...caps,
     ...issues,
   };
-  const lookup = (
-    <SettingsSearch pages={pages} capabilities={caps} values={values} onJump={jumpTo} />
-  );
-  return (
-    <ConfigFocusContext.Provider value={focusRequest}>
-      <div className={styles.visualEditor}>
-        <div className={styles.settingsToolbar} data-embedded={!!shell?.host}>
-          {currentLayer && (shell?.host ? createPortal(lookup, shell.host) : lookup)}
-          <div className={styles.mobilePagePicker}>
-            <Select
-              value={activePageId}
-              options={mobilePageOptions}
-              ariaLabel={t('config_management.settings_center.nav')}
-              onChange={(pageId) => handlePageChange(pageId as ConfigPageId)}
-            />
-          </div>
-        </div>
-        {invalidPage && (
-          <button
-            type="button"
-            className={styles.validationStatus}
-            aria-label={t('config_management.visual.validation.validation_blocked')}
-            onClick={() => handlePageChange(invalidPage.id)}
-          >
-            <span>{t('config_management.visual.validation.validation_blocked')}</span>
-            <span>
-              {invalidPage.title} · {invalidPage.errorCount}
-            </span>
-          </button>
-        )}
-        <div className={styles.workspace}>
-          <aside className={styles.sidebar}>{navContent}</aside>
-          <div className={styles.settingsContent}>
-            {activePage ? (
-              <header className={styles.activePageHeader}>
-                <h2>{activePage.title}</h2>
-                <div className={styles.activePageMeta}>
-                  {activePage.dirty ? (
-                    <span>{t('config_management.status_dirty_short')}</span>
-                  ) : null}
-                  {activePage.errorCount > 0 ? (
-                    <span className={styles.activePageError}>{activePage.errorCount}</span>
-                  ) : null}
-                </div>
-              </header>
-            ) : null}
-            <div className={styles.sections}>
-              {activePageId === 'global-interface' && <InterfaceSettings {...sectionProps} />}
-              <div className={styles.requestBodyPanels} hidden={activePageId !== 'global-request'}>
-                {renderRequestBodyPanels?.({ focusTarget })}
-              </div>
-              <section
-                id="config-chatgpt-web-auto-relogin"
-                className={styles.providerHub}
-                hidden={activePageId !== 'provider-chatgpt-web'}
-                aria-labelledby="chatgpt-web-provider-hub-title"
-              >
-                <ChatAccountSettings {...sectionProps} />
-                <ChatImageSettings {...sectionProps} />
-                <ChatCapacitySettings {...sectionProps} />
-              </section>
-              <div
-                className={styles.providerSidecarPanels}
-                hidden={activePageId !== 'provider-chatgpt-web'}
-              >
-                {renderChatGptWebSentinel?.({
-                  active: activePageId === 'provider-chatgpt-web',
-                  focusTarget,
-                })}
-              </div>
-              <GrokSettings {...sectionProps} />
-              {activePageId === 'global-basics' && <BasicSettings {...sectionProps} />}
-              {(credentialsSelected || pending > 0) && (
-                <div hidden={!credentialsSelected}>
-                  <ConfigSection id="config-key-access" title={activePage.title} hideHeading>
-                    <SectionStack>
-                      <CredentialAccess
-                        key={JSON.stringify([chatGptWebConnectionGenerationKey, revision])}
-                        {...sectionProps}
-                        pendingLimits={pending > 0}
-                        active={credentialsSelected && currentLayer && visualActive}
-                      />
-                    </SectionStack>
-                  </ConfigSection>
-                </div>
-              )}
-              <ConfigSection
-                id="auth"
-                hideHeading
-                hidden={!['global-credentials', 'provider-codex'].includes(activePageId)}
-                title={activePage.title}
-              >
-                <SectionStack>
-                  {activePageId === 'provider-codex' && <CatalogSettings {...sectionProps} />}
-                  {activePageId === 'global-credentials' && <ExclusionSettings {...sectionProps} />}
-                  {activePageId === 'provider-codex' && (
-                    <CodexImageToolSettings {...sectionProps} />
-                  )}
-                </SectionStack>
-              </ConfigSection>
-              {activePageId === 'global-observability' && (
-                <ObservabilitySettings
-                  {...sectionProps}
-                  storageActive={currentLayer && visualActive}
-                />
-              )}
-              <ConfigSection
-                id="network"
-                hideHeading
-                hidden={
-                  !['global-network', 'global-request', 'provider-codex'].includes(activePageId)
-                }
-                title={activePage.title}
-              >
-                <SectionStack>
-                  <PageGroup active={activePageId === 'global-network'}>
-                    <ProxySettings {...sectionProps} />
-                    <RetrySettings {...sectionProps} />
-                    <RoutingSettings {...sectionProps} />
-                    <AffinitySettings {...sectionProps} />
-                    {caps.tierSupported && <TierSettings {...sectionProps} />}
-                    <PrioritySettings {...sectionProps} />
-                  </PageGroup>
-                  {activePageId === 'global-request' && <ErrorRuleSettings {...sectionProps} />}
-                  {activePageId === 'global-request' && (
-                    <ResponseRewriteSettings {...sectionProps} />
-                  )}
-                  {activePageId === 'provider-codex' && <CodexRequestSettings {...sectionProps} />}
-                  {activePageId === 'provider-codex' && <CodexRuntimeSettings {...sectionProps} />}
-                </SectionStack>
-              </ConfigSection>
-              {activePageId === 'provider-codex' && <CodexLiveSettings {...sectionProps} />}
-              {activePageId === 'provider-codex' && <ImageEndpoints {...sectionProps} />}
-              <ConfigSection
-                id="quota"
-                hidden={!['global-request', 'provider-antigravity'].includes(activePageId)}
-                icon={<IconTimer size={16} />}
-                title={t(
-                  activePageId === 'provider-antigravity'
-                    ? 'config_management.settings_center.subsections.antigravity_credits'
-                    : 'config_management.visual.sections.quota.title'
-                )}
-                description={t(
-                  activePageId === 'provider-antigravity'
-                    ? 'config_management.settings_center.subsections.antigravity_credits_desc'
-                    : 'config_management.visual.sections.quota.description'
-                )}
-              >
-                <SectionStack>
-                  <PageGroup
-                    id="config-antigravity-credits"
-                    active={activePageId === 'provider-antigravity'}
-                  >
-                    <SectionGrid>
-                      <ToggleRow
-                        title={t('config_management.visual.sections.quota.antigravity_credits')}
-                        description={t(
-                          'config_management.visual.sections.quota.antigravity_credits_desc'
-                        )}
-                        checked={values.quotaAntigravityCredits}
-                        disabled={disabled}
-                        onChange={(quotaAntigravityCredits) =>
-                          onChange({ quotaAntigravityCredits })
-                        }
-                      />
-                    </SectionGrid>
-                  </PageGroup>
-                  {activePageId === 'global-request' && <CooldownSettings {...sectionProps} />}
-                </SectionStack>
-              </ConfigSection>
-              {activePageId === 'global-observability' && <MaintenanceSettings {...sectionProps} />}
-              {activePageId === 'global-streaming' && <StreamingSettings {...sectionProps} />}
-              {activePageId === 'advanced-payload' && <PayloadSettings {...sectionProps} />}
-            </div>
-          </div>
-        </div>
-      </div>
-    </ConfigFocusContext.Provider>
-  );
+  return {
+    pages,
+    t,
+    activePageId,
+    handlePageChange,
+    caps,
+    values,
+    jumpTo,
+    focusRequest,
+    shell,
+    currentLayer,
+    activePage,
+    sectionProps,
+    renderRequestBodyPanels,
+    focusTarget,
+    renderChatGptWebSentinel,
+    credentialsSelected,
+    pending,
+    chatGptWebConnectionGenerationKey,
+    revision,
+    visualActive,
+    disabled,
+    onChange,
+  };
 }

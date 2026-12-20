@@ -450,13 +450,20 @@ test('exports only the reported WS enums, leaving legacy protocols in their orig
     ws_transfer: 'replay',
     ws_connection: 'reused',
     ws_recovery: 'fallback',
+    ws_recovery_reason: 'upgrade_rejected',
+    ws_interrupt: 'local_cancel',
   };
   vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
     paged([
       { execution: { ...execution, connection_id: 'private-id', input: 'private-content' } },
       {
         upstream_transport: 'sse',
-        execution: { upstream_transport: 'sse', ws_transfer: 'private-text' },
+        execution: {
+          upstream_transport: 'sse',
+          ws_transfer: 'private-text',
+          ws_recovery_reason: 'private-reason',
+          ws_interrupt: 'private-control',
+        },
       },
       { upstream_transport: 'sse', execution },
     ])
@@ -474,7 +481,7 @@ test('exports only the reported WS enums, leaving legacy protocols in their orig
   expect(legacy[fields.indexOf('upstream_transport')]).toBe('"sse"');
   expect(both[fields.indexOf('upstream_transport')]).toBe('"sse"');
   expect(both[fields.indexOf('execution_upstream_transport')]).toBe('"http"');
-  for (const key of transportColumns) {
+  for (const key of [...transportColumns, 'ws_interrupt', 'ws_recovery_reason'] as const) {
     const i = fields.indexOf('execution_' + key);
     expect(current[i]).toBe('"' + execution[key] + '"');
     expect(legacy[i]).toBe('""');
@@ -524,9 +531,9 @@ test('uses one server execution filter for WS pagination, export and switching f
   expect(screen.getByText('第 201–201 条，共 201 条')).toBeTruthy();
   click('导出 JSON');
   expect(JSON.parse(await fileContents())).toMatchObject([{ model: 'last' }]);
-  await choose('WS 恢复记录');
+  await choose('WS 中断与恢复');
   await screen.findByText('没有匹配结果');
-  expect(screen.getByText('WS 恢复记录')).toBeTruthy();
+  expect(screen.getByText('WS 中断与恢复')).toBeTruthy();
   click('全部');
   await screen.findByText('reset');
   const params = read.mock.calls.map(([, config]) => config?.params);
@@ -545,7 +552,7 @@ test.each([undefined, false, 'true'])('hides WS filters for flag %j', async (fla
   render(<RequestEventsDetailsCard {...props} />);
   await openExecutionOptions();
   expect(screen.getByRole('option', { name: '兼容转换' })).toBeTruthy();
-  expect(screen.queryByRole('option', { name: /WebSocket|WS 恢复/ })).toBeNull();
+  expect(screen.queryByRole('option', { name: /WebSocket|WS 中断与恢复/ })).toBeNull();
 });
 
 test('blocks unverified rows and exports when only the WS capability disappears', async () => {
@@ -556,7 +563,7 @@ test('blocks unverified rows and exports when only the WS capability disappears'
     .mockResolvedValueOnce(paged([{ model: 'reset' }]));
   render(<RequestEventsDetailsCard {...props} />);
   await openExecutionOptions();
-  fireEvent.click(screen.getByRole('option', { name: 'WS 恢复记录' }));
+  fireEvent.click(screen.getByRole('option', { name: 'WS 中断与恢复' }));
   await screen.findByRole('alert');
   expect(screen.queryByRole('table')).toBeNull();
   expect(useUsageStatsStore.getState().usageDetails).toEqual([]);
@@ -604,7 +611,7 @@ test('keeps local transport columns across legacy pages without offering executi
   click('更多筛选');
   click('切换列');
   expect(screen.getByText('仅此浏览器')).toBeTruthy();
-  for (const name of ['上游协议', 'WS 恢复']) {
+  for (const name of ['上游协议', 'WS 中断与恢复']) {
     fireEvent.click(screen.getByRole('checkbox', { name }));
   }
   click('完成');
@@ -613,7 +620,7 @@ test('keeps local transport columns across legacy pages without offering executi
   click('下一页');
   await screen.findByText('second');
   expect(body().getByText('WebSocket')).toBeTruthy();
-  expect(body().getByRole('columnheader', { name: 'WS 恢复' })).toBeTruthy();
+  expect(body().getByRole('columnheader', { name: 'WS 中断与恢复' })).toBeTruthy();
   view.unmount();
   render(<RequestEventsDetailsCard {...props} />);
   await screen.findByText('first');
@@ -1295,4 +1302,60 @@ test('retains previous page on a shrinking legacy list with an empty tail', asyn
   fireEvent.click(await screen.findByRole('button', { name: '上一页' }));
   await screen.findByRole('table');
   expect(load.mock.calls.map(([q]) => q?.offset)).toEqual([0, 200, 0]);
+});
+
+test('shows interruption receipts and continuation evidence only when reported', async () => {
+  columns(['model', 'result', ...transportColumns]);
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      {
+        model: 'astra',
+        execution: {
+          status: 'incomplete',
+          incomplete_reason: 'interrupted',
+          ws_interrupt: 'accepted',
+        },
+      },
+      {
+        model: 'child',
+        execution: {
+          status: 'completed',
+          ws_connection: 'reused',
+          ws_transfer: 'incremental',
+          ws_recovery: 'resumed',
+          ws_recovery_reason: 'interrupted',
+        },
+      },
+      {
+        model: 'replay',
+        execution: {
+          ws_connection: 'new',
+          ws_transfer: 'client_replay',
+          ws_recovery: 'reconnected',
+          ws_recovery_reason: 'upstream_disconnected',
+        },
+      },
+      { model: 'legacy', execution: { status: 'incomplete', incomplete_reason: 'interrupted' } },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  const table = within(await screen.findByRole('table'));
+  expect(table.getByText('上游已接受中断')).toBeTruthy();
+  expect(table.getByText('中断后已续接')).toBeTruthy();
+  expect(table.getByText('客户端完整重发')).toBeTruthy();
+  expect(table.getByText('上游连接已断开')).toBeTruthy();
+  const dialog = await open();
+  const next = () => fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(dialog.getByText('上游已接受中断')).toBeTruthy();
+  expect(dialog.getByText('响应被中断')).toBeTruthy();
+  next();
+  expect(dialog.getByText('中断后已续接')).toBeTruthy();
+  expect(dialog.getByText('上一条响应被中断')).toBeTruthy();
+  next();
+  expect(dialog.getByText('客户端完整重发')).toBeTruthy();
+  expect(dialog.getByText('上游连接已断开')).toBeTruthy();
+  next();
+  expect(dialog.getByText('响应被中断')).toBeTruthy();
+  expect(dialog.queryByText('上游已接受中断')).toBeNull();
+  expect(dialog.queryByText('WS 中断回执')).toBeNull();
 });

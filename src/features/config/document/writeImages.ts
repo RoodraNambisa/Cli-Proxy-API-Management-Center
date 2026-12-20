@@ -119,6 +119,31 @@ export function writeImages(context: WriteContext) {
     return fieldPath(doc, webPath, key, ...aliases);
   }
 
+  writeImageDefaults(context, image);
+  writeWebImageModels(context, web);
+  writeWebImageOutput(context, web);
+  writeWebImageCapacity(context, web);
+  if (dirtyFields.has('images.native')) {
+    const native = image('native');
+    ensureMapInDoc(doc, native);
+    for (const key of ['generations', 'edits'] as const) {
+      writeNativeEndpoint(
+        doc,
+        [...native, key],
+        values.images.native[key],
+        baselineValues.images.native[key]
+      );
+    }
+    deleteIfMapEmpty(doc, native);
+  }
+  if (webPath) deleteIfMapEmpty(doc, webPath);
+  if (touched || webPath) deleteIfMapEmpty(doc, root);
+}
+
+type ImageFieldPath = (key: string, ...aliases: string[]) => YamlPath;
+
+function writeImageDefaults(context: WriteContext, image: ImageFieldPath) {
+  const { doc, values, dirtyFields } = context;
   if (dirtyFields.has('images.codexModel')) {
     setStringInDoc(doc, image('codex-model', 'codexModel'), values.images.codexModel);
   }
@@ -199,7 +224,10 @@ export function writeImages(context: WriteContext) {
       values.images.streamFlushMinBytes
     );
   }
+}
 
+function writeWebImageModels(context: WriteContext, web: ImageFieldPath) {
+  const { doc, values, dirtyFields } = context;
   if (dirtyFields.has('chatgptWebModelOutputFormats')) {
     writeOutputFormats(context, web('model-output-formats'));
   }
@@ -263,6 +291,10 @@ export function writeImages(context: WriteContext) {
       values.chatgptWebNormalizeRemoteImageMime
     );
   }
+}
+
+function writeWebImageOutput(context: WriteContext, web: ImageFieldPath) {
+  const { doc, values, dirtyFields } = context;
   if (dirtyFields.has('chatgptWebAdaptSizeToAspectRatio')) {
     doc.setIn(
       web('adapt-size-to-aspect-ratio', 'adaptSizeToAspectRatio'),
@@ -335,6 +367,10 @@ export function writeImages(context: WriteContext) {
       values.chatgptWebNAggregationConcurrency
     );
   }
+}
+
+function writeWebImageCapacity(context: WriteContext, web: ImageFieldPath) {
+  const { doc, values, dirtyFields } = context;
   if (dirtyFields.has('chatgptWebImageMaxInFlight')) {
     setIntFromStringInDoc(
       doc,
@@ -425,20 +461,4 @@ export function writeImages(context: WriteContext) {
       values.chatgptWebImageMemoryFinalizerConcurrency
     );
   }
-
-  if (dirtyFields.has('images.native')) {
-    const native = image('native');
-    ensureMapInDoc(doc, native);
-    for (const key of ['generations', 'edits'] as const) {
-      writeNativeEndpoint(
-        doc,
-        [...native, key],
-        values.images.native[key],
-        baselineValues.images.native[key]
-      );
-    }
-    deleteIfMapEmpty(doc, native);
-  }
-  if (webPath) deleteIfMapEmpty(doc, webPath);
-  if (touched || webPath) deleteIfMapEmpty(doc, root);
 }

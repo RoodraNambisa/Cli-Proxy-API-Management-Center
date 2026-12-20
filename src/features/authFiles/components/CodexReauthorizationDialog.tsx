@@ -24,123 +24,37 @@ type Props = {
   onClose: () => void;
 };
 
-export function CodexReauthorizationDialog({ file, available, onRefresh, onClose }: Props) {
-  const { t } = useTranslation();
-  const label = (key: string) => t('codex_renewal.' + key);
-  // The dialog is keyed to a management connection and a single row. A list
-  // refresh must never retarget an existing attempt or generate another link.
-  const [target] = useState(() => file);
-  const [connection] = useState(() => apiClient.captureConnection());
-  const [view, setView] = useState<AuthorizationView>({ phase: 'idle' });
-  const [verify, setVerify] = useState(false);
-  const [model, setModel] = useState('');
-  const [callback, setCallback] = useState('');
-  const [copied, setCopied] = useState<boolean>();
-  const [refresh, setRefresh] = useState<'busy' | 'failed'>();
-  const active = useRef<ReturnType<typeof createCodexAuthorization> | null>(null);
-  const refreshId = useRef<symbol | undefined>(undefined);
-  // The attempt keeps its original connection and target, but must refresh
-  // the current list even if the query or snapshot changed during verification.
-  const refreshList = useRef(onRefresh);
-  useLayoutEffect(() => {
-    refreshList.current = onRefresh;
-  }, [onRefresh]);
-  const closeForSwitch = useEffectEvent(() => {
-    active.current?.release();
-    onClose();
-  });
-  useLayoutEffect(() => {
-    const opener = document.activeElement;
-    // Catch even an A -> B -> A change batched into a single React render.
-    let retired = false;
-    const unsubscribe = useAuthStore.subscribe((next, previous) => {
-      if (retired) return;
-      if (
-        next.connectionGeneration !== previous.connectionGeneration ||
-        next.managementKey !== previous.managementKey ||
-        next.apiBase !== previous.apiBase ||
-        next.managementAccessPath !== previous.managementAccessPath ||
-        next.serverIdMismatch ||
-        (previous.serverId && previous.serverId !== next.serverId) ||
-        next.connectionStatus !== previous.connectionStatus ||
-        next.isAuthenticated !== previous.isAuthenticated
-      ) {
-        retired = true;
-        closeForSwitch();
-      }
-    });
-    return () => {
-      unsubscribe();
-      refreshId.current = undefined;
-      active.current?.release();
-      active.current = null;
-      if (opener instanceof HTMLElement && opener.isConnected)
-        opener.focus({ preventScroll: true });
-    };
-  }, []);
-
-  const close = () => {
-    active.current?.release();
-    onClose();
-  };
-  const reload = async () => {
-    if (!sameManagementConnection(connection)) return close();
-    const id = Symbol();
-    refreshId.current = id;
-    setRefresh('busy');
-    try {
-      await refreshList.current();
-      if (id === refreshId.current) setRefresh(undefined);
-    } catch {
-      if (id === refreshId.current) setRefresh('failed');
-    }
-  };
-
-  const canStart = available && !!codexTarget(target);
-  const invalidModel = verify && !validVerificationModel(model);
-  const start = () => {
-    if (!canStart || invalidModel || active.current || refresh === 'busy') return;
-    const run = createCodexAuthorization(
-      connection,
-      (next) => {
-        setView(next);
-        if (next.phase !== 'waiting' || next.callback === 'sent') setCallback('');
-        if (next.phase === 'result') {
-          active.current = null;
-          setCopied(undefined);
-          setVerify(false);
-          setModel('');
-        }
-      },
-      () => void reload(),
-      onClose
-    );
-    active.current = run;
-    void run.start(target, { verify, verifyModel: model });
-  };
-  const copy = async () => {
-    const run = active.current;
-    if (!run || !view.url || view.cancelling) return;
-    if (!sameManagementConnection(connection)) return close();
-    const ok = await copyToClipboard(view.url).catch(() => false);
-    if (active.current === run && sameManagementConnection(connection)) setCopied(ok);
-  };
-
-  const { phase, result } = view;
-  const pending = phase === 'waiting' || phase === 'verifying' || phase === 'starting';
-  const retry =
-    result === 'expired' ||
-    result === 'failed' ||
-    result === 'identity' ||
-    result === 'start_failed';
-  const success = result === 'success' || result === 'verified';
-  const showOptions = phase === 'idle' || retry;
-  const waiting = phase === 'waiting';
-  const evidence = view.evidence;
-  const verdict = (value: boolean | undefined) =>
-    value === undefined ? label('unknown') : t(value ? 'common.yes' : 'common.no');
-  const verification = evidence?.verification_status;
-
+export function CodexReauthorizationDialog(props: Props) {
+  const {
+    label,
+    close,
+    pending,
+    phase,
+    view,
+    active,
+    t,
+    showOptions,
+    canStart,
+    start,
+    invalidModel,
+    refresh,
+    waiting,
+    target,
+    result,
+    success,
+    verify,
+    setVerify,
+    model,
+    setModel,
+    evidence,
+    verdict,
+    verification,
+    copy,
+    copied,
+    callback,
+    setCallback,
+    reload,
+  } = useCodexReauthorization(props);
   return (
     <Modal
       open
@@ -347,4 +261,153 @@ export function CodexReauthorizationDialog({ file, available, onRefresh, onClose
       </div>
     </Modal>
   );
+}
+
+function useCodexReauthorization({ file, available, onRefresh, onClose }: Props) {
+  const { t } = useTranslation();
+  const label = (key: string) => t('codex_renewal.' + key);
+  // The dialog is keyed to a management connection and a single row. A list
+  // refresh must never retarget an existing attempt or generate another link.
+  const [target] = useState(() => file);
+  const [connection] = useState(() => apiClient.captureConnection());
+  const [view, setView] = useState<AuthorizationView>({ phase: 'idle' });
+  const [verify, setVerify] = useState(false);
+  const [model, setModel] = useState('');
+  const [callback, setCallback] = useState('');
+  const [copied, setCopied] = useState<boolean>();
+  const [refresh, setRefresh] = useState<'busy' | 'failed'>();
+  const active = useRef<ReturnType<typeof createCodexAuthorization> | null>(null);
+  const refreshId = useRef<symbol | undefined>(undefined);
+  // The attempt keeps its original connection and target, but must refresh
+  // the current list even if the query or snapshot changed during verification.
+  const refreshList = useRef(onRefresh);
+  useLayoutEffect(() => {
+    refreshList.current = onRefresh;
+  }, [onRefresh]);
+  const closeForSwitch = useEffectEvent(() => {
+    active.current?.release();
+    onClose();
+  });
+  useLayoutEffect(() => {
+    const opener = document.activeElement;
+    // Catch even an A -> B -> A change batched into a single React render.
+    let retired = false;
+    const unsubscribe = useAuthStore.subscribe((next, previous) => {
+      if (retired) return;
+      if (
+        next.connectionGeneration !== previous.connectionGeneration ||
+        next.managementKey !== previous.managementKey ||
+        next.apiBase !== previous.apiBase ||
+        next.managementAccessPath !== previous.managementAccessPath ||
+        next.serverIdMismatch ||
+        (previous.serverId && previous.serverId !== next.serverId) ||
+        next.connectionStatus !== previous.connectionStatus ||
+        next.isAuthenticated !== previous.isAuthenticated
+      ) {
+        retired = true;
+        closeForSwitch();
+      }
+    });
+    return () => {
+      unsubscribe();
+      refreshId.current = undefined;
+      active.current?.release();
+      active.current = null;
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const close = () => {
+    active.current?.release();
+    onClose();
+  };
+  const reload = async () => {
+    if (!sameManagementConnection(connection)) return close();
+    const id = Symbol();
+    refreshId.current = id;
+    setRefresh('busy');
+    try {
+      await refreshList.current();
+      if (id === refreshId.current) setRefresh(undefined);
+    } catch {
+      if (id === refreshId.current) setRefresh('failed');
+    }
+  };
+
+  const canStart = available && !!codexTarget(target);
+  const invalidModel = verify && !validVerificationModel(model);
+  const start = () => {
+    if (!canStart || invalidModel || active.current || refresh === 'busy') return;
+    const run = createCodexAuthorization(
+      connection,
+      (next) => {
+        setView(next);
+        if (next.phase !== 'waiting' || next.callback === 'sent') setCallback('');
+        if (next.phase === 'result') {
+          active.current = null;
+          setCopied(undefined);
+          setVerify(false);
+          setModel('');
+        }
+      },
+      () => void reload(),
+      onClose
+    );
+    active.current = run;
+    void run.start(target, { verify, verifyModel: model });
+  };
+  const copy = async () => {
+    const run = active.current;
+    if (!run || !view.url || view.cancelling) return;
+    if (!sameManagementConnection(connection)) return close();
+    const ok = await copyToClipboard(view.url).catch(() => false);
+    if (active.current === run && sameManagementConnection(connection)) setCopied(ok);
+  };
+
+  const { phase, result } = view;
+  const pending = phase === 'waiting' || phase === 'verifying' || phase === 'starting';
+  const retry =
+    result === 'expired' ||
+    result === 'failed' ||
+    result === 'identity' ||
+    result === 'start_failed';
+  const success = result === 'success' || result === 'verified';
+  const showOptions = phase === 'idle' || retry;
+  const waiting = phase === 'waiting';
+  const evidence = view.evidence;
+  const verdict = (value: boolean | undefined) =>
+    value === undefined ? label('unknown') : t(value ? 'common.yes' : 'common.no');
+  const verification = evidence?.verification_status;
+
+  return {
+    label,
+    close,
+    pending,
+    phase,
+    view,
+    active,
+    t,
+    showOptions,
+    canStart,
+    start,
+    invalidModel,
+    refresh,
+    waiting,
+    target,
+    result,
+    success,
+    verify,
+    setVerify,
+    model,
+    setModel,
+    evidence,
+    verdict,
+    verification,
+    copy,
+    copied,
+    callback,
+    setCallback,
+    reload,
+  };
 }

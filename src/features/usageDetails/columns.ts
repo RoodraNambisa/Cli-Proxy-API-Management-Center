@@ -20,6 +20,8 @@ export const transportColumns = [
   'ws_recovery',
 ] as const;
 
+export const transportFields = [...transportColumns, 'ws_interrupt', 'ws_recovery_reason'] as const;
+
 export const groups = [
   ['tiers', [...tierFields, 'tier_summary']],
   [
@@ -206,6 +208,7 @@ const existing: Partial<Record<Column, string>> = {
 };
 export function columnLabel(key: Column) {
   if (key === 'tps') return 'throughput.tps';
+  if (key === 'ws_recovery') return 'detail_desk.filter_ws_recovery';
   return existing[key] ? 'usage_stats.' + existing[key] : 'detail_desk.' + key;
 }
 

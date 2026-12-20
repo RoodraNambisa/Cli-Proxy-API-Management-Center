@@ -11,47 +11,18 @@ import { getValidationMessage, hasDirtyConfigField } from '@/features/config/set
 import { ToggleRow, SectionGrid, SectionStack, FieldShell } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
-export function ChatImageSettings({
-  values,
-  validationErrors,
-  disabled,
-  dirtyFields,
-  chatGptWebConnectionGenerationKey,
-  onChange,
-  activePageId,
-  focusTarget,
-}: SettingsSectionProps) {
+export function ChatImageSettings(props: SettingsSectionProps) {
+  const {
+    values,
+    validationErrors,
+    disabled,
+    dirtyFields,
+    chatGptWebConnectionGenerationKey,
+    onChange,
+    activePageId,
+    focusTarget,
+  } = props;
   const { t } = useTranslation();
-
-  const chatGptWebResizeFilterOptions = useMemo(
-    () => [
-      {
-        value: 'catmull-rom',
-        label: t('config_management.settings_center.chatgpt_web.resize_filter_catmull_rom'),
-      },
-      {
-        value: 'approx-bilinear',
-        label: t('config_management.settings_center.chatgpt_web.resize_filter_approx_bilinear'),
-      },
-    ],
-    [t]
-  );
-
-  const chatGptWebRemoteImageDownloadModeOptions = useMemo(
-    () => [
-      {
-        value: 'direct',
-        label: t('config_management.settings_center.chatgpt_web.remote_image_url_mode_direct'),
-      },
-      {
-        value: 'credential-proxy',
-        label: t(
-          'config_management.settings_center.chatgpt_web.remote_image_url_mode_credential_proxy'
-        ),
-      },
-    ],
-    [t]
-  );
 
   const chatGptWebAspectRatioMaxErrorPercentError = getValidationMessage(
     t,
@@ -81,12 +52,6 @@ export function ChatImageSettings({
   );
 
   const chatGptWebMaxNError = getValidationMessage(t, validationErrors?.chatgptWebMaxN);
-
-  const chatGptWebRemoteImageDirty = hasDirtyConfigField(dirtyFields, [
-    'chatgptWebRemoteImageUrlEnabled',
-    'chatgptWebRemoteImageUrlDownloadMode',
-    'chatgptWebNormalizeRemoteImageMime',
-  ]);
 
   const chatGptWebImageSizeDirty = hasDirtyConfigField(dirtyFields, [
     'chatgptWebAdaptSizeToAspectRatio',
@@ -118,83 +83,7 @@ export function ChatImageSettings({
   ].filter(Boolean).length;
   return (
     <>
-      <SettingsDisclosure
-        id="config-chatgpt-web-remote-image-url"
-        title={t('config_management.settings_center.chatgpt_web.remote_image_url_title')}
-        description={t(
-          'config_management.settings_center.chatgpt_web.remote_image_url_description'
-        )}
-        summary={t(
-          values.chatgptWebRemoteImageUrlEnabled
-            ? values.chatgptWebRemoteImageUrlDownloadMode === 'credential-proxy'
-              ? 'config_management.settings_center.chatgpt_web.remote_image_url_status_proxy'
-              : 'config_management.settings_center.chatgpt_web.remote_image_url_status_direct'
-            : 'config_management.settings_center.status_disabled'
-        )}
-        focusTarget={focusTarget}
-        targetIds={[
-          'config-chatgpt-web-remote-image-url-enabled',
-          'config-chatgpt-web-remote-image-url-download-mode',
-          'config-chatgpt-web-normalize-remote-image-mime',
-        ]}
-        dirty={chatGptWebRemoteImageDirty}
-      >
-        <SectionStack>
-          <div id="config-chatgpt-web-remote-image-url-enabled">
-            <ToggleRow
-              title={t('config_management.settings_center.chatgpt_web.remote_image_url_enabled')}
-              description={t(
-                'config_management.settings_center.chatgpt_web.remote_image_url_enabled_description'
-              )}
-              checked={values.chatgptWebRemoteImageUrlEnabled}
-              disabled={disabled}
-              onChange={(chatgptWebRemoteImageUrlEnabled) =>
-                onChange({ chatgptWebRemoteImageUrlEnabled })
-              }
-            />
-          </div>
-          <FieldShell
-            label={t(
-              'config_management.settings_center.chatgpt_web.remote_image_url_download_mode'
-            )}
-            htmlFor="config-chatgpt-web-remote-image-url-download-mode"
-            hint={t(
-              'config_management.settings_center.chatgpt_web.remote_image_url_download_mode_description'
-            )}
-          >
-            <Select
-              id="config-chatgpt-web-remote-image-url-download-mode"
-              value={values.chatgptWebRemoteImageUrlDownloadMode}
-              options={chatGptWebRemoteImageDownloadModeOptions}
-              disabled={disabled || !values.chatgptWebRemoteImageUrlEnabled}
-              onChange={(chatgptWebRemoteImageUrlDownloadMode) =>
-                onChange({
-                  chatgptWebRemoteImageUrlDownloadMode:
-                    chatgptWebRemoteImageUrlDownloadMode === 'credential-proxy'
-                      ? 'credential-proxy'
-                      : 'direct',
-                })
-              }
-            />
-          </FieldShell>
-          <div id="config-chatgpt-web-normalize-remote-image-mime">
-            <ToggleRow
-              title={t('config_management.settings_center.chatgpt_web.normalize_remote_image_mime')}
-              description={t(
-                'config_management.settings_center.chatgpt_web.normalize_remote_image_mime_description'
-              )}
-              checked={values.chatgptWebNormalizeRemoteImageMime}
-              disabled={disabled || !values.chatgptWebNormalizeMismatchedImageMime}
-              onChange={(chatgptWebNormalizeRemoteImageMime) =>
-                onChange({ chatgptWebNormalizeRemoteImageMime })
-              }
-            />
-          </div>
-          <div className={styles.localPreferenceNotice}>
-            {t('config_management.settings_center.chatgpt_web.remote_image_url_security_notice')}
-          </div>
-        </SectionStack>
-      </SettingsDisclosure>
+      <RemoteImageSettings {...props} />
       <SettingsDisclosure
         id="config-chatgpt-web-image-size"
         title={t('config_management.settings_center.chatgpt_web.image_size_title')}
@@ -341,45 +230,11 @@ export function ChatImageSettings({
               <div className="error-box">{chatGptWebResizeToRequestedSizeError}</div>
             ) : null}
           </div>
-          <SectionGrid>
-            <FieldShell
-              label={t('config_management.settings_center.chatgpt_web.resize_filter')}
-              htmlFor="config-chatgpt-web-resize-filter"
-              hint={t('config_management.settings_center.chatgpt_web.resize_filter_description')}
-              error={chatGptWebResizeFilterError}
-            >
-              <Select
-                id="config-chatgpt-web-resize-filter"
-                value={values.chatgptWebResizeFilter}
-                options={chatGptWebResizeFilterOptions}
-                disabled={
-                  disabled ||
-                  !values.chatgptWebAdaptSizeToAspectRatio ||
-                  !values.chatgptWebResizeToRequestedSize
-                }
-                onChange={(chatgptWebResizeFilter) => onChange({ chatgptWebResizeFilter })}
-              />
-            </FieldShell>
-            <Input
-              id="config-chatgpt-web-max-image-response-megabytes"
-              type="number"
-              min={1}
-              max={256}
-              step={1}
-              label={t(
-                'config_management.settings_center.chatgpt_web.max_image_response_megabytes'
-              )}
-              hint={t(
-                'config_management.settings_center.chatgpt_web.max_image_response_megabytes_description'
-              )}
-              error={chatGptWebMaxImageResponseMegabytesError}
-              value={values.chatgptWebMaxImageResponseMegabytes}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({ chatgptWebMaxImageResponseMegabytes: event.target.value })
-              }
-            />
-          </SectionGrid>
+          <ImageResizeOutputSettings
+            {...props}
+            chatGptWebResizeFilterError={chatGptWebResizeFilterError}
+            chatGptWebMaxImageResponseMegabytesError={chatGptWebMaxImageResponseMegabytesError}
+          />
           <SectionGrid>
             <Input
               id="config-chatgpt-web-max-n"
@@ -423,5 +278,174 @@ export function ChatImageSettings({
         </SectionStack>
       </SettingsDisclosure>
     </>
+  );
+}
+
+function RemoteImageSettings({
+  values,
+  disabled,
+  dirtyFields,
+  onChange,
+  focusTarget,
+}: SettingsSectionProps) {
+  const { t } = useTranslation();
+  const chatGptWebRemoteImageDownloadModeOptions = useMemo(
+    () => [
+      {
+        value: 'direct',
+        label: t('config_management.settings_center.chatgpt_web.remote_image_url_mode_direct'),
+      },
+      {
+        value: 'credential-proxy',
+        label: t(
+          'config_management.settings_center.chatgpt_web.remote_image_url_mode_credential_proxy'
+        ),
+      },
+    ],
+    [t]
+  );
+
+  const chatGptWebRemoteImageDirty = hasDirtyConfigField(dirtyFields, [
+    'chatgptWebRemoteImageUrlEnabled',
+    'chatgptWebRemoteImageUrlDownloadMode',
+    'chatgptWebNormalizeRemoteImageMime',
+  ]);
+  return (
+    <SettingsDisclosure
+      id="config-chatgpt-web-remote-image-url"
+      title={t('config_management.settings_center.chatgpt_web.remote_image_url_title')}
+      description={t('config_management.settings_center.chatgpt_web.remote_image_url_description')}
+      summary={t(
+        values.chatgptWebRemoteImageUrlEnabled
+          ? values.chatgptWebRemoteImageUrlDownloadMode === 'credential-proxy'
+            ? 'config_management.settings_center.chatgpt_web.remote_image_url_status_proxy'
+            : 'config_management.settings_center.chatgpt_web.remote_image_url_status_direct'
+          : 'config_management.settings_center.status_disabled'
+      )}
+      focusTarget={focusTarget}
+      targetIds={[
+        'config-chatgpt-web-remote-image-url-enabled',
+        'config-chatgpt-web-remote-image-url-download-mode',
+        'config-chatgpt-web-normalize-remote-image-mime',
+      ]}
+      dirty={chatGptWebRemoteImageDirty}
+    >
+      <SectionStack>
+        <div id="config-chatgpt-web-remote-image-url-enabled">
+          <ToggleRow
+            title={t('config_management.settings_center.chatgpt_web.remote_image_url_enabled')}
+            description={t(
+              'config_management.settings_center.chatgpt_web.remote_image_url_enabled_description'
+            )}
+            checked={values.chatgptWebRemoteImageUrlEnabled}
+            disabled={disabled}
+            onChange={(chatgptWebRemoteImageUrlEnabled) =>
+              onChange({ chatgptWebRemoteImageUrlEnabled })
+            }
+          />
+        </div>
+        <FieldShell
+          label={t('config_management.settings_center.chatgpt_web.remote_image_url_download_mode')}
+          htmlFor="config-chatgpt-web-remote-image-url-download-mode"
+          hint={t(
+            'config_management.settings_center.chatgpt_web.remote_image_url_download_mode_description'
+          )}
+        >
+          <Select
+            id="config-chatgpt-web-remote-image-url-download-mode"
+            value={values.chatgptWebRemoteImageUrlDownloadMode}
+            options={chatGptWebRemoteImageDownloadModeOptions}
+            disabled={disabled || !values.chatgptWebRemoteImageUrlEnabled}
+            onChange={(chatgptWebRemoteImageUrlDownloadMode) =>
+              onChange({
+                chatgptWebRemoteImageUrlDownloadMode:
+                  chatgptWebRemoteImageUrlDownloadMode === 'credential-proxy'
+                    ? 'credential-proxy'
+                    : 'direct',
+              })
+            }
+          />
+        </FieldShell>
+        <div id="config-chatgpt-web-normalize-remote-image-mime">
+          <ToggleRow
+            title={t('config_management.settings_center.chatgpt_web.normalize_remote_image_mime')}
+            description={t(
+              'config_management.settings_center.chatgpt_web.normalize_remote_image_mime_description'
+            )}
+            checked={values.chatgptWebNormalizeRemoteImageMime}
+            disabled={disabled || !values.chatgptWebNormalizeMismatchedImageMime}
+            onChange={(chatgptWebNormalizeRemoteImageMime) =>
+              onChange({ chatgptWebNormalizeRemoteImageMime })
+            }
+          />
+        </div>
+        <div className={styles.localPreferenceNotice}>
+          {t('config_management.settings_center.chatgpt_web.remote_image_url_security_notice')}
+        </div>
+      </SectionStack>
+    </SettingsDisclosure>
+  );
+}
+
+function ImageResizeOutputSettings({
+  values,
+  disabled,
+  onChange,
+  chatGptWebResizeFilterError,
+  chatGptWebMaxImageResponseMegabytesError,
+}: SettingsSectionProps & {
+  chatGptWebResizeFilterError?: string;
+  chatGptWebMaxImageResponseMegabytesError?: string;
+}) {
+  const { t } = useTranslation();
+  const chatGptWebResizeFilterOptions = useMemo(
+    () => [
+      {
+        value: 'catmull-rom',
+        label: t('config_management.settings_center.chatgpt_web.resize_filter_catmull_rom'),
+      },
+      {
+        value: 'approx-bilinear',
+        label: t('config_management.settings_center.chatgpt_web.resize_filter_approx_bilinear'),
+      },
+    ],
+    [t]
+  );
+  return (
+    <SectionGrid>
+      <FieldShell
+        label={t('config_management.settings_center.chatgpt_web.resize_filter')}
+        htmlFor="config-chatgpt-web-resize-filter"
+        hint={t('config_management.settings_center.chatgpt_web.resize_filter_description')}
+        error={chatGptWebResizeFilterError}
+      >
+        <Select
+          id="config-chatgpt-web-resize-filter"
+          value={values.chatgptWebResizeFilter}
+          options={chatGptWebResizeFilterOptions}
+          disabled={
+            disabled ||
+            !values.chatgptWebAdaptSizeToAspectRatio ||
+            !values.chatgptWebResizeToRequestedSize
+          }
+          onChange={(chatgptWebResizeFilter) => onChange({ chatgptWebResizeFilter })}
+        />
+      </FieldShell>
+      <Input
+        id="config-chatgpt-web-max-image-response-megabytes"
+        type="number"
+        min={1}
+        max={256}
+        step={1}
+        label={t('config_management.settings_center.chatgpt_web.max_image_response_megabytes')}
+        hint={t(
+          'config_management.settings_center.chatgpt_web.max_image_response_megabytes_description'
+        )}
+        error={chatGptWebMaxImageResponseMegabytesError}
+        value={values.chatgptWebMaxImageResponseMegabytes}
+        disabled={disabled}
+        onChange={(event) => onChange({ chatgptWebMaxImageResponseMegabytes: event.target.value })}
+      />
+    </SectionGrid>
   );
 }

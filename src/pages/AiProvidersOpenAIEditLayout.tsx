@@ -196,217 +196,46 @@ export function AiProvidersOpenAIEditLayout() {
 }
 
 function OpenAIEditor({ route }: { route: EditorRoute }) {
-  const { active, begin, connection } = useEditorSession(route.scope);
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { showNotification } = useNotificationStore();
-
-  const params = useParams<{ index?: string }>();
-  const hasIndexParam = typeof params.index === 'string';
-  const { index: editIndex, invalid: invalidIndexParam, key: draftKey } = route;
-  const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const disableControls = connectionStatus !== 'connected' || !active;
-  const [saving, setSaving] = useState(false);
-  const [loadFailure, setLoadFailure] = useState('');
-  const [saveError, setSaveError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-
-  const draft = useOpenAIEditDraftStore((state) => state.drafts[draftKey]);
-  const acquireDraft = useOpenAIEditDraftStore((state) => state.acquireDraft);
-  const releaseDraft = useOpenAIEditDraftStore((state) => state.releaseDraft);
-  const initDraft = useOpenAIEditDraftStore((state) => state.initDraft);
-  const setDraftBaseline = useOpenAIEditDraftStore((state) => state.setDraftBaseline);
-  const setDraftForm = useOpenAIEditDraftStore((state) => state.setDraftForm);
-  const setDraftTestModel = useOpenAIEditDraftStore((state) => state.setDraftTestModel);
-  const setDraftTestStatus = useOpenAIEditDraftStore((state) => state.setDraftTestStatus);
-  const setDraftTestMessage = useOpenAIEditDraftStore((state) => state.setDraftTestMessage);
-  const setDraftKeyTestStatus = useOpenAIEditDraftStore((state) => state.setDraftKeyTestStatus);
-  const resetDraftKeyTestStatuses = useOpenAIEditDraftStore(
-    (state) => state.resetDraftKeyTestStatuses
-  );
-
-  const form = draft?.form ?? buildEmptyForm();
-  const testModel = draft?.testModel ?? '';
-  const testStatus = draft?.testStatus ?? 'idle';
-  const testMessage = draft?.testMessage ?? '';
-  const keyTestStatuses = draft?.keyTestStatuses ?? [];
-
-  const setForm: Dispatch<SetStateAction<OpenAIFormState>> = useCallback(
-    (action) => {
-      setDraftForm(draftKey, action);
-    },
-    [draftKey, setDraftForm]
-  );
-
-  const setTestModel: Dispatch<SetStateAction<string>> = useCallback(
-    (action) => {
-      setDraftTestModel(draftKey, action);
-    },
-    [draftKey, setDraftTestModel]
-  );
-
-  const setTestStatus: Dispatch<SetStateAction<'idle' | 'loading' | 'success' | 'error'>> =
-    useCallback(
-      (action) => {
-        setDraftTestStatus(draftKey, action);
-      },
-      [draftKey, setDraftTestStatus]
-    );
-
-  const setTestMessage: Dispatch<SetStateAction<string>> = useCallback(
-    (action) => {
-      setDraftTestMessage(draftKey, action);
-    },
-    [draftKey, setDraftTestMessage]
-  );
-
-  const handleSetDraftKeyTestStatus = useCallback(
-    (keyIndex: number, status: KeyTestStatus) => {
-      setDraftKeyTestStatus(draftKey, keyIndex, status);
-    },
-    [draftKey, setDraftKeyTestStatus]
-  );
-
-  const handleResetDraftKeyTestStatuses = useCallback(
-    (count: number) => {
-      resetDraftKeyTestStatuses(draftKey, count);
-    },
-    [draftKey, resetDraftKeyTestStatuses]
-  );
-
-  const source = draft?.source;
-  const initialData = source?.original;
-  const standaloneId =
-    initialData && !initialData.apiKeyEntries.length ? initialData.credentialId : undefined;
-  const invalidIndex = Boolean(loadFailure);
-  const loading = !source && !loadFailure && !invalidIndexParam;
-
-  const availableModels = useMemo(
-    () => form.modelEntries.map((entry) => entry.name.trim()).filter(Boolean),
-    [form.modelEntries]
-  );
-
-  useEffect(() => {
-    acquireDraft(draftKey);
-    return () => releaseDraft(draftKey);
-  }, [acquireDraft, draftKey, releaseDraft]);
-
-  const handleBack = useCallback(() => {
-    const state = location.state as LocationState;
-    if (state?.fromAiProviders) {
-      navigate(-1);
-      return;
-    }
-    navigate('/ai-providers', { replace: true });
-  }, [location.state, navigate]);
-
-  useEffect(() => {
-    // Model selection opens a second route layer. Both layers use the same
-    // immutable source and baseline, including the original revision.
-    if (!active || source || invalidIndexParam) return;
-    const request = begin();
-    if (!request) return;
-    let cancelled = false;
-    setLoadFailure('');
-    void readDraft<OpenAIProviderConfig>('openai', route, request)
-      .then((loaded) => {
-        if (cancelled || !request.current()) return;
-        const entry = loaded.original;
-        const seededForm: OpenAIFormState = entry
-          ? {
-              name: entry.name,
-              requestRetry: entry.requestRetry,
-              serviceTiers: entry.serviceTiers,
-              requestScopedErrors: entry.requestScopedErrors,
-              priority: entry.priority,
-              prefix: entry.prefix ?? '',
-              baseUrl: entry.baseUrl,
-              headers: headersToEntries(entry.headers),
-              testModel: entry.testModel,
-              modelEntries: modelsToEntries(entry.models),
-              apiKeyEntries: entry.apiKeyEntries,
-            }
-          : buildEmptyForm();
-        const available = seededForm.modelEntries.map((m) => m.name.trim()).filter(Boolean);
-        const initialTest =
-          entry?.testModel && available.includes(entry.testModel)
-            ? entry.testModel
-            : (available[0] ?? '');
-        initDraft(draftKey, {
-          source: loaded,
-          baseline: buildOpenAIBaseline(seededForm, initialTest),
-          form: seededForm,
-          testModel: initialTest,
-          testStatus: 'idle',
-          testMessage: '',
-          keyTestStatuses: [],
-        });
-      })
-      .catch((err: unknown) => {
-        if (!cancelled && request.current())
-          setLoadFailure(
-            isDraftConflict(err) ? 'provider_draft.conflict' : 'provider_draft.load_failed'
-          );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [active, attempt, begin, draftKey, initDraft, invalidIndexParam, route, source]);
-
-  useEffect(() => {
-    if (loading) return;
-
-    if (availableModels.length === 0) {
-      if (testModel) {
-        setTestModel('');
-        setTestStatus('idle');
-        setTestMessage('');
-      }
-      return;
-    }
-
-    if (!testModel || !availableModels.includes(testModel)) {
-      setTestModel(availableModels[0]);
-      setTestStatus('idle');
-      setTestMessage('');
-    }
-  }, [availableModels, loading, setTestMessage, setTestModel, setTestStatus, testModel]);
-
-  const mergeDiscoveredModels = useCallback(
-    (selectedModels: ModelInfo[]) => {
-      if (!selectedModels.length) return;
-
-      let addedCount = 0;
-      setForm((prev) => {
-        const mergedEntries = prev.modelEntries.filter(
-          (entry) => entry.name.trim() || entry.alias.trim()
-        );
-        const existing = new Set(mergedEntries.map((entry) => entry.name.trim()));
-
-        selectedModels.forEach((model) => {
-          const name = model.name.trim();
-          if (!name || existing.has(name)) return;
-          existing.add(name);
-          mergedEntries.push({ name, alias: model.alias ?? '' });
-          addedCount += 1;
-        });
-
-        return {
-          ...prev,
-          modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
-        };
-      });
-
-      if (addedCount > 0) {
-        showNotification(
-          t('ai_providers.openai_models_fetch_added', { count: addedCount }),
-          'success'
-        );
-      }
-    },
-    [setForm, showNotification, t]
-  );
+  const {
+    draft,
+    form,
+    testModel,
+    hasIndexParam,
+    params,
+    active,
+    loading,
+    saving,
+    invalidIndexParam,
+    invalidIndex,
+    t,
+    disableControls,
+    source,
+    begin,
+    showNotification,
+    setSaving,
+    setSaveError,
+    initialData,
+    editIndex,
+    setDraftBaseline,
+    draftKey,
+    handleBack,
+    connection,
+    standaloneId,
+    loadFailure,
+    retryLoad,
+    saveError,
+    setForm,
+    setTestModel,
+    testStatus,
+    setTestStatus,
+    testMessage,
+    setTestMessage,
+    keyTestStatuses,
+    handleSetDraftKeyTestStatus,
+    handleResetDraftKeyTestStatuses,
+    availableModels,
+    mergeDiscoveredModels,
+  } = useOpenAIEditorDraft(route);
 
   const baseline = draft?.baseline ?? null;
   const normalizedHeaders = useMemo(() => normalizeHeaderEntries(form.headers), [form.headers]);
@@ -578,6 +407,8 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
       if (request.current()) setSaving(false);
     }
   }, [
+    setSaving,
+    setSaveError,
     allowNextNavigation,
     draftKey,
     editIndex,
@@ -615,7 +446,7 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
           connection,
           standaloneId,
           loadFailure,
-          retryLoad: () => setAttempt((n) => n + 1),
+          retryLoad,
           saveError,
           saving,
           form,
@@ -637,4 +468,262 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
       }
     />
   );
+}
+
+function useOpenAIEditorDraft(route: EditorRoute) {
+  const { active, begin, connection } = useEditorSession(route.scope);
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { showNotification } = useNotificationStore();
+
+  const params = useParams<{ index?: string }>();
+  const hasIndexParam = typeof params.index === 'string';
+  const { index: editIndex, invalid: invalidIndexParam, key: draftKey } = route;
+  const connectionStatus = useAuthStore((state) => state.connectionStatus);
+  const disableControls = connectionStatus !== 'connected' || !active;
+  const [saving, setSaving] = useState(false);
+  const [loadFailure, setLoadFailure] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const retryLoad = useCallback(() => {
+    setLoadFailure('');
+    setAttempt((n) => n + 1);
+  }, []);
+
+  const draft = useOpenAIEditDraftStore((state) => state.drafts[draftKey]);
+  const acquireDraft = useOpenAIEditDraftStore((state) => state.acquireDraft);
+  const releaseDraft = useOpenAIEditDraftStore((state) => state.releaseDraft);
+  const initDraft = useOpenAIEditDraftStore((state) => state.initDraft);
+  const setDraftBaseline = useOpenAIEditDraftStore((state) => state.setDraftBaseline);
+  const setDraftForm = useOpenAIEditDraftStore((state) => state.setDraftForm);
+  const setDraftTestModel = useOpenAIEditDraftStore((state) => state.setDraftTestModel);
+  const setDraftTestStatus = useOpenAIEditDraftStore((state) => state.setDraftTestStatus);
+  const setDraftTestMessage = useOpenAIEditDraftStore((state) => state.setDraftTestMessage);
+  const setDraftKeyTestStatus = useOpenAIEditDraftStore((state) => state.setDraftKeyTestStatus);
+  const resetDraftKeyTestStatuses = useOpenAIEditDraftStore(
+    (state) => state.resetDraftKeyTestStatuses
+  );
+
+  const form = draft?.form ?? buildEmptyForm();
+  const testModel = draft?.testModel ?? '';
+  const testStatus = draft?.testStatus ?? 'idle';
+  const testMessage = draft?.testMessage ?? '';
+  const keyTestStatuses = draft?.keyTestStatuses ?? [];
+
+  const setForm: Dispatch<SetStateAction<OpenAIFormState>> = useCallback(
+    (action) => {
+      setDraftForm(draftKey, action);
+    },
+    [draftKey, setDraftForm]
+  );
+
+  const setTestModel: Dispatch<SetStateAction<string>> = useCallback(
+    (action) => {
+      setDraftTestModel(draftKey, action);
+    },
+    [draftKey, setDraftTestModel]
+  );
+
+  const setTestStatus: Dispatch<SetStateAction<'idle' | 'loading' | 'success' | 'error'>> =
+    useCallback(
+      (action) => {
+        setDraftTestStatus(draftKey, action);
+      },
+      [draftKey, setDraftTestStatus]
+    );
+
+  const setTestMessage: Dispatch<SetStateAction<string>> = useCallback(
+    (action) => {
+      setDraftTestMessage(draftKey, action);
+    },
+    [draftKey, setDraftTestMessage]
+  );
+
+  const handleSetDraftKeyTestStatus = useCallback(
+    (keyIndex: number, status: KeyTestStatus) => {
+      setDraftKeyTestStatus(draftKey, keyIndex, status);
+    },
+    [draftKey, setDraftKeyTestStatus]
+  );
+
+  const handleResetDraftKeyTestStatuses = useCallback(
+    (count: number) => {
+      resetDraftKeyTestStatuses(draftKey, count);
+    },
+    [draftKey, resetDraftKeyTestStatuses]
+  );
+
+  const source = draft?.source;
+  const initialData = source?.original;
+  const standaloneId =
+    initialData && !initialData.apiKeyEntries.length ? initialData.credentialId : undefined;
+  const invalidIndex = Boolean(loadFailure);
+  const loading = !source && !loadFailure && !invalidIndexParam;
+
+  const availableModels = useMemo(
+    () => form.modelEntries.map((entry) => entry.name.trim()).filter(Boolean),
+    [form.modelEntries]
+  );
+
+  useEffect(() => {
+    acquireDraft(draftKey);
+    return () => releaseDraft(draftKey);
+  }, [acquireDraft, draftKey, releaseDraft]);
+
+  const handleBack = useCallback(() => {
+    const state = location.state as LocationState;
+    if (state?.fromAiProviders) {
+      navigate(-1);
+      return;
+    }
+    navigate('/ai-providers', { replace: true });
+  }, [location.state, navigate]);
+
+  useEffect(() => {
+    // Model selection opens a second route layer. Both layers use the same
+    // immutable source and baseline, including the original revision.
+    if (!active || source || invalidIndexParam) return;
+    const request = begin();
+    if (!request) return;
+    let cancelled = false;
+    void readDraft<OpenAIProviderConfig>('openai', route, request)
+      .then((loaded) => {
+        if (cancelled || !request.current()) return;
+        setLoadFailure('');
+        const entry = loaded.original;
+        const seededForm: OpenAIFormState = entry
+          ? {
+              name: entry.name,
+              requestRetry: entry.requestRetry,
+              serviceTiers: entry.serviceTiers,
+              requestScopedErrors: entry.requestScopedErrors,
+              priority: entry.priority,
+              prefix: entry.prefix ?? '',
+              baseUrl: entry.baseUrl,
+              headers: headersToEntries(entry.headers),
+              testModel: entry.testModel,
+              modelEntries: modelsToEntries(entry.models),
+              apiKeyEntries: entry.apiKeyEntries,
+            }
+          : buildEmptyForm();
+        const available = seededForm.modelEntries.map((m) => m.name.trim()).filter(Boolean);
+        const initialTest =
+          entry?.testModel && available.includes(entry.testModel)
+            ? entry.testModel
+            : (available[0] ?? '');
+        initDraft(draftKey, {
+          source: loaded,
+          baseline: buildOpenAIBaseline(seededForm, initialTest),
+          form: seededForm,
+          testModel: initialTest,
+          testStatus: 'idle',
+          testMessage: '',
+          keyTestStatuses: [],
+        });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled && request.current())
+          setLoadFailure(
+            isDraftConflict(err) ? 'provider_draft.conflict' : 'provider_draft.load_failed'
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, attempt, begin, draftKey, initDraft, invalidIndexParam, route, source]);
+
+  useEffect(() => {
+    if (loading) return;
+
+    if (availableModels.length === 0) {
+      if (testModel) {
+        setTestModel('');
+        setTestStatus('idle');
+        setTestMessage('');
+      }
+      return;
+    }
+
+    if (!testModel || !availableModels.includes(testModel)) {
+      setTestModel(availableModels[0]);
+      setTestStatus('idle');
+      setTestMessage('');
+    }
+  }, [availableModels, loading, setTestMessage, setTestModel, setTestStatus, testModel]);
+
+  const mergeDiscoveredModels = useCallback(
+    (selectedModels: ModelInfo[]) => {
+      if (!selectedModels.length) return;
+
+      let addedCount = 0;
+      setForm((prev) => {
+        const mergedEntries = prev.modelEntries.filter(
+          (entry) => entry.name.trim() || entry.alias.trim()
+        );
+        const existing = new Set(mergedEntries.map((entry) => entry.name.trim()));
+
+        selectedModels.forEach((model) => {
+          const name = model.name.trim();
+          if (!name || existing.has(name)) return;
+          existing.add(name);
+          mergedEntries.push({ name, alias: model.alias ?? '' });
+          addedCount += 1;
+        });
+
+        return {
+          ...prev,
+          modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
+        };
+      });
+
+      if (addedCount > 0) {
+        showNotification(
+          t('ai_providers.openai_models_fetch_added', { count: addedCount }),
+          'success'
+        );
+      }
+    },
+    [setForm, showNotification, t]
+  );
+  return {
+    draft,
+    form,
+    testModel,
+    hasIndexParam,
+    params,
+    active,
+    loading,
+    saving,
+    invalidIndexParam,
+    invalidIndex,
+    t,
+    disableControls,
+    source,
+    begin,
+    showNotification,
+    setSaving,
+    setSaveError,
+    initialData,
+    editIndex,
+    setDraftBaseline,
+    draftKey,
+    handleBack,
+    connection,
+    standaloneId,
+    loadFailure,
+    retryLoad,
+    saveError,
+    setForm,
+    setTestModel,
+    testStatus,
+    setTestStatus,
+    testMessage,
+    setTestMessage,
+    keyTestStatuses,
+    handleSetDraftKeyTestStatus,
+    handleResetDraftKeyTestStatuses,
+    availableModels,
+    mergeDiscoveredModels,
+  };
 }

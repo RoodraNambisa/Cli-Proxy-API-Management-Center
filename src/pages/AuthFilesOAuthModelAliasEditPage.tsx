@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { IconInfo, IconX } from '@/components/ui/icons';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
+import { useOAuthModelDefinitions } from '@/features/oauth/useOAuthModelDefinitions';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useAuthStore, useNotificationStore } from '@/stores';
@@ -17,8 +18,6 @@ import { authFilesApi } from '@/services/api';
 import type { OAuthModelAliasEntry } from '@/types';
 import { generateId } from '@/utils/helpers';
 import styles from './AuthFilesOAuthModelAliasEditPage.module.scss';
-
-type AuthFileModelItem = { id: string; display_name?: string; type?: string; owned_by?: string };
 
 type LocationState = { fromAuthFiles?: boolean } | null;
 
@@ -48,272 +47,41 @@ const normalizeMappingEntries = (
   }));
 };
 
-const mappingSignature = (entries: OAuthModelAliasEntry[]) => JSON.stringify(entries.map((entry) => ({
-  name: entry.name.trim(), alias: entry.alias.trim(), fork: Boolean(entry.fork),
-  displayName: entry.displayName?.trim() || '',
-})).filter((entry) => entry.name || entry.alias || entry.displayName));
+const mappingSignature = (entries: OAuthModelAliasEntry[]) =>
+  JSON.stringify(
+    entries
+      .map((entry) => ({
+        name: entry.name.trim(),
+        alias: entry.alias.trim(),
+        fork: Boolean(entry.fork),
+        displayName: entry.displayName?.trim() || '',
+      }))
+      .filter((entry) => entry.name || entry.alias || entry.displayName)
+  );
 
 export function AuthFilesOAuthModelAliasEditPage() {
-  const { t } = useTranslation();
-  const oauth = useOAuthModelProviders();
-  const providerOptions = oauth.map((channel) => channel.value);
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { showNotification } = useNotificationStore();
-  const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const disableControls = connectionStatus !== 'connected';
-
-  const [searchParams, setSearchParams] = useSearchParams();
-  const providerFromParams = searchParams.get('provider') ?? '';
-
-  const [provider, setProvider] = useState(providerFromParams);
-  const [modelAlias, setModelAlias] = useState<Record<string, OAuthModelAliasEntry[]>>({});
-  const [initialLoading, setInitialLoading] = useState(true);
-  const [modelAliasUnsupported, setModelAliasUnsupported] = useState(false);
-
-  const [mappings, setMappings] = useState<OAuthModelMappingFormEntry[]>([
-    buildEmptyMappingEntry(),
-  ]);
-  const [modelsList, setModelsList] = useState<AuthFileModelItem[]>([]);
-  const [modelsLoading, setModelsLoading] = useState(false);
-  const [modelsError, setModelsError] = useState<'unsupported' | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setProvider(providerFromParams);
-  }, [providerFromParams]);
-
-  const getTypeLabel = useCallback(
-    (type: string): string => {
-      const key = `auth_files.filter_${type}`;
-      const translated = t(key);
-      if (translated !== key) return translated;
-      const preset = oauth.find((option) => option.value === normalizeProviderKey(type));
-      if (preset) return preset.label;
-      return type.charAt(0).toUpperCase() + type.slice(1);
-    },
-    [t, oauth]
-  );
-
-  const resolvedProviderKey = useMemo(() => normalizeProviderKey(provider), [provider]);
-  const hasUnsavedChanges = !initialLoading && !modelAliasUnsupported &&
-    mappingSignature(mappings) !== mappingSignature(modelAlias[resolvedProviderKey] ?? []);
-  const { allowNextNavigation } = useUnsavedChangesGuard({
-    shouldBlock: hasUnsavedChanges,
-    dialog: {
-      title: t('common.unsaved_changes_title'), message: t('common.unsaved_changes_message'),
-      confirmText: t('common.confirm'), cancelText: t('common.cancel'),
-    },
-  });
-  const title = useMemo(() => t('oauth_model_alias.add_title'), [t]);
-  const headerHint = useMemo(() => {
-    if (!provider.trim()) {
-      return t('oauth_model_alias.provider_hint');
-    }
-    if (modelsLoading) {
-      return t('oauth_model_alias.model_source_loading');
-    }
-    if (modelsError === 'unsupported') {
-      return t('oauth_model_alias.model_source_unsupported');
-    }
-    return t('oauth_model_alias.model_source_loaded', { count: modelsList.length });
-  }, [modelsError, modelsList.length, modelsLoading, provider, t]);
-
-  const handleBack = useCallback(() => {
-    const state = location.state as LocationState;
-    if (state?.fromAuthFiles) {
-      navigate(-1);
-      return;
-    }
-    navigate('/auth-files', { replace: true });
-  }, [location.state, navigate]);
-
-  const swipeRef = useEdgeSwipeBack({ onBack: handleBack });
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleBack();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleBack]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const load = async () => {
-      setInitialLoading(true);
-      setModelAliasUnsupported(false);
-      try {
-        const [aliasResult] = await Promise.allSettled([
-          authFilesApi.getOauthModelAlias(),
-        ]);
-
-        if (cancelled) return;
-
-        if (aliasResult.status === 'fulfilled') {
-          setModelAlias(aliasResult.value ?? {});
-          return;
-        }
-
-        const err = aliasResult.status === 'rejected' ? aliasResult.reason : null;
-        const status =
-          typeof err === 'object' && err !== null && 'status' in err
-            ? (err as { status?: unknown }).status
-            : undefined;
-
-        if (status === 404) {
-          setModelAliasUnsupported(true);
-          return;
-        }
-      } finally {
-        if (!cancelled) {
-          setInitialLoading(false);
-        }
-      }
-    };
-
-    load().catch(() => {
-      if (!cancelled) {
-        setInitialLoading(false);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!resolvedProviderKey) {
-      setMappings([buildEmptyMappingEntry()]);
-      return;
-    }
-    const existing = modelAlias[resolvedProviderKey] ?? [];
-    setMappings(normalizeMappingEntries(existing));
-  }, [modelAlias, resolvedProviderKey]);
-
-  useEffect(() => {
-    if (!resolvedProviderKey || modelAliasUnsupported) {
-      setModelsList([]);
-      setModelsError(null);
-      setModelsLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setModelsLoading(true);
-    setModelsError(null);
-
-    authFilesApi
-      .getModelDefinitions(resolvedProviderKey)
-      .then((models) => {
-        if (cancelled) return;
-        setModelsList(models);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        const status =
-          typeof err === 'object' && err !== null && 'status' in err
-            ? (err as { status?: unknown }).status
-            : undefined;
-
-        if (status === 404) {
-          setModelsList([]);
-          setModelsError('unsupported');
-          return;
-        }
-
-        const errorMessage = err instanceof Error ? err.message : '';
-        showNotification(`${t('notification.load_failed')}: ${errorMessage}`, 'error');
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setModelsLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [modelAliasUnsupported, resolvedProviderKey, showNotification, t]);
-
-  const updateProvider = useCallback(
-    (value: string) => {
-      const next = new URLSearchParams(searchParams);
-      const trimmed = value.trim();
-      if (trimmed) {
-        next.set('provider', trimmed);
-      } else {
-        next.delete('provider');
-      }
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams]
-  );
-
-  const updateMappingEntry = useCallback(
-    (index: number, field: keyof OAuthModelAliasEntry, value: string | boolean) => {
-      setMappings((prev) =>
-        prev.map((entry, idx) => (idx === index ? { ...entry, [field]: value } : entry))
-      );
-    },
-    []
-  );
-
-  const addMappingEntry = useCallback(() => {
-    setMappings((prev) => [...prev, buildEmptyMappingEntry()]);
-  }, []);
-
-  const removeMappingEntry = useCallback((index: number) => {
-    setMappings((prev) => {
-      const next = prev.filter((_, idx) => idx !== index);
-      return next.length ? next : [buildEmptyMappingEntry()];
-    });
-  }, []);
-
-  const handleSave = useCallback(async () => {
-    const channel = provider.trim();
-    if (!channel) {
-      showNotification(t('oauth_model_alias.provider_required'), 'error');
-      return;
-    }
-
-    const seen = new Set<string>();
-    const normalized = mappings
-      .map((entry) => {
-        const name = String(entry.name ?? '').trim();
-        const alias = String(entry.alias ?? '').trim();
-        if (!name || !alias) return null;
-        const key = `${name.toLowerCase()}::${alias.toLowerCase()}::${entry.fork ? '1' : '0'}`;
-        if (seen.has(key)) return null;
-        seen.add(key);
-        const normalized: OAuthModelAliasEntry = { ...entry, name, alias };
-        delete normalized.id;
-        return normalized;
-      })
-      .filter(Boolean) as OAuthModelAliasEntry[];
-
-    setSaving(true);
-    try {
-      if (normalized.length) {
-        await authFilesApi.saveOauthModelAlias(channel, normalized);
-      } else {
-        await authFilesApi.deleteOauthModelAlias(channel);
-      }
-      showNotification(t('oauth_model_alias.save_success'), 'success');
-      allowNextNavigation();
-      handleBack();
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : '';
-      showNotification(`${t('oauth_model_alias.save_failed')}: ${errorMessage}`, 'error');
-    } finally {
-      setSaving(false);
-    }
-  }, [allowNextNavigation, handleBack, mappings, provider, showNotification, t]);
-
-  const canSave = !disableControls && !saving && !modelAliasUnsupported;
+  const {
+    swipeRef,
+    title,
+    handleBack,
+    t,
+    handleSave,
+    saving,
+    canSave,
+    initialLoading,
+    modelAliasUnsupported,
+    headerHint,
+    provider,
+    updateProvider,
+    providerOptions,
+    disableControls,
+    getTypeLabel,
+    addMappingEntry,
+    mappings,
+    updateMappingEntry,
+    modelsList,
+    removeMappingEntry,
+  } = useOAuthAliasEditor();
 
   return (
     <SecondaryScreenShell
@@ -454,7 +222,9 @@ export function AuthFilesOAuthModelAliasEditPage() {
                       placeholder={t('common.model_display_name_placeholder')}
                       hint={t('common.model_display_name_hint')}
                       value={entry.displayName ?? ''}
-                      onChange={(event) => updateMappingEntry(index, 'displayName', event.target.value)}
+                      onChange={(event) =>
+                        updateMappingEntry(index, 'displayName', event.target.value)
+                      }
                       disabled={disableControls || saving}
                     />
                   </div>
@@ -466,4 +236,251 @@ export function AuthFilesOAuthModelAliasEditPage() {
       )}
     </SecondaryScreenShell>
   );
+}
+
+function useOAuthAliasEditor() {
+  const { t } = useTranslation();
+  const oauth = useOAuthModelProviders();
+  const providerOptions = oauth.map((channel) => channel.value);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { showNotification } = useNotificationStore();
+  const connectionStatus = useAuthStore((state) => state.connectionStatus);
+  const disableControls = connectionStatus !== 'connected';
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const providerFromParams = searchParams.get('provider') ?? '';
+
+  const [provider, setProvider] = useState(providerFromParams);
+  const [modelAlias, setModelAlias] = useState<Record<string, OAuthModelAliasEntry[]>>({});
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [modelAliasUnsupported, setModelAliasUnsupported] = useState(false);
+
+  const [mappings, setMappings] = useState<OAuthModelMappingFormEntry[]>([
+    buildEmptyMappingEntry(),
+  ]);
+
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setProvider(providerFromParams);
+  }, [providerFromParams]);
+
+  const getTypeLabel = useCallback(
+    (type: string): string => {
+      const key = `auth_files.filter_${type}`;
+      const translated = t(key);
+      if (translated !== key) return translated;
+      const preset = oauth.find((option) => option.value === normalizeProviderKey(type));
+      if (preset) return preset.label;
+      return type.charAt(0).toUpperCase() + type.slice(1);
+    },
+    [t, oauth]
+  );
+
+  const resolvedProviderKey = useMemo(() => normalizeProviderKey(provider), [provider]);
+  const { modelsList, modelsError, modelsLoading } = useOAuthModelDefinitions(
+    resolvedProviderKey,
+    modelAliasUnsupported,
+    t,
+    showNotification
+  );
+  const hasUnsavedChanges =
+    !initialLoading &&
+    !modelAliasUnsupported &&
+    mappingSignature(mappings) !== mappingSignature(modelAlias[resolvedProviderKey] ?? []);
+  const { allowNextNavigation } = useUnsavedChangesGuard({
+    shouldBlock: hasUnsavedChanges,
+    dialog: {
+      title: t('common.unsaved_changes_title'),
+      message: t('common.unsaved_changes_message'),
+      confirmText: t('common.confirm'),
+      cancelText: t('common.cancel'),
+    },
+  });
+  const title = useMemo(() => t('oauth_model_alias.add_title'), [t]);
+  const headerHint = useMemo(() => {
+    if (!provider.trim()) {
+      return t('oauth_model_alias.provider_hint');
+    }
+    if (modelsLoading) {
+      return t('oauth_model_alias.model_source_loading');
+    }
+    if (modelsError === 'unsupported') {
+      return t('oauth_model_alias.model_source_unsupported');
+    }
+    return t('oauth_model_alias.model_source_loaded', { count: modelsList.length });
+  }, [modelsError, modelsList.length, modelsLoading, provider, t]);
+
+  const handleBack = useCallback(() => {
+    const state = location.state as LocationState;
+    if (state?.fromAuthFiles) {
+      navigate(-1);
+      return;
+    }
+    navigate('/auth-files', { replace: true });
+  }, [location.state, navigate]);
+
+  const swipeRef = useEdgeSwipeBack({ onBack: handleBack });
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        handleBack();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleBack]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      setInitialLoading(true);
+      setModelAliasUnsupported(false);
+      try {
+        const [aliasResult] = await Promise.allSettled([authFilesApi.getOauthModelAlias()]);
+
+        if (cancelled) return;
+
+        if (aliasResult.status === 'fulfilled') {
+          setModelAlias(aliasResult.value ?? {});
+          return;
+        }
+
+        const err = aliasResult.status === 'rejected' ? aliasResult.reason : null;
+        const status =
+          typeof err === 'object' && err !== null && 'status' in err
+            ? (err as { status?: unknown }).status
+            : undefined;
+
+        if (status === 404) {
+          setModelAliasUnsupported(true);
+          return;
+        }
+      } finally {
+        if (!cancelled) {
+          setInitialLoading(false);
+        }
+      }
+    };
+
+    load().catch(() => {
+      if (!cancelled) {
+        setInitialLoading(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!resolvedProviderKey) {
+      setMappings([buildEmptyMappingEntry()]);
+      return;
+    }
+    const existing = modelAlias[resolvedProviderKey] ?? [];
+    setMappings(normalizeMappingEntries(existing));
+  }, [modelAlias, resolvedProviderKey]);
+
+  const updateProvider = useCallback(
+    (value: string) => {
+      const next = new URLSearchParams(searchParams);
+      const trimmed = value.trim();
+      if (trimmed) {
+        next.set('provider', trimmed);
+      } else {
+        next.delete('provider');
+      }
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const updateMappingEntry = useCallback(
+    (index: number, field: keyof OAuthModelAliasEntry, value: string | boolean) => {
+      setMappings((prev) =>
+        prev.map((entry, idx) => (idx === index ? { ...entry, [field]: value } : entry))
+      );
+    },
+    []
+  );
+
+  const addMappingEntry = useCallback(() => {
+    setMappings((prev) => [...prev, buildEmptyMappingEntry()]);
+  }, []);
+
+  const removeMappingEntry = useCallback((index: number) => {
+    setMappings((prev) => {
+      const next = prev.filter((_, idx) => idx !== index);
+      return next.length ? next : [buildEmptyMappingEntry()];
+    });
+  }, []);
+
+  const handleSave = useCallback(async () => {
+    const channel = provider.trim();
+    if (!channel) {
+      showNotification(t('oauth_model_alias.provider_required'), 'error');
+      return;
+    }
+
+    const seen = new Set<string>();
+    const normalized = mappings
+      .map((entry) => {
+        const name = String(entry.name ?? '').trim();
+        const alias = String(entry.alias ?? '').trim();
+        if (!name || !alias) return null;
+        const key = `${name.toLowerCase()}::${alias.toLowerCase()}::${entry.fork ? '1' : '0'}`;
+        if (seen.has(key)) return null;
+        seen.add(key);
+        const normalized: OAuthModelAliasEntry = { ...entry, name, alias };
+        delete normalized.id;
+        return normalized;
+      })
+      .filter(Boolean) as OAuthModelAliasEntry[];
+
+    setSaving(true);
+    try {
+      if (normalized.length) {
+        await authFilesApi.saveOauthModelAlias(channel, normalized);
+      } else {
+        await authFilesApi.deleteOauthModelAlias(channel);
+      }
+      showNotification(t('oauth_model_alias.save_success'), 'success');
+      allowNextNavigation();
+      handleBack();
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : '';
+      showNotification(`${t('oauth_model_alias.save_failed')}: ${errorMessage}`, 'error');
+    } finally {
+      setSaving(false);
+    }
+  }, [allowNextNavigation, handleBack, mappings, provider, showNotification, t]);
+
+  const canSave = !disableControls && !saving && !modelAliasUnsupported;
+  return {
+    swipeRef,
+    title,
+    handleBack,
+    t,
+    handleSave,
+    saving,
+    canSave,
+    initialLoading,
+    modelAliasUnsupported,
+    headerHint,
+    provider,
+    updateProvider,
+    providerOptions,
+    disableControls,
+    getTypeLabel,
+    addMappingEntry,
+    mappings,
+    updateMappingEntry,
+    modelsList,
+    removeMappingEntry,
+  };
 }

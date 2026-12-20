@@ -210,6 +210,198 @@ const extractSectionValue = (config: Config | null, section?: RawConfigSection) 
   }
 };
 
+function configWithSection(
+  config: Config | null,
+  section: RawConfigSection,
+  value: unknown
+): Config {
+  const raw = { ...(config?.raw || {}) };
+  raw[section] = value;
+  const nextConfig: Config = { ...(config || {}), raw };
+
+  switch (section) {
+    case 'debug':
+      nextConfig.debug = value as Config['debug'];
+      break;
+    case 'proxy-url':
+      nextConfig.proxyUrl = value as Config['proxyUrl'];
+      break;
+    case 'request-retry':
+      nextConfig.requestRetry = value as Config['requestRetry'];
+      break;
+    case 'max-retry-credentials':
+      nextConfig.maxRetryCredentials = value as Config['maxRetryCredentials'];
+      break;
+    case 'max-retry-interval':
+      nextConfig.maxRetryInterval = value as Config['maxRetryInterval'];
+      break;
+    case 'no-cooldown-status-codes':
+      nextConfig.noCooldownStatusCodes = value as Config['noCooldownStatusCodes'];
+      break;
+    case 'fixed-error-cooldowns':
+      nextConfig.fixedErrorCooldowns = value as Config['fixedErrorCooldowns'];
+      break;
+    case 'error-response-rewrites':
+      nextConfig.errorResponseRewrites = value as Config['errorResponseRewrites'];
+      break;
+    case 'oauth-request-scoped-errors':
+      nextConfig.oauthRequestScopedErrors = value as Config['oauthRequestScopedErrors'];
+      break;
+    case 'quota-exceeded':
+      nextConfig.quotaExceeded = value as Config['quotaExceeded'];
+      break;
+    case 'usage-statistics-enabled':
+      nextConfig.usageStatisticsEnabled = value as Config['usageStatisticsEnabled'];
+      break;
+    case 'usage-statistics-memory-max-details':
+      nextConfig.usageStatisticsMemoryMaxDetails =
+        value as Config['usageStatisticsMemoryMaxDetails'];
+      break;
+    case 'usage-statistics-memory-retention-days':
+      nextConfig.usageStatisticsMemoryRetentionDays =
+        value as Config['usageStatisticsMemoryRetentionDays'];
+      break;
+    case 'usage-statistics-persistence-enabled':
+      nextConfig.usageStatisticsPersistenceEnabled =
+        value as Config['usageStatisticsPersistenceEnabled'];
+      break;
+    case 'usage-statistics-persist-interval-seconds':
+      nextConfig.usageStatisticsPersistIntervalSeconds =
+        value as Config['usageStatisticsPersistIntervalSeconds'];
+      break;
+    case 'usage-statistics-detail-retention-days':
+      nextConfig.usageStatisticsDetailRetentionDays =
+        value as Config['usageStatisticsDetailRetentionDays'];
+      break;
+    case 'usage-statistics-max-storage-megabytes':
+      nextConfig.usageStatisticsMaxStorageMegabytes =
+        value as Config['usageStatisticsMaxStorageMegabytes'];
+      break;
+    case 'request-log':
+      nextConfig.requestLog = value as Config['requestLog'];
+      break;
+    case 'request-body-release':
+      nextConfig.requestBodyRelease = value as Config['requestBodyRelease'];
+      break;
+    case 'request-body-audit':
+      nextConfig.requestBodyAudit = value as Config['requestBodyAudit'];
+      break;
+    case 'logging-to-file':
+      nextConfig.loggingToFile = value as Config['loggingToFile'];
+      break;
+    case 'logs-max-total-size-mb':
+      nextConfig.logsMaxTotalSizeMb = value as Config['logsMaxTotalSizeMb'];
+      break;
+    case 'logs-retention-days':
+      nextConfig.logsRetentionDays = value as Config['logsRetentionDays'];
+      break;
+    case 'ws-auth':
+      nextConfig.wsAuth = value as Config['wsAuth'];
+      break;
+    case 'force-model-prefix':
+      nextConfig.forceModelPrefix = value as Config['forceModelPrefix'];
+      break;
+    case 'remote-management':
+      nextConfig.remoteManagement = value as Config['remoteManagement'];
+      break;
+    case 'codex':
+      nextConfig.codex = value as Config['codex'];
+      break;
+    case 'codex-fingerprint':
+      nextConfig.codexFingerprint = value as Config['codexFingerprint'];
+      break;
+    case 'codex-header-defaults':
+      nextConfig.codexHeaderDefaults = value as Config['codexHeaderDefaults'];
+      break;
+    case 'pprof':
+      nextConfig.pprof = value as Config['pprof'];
+      break;
+    case 'auth-maintenance':
+      nextConfig.authMaintenance = value as Config['authMaintenance'];
+      break;
+    case 'images':
+      nextConfig.images = value as Config['images'];
+      break;
+    case 'routing/strategy':
+      nextConfig.routingStrategy = value as Config['routingStrategy'];
+      break;
+    case 'routing/fill-first-range':
+      nextConfig.routingFillFirstRange = value as Config['routingFillFirstRange'];
+      break;
+    case 'routing/fill-first-per-auth-rpm':
+      nextConfig.routingFillFirstPerAuthRpm = value as Config['routingFillFirstPerAuthRpm'];
+      break;
+    case 'routing/per-auth-request-limit':
+      nextConfig.routingPerAuthRequestLimit = value as Config['routingPerAuthRequestLimit'];
+      break;
+    case 'routing/per-auth-request-window-minutes':
+      nextConfig.routingPerAuthRequestWindowMinutes =
+        value as Config['routingPerAuthRequestWindowMinutes'];
+      break;
+    case 'routing/priority-overrides':
+      nextConfig.routingPriorityOverrides = value as Config['routingPriorityOverrides'];
+      break;
+    case 'routing/session-affinity':
+      nextConfig.routingSessionAffinity = value as Config['routingSessionAffinity'];
+      break;
+    case 'routing/session-affinity-use-history':
+      nextConfig.routingSessionAffinityUseHistory =
+        value as Config['routingSessionAffinityUseHistory'];
+      break;
+    case 'routing/session-affinity-across-priorities':
+      nextConfig.routingSessionAffinityAcrossPriorities =
+        value as Config['routingSessionAffinityAcrossPriorities'];
+      break;
+    case 'routing/session-affinity-subagents':
+      nextConfig.routingSessionAffinitySubagents =
+        value as Config['routingSessionAffinitySubagents'];
+      break;
+    case 'routing/session-affinity-lcp':
+      nextConfig.routingSessionAffinityLCP = value as Config['routingSessionAffinityLCP'];
+      break;
+    case 'routing/session-affinity-failover':
+      nextConfig.routingSessionAffinityFailover = value as Config['routingSessionAffinityFailover'];
+      break;
+    case 'routing/session-affinity-ttl':
+      nextConfig.routingSessionAffinityTTL = value as Config['routingSessionAffinityTTL'];
+      break;
+    case 'api-keys':
+      nextConfig.apiKeys = value as Config['apiKeys'];
+      break;
+    case 'gemini-api-key':
+      nextConfig.geminiApiKeys = value as Config['geminiApiKeys'];
+      break;
+    case 'interactions-api-key':
+      nextConfig.interactionsApiKeys = value as Config['interactionsApiKeys'];
+      break;
+    case 'xai-api-key':
+      nextConfig.xaiApiKeys = value as Config['xaiApiKeys'];
+      break;
+    case 'codex-api-key':
+      nextConfig.codexApiKeys = value as Config['codexApiKeys'];
+      break;
+    case 'claude-api-key':
+      nextConfig.claudeApiKeys = value as Config['claudeApiKeys'];
+      break;
+    case 'vertex-api-key':
+      nextConfig.vertexApiKeys = value as Config['vertexApiKeys'];
+      break;
+    case 'openai-compatibility':
+      nextConfig.openaiCompatibility = value as Config['openaiCompatibility'];
+      break;
+    case 'oauth-excluded-models':
+      nextConfig.oauthExcludedModels = value as Config['oauthExcludedModels'];
+      break;
+    case 'codex-custom-models':
+      nextConfig.codexCustomModels = value as Config['codexCustomModels'];
+      break;
+    default:
+      break;
+  }
+
+  return nextConfig;
+}
+
 export const useConfigStore = create<ConfigState>((set, get) => ({
   config: null,
   cache: new Map(),
@@ -296,193 +488,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   }) as ConfigState['fetchConfig'],
 
   updateConfigValue: (section, value) => {
-    set((state) => {
-      const raw = { ...(state.config?.raw || {}) };
-      raw[section] = value;
-      const nextConfig: Config = { ...(state.config || {}), raw };
-
-      switch (section) {
-        case 'debug':
-          nextConfig.debug = value as Config['debug'];
-          break;
-        case 'proxy-url':
-          nextConfig.proxyUrl = value as Config['proxyUrl'];
-          break;
-        case 'request-retry':
-          nextConfig.requestRetry = value as Config['requestRetry'];
-          break;
-        case 'max-retry-credentials':
-          nextConfig.maxRetryCredentials = value as Config['maxRetryCredentials'];
-          break;
-        case 'max-retry-interval':
-          nextConfig.maxRetryInterval = value as Config['maxRetryInterval'];
-          break;
-        case 'no-cooldown-status-codes':
-          nextConfig.noCooldownStatusCodes = value as Config['noCooldownStatusCodes'];
-          break;
-        case 'fixed-error-cooldowns':
-          nextConfig.fixedErrorCooldowns = value as Config['fixedErrorCooldowns'];
-          break;
-        case 'error-response-rewrites':
-          nextConfig.errorResponseRewrites = value as Config['errorResponseRewrites'];
-          break;
-        case 'oauth-request-scoped-errors':
-          nextConfig.oauthRequestScopedErrors = value as Config['oauthRequestScopedErrors'];
-          break;
-        case 'quota-exceeded':
-          nextConfig.quotaExceeded = value as Config['quotaExceeded'];
-          break;
-        case 'usage-statistics-enabled':
-          nextConfig.usageStatisticsEnabled = value as Config['usageStatisticsEnabled'];
-          break;
-        case 'usage-statistics-memory-max-details':
-          nextConfig.usageStatisticsMemoryMaxDetails =
-            value as Config['usageStatisticsMemoryMaxDetails'];
-          break;
-        case 'usage-statistics-memory-retention-days':
-          nextConfig.usageStatisticsMemoryRetentionDays =
-            value as Config['usageStatisticsMemoryRetentionDays'];
-          break;
-        case 'usage-statistics-persistence-enabled':
-          nextConfig.usageStatisticsPersistenceEnabled =
-            value as Config['usageStatisticsPersistenceEnabled'];
-          break;
-        case 'usage-statistics-persist-interval-seconds':
-          nextConfig.usageStatisticsPersistIntervalSeconds =
-            value as Config['usageStatisticsPersistIntervalSeconds'];
-          break;
-        case 'usage-statistics-detail-retention-days':
-          nextConfig.usageStatisticsDetailRetentionDays =
-            value as Config['usageStatisticsDetailRetentionDays'];
-          break;
-        case 'usage-statistics-max-storage-megabytes':
-          nextConfig.usageStatisticsMaxStorageMegabytes =
-            value as Config['usageStatisticsMaxStorageMegabytes'];
-          break;
-        case 'request-log':
-          nextConfig.requestLog = value as Config['requestLog'];
-          break;
-        case 'request-body-release':
-          nextConfig.requestBodyRelease = value as Config['requestBodyRelease'];
-          break;
-        case 'request-body-audit':
-          nextConfig.requestBodyAudit = value as Config['requestBodyAudit'];
-          break;
-        case 'logging-to-file':
-          nextConfig.loggingToFile = value as Config['loggingToFile'];
-          break;
-        case 'logs-max-total-size-mb':
-          nextConfig.logsMaxTotalSizeMb = value as Config['logsMaxTotalSizeMb'];
-          break;
-        case 'logs-retention-days':
-          nextConfig.logsRetentionDays = value as Config['logsRetentionDays'];
-          break;
-        case 'ws-auth':
-          nextConfig.wsAuth = value as Config['wsAuth'];
-          break;
-        case 'force-model-prefix':
-          nextConfig.forceModelPrefix = value as Config['forceModelPrefix'];
-          break;
-        case 'remote-management':
-          nextConfig.remoteManagement = value as Config['remoteManagement'];
-          break;
-        case 'codex':
-          nextConfig.codex = value as Config['codex'];
-          break;
-        case 'codex-fingerprint':
-          nextConfig.codexFingerprint = value as Config['codexFingerprint'];
-          break;
-        case 'codex-header-defaults':
-          nextConfig.codexHeaderDefaults = value as Config['codexHeaderDefaults'];
-          break;
-        case 'pprof':
-          nextConfig.pprof = value as Config['pprof'];
-          break;
-        case 'auth-maintenance':
-          nextConfig.authMaintenance = value as Config['authMaintenance'];
-          break;
-        case 'images':
-          nextConfig.images = value as Config['images'];
-          break;
-        case 'routing/strategy':
-          nextConfig.routingStrategy = value as Config['routingStrategy'];
-          break;
-        case 'routing/fill-first-range':
-          nextConfig.routingFillFirstRange = value as Config['routingFillFirstRange'];
-          break;
-        case 'routing/fill-first-per-auth-rpm':
-          nextConfig.routingFillFirstPerAuthRpm = value as Config['routingFillFirstPerAuthRpm'];
-          break;
-        case 'routing/per-auth-request-limit':
-          nextConfig.routingPerAuthRequestLimit = value as Config['routingPerAuthRequestLimit'];
-          break;
-        case 'routing/per-auth-request-window-minutes':
-          nextConfig.routingPerAuthRequestWindowMinutes =
-            value as Config['routingPerAuthRequestWindowMinutes'];
-          break;
-        case 'routing/priority-overrides':
-          nextConfig.routingPriorityOverrides = value as Config['routingPriorityOverrides'];
-          break;
-        case 'routing/session-affinity':
-          nextConfig.routingSessionAffinity = value as Config['routingSessionAffinity'];
-          break;
-        case 'routing/session-affinity-use-history':
-          nextConfig.routingSessionAffinityUseHistory = value as Config['routingSessionAffinityUseHistory'];
-          break;
-        case 'routing/session-affinity-across-priorities':
-          nextConfig.routingSessionAffinityAcrossPriorities =
-            value as Config['routingSessionAffinityAcrossPriorities'];
-          break;
-        case 'routing/session-affinity-subagents':
-          nextConfig.routingSessionAffinitySubagents =
-            value as Config['routingSessionAffinitySubagents'];
-          break;
-        case 'routing/session-affinity-lcp':
-          nextConfig.routingSessionAffinityLCP = value as Config['routingSessionAffinityLCP'];
-          break;
-        case 'routing/session-affinity-failover':
-          nextConfig.routingSessionAffinityFailover =
-            value as Config['routingSessionAffinityFailover'];
-          break;
-        case 'routing/session-affinity-ttl':
-          nextConfig.routingSessionAffinityTTL = value as Config['routingSessionAffinityTTL'];
-          break;
-        case 'api-keys':
-          nextConfig.apiKeys = value as Config['apiKeys'];
-          break;
-        case 'gemini-api-key':
-          nextConfig.geminiApiKeys = value as Config['geminiApiKeys'];
-          break;
-        case 'interactions-api-key':
-          nextConfig.interactionsApiKeys = value as Config['interactionsApiKeys'];
-          break;
-        case 'xai-api-key':
-          nextConfig.xaiApiKeys = value as Config['xaiApiKeys'];
-          break;
-        case 'codex-api-key':
-          nextConfig.codexApiKeys = value as Config['codexApiKeys'];
-          break;
-        case 'claude-api-key':
-          nextConfig.claudeApiKeys = value as Config['claudeApiKeys'];
-          break;
-        case 'vertex-api-key':
-          nextConfig.vertexApiKeys = value as Config['vertexApiKeys'];
-          break;
-        case 'openai-compatibility':
-          nextConfig.openaiCompatibility = value as Config['openaiCompatibility'];
-          break;
-        case 'oauth-excluded-models':
-          nextConfig.oauthExcludedModels = value as Config['oauthExcludedModels'];
-          break;
-        case 'codex-custom-models':
-          nextConfig.codexCustomModels = value as Config['codexCustomModels'];
-          break;
-        default:
-          break;
-      }
-
-      return { config: nextConfig };
-    });
+    set((state) => ({ config: configWithSection(state.config, section, value) }));
 
     // 清除该 section 的缓存
     get().clearCache(section);

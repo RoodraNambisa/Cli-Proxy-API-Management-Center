@@ -1,5 +1,5 @@
 import { useEditorEscape } from '@/features/providers/useEditorSession';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -9,7 +9,7 @@ import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { modelsApi } from '@/services/api';
-import type { ModelInfo } from '@/utils/models';
+import { useDiscoveredModelSelection } from '@/features/providers/useDiscoveredModelSelection';
 import { buildHeaderObject, hasHeader } from '@/utils/headers';
 import { buildOpenAIModelsEndpoint } from '@/components/providers/utils';
 import type { OpenAIEditOutletContext } from './AiProvidersOpenAIEditLayout';
@@ -38,30 +38,21 @@ export function AiProvidersOpenAIModelsPage() {
 
   const discovery = useRef(0);
   const [endpoint, setEndpoint] = useState('');
-  const [models, setModels] = useState<ModelInfo[]>([]);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-
-  const filteredModels = useMemo(() => {
-    const filter = search.trim().toLowerCase();
-    if (!filter) return models;
-    return models.filter((model) => {
-      const name = (model.name || '').toLowerCase();
-      const alias = (model.alias || '').toLowerCase();
-      const desc = (model.description || '').toLowerCase();
-      return name.includes(filter) || alias.includes(filter) || desc.includes(filter);
-    });
-  }, [models, search]);
-  const visibleModelNames = useMemo(
-    () => filteredModels.map((model) => model.name),
-    [filteredModels]
-  );
-  const allVisibleSelected = useMemo(
-    () => visibleModelNames.length > 0 && visibleModelNames.every((name) => selected.has(name)),
-    [selected, visibleModelNames]
-  );
+  const {
+    models,
+    setModels,
+    search,
+    setSearch,
+    selected,
+    setSelected,
+    filteredModels,
+    allVisibleSelected,
+    toggleSelection,
+    handleSelectVisible,
+    handleClearSelection,
+  } = useDiscoveredModelSelection();
 
   const fetchOpenaiModelDiscovery = useCallback(
     async ({ allowFallback = true }: { allowFallback?: boolean } = {}) => {
@@ -102,7 +93,7 @@ export function AiProvidersOpenAIModelsPage() {
         if (discovery.current === request) setFetching(false);
       }
     },
-    [form.apiKeyEntries, form.baseUrl, form.headers]
+    [form.apiKeyEntries, form.baseUrl, form.headers, setModels]
   );
 
   useEffect(() => {
@@ -119,27 +110,14 @@ export function AiProvidersOpenAIModelsPage() {
   }, [
     disableControls,
     fetchOpenaiModelDiscovery,
+    setSearch,
+    setSelected,
+    setModels,
     form.baseUrl,
     initialLoading,
     invalidIndexParam,
     loadFailure,
   ]);
-
-  useEffect(() => {
-    const availableNames = new Set(models.map((model) => model.name));
-    setSelected((prev) => {
-      let changed = false;
-      const next = new Set<string>();
-      prev.forEach((name) => {
-        if (availableNames.has(name)) {
-          next.add(name);
-        } else {
-          changed = true;
-        }
-      });
-      return changed ? next : prev;
-    });
-  }, [models]);
 
   const handleBack = useCallback(() => {
     navigate(-1);
@@ -148,30 +126,6 @@ export function AiProvidersOpenAIModelsPage() {
   const swipeRef = useEdgeSwipeBack({ onBack: handleBack });
 
   useEditorEscape(handleBack);
-
-  const toggleSelection = (name: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) {
-        next.delete(name);
-      } else {
-        next.add(name);
-      }
-      return next;
-    });
-  };
-
-  const handleSelectVisible = useCallback(() => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      visibleModelNames.forEach((name) => next.add(name));
-      return next;
-    });
-  }, [visibleModelNames]);
-
-  const handleClearSelection = useCallback(() => {
-    setSelected(new Set());
-  }, []);
 
   const handleApply = () => {
     const selectedModels = models.filter((model) => selected.has(model.name));

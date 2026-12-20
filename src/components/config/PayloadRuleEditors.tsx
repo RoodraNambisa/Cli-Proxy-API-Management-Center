@@ -3,9 +3,19 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import styles from './VisualConfigEditor.module.scss';
-import type { PayloadFilterRule, PayloadModelEntry, PayloadParamEntry, PayloadParamValueType, PayloadRule } from '@/types/visualConfig';
+import type {
+  PayloadFilterRule,
+  PayloadModelEntry,
+  PayloadParamEntry,
+  PayloadParamValueType,
+  PayloadRule,
+} from '@/types/visualConfig';
 import { makeClientId } from '@/types/visualConfig';
-import { getPayloadParamValidationError, VISUAL_CONFIG_PAYLOAD_VALUE_TYPE_OPTIONS, VISUAL_CONFIG_PROTOCOL_OPTIONS } from '@/hooks/useVisualConfig';
+import {
+  getPayloadParamValidationError,
+  VISUAL_CONFIG_PAYLOAD_VALUE_TYPE_OPTIONS,
+  VISUAL_CONFIG_PROTOCOL_OPTIONS,
+} from '@/hooks/useVisualConfig';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { PayloadProtocolSelect } from './PayloadReplaceEditor';
@@ -37,22 +47,174 @@ function buildProtocolOptions(
   return options;
 }
 
-export const PayloadRulesEditor = memo(function PayloadRulesEditor({
-  value,
-  disabled,
-  protocolFirst = false,
-  rawJsonValues = false,
-  onChange,
-}: {
+type PayloadEditorProps = {
   value: PayloadRule[];
   disabled?: boolean;
   protocolFirst?: boolean;
   rawJsonValues?: boolean;
   onChange: (next: PayloadRule[]) => void;
-}) {
+};
+
+export const PayloadRulesEditor = memo(function PayloadRulesEditor(props: PayloadEditorProps) {
+  const editor = usePayloadRuleEditor(props);
+  const {
+    rules,
+    t,
+    getParamErrorMessage,
+    removeRule,
+    disabled,
+    updateParam,
+    rawJsonValues,
+    payloadValueTypeOptions,
+    renderParamValueEditor,
+    removeParam,
+    addParam,
+    addRule,
+  } = editor;
+
+  return (
+    <div className={styles.blockStack}>
+      {rules.length > 0 && (
+        <ConfigTable
+          numbered
+          label={t('config_management.visual.payload_rules.rule')}
+          columns={[
+            t('config_management.visual.common.rule_column'),
+            t('config_management.visual.payload_rules.models'),
+            t('config_management.visual.payload_rules.params'),
+            t('config_management.visual.common.actions'),
+          ]}
+        >
+          {rules.map((rule, ruleIndex) => (
+            <ConfigTableRow
+              key={rule.id}
+              title={`${t('config_management.visual.payload_rules.rule')} ${ruleIndex + 1}`}
+              initialExpanded={!rule.models.length || !rule.params.length}
+              invalid={rule.params.some((param) => Boolean(getParamErrorMessage(param)))}
+              labels={[
+                t('config_management.visual.common.rule_column'),
+                t('config_management.visual.payload_rules.models'),
+                t('config_management.visual.payload_rules.params'),
+              ]}
+              cells={[
+                <strong>#{ruleIndex + 1}</strong>,
+                <ConfigSummary
+                  entries={rule.models.map((model) => [model.protocol || '*', model.name])}
+                />,
+                <ConfigSummary entries={rule.params.map((param) => [param.path, param.value])} />,
+              ]}
+              actions={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => removeRule(ruleIndex)}
+                  disabled={disabled}
+                >
+                  {t('config_management.visual.common.delete')}
+                </Button>
+              }
+            >
+              <PayloadRuleModels editor={editor} rule={rule} ruleIndex={ruleIndex} />
+
+              <div className={styles.blockStack}>
+                <div className={styles.blockLabel}>
+                  {t('config_management.visual.payload_rules.params')}
+                </div>
+                {(rule.params.length ? rule.params : []).map((param, paramIndex) => {
+                  const paramError = getParamErrorMessage(param);
+
+                  return (
+                    <div key={param.id} className={styles.payloadRuleParamGroup}>
+                      <div className={styles.payloadRuleParamRow}>
+                        <ExpandableInput
+                          placeholder={t('config_management.visual.payload_rules.json_path')}
+                          ariaLabel={t('config_management.visual.payload_rules.json_path')}
+                          value={param.path}
+                          onChange={(nextValue) =>
+                            updateParam(ruleIndex, paramIndex, { path: nextValue })
+                          }
+                          disabled={disabled}
+                        />
+                        {rawJsonValues ? null : (
+                          <Select
+                            value={param.valueType}
+                            options={payloadValueTypeOptions}
+                            disabled={disabled}
+                            ariaLabel={t('config_management.visual.payload_rules.param_type')}
+                            onChange={(nextValue) =>
+                              updateParam(ruleIndex, paramIndex, {
+                                valueType: nextValue as PayloadParamValueType,
+                                value:
+                                  nextValue === 'boolean'
+                                    ? 'true'
+                                    : nextValue === 'json' && param.value.trim() === ''
+                                      ? '{}'
+                                      : param.value,
+                              })
+                            }
+                          />
+                        )}
+                        {renderParamValueEditor(ruleIndex, paramIndex, param)}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className={styles.payloadRowActionButton}
+                          onClick={() => removeParam(ruleIndex, paramIndex)}
+                          disabled={disabled}
+                        >
+                          {t('config_management.visual.common.delete')}
+                        </Button>
+                      </div>
+                      {paramError && (
+                        <div className={`error-box ${styles.payloadParamError}`}>{paramError}</div>
+                      )}
+                    </div>
+                  );
+                })}
+                <div className={styles.actionRow}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => addParam(ruleIndex)}
+                    disabled={disabled}
+                  >
+                    {t('config_management.visual.payload_rules.add_param')}
+                  </Button>
+                </div>
+              </div>
+            </ConfigTableRow>
+          ))}
+        </ConfigTable>
+      )}
+
+      {rules.length === 0 && (
+        <div className={styles.emptyState}>
+          {t('config_management.visual.payload_rules.no_rules')}
+        </div>
+      )}
+
+      <div className={styles.actionRow}>
+        <Button variant="secondary" size="sm" onClick={addRule} disabled={disabled}>
+          {t('config_management.visual.payload_rules.add_rule')}
+        </Button>
+      </div>
+    </div>
+  );
+});
+
+function usePayloadRuleEditor({
+  value,
+  disabled,
+  protocolFirst = false,
+  rawJsonValues = false,
+  onChange,
+}: PayloadEditorProps) {
   const { t } = useTranslation();
   const rules = value;
-  const showSource = useConfigStore((state) => state.config?.raw?.['payload-replace-supported'] === true);
+  const showSource = useConfigStore(
+    (state) => state.config?.raw?.['payload-replace-supported'] === true
+  );
   const protocolOptions = useMemo(() => buildProtocolOptions(t, rules), [rules, t]);
   const payloadValueTypeOptions = useMemo(
     () =>
@@ -207,199 +369,135 @@ export const PayloadRulesEditor = memo(function PayloadRulesEditor({
       />
     );
   };
+  return {
+    rules,
+    t,
+    getParamErrorMessage,
+    removeRule,
+    disabled,
+    showSource,
+    protocolFirst,
+    protocolOptions,
+    updateModel,
+    removeModel,
+    addModel,
+    updateParam,
+    rawJsonValues,
+    payloadValueTypeOptions,
+    renderParamValueEditor,
+    removeParam,
+    addParam,
+    addRule,
+  };
+}
 
+function PayloadRuleModels({
+  editor,
+  rule,
+  ruleIndex,
+}: {
+  editor: ReturnType<typeof usePayloadRuleEditor>;
+  rule: PayloadRule;
+  ruleIndex: number;
+}) {
+  const {
+    t,
+    showSource,
+    protocolFirst,
+    protocolOptions,
+    disabled,
+    updateModel,
+    removeModel,
+    addModel,
+  } = editor;
   return (
     <div className={styles.blockStack}>
-      {rules.length > 0 && <ConfigTable numbered label={t('config_management.visual.payload_rules.rule')} columns={[
-        t('config_management.visual.common.rule_column'), t('config_management.visual.payload_rules.models'),
-        t('config_management.visual.payload_rules.params'), t('config_management.visual.common.actions'),
-      ]}>
-      {rules.map((rule, ruleIndex) => (
-        <ConfigTableRow key={rule.id} title={`${t('config_management.visual.payload_rules.rule')} ${ruleIndex + 1}`}
-          initialExpanded={!rule.models.length || !rule.params.length} invalid={rule.params.some((param) => Boolean(getParamErrorMessage(param)))}
-          labels={[t('config_management.visual.common.rule_column'), t('config_management.visual.payload_rules.models'), t('config_management.visual.payload_rules.params')]}
-          cells={[
-            <strong>#{ruleIndex + 1}</strong>,
-            <ConfigSummary entries={rule.models.map((model) => [model.protocol || '*', model.name])} />,
-            <ConfigSummary entries={rule.params.map((param) => [param.path, param.value])} />,
-          ]}
-          actions={<Button type="button" variant="ghost" size="sm" onClick={() => removeRule(ruleIndex)} disabled={disabled}>
-            {t('config_management.visual.common.delete')}
-          </Button>}
+      <div className={styles.blockLabel}>{t('config_management.visual.payload_rules.models')}</div>
+      {(rule.models.length ? rule.models : []).map((model, modelIndex) => (
+        <div
+          key={model.id}
+          className={[
+            showSource ? styles.payloadReplacementModel : styles.payloadRuleModelRow,
+            protocolFirst && !showSource ? styles.payloadRuleModelRowProtocolFirst : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
         >
-
-          <div className={styles.blockStack}>
-            <div className={styles.blockLabel}>
-              {t('config_management.visual.payload_rules.models')}
-            </div>
-            {(rule.models.length ? rule.models : []).map((model, modelIndex) => (
-              <div
-                key={model.id}
-                className={[
-                  showSource ? styles.payloadReplacementModel : styles.payloadRuleModelRow,
-                  protocolFirst && !showSource ? styles.payloadRuleModelRowProtocolFirst : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              >
-                {protocolFirst ? (
-                  <>
-                    <Select
-                      value={model.protocol ?? ''}
-                      options={protocolOptions}
-                      disabled={disabled}
-                      ariaLabel={t('config_management.visual.payload_rules.provider_type')}
-                      onChange={(nextValue) =>
-                        updateModel(ruleIndex, modelIndex, {
-                          protocol: (nextValue || undefined) as PayloadModelEntry['protocol'],
-                        })
-                      }
-                    />
-                    <ExpandableInput
-                      placeholder={t('config_management.visual.payload_rules.model_name')}
-                      ariaLabel={t('config_management.visual.payload_rules.model_name')}
-                      value={model.name}
-                      onChange={(nextValue) =>
-                        updateModel(ruleIndex, modelIndex, { name: nextValue })
-                      }
-                      disabled={disabled}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <ExpandableInput
-                      placeholder={t('config_management.visual.payload_rules.model_name')}
-                      ariaLabel={t('config_management.visual.payload_rules.model_name')}
-                      value={model.name}
-                      onChange={(nextValue) =>
-                        updateModel(ruleIndex, modelIndex, { name: nextValue })
-                      }
-                      disabled={disabled}
-                    />
-                    <Select
-                      value={model.protocol ?? ''}
-                      options={protocolOptions}
-                      disabled={disabled}
-                      ariaLabel={t('config_management.visual.payload_rules.provider_type')}
-                      onChange={(nextValue) =>
-                        updateModel(ruleIndex, modelIndex, {
-                          protocol: (nextValue || undefined) as PayloadModelEntry['protocol'],
-                        })
-                      }
-                    />
-                  </>
-                )}
-                {showSource && (
-                  <PayloadProtocolSelect source value={model.fromProtocol} disabled={disabled}
-                    onChange={(fromProtocol) => updateModel(ruleIndex, modelIndex, { fromProtocol })} />
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={styles.payloadRowActionButton}
-                  onClick={() => removeModel(ruleIndex, modelIndex)}
-                  disabled={disabled}
-                >
-                  {t('config_management.visual.common.delete')}
-                </Button>
-              </div>
-            ))}
-            <div className={styles.actionRow}>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => addModel(ruleIndex)}
+          {protocolFirst ? (
+            <>
+              <Select
+                value={model.protocol ?? ''}
+                options={protocolOptions}
                 disabled={disabled}
-              >
-                {t('config_management.visual.payload_rules.add_model')}
-              </Button>
-            </div>
-          </div>
-
-          <div className={styles.blockStack}>
-            <div className={styles.blockLabel}>
-              {t('config_management.visual.payload_rules.params')}
-            </div>
-            {(rule.params.length ? rule.params : []).map((param, paramIndex) => {
-              const paramError = getParamErrorMessage(param);
-
-              return (
-                <div key={param.id} className={styles.payloadRuleParamGroup}>
-                  <div className={styles.payloadRuleParamRow}>
-                    <ExpandableInput
-                      placeholder={t('config_management.visual.payload_rules.json_path')}
-                      ariaLabel={t('config_management.visual.payload_rules.json_path')}
-                      value={param.path}
-                      onChange={(nextValue) =>
-                        updateParam(ruleIndex, paramIndex, { path: nextValue })
-                      }
-                      disabled={disabled}
-                    />
-                    {rawJsonValues ? null : (
-                      <Select
-                        value={param.valueType}
-                        options={payloadValueTypeOptions}
-                        disabled={disabled}
-                        ariaLabel={t('config_management.visual.payload_rules.param_type')}
-                        onChange={(nextValue) =>
-                          updateParam(ruleIndex, paramIndex, {
-                            valueType: nextValue as PayloadParamValueType,
-                            value:
-                              nextValue === 'boolean'
-                                ? 'true'
-                                : nextValue === 'json' && param.value.trim() === ''
-                                  ? '{}'
-                                  : param.value,
-                          })
-                        }
-                      />
-                    )}
-                    {renderParamValueEditor(ruleIndex, paramIndex, param)}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className={styles.payloadRowActionButton}
-                      onClick={() => removeParam(ruleIndex, paramIndex)}
-                      disabled={disabled}
-                    >
-                      {t('config_management.visual.common.delete')}
-                    </Button>
-                  </div>
-                  {paramError && (
-                    <div className={`error-box ${styles.payloadParamError}`}>{paramError}</div>
-                  )}
-                </div>
-              );
-            })}
-            <div className={styles.actionRow}>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => addParam(ruleIndex)}
+                ariaLabel={t('config_management.visual.payload_rules.provider_type')}
+                onChange={(nextValue) =>
+                  updateModel(ruleIndex, modelIndex, {
+                    protocol: (nextValue || undefined) as PayloadModelEntry['protocol'],
+                  })
+                }
+              />
+              <ExpandableInput
+                placeholder={t('config_management.visual.payload_rules.model_name')}
+                ariaLabel={t('config_management.visual.payload_rules.model_name')}
+                value={model.name}
+                onChange={(nextValue) => updateModel(ruleIndex, modelIndex, { name: nextValue })}
                 disabled={disabled}
-              >
-                {t('config_management.visual.payload_rules.add_param')}
-              </Button>
-            </div>
-          </div>
-        </ConfigTableRow>
-      ))}
-      </ConfigTable>}
-
-      {rules.length === 0 && (
-        <div className={styles.emptyState}>
-          {t('config_management.visual.payload_rules.no_rules')}
+              />
+            </>
+          ) : (
+            <>
+              <ExpandableInput
+                placeholder={t('config_management.visual.payload_rules.model_name')}
+                ariaLabel={t('config_management.visual.payload_rules.model_name')}
+                value={model.name}
+                onChange={(nextValue) => updateModel(ruleIndex, modelIndex, { name: nextValue })}
+                disabled={disabled}
+              />
+              <Select
+                value={model.protocol ?? ''}
+                options={protocolOptions}
+                disabled={disabled}
+                ariaLabel={t('config_management.visual.payload_rules.provider_type')}
+                onChange={(nextValue) =>
+                  updateModel(ruleIndex, modelIndex, {
+                    protocol: (nextValue || undefined) as PayloadModelEntry['protocol'],
+                  })
+                }
+              />
+            </>
+          )}
+          {showSource && (
+            <PayloadProtocolSelect
+              source
+              value={model.fromProtocol}
+              disabled={disabled}
+              onChange={(fromProtocol) => updateModel(ruleIndex, modelIndex, { fromProtocol })}
+            />
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className={styles.payloadRowActionButton}
+            onClick={() => removeModel(ruleIndex, modelIndex)}
+            disabled={disabled}
+          >
+            {t('config_management.visual.common.delete')}
+          </Button>
         </div>
-      )}
-
+      ))}
       <div className={styles.actionRow}>
-        <Button variant="secondary" size="sm" onClick={addRule} disabled={disabled}>
-          {t('config_management.visual.payload_rules.add_rule')}
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => addModel(ruleIndex)}
+          disabled={disabled}
+        >
+          {t('config_management.visual.payload_rules.add_model')}
         </Button>
       </div>
     </div>
   );
-});
+}
 
 export const PayloadFilterRulesEditor = memo(function PayloadFilterRulesEditor({
   value,
