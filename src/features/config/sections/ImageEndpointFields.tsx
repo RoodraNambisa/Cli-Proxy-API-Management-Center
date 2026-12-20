@@ -7,6 +7,8 @@ import { useSettingsDisclosure } from '@/components/config/useSettingsDisclosure
 import type { NativeImageEndpointVisualConfig, VisualConfigValues } from '@/types/visualConfig';
 import { StringListEditor } from '@/components/config/VisualConfigEditorBlocks';
 import { ToggleRow, SectionGrid, FieldShell } from '@/features/config/SettingsLayout';
+import { CodexImageModelList } from './CodexImageModelList';
+import { useCodexImageDefaults } from '../useCodexImageDefaults';
 import { type VisualConfigEditorProps } from '@/features/config/settingsTypes';
 
 export function NativeImageEndpointEditor({
@@ -86,12 +88,10 @@ export function NativeImageEndpointEditor({
           hint={t('config_management.visual.sections.images.native_models_hint')}
           compactHint
         >
-          <StringListEditor
-            compact
+          <CodexImageModelList
+            kind="native"
             value={value.models}
             disabled={disabled}
-            placeholder={t('config_management.visual.sections.images.native_models_placeholder')}
-            inputAriaLabel={t('config_management.visual.sections.images.native_models')}
             onChange={(models) => updateValue({ models })}
           />
         </FieldShell>
@@ -100,6 +100,7 @@ export function NativeImageEndpointEditor({
         <FieldShell
           label={t('config_management.visual.sections.images.native_param_rules')}
           hint={t('config_management.visual.sections.images.native_param_rules_hint')}
+          compactHint
         >
           <StringListEditor
             value={value.paramRules}
@@ -223,6 +224,7 @@ export function LegacyImagesSettings({
   onChange: VisualConfigEditorProps['onChange'];
 }) {
   const { t } = useTranslation();
+  const { defaultModel } = useCodexImageDefaults();
 
   return (
     <>
@@ -244,7 +246,7 @@ export function LegacyImagesSettings({
         />
         <Input
           label={t('config_management.visual.sections.images.image_model')}
-          placeholder="gpt-image-2"
+          placeholder={defaultModel}
           value={values.images.imageModel}
           onChange={(event) =>
             onChange({
@@ -281,12 +283,11 @@ export function LegacyImagesSettings({
           hint={t('config_management.visual.sections.images.image_models_hint')}
           compactHint
         >
-          <StringListEditor
-            compact
+          <CodexImageModelList
+            kind="tools"
             value={values.images.imageModels}
+            imageModel={values.images.imageModel}
             disabled={disabled}
-            placeholder="gpt-image-2.5"
-            inputAriaLabel={t('config_management.visual.sections.images.image_models')}
             onChange={(imageModels) => onChange({ images: { ...values.images, imageModels } })}
           />
         </FieldShell>

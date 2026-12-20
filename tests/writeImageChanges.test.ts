@@ -152,3 +152,21 @@ test('edits legacy lists in place without migrating neighboring override setting
     streamFlushIntervalMS: 33,
   });
 });
+
+test('resetting a native image allowlist follows server defaults without replacing the other endpoint', () => {
+  const saved = edit(`images:
+  native:
+    generations:
+      enabled: true
+      models: [gpt-image-2, gpt-image-1.5]
+      param-rules: ["n=1"]
+    edits:
+      models: [private-model]
+`, (v) => {
+    v.images.native.generations.models = [];
+  });
+  expect(parse(saved).images.native).toEqual({
+    generations: { enabled: true, models: [], 'param-rules': ['n=1'] },
+    edits: { models: ['private-model'] },
+  });
+});
