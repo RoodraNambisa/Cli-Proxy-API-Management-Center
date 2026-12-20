@@ -1,17 +1,19 @@
+import serverDefaults from '@/contracts/server-defaults.json';
 import type { Config } from '@/types/config';
 
+const defaults = serverDefaults.observability;
 export const defaultStorage = {
   canonicalKeysOnly: true,
   logManagementV2Supported: true,
-  requestLog: false,
-  requestErrorLog: false,
-  requestLogRetentionMaxTotalSizeMb: 1024,
-  requestLogRetentionDays: 0,
-  logsMaxTotalSizeMb: 2048,
-  logsRetentionDays: 0,
-  usageStatisticsPersistenceEnabled: false,
-  usageStatisticsDetailRetentionDays: 0,
-  usageStatisticsMaxStorageMegabytes: 512,
+  requestLog: defaults['request-log'],
+  requestErrorLog: defaults['request-error-log'],
+  requestLogRetentionMaxTotalSizeMb: defaults['request-log-retention']['max-total-size-mb'],
+  requestLogRetentionDays: defaults['request-log-retention'].days,
+  logsMaxTotalSizeMb: defaults['logs-max-total-size-mb'],
+  logsRetentionDays: defaults['logs-retention-days'],
+  usageStatisticsPersistenceEnabled: defaults['usage-statistics-persistence-enabled'],
+  usageStatisticsDetailRetentionDays: defaults['usage-statistics-detail-retention-days'],
+  usageStatisticsMaxStorageMegabytes: defaults['usage-statistics-max-storage-megabytes'],
 };
 
 export type StorageDefaults = typeof defaultStorage;

@@ -1,5 +1,7 @@
+import serverDefaults from '@/contracts/server-defaults.json';
 import type { ConfigSearchDefinition } from './types';
-export const imageSearchNames = ['gpt-image-2.5', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'];
+export const imageSearchNames = serverDefaults.images.webModels.map(({id})=>id);
+export const nativeImageSearchNames = serverDefaults.images.nativeModels;
 export const antigravitySettings: ConfigSearchDefinition[] = [
   {
     id: 'config-antigravity-credits',

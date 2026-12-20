@@ -1,3 +1,4 @@
+import serverDefaults from '@/contracts/server-defaults.json';
 import type {
   UsageModelPrices,
   UsagePricesResponse,
@@ -103,7 +104,7 @@ export function estimateRequestCost(
     const enabled = (field: 'long-context' | 'accelerated') =>
       price.billing
         ? billingSetting(price.billing, field, priority, index).enabled
-        : field === 'long-context';
+        : serverDefaults.billing[field];
     const allowLong = enabled('long-context');
     const standardLong =
       allowLong && price.longContext && input >= price.longContext['min-input-tokens'];

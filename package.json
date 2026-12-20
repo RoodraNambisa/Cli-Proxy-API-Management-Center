@@ -12,7 +12,8 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css,scss}\"",
     "structure": "node scripts/structure.mjs",
     "check:imports": "node scripts/imports.mjs",
-    "check": "npm run type-check && npm run lint && npm run structure -- --check && npm run check:imports && npm test -- --maxWorkers=2",
+    "check:api": "node scripts/management-contract.mjs",
+    "check": "npm run type-check && npm run lint && npm run structure -- --check && npm run check:imports && npm run check:api && npm test -- --maxWorkers=2",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {

@@ -1,5 +1,5 @@
 import type { ConfigSearchDefinition } from './types';
-import { imageSearchNames } from './providers';
+import { imageSearchNames, nativeImageSearchNames } from './providers';
 const webRtcSearchTerms = ['WebRTC', 'gpt-live-1.2', 'GPT Live 1.2', 'Live 1.2'];
 export const codexSettings: ConfigSearchDefinition[] = [
   {
@@ -482,7 +482,7 @@ export const codexSettings: ConfigSearchDefinition[] = [
   },
   {
     id: 'images-native-generations',
-    aliases: imageSearchNames,
+    aliases: nativeImageSearchNames,
     pageId: 'provider-codex',
     labelKey: 'config_management.visual.sections.images.native_generations_title',
     yamlKeys: [
@@ -496,7 +496,7 @@ export const codexSettings: ConfigSearchDefinition[] = [
   },
   {
     id: 'images-native-edits',
-    aliases: imageSearchNames,
+    aliases: nativeImageSearchNames,
     pageId: 'provider-codex',
     labelKey: 'config_management.visual.sections.images.native_edits_title',
     yamlKeys: [
