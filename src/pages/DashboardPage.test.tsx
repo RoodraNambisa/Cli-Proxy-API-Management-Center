@@ -15,6 +15,10 @@ import { useStartupStatusStore } from '@/stores/useStartupStatusStore';
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   useModelsStore.getState().clearCache();
+  // A connection change replaces the Zustand state while a spy is installed.
+  // Restoring that old object cannot remove the copied spy on the next snapshot.
+  useModelsStore.setState({ fetchModels: useModelsStore.getInitialState().fetchModels });
+  useConfigStore.setState({ fetchConfig: useConfigStore.getInitialState().fetchConfig });
   useStartupStatusStore.getState().reset();
   useAuthStore.setState({
     connectionStatus: 'connected',
