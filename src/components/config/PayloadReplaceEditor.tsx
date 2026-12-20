@@ -53,30 +53,21 @@ function ordered<T>(items: T[], index: number, direction: number) {
 const newModel = () => ({ id: makeClientId(), name: '*' });
 const newStep = () => ({ id: makeClientId(), regex: false, source: '', replacement: '' });
 
-export function PayloadReplaceEditor({
-  value,
+function RowActions({
+  index,
+  length,
   disabled,
-  onChange,
+  move,
+  remove,
 }: {
-  value: ReplacementRule[];
+  index: number;
+  length: number;
   disabled?: boolean;
-  onChange: (rules: ReplacementRule[]) => void;
+  move: (offset: number) => void;
+  remove: () => void;
 }) {
   const { t } = useTranslation();
-  const title = t('payload_replace.title');
-  const modelTitle = t('config_management.visual.payload_rules.models');
-  const targetTitle = t('payload_replace.target');
-  const labels = [t('config_management.visual.common.rule_column'), modelTitle, targetTitle];
-  const roles = (['system', 'developer', 'user', 'paths'] as const).map((role) => ({
-    value: role,
-    label: t('payload_replace.' + role),
-  }));
-  const actions = (
-    index: number,
-    length: number,
-    move: (offset: number) => void,
-    remove: () => void
-  ) => (
+  return (
     <>
       {length > 1 && (
         <>
@@ -107,6 +98,26 @@ export function PayloadReplaceEditor({
       </Button>
     </>
   );
+}
+
+export function PayloadReplaceEditor({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: ReplacementRule[];
+  disabled?: boolean;
+  onChange: (rules: ReplacementRule[]) => void;
+}) {
+  const { t } = useTranslation();
+  const title = t('payload_replace.title');
+  const modelTitle = t('config_management.visual.payload_rules.models');
+  const targetTitle = t('payload_replace.target');
+  const labels = [t('config_management.visual.common.rule_column'), modelTitle, targetTitle];
+  const roles = (['system', 'developer', 'user', 'paths'] as const).map((role) => ({
+    value: role,
+    label: t('payload_replace.' + role),
+  }));
   return (
     <div className={styles.blockStack}>
       {value.length > 0 && (
@@ -157,12 +168,15 @@ export function PayloadReplaceEditor({
                     ]}
                   />,
                 ]}
-                actions={actions(
-                  index,
-                  value.length,
-                  (offset) => onChange(ordered(value, index, offset)),
-                  () => onChange(value.filter((r) => r !== rule))
-                )}
+                actions={
+                  <RowActions
+                    index={index}
+                    length={value.length}
+                    disabled={disabled}
+                    move={(offset) => onChange(ordered(value, index, offset))}
+                    remove={() => onChange(value.filter((r) => r !== rule))}
+                  />
+                }
               >
                 <div className={styles.blockStack}>
                   <div className={styles.blockLabel}>{modelTitle}</div>
@@ -265,13 +279,7 @@ export function PayloadReplaceEditor({
                     )}
                   </div>
                 </div>
-                <ReplacementSteps
-                  rule={rule}
-                  patch={patch}
-                  invalid={invalid}
-                  disabled={disabled}
-                  actions={actions}
-                />
+                <ReplacementSteps rule={rule} patch={patch} invalid={invalid} disabled={disabled} />
               </ConfigTableRow>
             );
           })}
@@ -310,18 +318,11 @@ function ReplacementSteps({
   patch,
   invalid,
   disabled,
-  actions,
 }: {
   rule: ReplacementRule;
   patch: (changes: Partial<ReplacementRule>) => void;
   invalid: boolean;
   disabled?: boolean;
-  actions: (
-    index: number,
-    length: number,
-    move: (offset: number) => void,
-    remove: () => void
-  ) => React.ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -363,12 +364,13 @@ function ReplacementSteps({
               onChange={(e) => update({ replacement: e.target.value })}
             />
             <div className={styles.actionRow}>
-              {actions(
-                i,
-                rule.steps.length,
-                (offset) => patch({ steps: ordered(rule.steps, i, offset) }),
-                () => patch({ steps: rule.steps.filter((s) => s !== step) })
-              )}
+              <RowActions
+                index={i}
+                length={rule.steps.length}
+                disabled={disabled}
+                move={(offset) => patch({ steps: ordered(rule.steps, i, offset) })}
+                remove={() => patch({ steps: rule.steps.filter((s) => s !== step) })}
+              />
             </div>
           </div>
         );

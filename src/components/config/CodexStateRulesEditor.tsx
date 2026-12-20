@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -41,6 +41,49 @@ type Props = {
   modelOverridesSupported?: boolean;
   modelAliases?: Array<{ id: string; upstream_id: string }>;
 };
+const itemLimits: Record<StateListKind, number> = {
+  credential: 1024,
+  length: 32,
+  plan: 32,
+  priority: 128,
+  model: 256,
+};
+
+function rulePicker(
+  {
+    disabled,
+    load,
+    loading,
+    loadError,
+  }: Pick<Props, 'disabled' | 'load' | 'loading' | 'loadError'>,
+  text: (key: string) => string
+) {
+  return (
+    label: string,
+    values: (string | number)[],
+    kind: StateListKind,
+    available: StateChoice[],
+    update: (items: string[]) => void
+  ) => (
+    <StateValuePicker
+      label={label}
+      value={values.map(String)}
+      onChange={update}
+      choices={available}
+      emptyLabel={text('rule_any')}
+      maxItems={itemLimits[kind]}
+      disabled={disabled}
+      validate={(v) => {
+        const error = stateListItemError(v, kind);
+        return error ? text(error) : undefined;
+      }}
+      onOpen={kind === 'length' ? undefined : load}
+      loading={kind !== 'length' && loading}
+      loadError={loadError}
+    />
+  );
+}
+
 export function CodexStateRulesEditor({
   value,
   onChange,
@@ -59,38 +102,13 @@ export function CodexStateRulesEditor({
   const change = (rules: CodexStateRule[]) => onChange({ ...value, rules });
   const patch = (id: string, fields: Partial<CodexStateRule>) =>
     change(rules.map((r) => (r.id === id ? { ...r, ...fields } : r)));
-  const list = (
-    label: string,
-    values: (string | number)[],
-    kind: StateListKind,
-    available: StateChoice[],
-    update: (items: string[]) => void
-  ) => (
-    <StateValuePicker
-      label={label}
-      value={values.map(String)}
-      onChange={update}
-      choices={available}
-      emptyLabel={text('rule_any')}
-      maxItems={
-        kind === 'credential'
-          ? 1024
-          : kind === 'length' || kind === 'plan'
-            ? 32
-            : kind === 'priority'
-              ? 128
-              : 256
-      }
-      disabled={disabled}
-      validate={(v) => {
-        const error = stateListItemError(v, kind);
-        return error ? text(error) : undefined;
-      }}
-      onOpen={kind === 'length' ? undefined : load}
-      loading={kind !== 'length' && loading}
-      loadError={loadError}
-    />
-  );
+  const list = rulePicker({ disabled, load, loading, loadError }, text);
+  const credentialLabels = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const item of choices.credentials)
+      if (!labels.has(item.value)) labels.set(item.value, item.label);
+    return labels;
+  }, [choices.credentials]);
   const move = (i: number, d: number) => {
     const next = [...rules];
     [next[i], next[i + d]] = [next[i + d], next[i]];
@@ -143,7 +161,7 @@ export function CodexStateRulesEditor({
                 {text(r.action === 'skip' ? 'rule_skip' : 'rule_manage')} ·{' '}
                 {r.priorities.length ? `${text('priorities')}: ${r.priorities.join(', ')}` : ''}{' '}
                 {r.credentials.length
-                  ? `${text('rule_credentials')}: ${r.credentials.map((id) => choices.credentials.find((c) => c.value === id)?.label || id).join(', ')}`
+                  ? `${text('rule_credentials')}: ${r.credentials.map((id) => credentialLabels.get(id) || id).join(', ')}`
                   : ''}{' '}
                 · {r.models.join(', ') || text('picker_all_models')}
               </span>

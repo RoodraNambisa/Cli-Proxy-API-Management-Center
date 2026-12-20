@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -51,21 +51,17 @@ export function StateValuePicker({
   const [search, setSearch] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(50);
   const [selected, setSelected] = useState<string[]>([]);
-  const options = [
-    ...new Map<string, StateChoice>([
-      ...value.map((item) => [item, { value: item, label: item }] as const),
-      ...choices.map((option) => [option.value, option] as const),
-    ]).values(),
-  ];
-  const optionMap = new Map(options.map((option) => [option.value, option]));
-  const query = search.trim().toLowerCase();
-  const filtered = options.filter((option) =>
-    `${option.value} ${option.label} ${option.detail ?? ''}`.toLowerCase().includes(query)
-  );
+  const optionMap = useMemo(() => {
+    const map = new Map<string, StateChoice>();
+    for (const item of value) map.set(item, { value: item, label: item });
+    if (value.length || open) for (const option of choices) map.set(option.value, option);
+    return map;
+  }, [open, value, choices]);
   const validation = (items: string[]) =>
     items.length > maxItems
       ? t('codex_state.picker_limit', { count: maxItems })
       : items.map(validate).find(Boolean);
+  const selectionError = open ? validation(selected) : undefined;
   const commit = (next: string[]) => {
     const unique = [...new Set(next)];
     const invalid = validation(unique);
@@ -106,7 +102,9 @@ export function StateValuePicker({
               <span
                 className={styles.chip}
                 key={item}
-                title={[option?.label, item, option?.detail].filter(Boolean).join(' · ')}
+                title={[option?.label, option?.hideValue ? undefined : item, option?.detail]
+                  .filter(Boolean)
+                  .join(' · ')}
               >
                 <span>{option?.label ?? item}</span>
                 <button
@@ -116,7 +114,9 @@ export function StateValuePicker({
                     setError('');
                     onChange(value.filter((entry) => entry !== item));
                   }}
-                  aria-label={t('codex_state.picker_remove', { value: item })}
+                  aria-label={t('codex_state.picker_remove', {
+                    value: option?.hideValue ? option.label : item,
+                  })}
                 >
                   <IconTrash2 size={13} />
                 </button>
@@ -195,7 +195,7 @@ export function StateValuePicker({
               {t('common.cancel')}
             </Button>
             <Button
-              disabled={disabled || Boolean(validation(selected))}
+              disabled={disabled || Boolean(selectionError)}
               onClick={() => {
                 if (commit(selected)) setOpen(false);
               }}
@@ -230,46 +230,97 @@ export function StateValuePicker({
             {loadError}
           </div>
         )}
-        {validation(selected) && (
+        {selectionError && (
           <div role="alert" className="error-box">
-            {validation(selected)}
+            {selectionError}
           </div>
         )}
-        <div className={styles.options}>
-          {filtered.slice(0, visibleLimit).map((option) => (
-            <SelectionCheckbox
-              key={option.value}
-              checked={selected.includes(option.value)}
-              disabled={
-                disabled ||
-                (maxItems > 1 && selected.length >= maxItems && !selected.includes(option.value))
-              }
-              ariaLabel={option.hideValue ? option.label : `${option.label} (${option.value})`}
-              label={
-                <span className={styles.optionLabel}>
-                  <strong>{option.label}</strong>
-                  {!option.hideValue && option.label !== option.value && (
-                    <code>{option.value}</code>
-                  )}
-                  {option.detail && <small>{option.detail}</small>}
-                </span>
-              }
-              onChange={(checked) => toggle(option.value, checked)}
-              className={styles.option}
-            />
-          ))}
-        </div>
-        {!loading && filtered.length === 0 && <p className="hint">{text('picker_no_options')}</p>}
-        {filtered.length > visibleLimit && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setVisibleLimit((limit) => limit + 50)}
-          >
-            {text('picker_more')}
-          </Button>
-        )}
+        <CatalogOptions
+          options={optionMap}
+          search={search}
+          visibleLimit={visibleLimit}
+          more={() => setVisibleLimit((n) => n + 50)}
+          loading={loading}
+          disabled={disabled}
+          selected={selected}
+          maxItems={maxItems}
+          toggle={toggle}
+        />
       </Modal>
     </div>
+  );
+}
+
+function CatalogOptions({
+  options,
+  search,
+  visibleLimit,
+  more,
+  loading,
+  disabled,
+  selected,
+  maxItems,
+  toggle,
+}: {
+  options: Map<string, StateChoice>;
+  search: string;
+  visibleLimit: number;
+  more: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+  selected: string[];
+  maxItems: number;
+  toggle: (item: string, checked: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const text = (key: string) => t('codex_state.' + key);
+  const picked = new Set(selected);
+  const query = search.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    // Stop after the next page boundary. Search is only needed while the dialog is mounted.
+    const page: StateChoice[] = [];
+    for (const option of options.values()) {
+      if (
+        query &&
+        !(option.value + ' ' + option.label + ' ' + (option.detail ?? ''))
+          .toLowerCase()
+          .includes(query)
+      )
+        continue;
+      page.push(option);
+      if (page.length > visibleLimit) break;
+    }
+    return page;
+  }, [options, query, visibleLimit]);
+  return (
+    <>
+      <div className={styles.options}>
+        {filtered.slice(0, visibleLimit).map((option) => (
+          <SelectionCheckbox
+            key={option.value}
+            checked={picked.has(option.value)}
+            disabled={
+              disabled || (maxItems > 1 && selected.length >= maxItems && !picked.has(option.value))
+            }
+            ariaLabel={option.hideValue ? option.label : `${option.label} (${option.value})`}
+            label={
+              <span className={styles.optionLabel}>
+                <strong>{option.label}</strong>
+                {!option.hideValue && option.label !== option.value && <code>{option.value}</code>}
+                {option.detail && <small>{option.detail}</small>}
+              </span>
+            }
+            onChange={(checked) => toggle(option.value, checked)}
+            className={styles.option}
+          />
+        ))}
+      </div>
+      {!loading && filtered.length === 0 && <p className="hint">{text('picker_no_options')}</p>}
+      {filtered.length > visibleLimit && (
+        <Button variant="secondary" size="sm" onClick={more}>
+          {text('picker_more')}
+        </Button>
+      )}
+    </>
   );
 }
