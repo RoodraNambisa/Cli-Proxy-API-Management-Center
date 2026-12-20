@@ -1,3 +1,5 @@
+import { createRef } from 'react';
+import type { ChatGptWebBrowserRegionPanelHandle } from './ChatGptWebBrowserRegionPanel';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatGptWebBrowserRegionPanel } from './ChatGptWebBrowserRegionPanel';
@@ -51,6 +53,52 @@ describe('ChatGPT Web region panel', () => {
       cache_age_seconds: 0,
     });
     api.refresh.mockResolvedValue({ refresh_state: 'queued' });
+  });
+
+  it('prevents duplicate writes and finishes a config save when leaving the section', async () => {
+    const panelRef = createRef<ChatGptWebBrowserRegionPanelHandle>();
+    let complete!: (result: unknown) => void;
+    api.save.mockImplementation(
+      () =>
+        new Promise((done) => {
+          complete = done;
+        })
+    );
+    const view = render(<ChatGptWebBrowserRegionPanel ref={panelRef} />);
+    await open();
+    fireEvent.click(screen.getByLabelText(key('auto-timezone')));
+    const submit = panelRef.current!.save;
+    let writes!: Promise<boolean>[];
+    act(() => {
+      writes = [submit(), submit()];
+    });
+    expect(api.save).toHaveBeenCalledOnce();
+    view.rerender(<ChatGptWebBrowserRegionPanel ref={panelRef} active={false} />);
+    expect(api.save.mock.calls[0][2].aborted).toBe(false);
+    await act(async () => {
+      complete({});
+      expect(await Promise.all(writes)).toEqual([true, false]);
+    });
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+  it('waits for the refresh acknowledgement before reloading the preview', async () => {
+    let finish!: (result: unknown) => void;
+    api.refresh.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    render(<ChatGptWebBrowserRegionPanel />);
+    await open();
+    await screen.findByRole('option', { name: 'fixture' });
+    fireEvent.change(screen.getByLabelText('region_status.credential'), {
+      target: { value: 'index-a' },
+    });
+    await waitFor(() => expect(api.preview).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: key('refresh') }));
+    expect(api.preview).toHaveBeenCalledOnce();
+    await act(async () => finish({ refresh_state: 'queued' }));
+    expect(api.preview).toHaveBeenCalledTimes(2);
   });
   it('loads defaults, saves only changed fields and reports dirty state', async () => {
     const dirty = vi.fn();
@@ -139,7 +187,11 @@ describe('ChatGPT Web region panel', () => {
       target: { value: indexes[1] },
     });
     await waitFor(() =>
-      expect(api.preview).toHaveBeenCalledWith(expect.anything(), indexes[1], expect.any(AbortSignal))
+      expect(api.preview).toHaveBeenCalledWith(
+        expect.anything(),
+        indexes[1],
+        expect.any(AbortSignal)
+      )
     );
     expect(document.body.textContent).not.toContain(indexes[1]);
     fireEvent.click(screen.getByRole('button', { name: key('refresh') }));
