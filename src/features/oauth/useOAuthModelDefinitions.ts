@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useEffectEvent, useMemo } from 'react';
 import type { useTranslation } from 'react-i18next';
 import type { useNotificationStore } from '@/stores';
 import { authFilesApi } from '@/services/api';
@@ -12,9 +12,13 @@ export function useOAuthModelDefinitions(
   showNotification: ReturnType<typeof useNotificationStore.getState>['showNotification']
 ) {
   const request = useMemo(
-    () => ({ key: unsupported ? '' : resolvedProviderKey, t, showNotification }),
-    [resolvedProviderKey, unsupported, t, showNotification]
+    () => ({ key: unsupported ? '' : resolvedProviderKey }),
+    [resolvedProviderKey, unsupported]
   );
+  const notifyLoadFailure = useEffectEvent((err: unknown) => {
+    const errorMessage = err instanceof Error ? err.message : '';
+    showNotification(`${t('notification.load_failed')}: ${errorMessage}`, 'error');
+  });
   const [result, setResult] = useState<{
     request: typeof request;
     modelsList: AuthFileModelItem[];
@@ -32,13 +36,7 @@ export function useOAuthModelDefinitions(
         if (cancelled) return;
         const missing =
           typeof err === 'object' && err !== null && 'status' in err && err.status === 404;
-        if (!missing) {
-          const errorMessage = err instanceof Error ? err.message : '';
-          request.showNotification(
-            `${request.t('notification.load_failed')}: ${errorMessage}`,
-            'error'
-          );
-        }
+        if (!missing) notifyLoadFailure(err);
         setResult({ request, modelsList: [], modelsError: missing ? 'unsupported' : null });
       });
     return () => {

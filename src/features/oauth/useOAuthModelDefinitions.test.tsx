@@ -42,3 +42,30 @@ test('an older model catalog cannot replace the selected provider or survive dis
   expect(request).toHaveBeenCalledTimes(2);
   expect(notify).not.toHaveBeenCalled();
 });
+
+test('switching languages keeps the active request and translates its eventual error', async () => {
+  const i18n = createInstance();
+  await i18n.init({
+    lng: 'en',
+    resources: {
+      en: { translation: { notification: { load_failed: 'Failed' } } },
+      ru: { translation: { notification: { load_failed: 'Ошибка' } } },
+    },
+  });
+  const notify = vi.fn();
+  let reject!: (reason: Error) => void;
+  const pending = new Promise<never>((_, fail) => {
+    reject = fail;
+  });
+  const load = vi.spyOn(authFilesApi, 'getModelDefinitions').mockReturnValue(pending);
+  const { result, rerender } = renderHook(
+    ({ t }: { t: Parameters<typeof useOAuthModelDefinitions>[2] }) =>
+      useOAuthModelDefinitions('codex', false, t, notify),
+    { initialProps: { t: i18n.getFixedT('en') } }
+  );
+  rerender({ t: i18n.getFixedT('ru') });
+  await act(async () => reject(new Error('fixture')));
+  expect(result.current.modelsLoading).toBe(false);
+  expect(notify).toHaveBeenCalledWith('Ошибка: fixture', 'error');
+  expect(load).toHaveBeenCalledTimes(1);
+});
