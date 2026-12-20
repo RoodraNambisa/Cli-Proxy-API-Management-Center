@@ -1,3 +1,4 @@
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
@@ -31,9 +32,7 @@ import styles from './ConfigPage.module.scss';
 export function ConfigPage() {
   // Display metadata can change on any response. Only an actual change of
   // login or target may discard a draft or retire a CodeMirror history.
-  const session = useAuthStore((state) =>
-    JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration ?? 0])
-  );
+  const session = useAuthStore(managementConnectionKey);
   return <ConfigSession key={session} connectionGenerationKey={session} />;
 }
 

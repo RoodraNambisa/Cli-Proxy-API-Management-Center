@@ -12,12 +12,12 @@ import { SystemMetricsPanel } from '@/features/system/SystemMetricsPanel';
 import { ModelsPanel } from '@/features/system/ModelsPanel';
 import { ModelCaptureMenu } from '@/features/models/ModelCaptureMenu';
 import { LocalMaintenance, PanelUpdate } from '@/features/system/Maintenance';
-import { systemConnectionKey } from '@/features/system/useSystemSession';
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import styles from './SystemPage.module.scss';
 
 export function SystemPage({ showModels = false }: { showModels?: boolean }) {
   const { t } = useTranslation();
-  const key = useAuthStore(systemConnectionKey);
+  const key = useAuthStore(managementConnectionKey);
   const status = useAuthStore((state) => state.connectionStatus);
   const connected = status === 'connected';
   const startup = useStartupStatusStore((state) =>

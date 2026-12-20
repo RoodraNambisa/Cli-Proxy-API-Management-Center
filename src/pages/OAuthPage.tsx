@@ -1,3 +1,4 @@
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -516,9 +517,7 @@ function useVertexImportForm({ t, showNotification }: Feedback) {
 }
 
 export function OAuthPage() {
-  const key = useAuthStore((state) =>
-    JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration])
-  );
+  const key = useAuthStore(managementConnectionKey);
   return <OAuthLoginPage key={key} />;
 }
 

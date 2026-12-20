@@ -25,7 +25,8 @@ import type {
   UsagePruneTask,
 } from '@/types';
 import { errorText, getErrorStatus } from './format';
-import { systemConnectionKey, useSystemSession, writesBlocked } from './useSystemSession';
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
+import { useSystemSession, writesBlocked } from './useSystemSession';
 
 export type PruneTask = ManagementTaskSummary & { pruned: number; policy?: HistoryPruneRequest };
 export type StorageKind = 'usage' | 'logs';
@@ -115,13 +116,13 @@ export function useStorageHistory(connectionKey: string) {
   const [connection] = useState(() => apiClient.captureConnection());
   const [logScope] = useState(() => {
     const auth = useAuthStore.getState();
-    return { key: systemConnectionKey(auth), serverId: connection.serverId ?? auth.serverId };
+    return { key: managementConnectionKey(auth), serverId: connection.serverId ?? auth.serverId };
   });
   const hasLogAccess = (state: ReturnType<typeof useAuthStore.getState>) =>
     state.isAuthenticated &&
     state.connectionStatus === 'connected' &&
     !state.serverIdMismatch &&
-    systemConnectionKey(state) === logScope.key &&
+    managementConnectionKey(state) === logScope.key &&
     (!logScope.serverId || state.serverId === logScope.serverId);
   const allowed = useAuthStore(hasLogAccess);
   const mode = useConfigStore(logCleanupMode);

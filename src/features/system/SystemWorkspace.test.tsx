@@ -28,7 +28,7 @@ import {
   useStartupStatusStore,
 } from '@/stores';
 import { StartupHistoryPanel } from './StartupHistoryPanel';
-import { systemConnectionKey } from './useSystemSession';
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import cn from '@/i18n/locales/zh-CN.json';
 import tw from '@/i18n/locales/zh-TW.json';
 import en from '@/i18n/locales/en.json';
@@ -160,7 +160,7 @@ describe('system workspace', () => {
   });
 
   it('shares startup state and keeps image reads opt-in without restarting runtime polling', async () => {
-    await useStartupStatusStore.getState().load(systemConnectionKey(useAuthStore.getState()));
+    await useStartupStatusStore.getState().load(managementConnectionKey(useAuthStore.getState()));
     const timers = vi.spyOn(window, 'setInterval');
     const view = render(<SystemPage />);
     const summary = await screen.findByText(labels.image_runtime.tasks_title);

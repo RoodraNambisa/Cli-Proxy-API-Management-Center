@@ -1,3 +1,4 @@
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import type { TFunction } from 'i18next';
 import type { NotificationType } from '@/types';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
@@ -17,9 +18,7 @@ export type DeskFeedback = {
 export function useDeskSession() {
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   // A build header may appear late or change without retiring an OAuth state.
-  const connectionGenerationKey = useAuthStore((state) =>
-    JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration ?? 0])
-  );
+  const connectionGenerationKey = useAuthStore(managementConnectionKey);
   const layer = usePageTransitionLayer();
   const isCurrentLayer = layer ? layer.status === 'current' : true;
   const serverIdMismatch = useInlineServerMismatch(isCurrentLayer);

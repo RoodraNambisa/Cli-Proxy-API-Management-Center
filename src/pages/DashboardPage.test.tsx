@@ -8,7 +8,7 @@ import { useAuthStore, useConfigStore, useModelsStore } from '@/stores';
 import { apiClient } from '@/services/api/client';
 import { modelsApi } from '@/services/api/models';
 import { DashboardPage } from './DashboardPage';
-import { systemConnectionKey } from '@/features/system/useSystemSession';
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import { normalizeStartupStatus } from '@/services/api/historyStorage';
 import { useStartupStatusStore } from '@/stores/useStartupStatusStore';
 
@@ -350,7 +350,7 @@ test('fails closed on an invalid directory and on a failed config refresh', asyn
 test('waits for startup and reads the completed directory as soon as the server is ready', async () => {
   useConfigStore.setState({ config: supported });
   useStartupStatusStore.setState({
-    connectionKey: systemConnectionKey(useAuthStore.getState()),
+    connectionKey: managementConnectionKey(useAuthStore.getState()),
     snapshot: normalizeStartupStatus({
       status: 'initializing',
       phase: 'auth_loading',

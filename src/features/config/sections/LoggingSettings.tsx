@@ -11,7 +11,7 @@ import { supportsRequestCapture } from '@/features/config/document/requestCaptur
 import { getValidationMessage } from '@/features/config/settingsFields';
 import type { SettingsSectionProps } from '@/features/config/settingsTypes';
 import { formatBytes } from '@/features/system/format';
-import { systemConnectionKey } from '@/features/system/useSystemSession';
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import { historyStorageApi } from '@/services/api/historyStorage';
 import type { LogStatus } from '@/services/api/logs';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -92,7 +92,7 @@ export function LoggingSettings({
   const config = useConfigStore((state) => state.config);
   const connection = useAuthStore((state) =>
     state.isAuthenticated && state.connectionStatus === 'connected' && !state.serverIdMismatch
-      ? systemConnectionKey(state)
+      ? managementConnectionKey(state)
       : null
   );
   const labels = {

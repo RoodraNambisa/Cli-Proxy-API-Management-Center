@@ -1,3 +1,4 @@
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { authFilesApi } from '@/services/api/authFiles';
@@ -38,7 +39,7 @@ export function useChannelProviders(credentialProvider?: string) {
     credentialProvider === undefined || channels.some(({ value }) => value === credentialProvider);
   const scope = useAuthStore((state) =>
     discoverModels && state.connectionStatus === 'connected'
-      ? JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration])
+      ? managementConnectionKey(state)
       : ''
   );
   const [snapshot, setSnapshot] = useState<{ scope: string; channels: readonly Channel[] }>();
