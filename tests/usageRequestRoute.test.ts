@@ -47,6 +47,35 @@ test('uses legacy route metadata without inferring missing paths from model name
   ).toBeUndefined();
 });
 
+test('does not infer a request route from a caller label with a route-shaped note', () => {
+  const api = 'POST /report-only · ••••9876';
+  const raw = { api, timestamp: '2026-09-20T01:00:00Z', model: 'fixture' };
+  const [historical] = collectUsageDetailsWithEndpoint({
+    apis: { [api]: { models: { fixture: { details: [raw] } } } },
+  });
+  for (const detail of [normalizeUsageDetail(raw, 0), historical]) {
+    expect(detail.request_method).toBeUndefined();
+    expect(detail.request_path).toBeUndefined();
+    expect(detail.__endpointMethod).toBeUndefined();
+    expect(detail.__endpointPath).toBeUndefined();
+  }
+  expect(normalizeUsageRequestRoute({ request_path: '/actual' }, api)).toEqual({
+    request_path: '/actual',
+  });
+  expect(normalizeUsageRequestRoute({ request_method: 'GET' }, api)).toEqual({
+    request_method: 'GET',
+  });
+});
+
+test('accepts complete legacy routes and rejects trailing annotations before stripping queries', () => {
+  expect(normalizeUsageRequestRoute({}, 'get  /v1/a%20b?mode=test#part  ')).toEqual({
+    request_method: 'GET',
+    request_path: '/v1/a%20b',
+  });
+  expect(normalizeUsageRequestRoute({}, 'GET /v1/a?mode=test · ••••9876 · #abcdef12')).toEqual({});
+  expect(normalizeUsageRequestRoute({}, 'GET /v1/a team')).toEqual({});
+});
+
 test('sends path filtering to the server with the existing filters', () => {
   expect(
     buildUsageDetailsQuery(

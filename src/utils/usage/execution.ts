@@ -107,7 +107,10 @@ const executionNames = {
   incomplete_reason: [
     'reasoning_deadline_exceeded',
     'max_output_tokens',
+    'max_messages',
     'content_filter',
+    'steered',
+    'interrupted',
     'other',
   ],
   client_transport: transports,

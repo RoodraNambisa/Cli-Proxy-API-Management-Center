@@ -550,6 +550,7 @@ describe('usage workspace', () => {
     render(<UsagePage />);
     fireEvent.click(tab(cn.usage_workspace.events));
     await screen.findByText('/test/first');
+    fireEvent.click(button(cn.detail_desk.more));
     for (const [label, name] of [
       [cn.usage_stats.request_events_filter_model, 'alpha'],
       [cn.usage_stats.request_events_filter_source, 'sample'],

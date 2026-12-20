@@ -9,7 +9,8 @@ export function normalizeUsageRequestRoute(
   record: Record<string, unknown>,
   endpoint = ''
 ): UsageRequestRoute {
-  const match = endpoint.match(/^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s+(\/\S*)/i);
+  // A masked caller label can start with a route. Match the full group before stripping the query.
+  const match = endpoint.match(/^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s+(\/\S*)\s*$/i);
   const method = record.request_method ?? record.method ?? record.__endpointMethod ?? match?.[1];
   const path = record.request_path ?? record.path ?? record.__endpointPath ?? match?.[2];
   const requestPath = typeof path === 'string' ? path.trim().split(/[?#]/)[0] : '';

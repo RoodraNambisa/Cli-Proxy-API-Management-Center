@@ -6,9 +6,13 @@ export const SUCCESS_FILTER = 'success';
 const DETAILS_LIMIT = 200;
 
 export interface UsageDetailFilters {
+  search?: string;
+  exactRequestId?: boolean;
+  callerId?: string;
   requestPath?: string;
   model: string;
   source: string;
+  sourceViaHeader?: boolean;
   authIndex: string;
   result: string;
   execution?: UsageExecutionFilter;
@@ -21,9 +25,19 @@ export const buildUsageDetailsQuery = (
   sourceFilterValue?: string
 ) => ({
   ...range,
+  ...(filters.search
+    ? filters.exactRequestId
+      ? { request_id: filters.search }
+      : { search: filters.search }
+    : {}),
+  ...(filters.callerId ? { caller_id: filters.callerId } : {}),
   ...(filters.requestPath?.trim() ? { request_path: filters.requestPath.trim() } : {}),
   ...(filters.model !== ALL_FILTER ? { model: filters.model } : {}),
-  ...(filters.source !== ALL_FILTER && sourceFilterValue ? { source: sourceFilterValue } : {}),
+  ...(filters.source !== ALL_FILTER && sourceFilterValue
+    ? filters.sourceViaHeader
+      ? { source_header: sourceFilterValue }
+      : { source: sourceFilterValue }
+    : {}),
   ...(filters.authIndex !== ALL_FILTER ? { auth_index: filters.authIndex } : {}),
   ...(filters.result !== ALL_FILTER ? { failed: filters.result === FAILED_FILTER } : {}),
   ...(filters.execution && filters.execution !== 'all'

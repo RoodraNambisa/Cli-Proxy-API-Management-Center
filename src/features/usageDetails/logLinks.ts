@@ -3,6 +3,7 @@ import { validCredential, validRequestId } from '@/features/requestCapture/setti
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { normalizeAuthIndex, type UsageDetail } from '@/utils/usage';
+import { linkable } from './publicReference';
 
 export function useLogLinkPermissions() {
   const connected = useAuthStore(
@@ -20,15 +21,6 @@ export function useLogLinkPermissions() {
 // Model and credential links open capture only.
 export function useLogLinksEnabled() {
   return useLogLinkPermissions().capture;
-}
-
-// Only public references belong in a route. Ignore placeholders and key-like values
-// even if an older record supplied them in an otherwise valid field.
-const privateValue =
-  /(?:^|[/:])(?:[srp]k[-_]|AIza|hf_|gh[pousr]_|bearer[._-]|eyJ[^.]*\.|(?:api[-_]?key|token|sha256):)|\.json$|^[a-f0-9]{64}$/i;
-
-function linkable(value: string) {
-  return /[\p{L}\p{N}]/u.test(value) && !privateValue.test(value);
 }
 
 function credentialIndex(value: unknown) {

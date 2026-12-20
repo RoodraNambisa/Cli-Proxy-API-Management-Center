@@ -1,460 +1,100 @@
-import { CredentialRequestRetryInput } from '@/components/providers/CredentialRequestRetryInput';
-import { CredentialRequestScopedErrorsEditor } from '@/components/providers/RequestScopedErrorsEditor';
-import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';
-import { isValidCredentialRequestRetry } from '@/utils/credentialRequestRetry';
-import { CredentialWeightInput } from '@/components/providers/CredentialWeightInput';
-import { isValidCredentialWeight } from '@/utils/credentialWeight';
-import { isValidModelContextLength } from '@/utils/modelContextLength';
-import { copyModelThinking, isValidModelThinking } from '@/utils/modelThinking';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { HeaderInputList } from '@/components/ui/HeaderInputList';
-import { CompatibleModelInputList } from '@/components/config/CompatibleModelInputList';
-import { Modal } from '@/components/ui/Modal';
-import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
-import { useEditorEscape } from '@/features/providers/useEditorSession';
-import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
-import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
-import { modelsApi, providersApi } from '@/services/api';
+import { providersApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import type { GeminiKeyConfig } from '@/types';
-import { buildHeaderObject, headersToEntries, normalizeHeaderEntries } from '@/utils/headers';
-import {
-  areKeyValueEntriesEqual,
-  areModelEntriesEqual,
-  areStringArraysEqual,
-} from '@/utils/compare';
 import type { ModelInfo } from '@/utils/models';
+import { GeminiModelDiscovery } from '@/features/providerEditors/gemini/GeminiModelDiscovery';
 import {
-  entriesToModels,
-  missingModelName,
-  modelEntryForSave,
-  modelsToEntries,
-  type ModelEntry,
-} from '@/components/ui/modelInputListUtils';
-import { excludedModelsToText, parseExcludedModels } from '@/components/providers/utils';
-import type { GeminiFormState } from '@/components/providers';
-import layoutStyles from './AiProvidersEditLayout.module.scss';
-import styles from './AiProvidersPage.module.scss';
+  geminiBaseline,
+  geminiEditForm,
+  mergeGeminiModels,
+  persistGeminiSubmission,
+  prepareGeminiSubmission,
+  useGeminiDirty,
+  useGeminiCatalog,
+  type GeminiProvider,
+} from '@/features/providerEditors/gemini/geminiEditForm';
+import {
+  ProviderEditScreen,
+  ProviderRequestFields,
+  ProviderModelFields,
+  ProviderExcludedModels,
+} from '@/features/providerEditors/shared/ProviderEditFields';
 
 type LocationState = { fromAiProviders?: boolean } | null;
-
-const buildEmptyForm = (): GeminiFormState => ({
-  apiKey: '',
-  priority: undefined,
-  prefix: '',
-  baseUrl: '',
-  proxyUrl: '',
-  headers: [],
-  modelEntries: [{ name: '', alias: '' }],
-  excludedModels: [],
-  excludedText: '',
-});
-
 const parseIndexParam = (value: string | undefined) => {
   if (!value) return null;
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-const stripGeminiModelResourceName = (value: string) => {
-  return String(value ?? '')
-    .trim()
-    .replace(/^\/?models\//i, '');
-};
-
-const normalizeModelEntries = (entries: ModelEntry[]) =>
-  (entries ?? []).reduce<ModelEntry[]>((acc, entry) => {
-    const name = stripGeminiModelResourceName(entry?.name ?? '').trim();
-    let alias = String(entry?.alias ?? '').trim();
-    if (name && alias === name) {
-      alias = '';
-    }
-    if (!name && !alias) return acc;
-    acc.push({ name, alias, displayName: entry.displayName?.trim() || undefined, maxContextLength: entry.maxContextLength, thinking: copyModelThinking(entry.thinking), isCompat: entry.isCompat === true });
-    return acc;
-  }, []);
-
-type GeminiFormBaseline = {
-  apiKey: string;
-  priority: number | null;
-  weight: number | null;
-  requestRetry: number | null;
-  requestScopedErrors: string;
-  prefix: string;
-  baseUrl: string;
-  proxyUrl: string;
-  headers: ReturnType<typeof normalizeHeaderEntries>;
-  models: ReturnType<typeof normalizeModelEntries>;
-  excludedModels: string[];
-};
-
-const buildGeminiBaseline = (form: GeminiFormState): GeminiFormBaseline => ({
-  apiKey: String(form.apiKey ?? '').trim(),
-  weight: form.weight ?? null,
-  requestRetry: form.requestRetry ?? null,
-  requestScopedErrors: JSON.stringify(form.requestScopedErrors ?? []),
-  priority:
-    form.priority !== undefined && Number.isFinite(form.priority)
-      ? Math.trunc(form.priority)
-      : null,
-  prefix: String(form.prefix ?? '').trim(),
-  baseUrl: String(form.baseUrl ?? '').trim(),
-  proxyUrl: String(form.proxyUrl ?? '').trim(),
-  headers: normalizeHeaderEntries(form.headers),
-  models: normalizeModelEntries(form.modelEntries),
-  excludedModels: parseExcludedModels(form.excludedText ?? ''),
-});
-
-interface AiProvidersGeminiEditPageProps {
-  providerType?: 'gemini' | 'interactions';
-}
-
-export function AiProvidersGeminiEditPage({
-  providerType = 'gemini',
-}: AiProvidersGeminiEditPageProps) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const params = useParams<{ index?: string }>();
-
-  const { showNotification } = useNotificationStore();
-  const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const disableControls = connectionStatus !== 'connected';
-
+function useGeminiSource(provider: GeminiProvider, t: TFunction) {
   const fetchConfig = useConfigStore((state) => state.fetchConfig);
-  const updateConfigValue = useConfigStore((state) => state.updateConfigValue);
-  const clearCache = useConfigStore((state) => state.clearCache);
-  const isInteractions = providerType === 'interactions';
-  const configSection = isInteractions ? 'interactions-api-key' : 'gemini-api-key';
-  const translationPrefix = isInteractions ? 'interactions' : 'gemini';
-
-  const [configs, setConfigs] = useState<GeminiKeyConfig[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const request = useMemo(() => ({ fetchConfig, provider, t }), [fetchConfig, provider, t]);
+  const [source, setSource] = useState<{ request: typeof request; configs: GeminiKeyConfig[] }>();
   const [error, setError] = useState('');
-  const [form, setForm] = useState<GeminiFormState>(() => buildEmptyForm());
-  const [baseline, setBaseline] = useState(() => buildGeminiBaseline(buildEmptyForm()));
-
-  const [modelDiscoveryOpen, setModelDiscoveryOpen] = useState(false);
-  const [modelDiscoveryEndpoint, setModelDiscoveryEndpoint] = useState('');
-  const [discoveredModels, setDiscoveredModels] = useState<ModelInfo[]>([]);
-  const [modelDiscoveryFetching, setModelDiscoveryFetching] = useState(false);
-  const [modelDiscoveryError, setModelDiscoveryError] = useState('');
-  const [modelDiscoverySearch, setModelDiscoverySearch] = useState('');
-  const [modelDiscoverySelected, setModelDiscoverySelected] = useState<Set<string>>(new Set());
-  const autoFetchSignatureRef = useRef<string>('');
-  const modelDiscoveryRequestIdRef = useRef(0);
-
-  const hasIndexParam = typeof params.index === 'string';
-  const editIndex = useMemo(() => parseIndexParam(params.index), [params.index]);
-  const invalidIndexParam = hasIndexParam && editIndex === null;
-
-  const initialData = useMemo(() => {
-    if (editIndex === null) return undefined;
-    return configs[editIndex];
-  }, [configs, editIndex]);
-
-  const invalidIndex = editIndex !== null && !initialData;
-
-  const title =
-    editIndex !== null
-      ? t(`ai_providers.${translationPrefix}_edit_modal_title`)
-      : t(`ai_providers.${translationPrefix}_add_modal_title`);
-
-  const handleBack = useCallback(() => {
-    const state = location.state as LocationState;
-    if (state?.fromAiProviders) {
-      navigate(-1);
-      return;
-    }
-    navigate('/ai-providers', { replace: true });
-  }, [location.state, navigate]);
-
-  const swipeRef = useEdgeSwipeBack({ onBack: handleBack });
-
-  useEditorEscape(handleBack, modelDiscoveryOpen || saving);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError('');
-
-    const request = isInteractions
-      ? providersApi.getInteractionsKeys()
-      : fetchConfig('gemini-api-key');
-
-    request
+    const pending =
+      request.provider === 'interactions'
+        ? providersApi.getInteractionsKeys()
+        : request.fetchConfig('gemini-api-key');
+    void pending
       .then((value) => {
         if (cancelled) return;
-        setConfigs(Array.isArray(value) ? (value as GeminiKeyConfig[]) : []);
+        setSource({ request, configs: Array.isArray(value) ? (value as GeminiKeyConfig[]) : [] });
+        setError('');
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : '';
-        setError(message || t('notification.refresh_failed'));
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setLoading(false);
+        setError(message || request.t('notification.refresh_failed'));
+        setSource((previous) => ({ request, configs: previous?.configs ?? [] }));
       });
-
     return () => {
       cancelled = true;
     };
-  }, [fetchConfig, isInteractions, t]);
+  }, [request]);
 
-  useEffect(() => {
-    if (loading) return;
+  return { configs: source?.configs ?? [], loading: source?.request !== request, error, setError };
+}
 
-    if (initialData) {
-      const { headers, models, ...rest } = initialData;
-      const nextForm: GeminiFormState = {
-        ...rest,
-        headers: headersToEntries(headers),
-        modelEntries: modelsToEntries(models).map((entry) => ({
-          ...entry,
-          name: stripGeminiModelResourceName(entry.name),
-        })),
-        excludedText: excludedModelsToText(initialData.excludedModels),
-      };
-      setForm(nextForm);
-      setBaseline(buildGeminiBaseline(nextForm));
-      return;
-    }
-    const nextForm = buildEmptyForm();
-    setForm(nextForm);
-    setBaseline(buildGeminiBaseline(nextForm));
-  }, [initialData, loading]);
-
-  const canSave = !disableControls && !saving && !loading && !invalidIndexParam && !invalidIndex;
-
-  const discoveredModelsFiltered = useMemo(() => {
-    const filter = modelDiscoverySearch.trim().toLowerCase();
-    if (!filter) return discoveredModels;
-    return discoveredModels.filter((model) => {
-      const name = (model.name || '').toLowerCase();
-      const alias = (model.alias || '').toLowerCase();
-      const description = (model.description || '').toLowerCase();
-      return name.includes(filter) || alias.includes(filter) || description.includes(filter);
-    });
-  }, [discoveredModels, modelDiscoverySearch]);
-  const visibleDiscoveredModelNames = useMemo(
-    () => discoveredModelsFiltered.map((model) => model.name),
-    [discoveredModelsFiltered]
+function useGeminiDraft(
+  provider: GeminiProvider,
+  editIndex: number | null,
+  invalidIndexParam: boolean,
+  handleBack: () => void,
+  t: TFunction
+) {
+  const showNotification = useNotificationStore((state) => state.showNotification);
+  const disableControls = useAuthStore((state) => state.connectionStatus !== 'connected');
+  const updateConfigValue = useConfigStore((state) => state.updateConfigValue);
+  const clearCache = useConfigStore((state) => state.clearCache);
+  const { configs, loading, error, setError } = useGeminiSource(provider, t);
+  const initialData = editIndex === null ? undefined : configs[editIndex];
+  const invalidIndex = editIndex !== null && !initialData;
+  const [saving, setSaving] = useState(false);
+  const seed = useMemo(
+    () => (loading ? undefined : geminiEditForm(initialData)),
+    [loading, initialData]
   );
-  const allVisibleDiscoveredSelected = useMemo(
-    () =>
-      visibleDiscoveredModelNames.length > 0 &&
-      visibleDiscoveredModelNames.every((name) => modelDiscoverySelected.has(name)),
-    [modelDiscoverySelected, visibleDiscoveredModelNames]
-  );
+  const [previousSeed, setPreviousSeed] = useState(seed);
+  const [form, setForm] = useState(() => seed ?? geminiEditForm());
+  const [baseline, setBaseline] = useState(() => geminiBaseline(form));
 
-  const mergeDiscoveredModels = useCallback(
-    (selectedModels: ModelInfo[]) => {
-      if (!selectedModels.length) return;
+  if (seed && seed !== previousSeed) {
+    setPreviousSeed(seed);
+    setForm(seed);
+    setBaseline(geminiBaseline(seed));
+  }
+  const isDirty = useGeminiDirty(form, baseline);
 
-      let addedCount = 0;
-      setForm((prev) => {
-        const mergedEntries = prev.modelEntries.filter(
-          (entry) => entry.name.trim() || entry.alias.trim()
-        );
-        const existing = new Set(
-          mergedEntries.map((entry) => stripGeminiModelResourceName(entry.name))
-        );
-
-        selectedModels.forEach((model) => {
-          const name = stripGeminiModelResourceName(model.name);
-          if (!name || existing.has(name)) return;
-          existing.add(name);
-          mergedEntries.push({ name, alias: model.alias ?? '' });
-          addedCount += 1;
-        });
-
-        return {
-          ...prev,
-          modelEntries: mergedEntries.length ? mergedEntries : [{ name: '', alias: '' }],
-        };
-      });
-
-      if (addedCount > 0) {
-        showNotification(
-          t('ai_providers.gemini_models_fetch_added', { count: addedCount }),
-          'success'
-        );
-      }
-    },
-    [setForm, showNotification, t]
-  );
-
-  const fetchGeminiModelDiscovery = useCallback(async () => {
-    const requestId = (modelDiscoveryRequestIdRef.current += 1);
-    setModelDiscoveryFetching(true);
-    setModelDiscoveryError('');
-    const headerObject = buildHeaderObject(form.headers);
-    try {
-      const list = await modelsApi.fetchGeminiModelsViaApiCall(
-        form.baseUrl ?? '',
-        form.apiKey.trim() || undefined,
-        headerObject
-      );
-      if (modelDiscoveryRequestIdRef.current !== requestId) return;
-      setDiscoveredModels(list);
-    } catch (err: unknown) {
-      if (modelDiscoveryRequestIdRef.current !== requestId) return;
-      setDiscoveredModels([]);
-      const message = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
-      const hasCustomXGoogApiKey = Object.keys(headerObject).some(
-        (key) => key.toLowerCase() === 'x-goog-api-key'
-      );
-      const hasAuthorization = Object.keys(headerObject).some(
-        (key) => key.toLowerCase() === 'authorization'
-      );
-      const shouldAttachDiag = message.toLowerCase().includes('api key') || message.includes('401');
-      const diag = shouldAttachDiag
-        ? ` [diag: apiKeyField=${form.apiKey.trim() ? 'yes' : 'no'}, customXGoogApiKey=${
-            hasCustomXGoogApiKey ? 'yes' : 'no'
-          }, customAuthorization=${hasAuthorization ? 'yes' : 'no'}]`
-        : '';
-      setModelDiscoveryError(`${t('ai_providers.gemini_models_fetch_error')}: ${message}${diag}`);
-    } finally {
-      if (modelDiscoveryRequestIdRef.current === requestId) {
-        setModelDiscoveryFetching(false);
-      }
-    }
-  }, [form.apiKey, form.baseUrl, form.headers, t]);
-
-  useEffect(() => {
-    if (!modelDiscoveryOpen) {
-      autoFetchSignatureRef.current = '';
-      modelDiscoveryRequestIdRef.current += 1;
-      setModelDiscoveryFetching(false);
-      return;
-    }
-
-    const nextEndpoint = modelsApi.buildGeminiModelsEndpoint(form.baseUrl ?? '');
-    setModelDiscoveryEndpoint(nextEndpoint);
-    setDiscoveredModels([]);
-    setModelDiscoverySearch('');
-    setModelDiscoverySelected(new Set());
-    setModelDiscoveryError('');
-
-    const headerObject = buildHeaderObject(form.headers);
-    const hasCustomXGoogApiKey = Object.keys(headerObject).some(
-      (key) => key.toLowerCase() === 'x-goog-api-key'
-    );
-    const hasAuthorization = Object.keys(headerObject).some(
-      (key) => key.toLowerCase() === 'authorization'
-    );
-    const hasApiKeyField = Boolean(form.apiKey.trim());
-    const canAutoFetch = hasApiKeyField || hasCustomXGoogApiKey || hasAuthorization;
-
-    if (!canAutoFetch) return;
-
-    const headerSignature = Object.entries(headerObject)
-      .sort(([a], [b]) => a.toLowerCase().localeCompare(b.toLowerCase()))
-      .map(([key, value]) => `${key}:${value}`)
-      .join('|');
-    const signature = `${nextEndpoint}||${form.apiKey.trim()}||${headerSignature}`;
-    if (autoFetchSignatureRef.current === signature) return;
-    autoFetchSignatureRef.current = signature;
-
-    void fetchGeminiModelDiscovery();
-  }, [fetchGeminiModelDiscovery, form.apiKey, form.baseUrl, form.headers, modelDiscoveryOpen]);
-
-  useEffect(() => {
-    const availableNames = new Set(discoveredModels.map((model) => model.name));
-    setModelDiscoverySelected((prev) => {
-      let changed = false;
-      const next = new Set<string>();
-      prev.forEach((name) => {
-        if (availableNames.has(name)) {
-          next.add(name);
-        } else {
-          changed = true;
-        }
-      });
-      return changed ? next : prev;
-    });
-  }, [discoveredModels]);
-
-  const toggleModelDiscoverySelection = (name: string) => {
-    setModelDiscoverySelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) {
-        next.delete(name);
-      } else {
-        next.add(name);
-      }
-      return next;
-    });
-  };
-
-  const handleSelectVisibleDiscoveredModels = useCallback(() => {
-    setModelDiscoverySelected((prev) => {
-      const next = new Set(prev);
-      visibleDiscoveredModelNames.forEach((name) => next.add(name));
-      return next;
-    });
-  }, [visibleDiscoveredModelNames]);
-
-  const handleClearDiscoveredModelSelection = useCallback(() => {
-    setModelDiscoverySelected(new Set());
-  }, []);
-
-  const handleApplyDiscoveredModels = () => {
-    const selectedModels = discoveredModels.filter((model) =>
-      modelDiscoverySelected.has(model.name)
-    );
-    if (selectedModels.length) {
-      mergeDiscoveredModels(selectedModels);
-    }
-    setModelDiscoveryOpen(false);
-  };
-
-  const normalizedHeaders = useMemo(() => normalizeHeaderEntries(form.headers), [form.headers]);
-  const normalizedModels = useMemo(
-    () => normalizeModelEntries(form.modelEntries),
-    [form.modelEntries]
-  );
-  const normalizedExcludedModels = useMemo(
-    () => parseExcludedModels(form.excludedText ?? ''),
-    [form.excludedText]
-  );
-  const normalizedPriority = useMemo(() => {
-    return form.priority !== undefined && Number.isFinite(form.priority)
-      ? Math.trunc(form.priority)
-      : null;
-  }, [form.priority]);
-  const isHeadersDirty = useMemo(
-    () => !areKeyValueEntriesEqual(baseline.headers, normalizedHeaders),
-    [baseline.headers, normalizedHeaders]
-  );
-  const isModelsDirty = useMemo(
-    () => !areModelEntriesEqual(baseline.models, normalizedModels),
-    [baseline.models, normalizedModels]
-  );
-  const isExcludedModelsDirty = useMemo(
-    () => !areStringArraysEqual(baseline.excludedModels, normalizedExcludedModels),
-    [baseline.excludedModels, normalizedExcludedModels]
-  );
-  const isDirty =
-    baseline.apiKey !== form.apiKey.trim() ||
-    baseline.priority !== normalizedPriority ||
-    baseline.weight !== (form.weight ?? null) ||
-    baseline.requestRetry !== (form.requestRetry ?? null) ||
-    baseline.requestScopedErrors !== JSON.stringify(form.requestScopedErrors ?? []) ||
-    baseline.prefix !== String(form.prefix ?? '').trim() ||
-    baseline.baseUrl !== String(form.baseUrl ?? '').trim() ||
-    baseline.proxyUrl !== String(form.proxyUrl ?? '').trim() ||
-    isHeadersDirty ||
-    isModelsDirty ||
-    isExcludedModelsDirty;
   const canGuard = !loading && !saving && !invalidIndexParam && !invalidIndex;
 
   const { allowNextNavigation } = useUnsavedChangesGuard({
@@ -470,80 +110,34 @@ export function AiProvidersGeminiEditPage({
     },
   });
 
-  const handleSave = useCallback(async () => {
-    const normalizedModelEntries = form.modelEntries.map((entry) => ({
-      ...modelEntryForSave(entry),
-      name: stripGeminiModelResourceName(entry.name),
-    }));
-    if (normalizedModelEntries.some(missingModelName)) {
-      showNotification(t('notification.openai_model_name_required'), 'error');
-      return;
-    }
-    if (form.modelEntries.some((entry) => !isValidModelThinking(entry.thinking))) {
-      showNotification(t('model_thinking.invalid'), 'error');
-      return;
-    }
-    if (form.modelEntries.some((entry) => !isValidModelContextLength(entry.maxContextLength))) {
-      showNotification(t('common.model_context_length_invalid'), 'error');
-      return;
-    }
-    const ruleIssue = form.requestScopedErrors?.map(validateRequestScopedErrorRule).find(Boolean);
-    if (ruleIssue) {
-      showNotification(t(`request_scoped_errors.invalid_${ruleIssue}`), 'error');
-      return;
-    }
-    if (!isValidCredentialRequestRetry(form.requestRetry)) {
-      showNotification(t('ai_providers.request_retry_invalid'), 'error');
-      return;
-    }
-    if (!isValidCredentialWeight(form.weight)) {
-      showNotification(t('ai_providers.weight_invalid'), 'error');
-      return;
-    }
+  const canSave = canGuard && !disableControls;
+  const handleSave = async () => {
     if (!canSave) return;
-
-    setSaving(true);
-    setError('');
     try {
-      const payload: GeminiKeyConfig = {
-        ...initialData,
-        weight: form.weight,
-        requestRetry: form.requestRetry,
-        requestScopedErrors: form.requestScopedErrors,
-        apiKey: form.apiKey.trim(),
-        priority: form.priority !== undefined ? Math.trunc(form.priority) : undefined,
-        prefix: form.prefix?.trim() || undefined,
-        baseUrl: form.baseUrl?.trim() || undefined,
-        proxyUrl: form.proxyUrl?.trim() || undefined,
-        headers: buildHeaderObject(form.headers),
-        models: entriesToModels(normalizedModelEntries),
-        excludedModels: parseExcludedModels(form.excludedText),
-      };
-
-      const nextList =
-        editIndex !== null
-          ? configs.map((item, idx) => (idx === editIndex ? payload : item))
-          : [...configs, payload];
-
-      if (isInteractions) {
-        if (editIndex !== null) {
-          await providersApi.updateInteractionsKey(editIndex, payload);
-        } else {
-          await providersApi.saveInteractionsKeys(nextList);
-        }
-      } else {
-        if (initialData?.credentialId && editIndex !== null) await providersApi.updateGeminiKey(editIndex, payload); else await providersApi.saveGeminiKeys(nextList);
+      const prepared = prepareGeminiSubmission(form, initialData);
+      if ('issue' in prepared) {
+        showNotification(t(prepared.issue), 'error');
+        return;
       }
+      setSaving(true);
+      setError('');
+      const nextList = await persistGeminiSubmission(
+        provider,
+        configs,
+        editIndex,
+        prepared.payload
+      );
+      const configSection = provider === 'interactions' ? 'interactions-api-key' : 'gemini-api-key';
       updateConfigValue(configSection, nextList);
       clearCache(configSection);
       showNotification(
         editIndex !== null
-          ? t(`notification.${translationPrefix}_key_updated`)
-          : t(`notification.${translationPrefix}_key_added`),
+          ? t(`notification.${provider}_key_updated`)
+          : t(`notification.${provider}_key_added`),
         'success'
       );
       allowNextNavigation();
-      setBaseline(buildGeminiBaseline(form));
+      setBaseline(geminiBaseline(form));
       handleBack();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '';
@@ -552,342 +146,119 @@ export function AiProvidersGeminiEditPage({
     } finally {
       setSaving(false);
     }
-  }, [
-    allowNextNavigation,
-    canSave,
-    clearCache,
-    configSection,
-    configs,
-    editIndex,
+  };
+
+  const addDiscoveredModels = (selected: ModelInfo[]) => {
+    if (!selected.length) return;
+    const { entries, added } = mergeGeminiModels(form.modelEntries, selected);
+    setForm((prev) => ({ ...prev, modelEntries: entries }));
+    if (added)
+      showNotification(t('ai_providers.gemini_models_fetch_added', { count: added }), 'success');
+  };
+
+  return {
     form,
+    setForm,
+    disabled: disableControls || saving,
     handleBack,
-    initialData,
-    isInteractions,
-    showNotification,
-    t,
-    translationPrefix,
-    updateConfigValue,
-  ]);
+    handleSave,
+    loading,
+    saving,
+    error,
+    canSave,
+    invalidIndex,
+    addDiscoveredModels,
+  };
+}
 
-  const canOpenModelDiscovery =
-    !disableControls && !saving && !loading && !invalidIndexParam && !invalidIndex;
-  const canApplyModelDiscovery =
-    !disableControls && !saving && !modelDiscoveryFetching && modelDiscoverySelected.size > 0;
+interface AiProvidersGeminiEditPageProps {
+  providerType?: 'gemini' | 'interactions';
+}
 
+export function AiProvidersGeminiEditPage({
+  providerType = 'gemini',
+}: AiProvidersGeminiEditPageProps) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const params = useParams<{ index?: string }>();
+
+  const translationPrefix = providerType === 'interactions' ? 'interactions' : 'gemini';
+  const [modelDiscoveryOpen, setModelDiscoveryOpen] = useState(false);
+  const hasIndexParam = typeof params.index === 'string';
+  const editIndex = useMemo(() => parseIndexParam(params.index), [params.index]);
+  const invalidIndexParam = hasIndexParam && editIndex === null;
+  const title =
+    editIndex !== null
+      ? t(`ai_providers.${translationPrefix}_edit_modal_title`)
+      : t(`ai_providers.${translationPrefix}_add_modal_title`);
+
+  const handleBack = useCallback(() => {
+    const state = location.state as LocationState;
+    if (state?.fromAiProviders) {
+      navigate(-1);
+      return;
+    }
+    navigate('/ai-providers', { replace: true });
+  }, [location.state, navigate]);
+
+  const draft = useGeminiDraft(translationPrefix, editIndex, invalidIndexParam, handleBack, t);
+  const { form, setForm, disabled, error, invalidIndex } = draft;
+  const fields = { form, setForm, disabled, t };
+  const picker = useGeminiCatalog(modelDiscoveryOpen, form, t);
   return (
-    <SecondaryScreenShell
-      ref={swipeRef}
-      contentClassName={layoutStyles.content}
+    <ProviderEditScreen
+      editor={draft}
+      t={t}
       title={title}
-      onBack={handleBack}
-      backLabel={t('common.back')}
-      backAriaLabel={t('common.back')}
-      hideTopBarBackButton
-      hideTopBarRightAction
-      floatingAction={
-        <div className={layoutStyles.floatingActions}>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleBack}
-            className={layoutStyles.floatingBackButton}
-          >
-            {t('common.back')}
-          </Button>
-          <Button
-            size="sm"
-            onClick={handleSave}
-            loading={saving}
-            disabled={!canSave}
-            className={layoutStyles.floatingSaveButton}
-          >
-            {t('common.save')}
-          </Button>
-        </div>
-      }
-      isLoading={loading}
-      loadingLabel={t('common.loading')}
+      canSave={draft.canSave}
+      discoveryOpen={modelDiscoveryOpen}
     >
-      <Card>
-        {error && <div className="error-box">{error}</div>}
-        {invalidIndexParam || invalidIndex ? (
-          <div className="hint">{t('common.invalid_provider_index')}</div>
-        ) : (
-          <>
-            <Input
-              label={t(`ai_providers.${translationPrefix}_add_modal_key_label`)}
-              placeholder={t(`ai_providers.${translationPrefix}_add_modal_key_placeholder`)}
-              value={form.apiKey}
-              onChange={(e) => setForm((prev) => ({ ...prev, apiKey: e.target.value }))}
-              disabled={disableControls || saving}
-            />
-            <CredentialRequestRetryInput
-              value={form.requestRetry}
-              onChange={(requestRetry) => setForm((prev) => ({ ...prev, requestRetry }))}
-              disabled={disableControls || saving}
-            />
-            <CredentialRequestScopedErrorsEditor value={form.requestScopedErrors}
-              onChange={(requestScopedErrors) => setForm((prev) => ({ ...prev, requestScopedErrors }))}
-              disabled={disableControls || saving} />
-            <CredentialWeightInput
-              value={form.weight}
-              onChange={(weight) => setForm((prev) => ({ ...prev, weight }))}
-              disabled={disableControls || saving}
-            />
-            <Input
-              label={t('ai_providers.priority_label')}
-              hint={t('ai_providers.priority_hint')}
-              type="number"
-              step={1}
-              value={form.priority ?? ''}
-              onChange={(e) => {
-                const raw = e.target.value;
-                const parsed = raw.trim() === '' ? undefined : Number(raw);
-                setForm((prev) => ({
-                  ...prev,
-                  priority: parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined,
-                }));
-              }}
-              disabled={disableControls || saving}
-            />
-            <Input
-              label={t('ai_providers.prefix_label')}
-              placeholder={t('ai_providers.prefix_placeholder')}
-              value={form.prefix ?? ''}
-              onChange={(e) => setForm((prev) => ({ ...prev, prefix: e.target.value }))}
-              hint={t('ai_providers.prefix_hint')}
-              disabled={disableControls || saving}
-            />
+      {error && <div className="error-box">{error}</div>}
+      {invalidIndexParam || invalidIndex ? (
+        <div className="hint">{t('common.invalid_provider_index')}</div>
+      ) : (
+        <>
+          <Input
+            label={t(`ai_providers.${translationPrefix}_add_modal_key_label`)}
+            placeholder={t(`ai_providers.${translationPrefix}_add_modal_key_placeholder`)}
+            value={form.apiKey}
+            onChange={(e) => setForm((prev) => ({ ...prev, apiKey: e.target.value }))}
+            disabled={disabled}
+          />
+
+          <ProviderRequestFields {...fields} scope="credential">
             <Input
               label={t('ai_providers.gemini_base_url_label')}
               placeholder={t('ai_providers.gemini_base_url_placeholder')}
               value={form.baseUrl ?? ''}
               onChange={(e) => setForm((prev) => ({ ...prev, baseUrl: e.target.value }))}
-              disabled={disableControls || saving}
+              disabled={disabled}
             />
             <Input
               label={t('ai_providers.gemini_add_modal_proxy_label')}
               placeholder={t('ai_providers.gemini_add_modal_proxy_placeholder')}
               value={form.proxyUrl ?? ''}
               onChange={(e) => setForm((prev) => ({ ...prev, proxyUrl: e.target.value }))}
-              disabled={disableControls || saving}
+              disabled={disabled}
             />
-            <HeaderInputList
-              entries={form.headers}
-              onChange={(entries) => setForm((prev) => ({ ...prev, headers: entries }))}
-              addLabel={t('common.custom_headers_add')}
-              keyPlaceholder={t('common.custom_headers_key_placeholder')}
-              valuePlaceholder={t('common.custom_headers_value_placeholder')}
-              removeButtonTitle={t('common.delete')}
-              removeButtonAriaLabel={t('common.delete')}
-              disabled={disableControls || saving}
-            />
-
-            <div className={styles.modelConfigSection}>
-              <div className={styles.modelConfigHeader}>
-                <label className={styles.modelConfigTitle}>
-                  {t('ai_providers.gemini_models_label')}
-                </label>
-                <div className={styles.modelConfigToolbar}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        modelEntries: [...prev.modelEntries, { name: '', alias: '' }],
-                      }))
-                    }
-                    disabled={disableControls || saving}
-                  >
-                    {t('ai_providers.gemini_models_add_btn')}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setModelDiscoveryOpen(true)}
-                    disabled={!canOpenModelDiscovery}
-                  >
-                    {t('ai_providers.gemini_models_fetch_button')}
-                  </Button>
-                </div>
-              </div>
-              <div className={styles.sectionHint}>{t('ai_providers.gemini_models_hint')}</div>
-
-              <CompatibleModelInputList
-                showDisplayName
-                showContextLength
-                showThinking
-                entries={form.modelEntries}
-                onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
-                namePlaceholder={t('common.model_name_placeholder')}
-                aliasPlaceholder={t('common.model_alias_placeholder')}
-                disabled={disableControls || saving}
-                hideAddButton
-                removeButtonTitle={t('common.delete')}
-                removeButtonAriaLabel={t('common.delete')}
-              />
-            </div>
-
-            <div className="form-group">
-              <label>{t('ai_providers.excluded_models_label')}</label>
-              <textarea
-                className="input"
-                placeholder={t('ai_providers.excluded_models_placeholder')}
-                value={form.excludedText}
-                onChange={(e) => setForm((prev) => ({ ...prev, excludedText: e.target.value }))}
-                rows={4}
-                disabled={disableControls || saving}
-              />
-              <div className="hint">{t('ai_providers.excluded_models_hint')}</div>
-            </div>
-
-            <Modal
-              open={modelDiscoveryOpen}
-              title={t('ai_providers.gemini_models_fetch_title')}
-              onClose={() => setModelDiscoveryOpen(false)}
-              width={720}
-              footer={
-                <>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setModelDiscoveryOpen(false)}
-                    disabled={modelDiscoveryFetching}
-                  >
-                    {t('common.cancel')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={handleApplyDiscoveredModels}
-                    disabled={!canApplyModelDiscovery}
-                  >
-                    {t('ai_providers.gemini_models_fetch_apply')}
-                  </Button>
-                </>
-              }
-            >
-              <div className={styles.openaiModelsContent}>
-                <div className={styles.sectionHint}>
-                  {t('ai_providers.gemini_models_fetch_hint')}
-                </div>
-                <div className={styles.openaiModelsEndpointSection}>
-                  <label className={styles.openaiModelsEndpointLabel}>
-                    {t('ai_providers.gemini_models_fetch_url_label')}
-                  </label>
-                  <div className={styles.openaiModelsEndpointControls}>
-                    <input
-                      className={`input ${styles.openaiModelsEndpointInput}`}
-                      readOnly
-                      value={modelDiscoveryEndpoint}
-                    />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => void fetchGeminiModelDiscovery()}
-                      loading={modelDiscoveryFetching}
-                      disabled={disableControls || saving}
-                    >
-                      {t('ai_providers.gemini_models_fetch_refresh')}
-                    </Button>
-                  </div>
-                </div>
-                <Input
-                  label={t('ai_providers.gemini_models_search_label')}
-                  placeholder={t('ai_providers.gemini_models_search_placeholder')}
-                  value={modelDiscoverySearch}
-                  onChange={(e) => setModelDiscoverySearch(e.target.value)}
-                  disabled={modelDiscoveryFetching}
-                />
-                {discoveredModels.length > 0 && (
-                  <div className={styles.modelDiscoveryToolbar}>
-                    <div className={styles.modelDiscoveryToolbarActions}>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={handleSelectVisibleDiscoveredModels}
-                        disabled={
-                          disableControls ||
-                          saving ||
-                          modelDiscoveryFetching ||
-                          discoveredModelsFiltered.length === 0 ||
-                          allVisibleDiscoveredSelected
-                        }
-                      >
-                        {t('ai_providers.model_discovery_select_visible')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={handleClearDiscoveredModelSelection}
-                        disabled={
-                          disableControls ||
-                          saving ||
-                          modelDiscoveryFetching ||
-                          modelDiscoverySelected.size === 0
-                        }
-                      >
-                        {t('ai_providers.model_discovery_clear_selection')}
-                      </Button>
-                    </div>
-                    <div className={styles.modelDiscoverySelectionSummary}>
-                      {t('ai_providers.model_discovery_selected_count', {
-                        count: modelDiscoverySelected.size,
-                      })}
-                    </div>
-                  </div>
-                )}
-                {modelDiscoveryError && <div className="error-box">{modelDiscoveryError}</div>}
-                {modelDiscoveryFetching ? (
-                  <div className={styles.sectionHint}>
-                    {t('ai_providers.gemini_models_fetch_loading')}
-                  </div>
-                ) : discoveredModels.length === 0 ? (
-                  <div className={styles.sectionHint}>
-                    {t('ai_providers.gemini_models_fetch_empty')}
-                  </div>
-                ) : discoveredModelsFiltered.length === 0 ? (
-                  <div className={styles.sectionHint}>
-                    {t('ai_providers.gemini_models_search_empty')}
-                  </div>
-                ) : (
-                  <div className={styles.modelDiscoveryList}>
-                    {discoveredModelsFiltered.map((model) => {
-                      const checked = modelDiscoverySelected.has(model.name);
-                      return (
-                        <SelectionCheckbox
-                          key={model.name}
-                          checked={checked}
-                          onChange={() => toggleModelDiscoverySelection(model.name)}
-                          disabled={disableControls || saving || modelDiscoveryFetching}
-                          ariaLabel={model.name}
-                          className={`${styles.modelDiscoveryRow} ${
-                            checked ? styles.modelDiscoveryRowSelected : ''
-                          }`}
-                          labelClassName={styles.modelDiscoverySelectionLabel}
-                          label={
-                            <div className={styles.modelDiscoveryMeta}>
-                              <div className={styles.modelDiscoveryName}>
-                                {model.name}
-                                {model.alias && (
-                                  <span className={styles.modelDiscoveryAlias}>{model.alias}</span>
-                                )}
-                              </div>
-                              {model.description && (
-                                <div className={styles.modelDiscoveryDesc}>{model.description}</div>
-                              )}
-                            </div>
-                          }
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </Modal>
-          </>
-        )}
-      </Card>
-    </SecondaryScreenShell>
+          </ProviderRequestFields>
+          <ProviderModelFields
+            {...fields}
+            provider="gemini"
+            onDiscover={() => setModelDiscoveryOpen(true)}
+          />
+          <ProviderExcludedModels {...fields} />
+          <GeminiModelDiscovery
+            open={modelDiscoveryOpen}
+            onClose={() => setModelDiscoveryOpen(false)}
+            onApply={draft.addDiscoveredModels}
+            disabled={disabled}
+            picker={picker}
+            t={t}
+          />
+        </>
+      )}
+    </ProviderEditScreen>
   );
 }

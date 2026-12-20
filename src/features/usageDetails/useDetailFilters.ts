@@ -1,14 +1,25 @@
 import { useMemo, useEffect, useState } from 'react';
 import type { UsageRangeQuery, UsageExecutionFilter } from '@/types';
 import { ALL_FILTER, buildUsageDetailsQuery } from './requestDetailsQuery';
+import { validExactRequestId } from './publicReference';
 
-type Choice = { value: string; label: string };
+export type Choice = { value: string; label: string };
 
 export function useDetailFilters(range: UsageRangeQuery) {
   const [modelFilter, setModelFilter] = useState(ALL_FILTER);
   const [pathSearch, setPathSearch] = useState('');
-  const [pathFilter, setPathFilter] = useState('');
-  const [selectedSource, setSelectedSource] = useState<Choice & { raw: string }>();
+  const [keyword, setKeyword] = useState('');
+  const [requestId, setRequestId] = useState('');
+  const [composing, setComposing] = useState(false);
+  const [exactRequestId, setExactRequestId] = useState(false);
+  const search = exactRequestId ? requestId : keyword;
+  const setSearch = exactRequestId ? setRequestId : setKeyword;
+  const [selectedCaller, setSelectedCaller] = useState<Choice>();
+  const [applied, setApplied] = useState({ term: '', path: '' });
+  const callerId = selectedCaller?.value;
+  const [selectedSource, setSelectedSource] = useState<
+    Choice & { raw: string; viaHeader?: boolean }
+  >();
   const [sourceSearch, setSourceSearch] = useState('');
   const [selectedAuth, setSelectedAuth] = useState<Choice>();
   const [authSearch, setAuthSearch] = useState('');
@@ -20,19 +31,37 @@ export function useDetailFilters(range: UsageRangeQuery) {
 
   const [execution, setExecution] = useState<UsageExecutionFilter>('all');
   const [session, setSession] = useState<string>();
-  const pathPending = pathSearch.trim() !== pathFilter;
+  const term = search.trim();
+  const path = pathSearch.trim();
+  const searchPending = composing || term !== applied.term;
+  const pending = searchPending || path !== applied.path;
+  const invalidSearch =
+    !!term &&
+    (exactRequestId
+      ? !validExactRequestId(term)
+      : term.length > 256 ||
+        new TextEncoder().encode(term).length > 256 ||
+        /[\p{Cc}\p{Cs}]/u.test(term));
   useEffect(() => {
-    if (!pathPending) return;
-    const timer = window.setTimeout(() => setPathFilter(pathSearch.trim()), 300);
+    if (!pending || composing || invalidSearch) return;
+    const timer = window.setTimeout(() => setApplied({ term, path }), 300);
     return () => window.clearTimeout(timer);
-  }, [pathPending, pathSearch]);
+  }, [pending, term, path, composing, invalidSearch]);
+  const flush = () => {
+    if (!composing && !invalidSearch) setApplied({ term, path });
+  };
+  const exactFilter = !!applied.term && exactRequestId;
   const query = useMemo(
     () =>
       buildUsageDetailsQuery(
         {
-          requestPath: pathFilter,
+          requestPath: applied.path,
+          search: applied.term,
+          callerId,
+          exactRequestId: exactFilter,
           model: modelFilter,
           source: sourceFilter,
+          sourceViaHeader: selectedSource?.viaHeader,
           authIndex: authIndexFilter,
           result: resultFilter,
           execution,
@@ -46,20 +75,26 @@ export function useDetailFilters(range: UsageRangeQuery) {
       session,
       authIndexFilter,
       modelFilter,
-      pathFilter,
+      applied.path,
+      applied.term,
+      callerId,
+      exactFilter,
       range,
       resultFilter,
       sourceFilter,
       sourceValue,
+      selectedSource?.viaHeader,
     ]
   );
 
   const active = !!(
     session ||
-    sourceSearch ||
-    authSearch ||
+    term ||
+    applied.term ||
+    callerId ||
+    exactRequestId ||
     pathSearch ||
-    pathFilter ||
+    applied.path ||
     modelFilter !== ALL_FILTER ||
     sourceFilter !== ALL_FILTER ||
     authIndexFilter !== ALL_FILTER ||
@@ -68,7 +103,12 @@ export function useDetailFilters(range: UsageRangeQuery) {
   );
   const reset = () => {
     setPathSearch('');
-    setPathFilter('');
+    setKeyword('');
+    setRequestId('');
+    setExactRequestId(false);
+    setComposing(false);
+    setSelectedCaller(undefined);
+    setApplied({ term: '', path: '' });
     setModelFilter(ALL_FILTER);
     setSelectedSource(undefined);
     setSourceSearch('');
@@ -82,15 +122,39 @@ export function useDetailFilters(range: UsageRangeQuery) {
     query,
     active,
     reset,
-    pathPending,
-    flush: () => setPathFilter(pathSearch.trim()),
+    pending: pending || invalidSearch,
+    invalidSearch,
+    flush,
+    search,
+    setSearch,
+    setComposing,
+    exactRequestId,
+    setExactRequestId: (exact: boolean, clearTerm = false) => {
+      setExactRequestId(exact);
+      // An exact ID can be placed in a URL. Never move a private keyword to
+      // that field when switching modes, even if it looks like a valid ID.
+      setComposing(false);
+      if (clearTerm) {
+        setKeyword('');
+        setRequestId('');
+      }
+      const nextTerm = exact ? requestId : keyword;
+      setApplied((prev) => ({ ...prev, term: clearTerm ? '' : nextTerm.trim() }));
+    },
+    clearSearch: () => {
+      setSearch('');
+      setComposing(false);
+      setApplied((prev) => ({ ...prev, term: '' }));
+    },
+    selectedCaller,
+    setSelectedCaller,
     modelFilter,
     setModelFilter,
     pathSearch,
     setPathSearch,
     clearPath: () => {
       setPathSearch('');
-      setPathFilter('');
+      setApplied((prev) => ({ ...prev, path: '' }));
     },
     selectedSource,
     setSelectedSource,

@@ -1,27 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { IconFileText, IconKey, IconTrash2, IconUpload } from '@/components/ui/icons';
 import { ChatGptWebMutationTaskPanel } from '@/features/chatgptWeb/components/ChatGptWebMutationTaskPanel';
 import {
-  IconFileText,
-  IconKey,
-  IconRefreshCw,
-  IconSettings,
-  IconTrash2,
-  IconUpload,
-} from '@/components/ui/icons';
+  ChatGptWebImportSection,
+  ChatGptWebNavigationSection,
+  type ChatGptWebPageMode,
+} from '@/features/chatgptWeb/components/ChatGptWebPageSections';
+import { ChatGptWebTaskSection } from '@/features/chatgptWeb/components/ChatGptWebTaskSection';
 import { chatGptWebApi } from '@/services/api';
 import { useAuthStore, useNotificationStore } from '@/stores';
-import type {
-  ChatGptWebLoginTask,
-  ChatGptWebLoginTaskState,
-  ChatGptWebMutationTask,
-} from '@/types';
+import type { ChatGptWebLoginResult, ChatGptWebLoginTask, ChatGptWebMutationTask } from '@/types';
 import { isChatGptWebLoginTaskTerminal, isChatGptWebMutationTaskTerminal } from '@/types';
-import { formatDateTime, formatFileSize } from '@/utils/format';
+import { formatFileSize } from '@/utils/format';
 import {
   getChatGptWebErrorDiagnosticMessages,
   getChatGptWebErrorDiagnostics,
@@ -50,7 +45,6 @@ const isInvalidTargetName = (value: string): boolean => {
 };
 
 type AccountInputMode = 'manual' | 'file';
-type ChatGptWebPageMode = 'login' | 'import';
 
 export function ChatGptWebPage() {
   const { t } = useTranslation();
@@ -335,7 +329,6 @@ export function ChatGptWebPage() {
     }
   };
 
-  const progress = task?.total ? Math.min(100, Math.round((task.processed / task.total) * 100)) : 0;
   const taskActive = Boolean(task && !isChatGptWebLoginTaskTerminal(task.state));
   const importTaskActive = Boolean(
     importTask && !isChatGptWebMutationTaskTerminal(importTask.state)
@@ -344,7 +337,6 @@ export function ChatGptWebPage() {
   const hasInput = inputMode === 'manual' ? Boolean(accountText.trim()) : Boolean(file);
   const importNamesValid = importTargetNameErrors.every((error) => !error);
   const inputDisabled = disabled || starting || anyTaskActive;
-  const stateLabel = task ? t(`chatgpt_web.states.${task.state as ChatGptWebLoginTaskState}`) : '';
   const sortedResults = useMemo(
     () => [...(task?.results ?? [])].sort((left, right) => left.line - right.line),
     [task?.results]
@@ -352,51 +344,13 @@ export function ChatGptWebPage() {
 
   return (
     <div className={styles.container}>
-      <header className={styles.pageHeader}>
-        <div>
-          <span className={styles.eyebrow}>ChatGPT Web</span>
-          <h1>{t('chatgpt_web.title')}</h1>
-          <p>{t('chatgpt_web.description')}</p>
-        </div>
-        <div className={styles.headerActions}>
-          <Button variant="secondary" onClick={() => navigate('/auth-files?provider=chatgpt-web')}>
-            {t('chatgpt_web.open_auth_files')}
-          </Button>
-          <Button variant="secondary" onClick={() => navigate('/config/proxy-pools')}>
-            {t('chatgpt_web.open_proxy_pools')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => navigate('/config?section=provider-chatgpt-web')}
-          >
-            <IconSettings size={16} />
-            {t('chatgpt_web.open_settings')}
-          </Button>
-        </div>
-      </header>
-
-      <div
-        className={styles.operationTabs}
-        role="group"
-        aria-label={t('chatgpt_web.page_mode_label')}
-      >
-        {(['login', 'import'] as const).map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            aria-pressed={pageMode === mode}
-            disabled={anyTaskActive}
-            className={pageMode === mode ? styles.operationTabActive : ''}
-            onClick={() => setPageMode(mode)}
-          >
-            {mode === 'login' ? <IconKey size={17} /> : <IconUpload size={17} />}
-            <span>
-              <strong>{t(`chatgpt_web.page_modes.${mode}.label`)}</strong>
-              <small>{t(`chatgpt_web.page_modes.${mode}.hint`)}</small>
-            </span>
-          </button>
-        ))}
-      </div>
+      <ChatGptWebNavigationSection
+        t={t}
+        navigate={navigate}
+        pageMode={pageMode}
+        onModeChange={setPageMode}
+        disabled={anyTaskActive}
+      />
 
       {pageMode === 'login' ? (
         <section className={styles.uploadSection} aria-labelledby="chatgpt-web-upload-title">
@@ -525,206 +479,49 @@ export function ChatGptWebPage() {
           </p>
         </section>
       ) : (
-        <section className={styles.uploadSection} aria-labelledby="chatgpt-web-import-title">
-          <div className={styles.sectionHeading}>
-            <div>
-              <h2 id="chatgpt-web-import-title">{t('chatgpt_web.import_title')}</h2>
-              <p>{t('chatgpt_web.import_description')}</p>
-            </div>
-          </div>
-          <div className={styles.formatNotice}>
-            <code>*.json</code>
-            <span>{t('chatgpt_web.import_format_hint')}</span>
-          </div>
-          <div className={styles.inputPanel}>
-            <div className={styles.uploadControls}>
-              <label className={styles.filePicker}>
-                <IconFileText size={18} />
-                <span>
-                  {importFiles.length > 0
-                    ? t('chatgpt_web.import_files_selected', { count: importFiles.length })
-                    : t('chatgpt_web.choose_json_files')}
-                </span>
-                <input
-                  ref={importInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  multiple
-                  onChange={handleImportFilesChange}
-                  disabled={disabled || importStarting || anyTaskActive}
-                />
-              </label>
-              {importFiles.length > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={clearImportFiles}
-                  disabled={importStarting}
-                  title={t('chatgpt_web.clear_import_files')}
-                  aria-label={t('chatgpt_web.clear_import_files')}
-                >
-                  <IconTrash2 size={16} />
-                </Button>
-              ) : null}
-            </div>
-            {importFiles.length > 0 ? (
-              <div className={styles.selectedFileList}>
-                {importFiles.map((selectedFile, index) => (
-                  <div
-                    className={styles.selectedFileItem}
-                    key={`${selectedFile.name}-${selectedFile.size}-${index}`}
-                  >
-                    <div className={styles.selectedFileMeta}>
-                      <span title={selectedFile.name}>{selectedFile.name}</span>
-                      <small>{formatFileSize(selectedFile.size)}</small>
-                    </div>
-                    <Input
-                      label={t('chatgpt_web.custom_name_label')}
-                      hint={t('chatgpt_web.custom_name_short_hint')}
-                      error={importTargetNameErrors[index] || undefined}
-                      value={importTargetNames[index] ?? ''}
-                      placeholder={t('chatgpt_web.custom_name_placeholder')}
-                      onChange={(event) =>
-                        setImportTargetNames((current) =>
-                          current.map((name, targetIndex) =>
-                            targetIndex === index ? event.target.value : name
-                          )
-                        )
-                      }
-                      disabled={disabled || importStarting || anyTaskActive}
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </div>
-          <div className={styles.submitRow}>
-            <Button
-              onClick={handleImportStart}
-              loading={importStarting}
-              disabled={disabled || importFiles.length === 0 || !importNamesValid || anyTaskActive}
-            >
-              <IconUpload size={16} />
-              {t('chatgpt_web.start_import_task')}
-            </Button>
-          </div>
-          <p className={styles.securityHint}>{t('chatgpt_web.import_security_hint')}</p>
-        </section>
+        <ChatGptWebImportSection
+          t={t}
+          files={importFiles}
+          inputRef={importInputRef}
+          onFilesChange={handleImportFilesChange}
+          onClear={clearImportFiles}
+          names={{
+            values: importTargetNames,
+            errors: importTargetNameErrors,
+            onChange: (index, value) =>
+              setImportTargetNames((current) =>
+                current.map((name, targetIndex) => (targetIndex === index ? value : name))
+              ),
+          }}
+          disabled={disabled || importStarting || anyTaskActive}
+          clearingDisabled={importStarting}
+        >
+          <Button
+            onClick={handleImportStart}
+            loading={importStarting}
+            disabled={disabled || importFiles.length === 0 || !importNamesValid || anyTaskActive}
+          >
+            <IconUpload size={16} />
+            {t('chatgpt_web.start_import_task')}
+          </Button>
+        </ChatGptWebImportSection>
       )}
 
       {pageMode === 'login' && task ? (
-        <section className={styles.taskSection} aria-labelledby="chatgpt-web-task-title">
-          <div className={styles.taskHeader}>
-            <div>
-              <div className={styles.taskTitleRow}>
-                <h2 id="chatgpt-web-task-title">{t('chatgpt_web.task_title')}</h2>
-                <span className={`${styles.stateBadge} ${styles[`state_${task.state}`] ?? ''}`}>
-                  {stateLabel}
-                </span>
-              </div>
-              <p>
-                {t('chatgpt_web.task_created_at', {
-                  time: formatDateTime(new Date(task.created_at)),
-                })}
-              </p>
-            </div>
-            <div className={styles.taskActions}>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void refreshTask(task.id)}
-                loading={refreshing}
-              >
-                <IconRefreshCw size={15} />
-                {t('common.refresh')}
-              </Button>
-              {!isChatGptWebLoginTaskTerminal(task.state) && task.state !== 'canceling' ? (
-                <Button variant="danger" size="sm" onClick={handleCancel} loading={canceling}>
-                  {t('chatgpt_web.cancel_task')}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className={styles.progressTrack} aria-label={t('chatgpt_web.progress')}>
-            <span style={{ width: `${progress}%` }} />
-          </div>
-          <div className={styles.metrics}>
-            {(['total', 'processed', 'succeeded', 'failed', 'canceled'] as const).map((key) => (
-              <div key={key} className={styles.metric}>
-                <span>{t(`chatgpt_web.metrics.${key}`)}</span>
-                <strong>{task[key]}</strong>
-              </div>
-            ))}
-          </div>
-
-          <div className={styles.resultsHeader}>
-            <h3>{t('chatgpt_web.results_title')}</h3>
-            <span>{t('chatgpt_web.results_count', { count: sortedResults.length })}</span>
-          </div>
-          {sortedResults.length === 0 ? (
-            <div className={styles.emptyState}>
-              {!isChatGptWebLoginTaskTerminal(task.state) ? <LoadingSpinner size={18} /> : null}
-              <span>{t('chatgpt_web.results_empty')}</span>
-            </div>
-          ) : (
-            <div className={styles.resultTableWrap}>
-              <table className={styles.resultTable}>
-                <thead>
-                  <tr>
-                    <th>{t('chatgpt_web.result_line')}</th>
-                    <th>{t('chatgpt_web.result_account')}</th>
-                    <th>{t('chatgpt_web.result_status')}</th>
-                    <th>{t('chatgpt_web.result_lifecycle')}</th>
-                    <th>{t('chatgpt_web.result_message')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedResults.map((result) => {
-                    const sentinelBusy = isChatGptWebSentinelBusyError(result, result.http_status);
-                    const diagnostics = getChatGptWebErrorDiagnostics(result);
-                    const categorized =
-                      diagnostics.category === 'cloudflare_challenge' ||
-                      diagnostics.category === 'password_reset_required' ||
-                      diagnostics.category === 'incorrect_code' ||
-                      diagnostics.category === 'login_proxy_invalid';
-                    const message = sentinelBusy
-                      ? t('chatgpt_web.errors.sentinel_sdk_busy')
-                      : categorized
-                        ? getChatGptWebErrorMessage(result, t)
-                        : result.error || diagnostics.category;
-                    const diagnosticMessages = getChatGptWebErrorDiagnosticMessages(result, t);
-                    return (
-                      <tr key={`${result.line}-${result.email}`}>
-                        <td>{result.line}</td>
-                        <td className={styles.accountCell}>{result.email}</td>
-                        <td>
-                          <span className={styles.resultStatus} data-status={result.status}>
-                            {t(`chatgpt_web.result_states.${result.status}`)}
-                          </span>
-                        </td>
-                        <td>{sentinelBusy ? '-' : result.lifecycle_state || '-'}</td>
-                        <td className={styles.messageCell}>
-                          {message || diagnosticMessages.length > 0
-                            ? [
-                                result.http_status ? `HTTP ${result.http_status}` : '',
-                                message,
-                                ...diagnosticMessages,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')
-                            : result.name || '-'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        <ChatGptWebTaskSection
+          t={t}
+          task={task}
+          active={taskActive}
+          resultCount={sortedResults.length}
+          refresh={{ onClick: () => void refreshTask(task.id), loading: refreshing }}
+          cancel={
+            taskActive && task.state !== 'canceling'
+              ? { onClick: handleCancel, loading: canceling }
+              : undefined
+          }
+        >
+          <TaskResultRows t={t} sortedResults={sortedResults} />
+        </ChatGptWebTaskSection>
       ) : null}
 
       {pageMode === 'import' && importTask ? (
@@ -740,5 +537,56 @@ export function ChatGptWebPage() {
         </section>
       ) : null}
     </div>
+  );
+}
+
+function TaskResultRows({
+  t,
+  sortedResults,
+}: {
+  t: TFunction;
+  sortedResults: readonly ChatGptWebLoginResult[];
+}) {
+  return (
+    <tbody>
+      {sortedResults.map((result) => {
+        const sentinelBusy = isChatGptWebSentinelBusyError(result, result.http_status);
+        const diagnostics = getChatGptWebErrorDiagnostics(result);
+        const categorized =
+          diagnostics.category === 'cloudflare_challenge' ||
+          diagnostics.category === 'password_reset_required' ||
+          diagnostics.category === 'incorrect_code' ||
+          diagnostics.category === 'login_proxy_invalid';
+        const message = sentinelBusy
+          ? t('chatgpt_web.errors.sentinel_sdk_busy')
+          : categorized
+            ? getChatGptWebErrorMessage(result, t)
+            : result.error || diagnostics.category;
+        const diagnosticMessages = getChatGptWebErrorDiagnosticMessages(result, t);
+        return (
+          <tr key={`${result.line}-${result.email}`}>
+            <td>{result.line}</td>
+            <td className={styles.accountCell}>{result.email}</td>
+            <td>
+              <span className={styles.resultStatus} data-status={result.status}>
+                {t(`chatgpt_web.result_states.${result.status}`)}
+              </span>
+            </td>
+            <td>{sentinelBusy ? '-' : result.lifecycle_state || '-'}</td>
+            <td className={styles.messageCell}>
+              {message || diagnosticMessages.length > 0
+                ? [
+                    result.http_status ? `HTTP ${result.http_status}` : '',
+                    message,
+                    ...diagnosticMessages,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : result.name || '-'}
+            </td>
+          </tr>
+        );
+      })}
+    </tbody>
   );
 }

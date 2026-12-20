@@ -10,6 +10,7 @@
     "test": "vitest run",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,scss}\"",
+    "structure": "node scripts/structure.mjs",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {

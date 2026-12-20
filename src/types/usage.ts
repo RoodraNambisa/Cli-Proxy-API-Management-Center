@@ -144,6 +144,15 @@ export interface UsageDetailsQuery extends UsageRangeQuery {
   execution_filter?: UsageExecutionFilter;
   /** Sent only in the usage session header, never in query parameters. */
   session_id?: string;
+  /** Trimmed UTF-8 text sent only in X-CPA-Usage-Search. */
+  search?: string;
+  /** Exact source on servers that accept X-CPA-Usage-Source. */
+  source_header?: string;
+  /** Opaque 32-character lowercase hex reference from the caller facet. */
+  caller_id?: string;
+  request_id?: string;
+  /** Local transport option. Never send the flag as a query parameter. */
+  private_request_id?: boolean;
   snapshot?: string;
   image_aggregation_role?: 'delivery' | 'attempt' | 'all';
   image_aggregation_batch?: string;
@@ -165,6 +174,15 @@ export interface UsageDetailsResponse {
   attempt_auth_labels?: Record<string,string>;
   execution_filters_supported?: boolean;
   websocket_filters_supported?: boolean;
+  search_supported?: boolean;
+  search_applied?: boolean;
+  source_header_supported?: boolean;
+  source_header_applied?: boolean;
+  caller_filter_supported?: boolean;
+  caller_filter_applied?: boolean;
+  request_id_supported?: boolean;
+  request_id_header_supported?: boolean;
+  request_id_header_applied?: boolean;
   snapshot?: string;
   request_path_supported?: boolean;
   items?: unknown[];
@@ -234,6 +252,7 @@ export interface UsageAuthSummary {
 }
 
 export interface UsageAuthsResponse {
+  search_applied?: boolean;
   tps_supported?: boolean;
   auths?: UsageAuthSummary[];
   total?: number;
@@ -248,21 +267,36 @@ export interface UsageAuthsResponse {
 
 export interface UsageSourceFacet {
   value?: string;
+  label?: string;
   total_requests?: number;
   total_tokens?: number;
   last_used_at?: string | null;
 }
 
 export interface UsageFacetsQuery extends UsageRangeQuery {
-  kind?: 'source';
+  kind?: 'source' | 'caller';
+  /** For caller facets this is sent only in X-CPA-Usage-Search. */
   q?: string;
   limit?: number;
 }
 
 export interface UsageFacetsResponse {
+  search_applied?: boolean;
   kind?: string;
   items?: UsageSourceFacet[];
   total?: number;
+}
+
+export interface UsageCallerFacet {
+  value: string;
+  label: string;
+  total_requests?: number;
+}
+
+export interface UsageCallerFacetsResponse extends UsageFacetsResponse {
+  kind: 'caller';
+  items: UsageCallerFacet[];
+  total: number;
 }
 
 export interface UsageAuthModelsResponse {

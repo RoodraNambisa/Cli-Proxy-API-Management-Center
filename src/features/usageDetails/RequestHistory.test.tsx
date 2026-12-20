@@ -488,6 +488,11 @@ test('exports only the reported WS enums, leaving legacy protocols in their orig
   expect(json[2]).toMatchObject({ upstream_transport: 'sse', execution });
 });
 
+async function openExecutionOptions() {
+  fireEvent.click(screen.getByRole('button', { name: '更多筛选' }));
+  fireEvent.click(await screen.findByRole('button', { name: '执行情况' }));
+}
+
 test('uses one server execution filter for WS pagination, export and switching filters', async () => {
   columns(['model']);
   const supported = { execution_filters_supported: true, websocket_filters_supported: true };
@@ -507,19 +512,19 @@ test('uses one server execution filter for WS pagination, export and switching f
     .mockResolvedValueOnce({ ...supported, items: [{ model: 'reset' }] });
   render(<RequestEventsDetailsCard {...props} />);
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-  const choose = (name: string) => {
-    click('更多筛选');
+  const choose = async (name: string) => {
+    await openExecutionOptions();
     fireEvent.click(screen.getByRole('option', { name }));
   };
   await screen.findByText('ordinary');
-  choose('WebSocket 请求');
+  await choose('WebSocket 请求');
   await screen.findByText('第 1–200 条，共 201 条');
   click('下一页');
   await screen.findByText('last');
   expect(screen.getByText('第 201–201 条，共 201 条')).toBeTruthy();
   click('导出 JSON');
   expect(JSON.parse(await fileContents())).toMatchObject([{ model: 'last' }]);
-  choose('WS 恢复记录');
+  await choose('WS 恢复记录');
   await screen.findByText('没有匹配结果');
   expect(screen.getByText('WS 恢复记录')).toBeTruthy();
   click('全部');
@@ -538,7 +543,7 @@ test.each([undefined, false, 'true'])('hides WS filters for flag %j', async (fla
     websocket_filters_supported: flag,
   });
   render(<RequestEventsDetailsCard {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: '更多筛选' }));
+  await openExecutionOptions();
   expect(screen.getByRole('option', { name: '兼容转换' })).toBeTruthy();
   expect(screen.queryByRole('option', { name: /WebSocket|WS 恢复/ })).toBeNull();
 });
@@ -550,7 +555,7 @@ test('blocks unverified rows and exports when only the WS capability disappears'
     .mockResolvedValueOnce(paged([{ model: 'unfiltered' }]))
     .mockResolvedValueOnce(paged([{ model: 'reset' }]));
   render(<RequestEventsDetailsCard {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: '更多筛选' }));
+  await openExecutionOptions();
   fireEvent.click(screen.getByRole('option', { name: 'WS 恢复记录' }));
   await screen.findByRole('alert');
   expect(screen.queryByRole('table')).toBeNull();
@@ -593,7 +598,10 @@ test('keeps local transport columns across legacy pages without offering executi
   const view = render(<RequestEventsDetailsCard {...props} />);
   await screen.findByText('first');
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-  expect(screen.queryByRole('button', { name: '更多筛选' })).toBeNull();
+  click('更多筛选');
+  expect(screen.queryByRole('button', { name: '执行情况' })).toBeNull();
+  expect(screen.queryByRole('group', { name: '执行筛选' })).toBeNull();
+  click('更多筛选');
   click('切换列');
   expect(screen.getByText('仅此浏览器')).toBeTruthy();
   for (const name of ['上游协议', 'WS 恢复']) {

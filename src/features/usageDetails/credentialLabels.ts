@@ -7,6 +7,8 @@ const secret =
   /(?:^|\W)(?:[srp]k[-_]|AIza|hf_|gh[pousr]_|eyJ[^.\s]*\.|bearer[\s._-]|(?:api[-_]?key|token|authorization)\s*[:=])|:\/\//i;
 const technical =
   /^(?:[kmt]:|sha\d+:|api-(?:credential|channel):|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$)|(?:^|:)[\da-f]{12,}(?:\.json)?$|(?:^|[-_:])api[-_]?key(?:$|[-_:])/i;
+// Caller labels can also appear in older summary and retry metadata.
+const callerMask = /(?:^| · )••••/;
 
 // Usage metadata may include a generated runtime ID in both name and label.
 export function readableName(value: unknown, index?: string | null) {
@@ -14,7 +16,7 @@ export function readableName(value: unknown, index?: string | null) {
   const trimmed = value.trim();
   const text = /\.json$/i.test(trimmed) ? trimmed.split(/[\\/]/).pop()! : trimmed;
   if (!text || text === '-' || text === index || secret.test(text) || technical.test(text)) return '';
-  if (/^[\w+=-]{32,}$/.test(text) || /\p{Cc}/u.test(text)) return '';
+  if (callerMask.test(text) || /^[\w+=-]{32,}$/.test(text) || /\p{Cc}/u.test(text)) return '';
   return text;
 }
 
@@ -50,12 +52,15 @@ export function matchesCredential(auth: UsageAuthSummary, search: string) {
     auth.provider,
     auth.type,
     auth.account_type ?? auth.accountType,
-  ].some((value) => String(value ?? '').toLowerCase().includes(search));
+  ].some((value) => {
+    const text = String(value ?? '');
+    return !callerMask.test(text) && text.toLowerCase().includes(search);
+  });
 }
 
 export function credentialIndex(value: unknown) {
   const id = normalizeAuthIndex(value);
-  return id && id !== '-' && !secret.test(id) ? id : null;
+  return id && id !== '-' && !secret.test(id) && !callerMask.test(id) ? id : null;
 }
 
 export function unnamedCredential(id: string | null, fallback: string) {
