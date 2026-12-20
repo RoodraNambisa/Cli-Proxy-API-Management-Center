@@ -121,8 +121,16 @@ export async function saveToggle(
   const entry = source[index];
   const next = updated[index];
   const api = sources[family];
-  if (entry.credentialId) {
-    if (!entry.revision) return 'changed';
+  // Older list-only servers can expose an ID without a conditional update API.
+  // A managed row with a missing revision must be refreshed before mutation.
+  if (
+    entry.credentialId &&
+    !entry.revision &&
+    (family === 'xai' ||
+      useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true)
+  )
+    return 'changed';
+  if (entry.credentialId && entry.revision) {
     await providerCredentialsApi.save(
       { id: entry.credentialId, kind: family, revision: entry.revision, values: {} },
       { disabled: next.disabled, 'excluded-models': next.excludedModels },

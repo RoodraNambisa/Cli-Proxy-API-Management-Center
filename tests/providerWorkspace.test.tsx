@@ -645,6 +645,23 @@ test.each(['delete', 'toggle'])(
   }
 );
 
+test('a managed credential without a revision cannot fall back to replacing the full list', async () => {
+  useConfigStore.setState({ config: { raw: { 'api-credential-management-supported': true } } });
+  const replace = vi.spyOn(providersApi, 'saveCodexConfigs').mockResolvedValue({});
+  await mount();
+  searchFor('Beta');
+  fireEvent.click(screen.getByRole('checkbox', { name: '启用 Beta' }));
+  await waitFor(() =>
+    expect(useNotificationStore.getState().showNotification).toHaveBeenCalledWith(
+      zh.provider_workspace.changed,
+      'warning'
+    )
+  );
+  expect(replace).not.toHaveBeenCalled();
+  expect(apiClient.patchAtConnection).not.toHaveBeenCalled();
+  expect(useConfigStore.getState().config?.codexApiKeys).toEqual(codex);
+});
+
 test('a versioned toggle patches only the switch and exclusions then reads the new revision', async () => {
   const original = { ...codex[1], revision: 'r1' };
   const updated = {
