@@ -52,24 +52,25 @@ New server defaults disable request file logging and automatic Usage persistence
 
 ## Develop and verify
 
+Use the Node.js version in [.node-version](.node-version). The lockfile check runs before installation and needs no dependencies.
+
 ```sh
-npm ci
+npm run check:lock
+npm ci --ignore-scripts
 npm run dev
 ```
 
 Vite prints the local development address. The UI uses React, TypeScript, Zustand, React Router, SCSS Modules, Chart.js, CodeMirror and i18next. The top bar offers English, Simplified Chinese, Traditional Chinese and Russian.
 
 ```sh
-npm run type-check
-npm run lint -- --max-warnings 0
-npm test -- --maxWorkers=3 --testTimeout=20000
+npm run check
 npm run build
 npm run preview
 ```
 
 The build inlines assets in `dist/index.html`. [The release workflow](.github/workflows/release.yml) builds a tagged version as `management.html`. Include reproducible steps, versions and test results when reporting issues. For layout changes, attach redacted desktop and mobile screenshots.
 
-[Contributor guide and source map in Chinese](docs/console_CN.md)
+[Contributor guide and source map in Chinese](docs/console_CN.md) · [Architecture and maintenance in Chinese](docs/engineering_CN.md)
 
 ## License
 

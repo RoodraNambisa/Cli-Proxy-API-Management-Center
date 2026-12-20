@@ -2,6 +2,8 @@
 
 先从用户要完成的操作定位页面，再沿着表单、接口、测试查找实现。[操作指南](../README_CN.md)列出了可直接搜索的关键词。[服务端索引](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/management-console_CN.md)列出了接口、默认值和后端实现。
 
+[工程维护](engineering_CN.md)说明连接切换、草稿归属、接口核对和发布回退。[管理接口契约](management-contract_CN.md)记录跨仓验证方法。
+
 ## 按任务找代码
 
 | 目标 | 起点 | 继续查找 |
@@ -42,6 +44,7 @@
 - [配置文件接口](../src/services/api/configFile.ts)复核能力和连接。使用[版本对象](../src/services/api/configVersion.ts)传递服务端强 `ETag`。旧服务可用原文复核降低并发覆盖风险。
 - [独立设置区](../src/features/config/useConfigPanels.ts)按登记顺序保存有变更的面板。[面板组件](../src/features/config/ConfigEmbeddedPanels.tsx)统一传递实例、焦点和保存状态。各接口独立提交。部分成功时保留失败项，版本冲突或切换连接时停止后续写入。
 - [路由保护](../src/features/config/ConfigDraftGuard.tsx)覆盖离开页面、手动修改地址和退出。仅切换设置分区时保留同一份草稿。
+- [渠道草稿](../src/features/providers/editorDraft.ts)处理稳定标识、版本和旧列表复读。[OAuth 模型配置](../src/features/oauth/useOAuthMappings.ts)在读取失败时允许重试，保存前核对相应提供商的状态。
 
 ## 管理任务与监控
 
