@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { CONFIG_SEARCH_DEFINITIONS, type ConfigSearchDefinition } from '@/components/config/configCatalog';
+import {
+  CONFIG_SEARCH_DEFINITIONS,
+  resolveConfigSection,
+  type ConfigSearchDefinition,
+} from '@/components/config/configCatalog';
 import { matchConfigSearch, normalizeConfigSearchQuery } from '@/components/config/configSearch';
 import enLocale from '@/i18n/locales/en.json';
 import ruLocale from '@/i18n/locales/ru.json';
@@ -15,6 +19,27 @@ const definition: ConfigSearchDefinition = {
 };
 
 describe('configuration field search', () => {
+  test('AI Studio owns the gateway links and the same label appears on the dashboard in every locale', () => {
+    const target = { pageId: 'global-credentials', targetId: 'config-ws-auth' };
+    expect(resolveConfigSection('config-ws-auth')).toMatchObject(target);
+    expect(resolveConfigSection('config-ai-studio')).toMatchObject(target);
+    const entries = CONFIG_SEARCH_DEFINITIONS.filter((item) => item.yamlKeys.includes('ws-auth'));
+    expect(entries).toMatchObject([{ id: target.targetId, pageId: target.pageId }]);
+    for (const locale of [enLocale, ruLocale, zhCNLocale, zhTWLocale]) {
+      const { settings_center, visual } = locale.config_management;
+      const studio = visual.sections.ai_studio;
+      expect(studio.ws_auth).toContain('AI Studio');
+      expect(studio.ws_auth).toContain('WebSocket');
+      expect(locale.console_overview.ws_auth).toBe(studio.ws_auth);
+      expect(studio.ws_auth_desc).toMatch(/\/v1\/ws.*Codex Responses.*Realtime/);
+      expect(studio.ws_auth_notice).toContain('AI Studio');
+      expect(settings_center.pages.global_network.description).not.toContain('WebSocket');
+      expect(settings_center.disclosures.session_access.description).not.toContain('WebSocket');
+      expect(matchConfigSearch(entries[0], normalizeConfigSearchQuery(studio.title), [])?.yamlKey)
+        .toBe('ws-auth');
+    }
+  });
+
   test('ranks exact paths, field names, partial keys and parent sections before descriptions', () => {
     const match = (query: string) => matchConfigSearch(definition, query, ['Network configuration']);
     const exact = match('routing.strategy');

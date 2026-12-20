@@ -173,7 +173,7 @@
     "file_logging": "執行記錄寫入磁碟",
     "more_settings": "更多設定",
     "debug": "除錯模式",
-    "ws_auth": "WebSocket 驗證",
+    "ws_auth": "AI Studio WebSocket 閘道驗證",
     "retries": "額外請求輪數",
     "retry_credentials": "每輪憑證上限",
     "retry_interval": "最長冷卻等待",
@@ -1333,8 +1333,8 @@
     "logs_max_total_size_hint": "設定為 0 表示不限制。",
     "logs_max_total_size_update": "更新",
     "force_model_prefix_enable": "強制模型前綴",
-    "ws_auth_title": "WebSocket 驗證",
-    "ws_auth_enable": "啟用 /ws/* 驗證",
+    "ws_auth_title": "AI Studio WebSocket 閘道驗證",
+    "ws_auth_enable": "驗證 AI Studio 閘道連線（/v1/ws）",
     "routing_title": "路由策略",
     "routing_strategy_label": "路由策略:",
     "routing_strategy_hint": "round-robin 為輪詢，fill-first 為優先填充。",
@@ -3415,11 +3415,11 @@
         },
         "global_credentials": {
           "title": "憑證與金鑰",
-          "description": "認證目錄、管理金鑰和憑證模型排除規則。"
+          "description": "認證目錄、管理金鑰、閘道驗證和憑證模型排除規則。"
         },
         "global_network": {
           "title": "網路與路由",
-          "description": "全域代理、重試輪次、路由策略、工作階段親和與 WebSocket 驗證。"
+          "description": "全域代理、重試輪次、路由策略與工作階段親和。"
         },
         "global_request": {
           "title": "請求與錯誤",
@@ -3491,7 +3491,7 @@
         },
         "session_access": {
           "title": "工作階段與協定選項",
-          "description": "設定工作階段黏性、模型前綴和 WebSocket 鑑權。"
+          "description": "設定工作階段黏性和模型前綴。"
         },
         "cooldown_exceptions": {
           "title": "冷卻例外狀態碼",
@@ -3788,6 +3788,12 @@
           "disabled_image_tool_error_code": "錯誤代碼 (code)",
           "disabled_image_tool_error_message": "錯誤訊息 (message)"
         },
+        "ai_studio": {
+          "title": "Google AI Studio 反向代理",
+          "ws_auth": "AI Studio WebSocket 閘道驗證",
+          "ws_auth_desc": "預設關閉。開啟後，Google AI Studio 反向代理連線至 /v1/ws 時，閘道會依用戶端 API 金鑰設定驗證交握。此開關不影響 Codex Responses 和 Realtime 的驗證。",
+          "ws_auth_notice": "執行期間開啟會中斷現有的 AI Studio 閘道連線，用戶端需重新連線。"
+        },
         "system": {
           "title": "系統設定",
           "description": "除錯、記錄、統計與效能調整設定",
@@ -3987,8 +3993,6 @@
           "session_affinity_lcp_desc": "預設關閉，需開啟會話黏性與訊息歷史識別。依最長匹配的連續對話前綴優先選擇憑證，可利用後續訊息區分分支。匹配必須包含使用者內容，並限定相同呼叫方、授權範圍、提供者與模型；僅保存有界摘要。優先級與限速仍生效。",
           "session_affinity_subagents_desc": "預設關閉，需同時開啟通用會話親和。對攜帶明確父任務識別碼的子代理或分叉對話，在自身尚未綁定時優先嘗試父任務憑證。僅在相同已驗證呼叫方與授權範圍內繼承，模型、優先級、權重、輪換及限速規則仍然生效。熱更新從下一個請求起生效。",
           "session_affinity_across_priorities_desc": "預設關閉，需要啟用會話親和。已有綁定仍可用時，即使較高優先級憑證恢復，也繼續使用原憑證；綁定失效時仍遵循原優先級、嚴格綁定和故障轉移規則。模型、權限、權重及限速限制仍生效。熱更新從下一個請求起生效。",
-          "ws_auth": "WebSocket 驗證",
-          "ws_auth_desc": "啟用 WebSocket 連線驗證（/v1/ws）",
           "codex_identity_confuse": "Codex 身份混淆",
           "codex_optimize_multi_agent_v2": "Multi-agent v2 最佳化",
           "codex_optimize_multi_agent_v2_desc": "預設關閉。更新官方 Codex 用戶端的子代理模型說明並規範協作工具呼叫。新協作訊息以明文處理；既有密文原樣保留，跨協定無法處理時回傳不支援。熱更新從下個請求或回合生效；與孤立委派相容和工作階段親和性獨立。",
@@ -5000,7 +5004,7 @@
     "logging_to_file_updated": "記錄設定已更新",
     "logs_max_total_size_updated": "記錄容量設定已更新",
     "force_model_prefix_updated": "模型前綴設定已更新",
-    "ws_auth_updated": "WebSocket 驗證設定已更新",
+    "ws_auth_updated": "AI Studio WebSocket 閘道驗證設定已更新",
     "routing_strategy_updated": "路由策略已更新",
     "login_storage_cleared": "本地登入資訊已清理",
     "api_key_added": "API 金鑰新增成功",

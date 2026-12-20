@@ -34,7 +34,6 @@ export function AffinitySettings({
     'routingSessionAffinityFailover',
     'routingSessionAffinityTTL',
     'forceModelPrefix',
-    'wsAuth',
   ]);
   return (
     <SettingsDisclosure
@@ -51,7 +50,6 @@ export function AffinitySettings({
         'config-session-affinity-use-history',
         'config-session-affinity-lcp',
         'config-force-model-prefix',
-        'config-ws-auth',
         'config-session-affinity-ttl',
         'config-rebind-policy',
         'never-models',
@@ -151,14 +149,6 @@ export function AffinitySettings({
           checked={values.forceModelPrefix}
           disabled={disabled}
           onChange={(forceModelPrefix) => onChange({ forceModelPrefix })}
-        />
-        <ToggleRow
-          id="config-ws-auth"
-          title={t('config_management.visual.sections.network.ws_auth')}
-          description={t('config_management.visual.sections.network.ws_auth_desc')}
-          checked={values.wsAuth}
-          disabled={disabled}
-          onChange={(wsAuth) => onChange({ wsAuth })}
         />
       </SectionGrid>
       <SectionGrid>

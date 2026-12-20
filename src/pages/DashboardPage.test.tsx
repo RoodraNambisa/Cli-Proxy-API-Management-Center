@@ -88,6 +88,17 @@ test('counts only active issues, reuses the key list and links to the matching s
   );
 });
 
+test('links the AI Studio gateway status to the ws-auth field', async () => {
+  useConfigStore.setState({ config: { wsAuth: true } });
+  mount();
+  fireEvent.click(await screen.findByText(i18n.t('console_overview.more_settings')));
+  const link = screen.getByRole('link', { name: /AI Studio WebSocket gateway authentication/i });
+  expect(link.getAttribute('href')).toBe('/config?section=config-ws-auth');
+  expect(link.querySelector('strong')?.textContent).toBe(i18n.t('common.enabled'));
+  act(() => useConfigStore.setState({ config: { wsAuth: false } }));
+  expect(link.querySelector('strong')?.textContent).toBe(i18n.t('common.disabled'));
+});
+
 test('hides the log shortcut for a restricted role even when logs are enabled', async () => {
   useConfigStore.setState({ config: { runtimeRole: 'sentinel-solver', loggingToFile: true } });
   mount();

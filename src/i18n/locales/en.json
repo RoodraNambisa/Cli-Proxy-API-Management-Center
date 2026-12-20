@@ -173,7 +173,7 @@
     "file_logging": "Runtime log file",
     "more_settings": "More settings",
     "debug": "Debug mode",
-    "ws_auth": "WebSocket authentication",
+    "ws_auth": "AI Studio WebSocket gateway authentication",
     "retries": "Extra retry rounds",
     "retry_credentials": "Credentials per round",
     "retry_interval": "Maximum cooldown wait",
@@ -1286,8 +1286,8 @@
     "logs_max_total_size_hint": "Set to 0 to disable the limit.",
     "logs_max_total_size_update": "Update",
     "force_model_prefix_enable": "Force model prefix",
-    "ws_auth_title": "WebSocket Authentication",
-    "ws_auth_enable": "Require auth for /ws/*",
+    "ws_auth_title": "AI Studio WebSocket gateway authentication",
+    "ws_auth_enable": "Authenticate AI Studio gateway connections (/v1/ws)",
     "routing_title": "Routing Strategy",
     "routing_strategy_label": "Routing strategy:",
     "routing_strategy_hint": "round-robin cycles through keys; fill-first prioritizes the first available key; random picks randomly within the same priority tier.",
@@ -3371,11 +3371,11 @@
         },
         "global_credentials": {
           "title": "Credentials & Keys",
-          "description": "Auth directory, management keys, and credential model exclusion rules."
+          "description": "Auth directory, management keys, gateway authentication, and credential model exclusion rules."
         },
         "global_network": {
           "title": "Network & Routing",
-          "description": "Global proxy, retry rounds, routing strategy, session affinity, and WebSocket auth."
+          "description": "Global proxy, retry rounds, routing strategy, and session affinity."
         },
         "global_request": {
           "title": "Requests & Errors",
@@ -3443,7 +3443,7 @@
         },
         "session_access": {
           "title": "Session & Protocol Options",
-          "description": "Configure session affinity, model prefixes, and WebSocket authentication."
+          "description": "Configure session affinity and model prefixes."
         },
         "cooldown_exceptions": {
           "title": "Cooldown Exception Status Codes",
@@ -3740,6 +3740,12 @@
           "disabled_image_tool_error_code": "Error code (code)",
           "disabled_image_tool_error_message": "Error message (message)"
         },
+        "ai_studio": {
+          "title": "Google AI Studio reverse proxy",
+          "ws_auth": "AI Studio WebSocket gateway authentication",
+          "ws_auth_desc": "Off by default. When enabled, the Google AI Studio reverse proxy gateway checks the /v1/ws handshake against your client API key settings. Codex Responses and Realtime authenticate separately.",
+          "ws_auth_notice": "Enabling this while the server is running disconnects existing AI Studio gateway clients. They must reconnect."
+        },
         "system": {
           "title": "System Configuration",
           "description": "Debug, logging, statistics, and performance settings",
@@ -3939,8 +3945,6 @@
           "session_affinity_lcp_desc": "Off by default; requires session affinity and history identification. Prefer the credential matching the longest continuous conversation prefix, using later messages to distinguish branches. Matching requires user content within the same caller, access scope, provider and model. Only bounded digests are stored. Priority and rate limits still apply.",
           "session_affinity_subagents_desc": "Off by default; requires universal session affinity. For subagents or forks with an explicit parent ID, prefer the parent's eligible credential until the child has its own binding. Inheritance stays within the same authenticated caller and access scope. Existing model, priority, weight, rotation and rate limits apply. Changes apply to new requests.",
           "session_affinity_across_priorities_desc": "Off by default; requires session affinity. Keep a valid existing binding when credentials of a higher priority recover. If it becomes unavailable, preserve the priority, strict binding and failover rules. Model, access, weight and rate limits still apply. Changes apply to new requests.",
-          "ws_auth": "WebSocket Authentication",
-          "ws_auth_desc": "Enable WebSocket authentication (/v1/ws)",
           "codex_identity_confuse": "Codex Identity Confuse",
           "codex_optimize_multi_agent_v2": "Multi-agent v2 optimization",
           "codex_optimize_multi_agent_v2_desc": "Off by default. Updates the subagent model list for official Codex clients and normalizes collaboration tools. New collaboration messages use plaintext; existing encrypted history is preserved and unsupported conversions to other protocols are rejected. Changes apply to the next request or turn. Independent of orphan delegation compatibility and session affinity.",
@@ -4952,7 +4956,7 @@
     "logging_to_file_updated": "Logging settings updated",
     "logs_max_total_size_updated": "Log size limit updated",
     "force_model_prefix_updated": "Model prefix setting updated",
-    "ws_auth_updated": "WebSocket authentication setting updated",
+    "ws_auth_updated": "AI Studio WebSocket gateway authentication updated",
     "routing_strategy_updated": "Routing strategy updated",
     "login_storage_cleared": "Local login data cleared",
     "api_key_added": "API key added successfully",
