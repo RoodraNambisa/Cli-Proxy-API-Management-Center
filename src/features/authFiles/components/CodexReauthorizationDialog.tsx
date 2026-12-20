@@ -24,7 +24,114 @@ type Props = {
   onClose: () => void;
 };
 
+type Renewal = ReturnType<typeof useCodexReauthorization>;
+
+function AuthorizationLink({ renewal }: { renewal: Renewal }) {
+  const { view, copy, copied, callback, setCallback, active, t, label } = renewal;
+  if (!view.url) return null;
+  return (
+    <>
+      <div className={styles.actions}>
+        {!view.cancelling && (
+          <a
+            className="btn btn-primary btn-sm"
+            href={view.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            referrerPolicy="no-referrer"
+          >
+            <IconExternalLink size={15} aria-hidden="true" /> {t('auth_login.codex_open_link')}
+          </a>
+        )}
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => void copy()}
+          disabled={view.cancelling}
+        >
+          <IconCopy size={15} aria-hidden="true" /> {t('auth_login.codex_copy_link')}
+        </Button>
+      </div>
+      {copied === true && (
+        <span role="status" className={styles.success}>
+          {label('copy_success')}
+        </span>
+      )}
+      {copied === false && (
+        <Input
+          label={label('copy_failed')}
+          readOnly
+          value={view.url}
+          onFocus={(event) => event.target.select()}
+        />
+      )}
+      {view.callback === 'sent' ? (
+        <p role="status">{t('auth_login.oauth_callback_success')}</p>
+      ) : (
+        <details className={styles.manual}>
+          <summary>{label('callback_toggle')}</summary>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void active.current?.submit(callback);
+            }}
+          >
+            <Input
+              label={t('auth_login.oauth_callback_label')}
+              value={callback}
+              placeholder={t('auth_login.oauth_callback_placeholder')}
+              hint={t('auth_login.oauth_callback_hint')}
+              onChange={(event) => setCallback(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={view.cancelling || view.callback === 'sending'}
+              error={
+                view.callback === 'wrong_callback' || view.callback === 'callback_failed'
+                  ? label(view.callback)
+                  : undefined
+              }
+            />
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              disabled={!callback.trim() || view.cancelling}
+              loading={view.callback === 'sending'}
+            >
+              {t('auth_login.oauth_callback_button')}
+            </Button>
+          </form>
+        </details>
+      )}
+    </>
+  );
+}
+
+function VerificationEvidence({ renewal }: { renewal: Renewal }) {
+  const { evidence, label, verification, verdict } = renewal;
+  if (!evidence || !Object.keys(evidence).length) return null;
+  return (
+    <dl className={styles.times}>
+      <dt>{label('saved')}</dt>
+      <dd>{verdict(evidence.saved)}</dd>
+      <dt>{label('adoption')}</dt>
+      <dd>{verdict(evidence.adopted)}</dd>
+      <dt>{label('verification')}</dt>
+      <dd>
+        {verification
+          ? label(verification === 'not_requested' ? verification : verification + '_status')
+          : label('unknown')}
+      </dd>
+      <dt>{label('inference')}</dt>
+      <dd>{verdict(evidence.inference_verified)}</dd>
+      <dt>{label('renewal')}</dt>
+      <dd>{verdict(evidence.renewal_verified)}</dd>
+    </dl>
+  );
+}
+
 export function CodexReauthorizationDialog(props: Props) {
+  const renewal = useCodexReauthorization(props);
   const {
     label,
     close,
@@ -47,14 +154,8 @@ export function CodexReauthorizationDialog(props: Props) {
     model,
     setModel,
     evidence,
-    verdict,
-    verification,
-    copy,
-    copied,
-    callback,
-    setCallback,
     reload,
-  } = useCodexReauthorization(props);
+  } = renewal;
   return (
     <Modal
       open
@@ -141,101 +242,8 @@ export function CodexReauthorizationDialog(props: Props) {
             {label(phase === 'verifying' && evidence?.saved !== true ? 'verifying_status' : phase)}
           </p>
         )}
-        {evidence && Object.keys(evidence).length > 0 && (
-          <dl className={styles.times}>
-            <dt>{label('saved')}</dt>
-            <dd>{verdict(evidence.saved)}</dd>
-            <dt>{label('adoption')}</dt>
-            <dd>{verdict(evidence.adopted)}</dd>
-            <dt>{label('verification')}</dt>
-            <dd>
-              {verification
-                ? label(verification === 'not_requested' ? verification : verification + '_status')
-                : label('unknown')}
-            </dd>
-            <dt>{label('inference')}</dt>
-            <dd>{verdict(evidence.inference_verified)}</dd>
-            <dt>{label('renewal')}</dt>
-            <dd>{verdict(evidence.renewal_verified)}</dd>
-          </dl>
-        )}
-        {waiting && view.url && (
-          <>
-            <div className={styles.actions}>
-              {!view.cancelling && (
-                <a
-                  className="btn btn-primary btn-sm"
-                  href={view.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  referrerPolicy="no-referrer"
-                >
-                  <IconExternalLink size={15} aria-hidden="true" />{' '}
-                  {t('auth_login.codex_open_link')}
-                </a>
-              )}
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void copy()}
-                disabled={view.cancelling}
-              >
-                <IconCopy size={15} aria-hidden="true" /> {t('auth_login.codex_copy_link')}
-              </Button>
-            </div>
-            {copied === true && (
-              <span role="status" className={styles.success}>
-                {label('copy_success')}
-              </span>
-            )}
-            {copied === false && (
-              <Input
-                label={label('copy_failed')}
-                readOnly
-                value={view.url}
-                onFocus={(event) => event.target.select()}
-              />
-            )}
-            {view.callback === 'sent' ? (
-              <p role="status">{t('auth_login.oauth_callback_success')}</p>
-            ) : (
-              <details className={styles.manual}>
-                <summary>{label('callback_toggle')}</summary>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void active.current?.submit(callback);
-                  }}
-                >
-                  <Input
-                    label={t('auth_login.oauth_callback_label')}
-                    value={callback}
-                    placeholder={t('auth_login.oauth_callback_placeholder')}
-                    hint={t('auth_login.oauth_callback_hint')}
-                    onChange={(event) => setCallback(event.target.value)}
-                    autoComplete="off"
-                    spellCheck={false}
-                    disabled={view.cancelling || view.callback === 'sending'}
-                    error={
-                      view.callback === 'wrong_callback' || view.callback === 'callback_failed'
-                        ? label(view.callback)
-                        : undefined
-                    }
-                  />
-                  <Button
-                    type="submit"
-                    variant="secondary"
-                    size="sm"
-                    disabled={!callback.trim() || view.cancelling}
-                    loading={view.callback === 'sending'}
-                  >
-                    {t('auth_login.oauth_callback_button')}
-                  </Button>
-                </form>
-              </details>
-            )}
-          </>
-        )}
+        <VerificationEvidence renewal={renewal} />
+        {waiting && <AuthorizationLink renewal={renewal} />}
         {(view.cancelFailed || view.pollFailed) && (
           <p role="alert" className={styles.error}>
             {label(view.cancelFailed ? 'cancel_failed' : 'poll_failed')}

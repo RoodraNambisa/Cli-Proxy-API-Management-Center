@@ -29,6 +29,130 @@ import type { CredentialQuotaSource, TrafficSnapshot } from '@/features/traffic/
 import styles from '@/pages/AuthFilesPage.module.scss';
 import cardStyles from './ProviderCredentialCard.module.scss';
 
+type CardProps = {
+  file: AuthFileItem;
+  selected: boolean;
+  compact: boolean;
+  disabled: boolean;
+  readOnly?: boolean;
+  traffic?: TrafficSnapshot;
+  quotaSource?: CredentialQuotaSource;
+  trafficStale?: boolean;
+  trafficVisible?: boolean;
+  trafficUnsupported?: boolean;
+  resolvedTheme: ResolvedTheme;
+  usageSummary?: AuthFileUsageSummary;
+  usageLoading: boolean;
+  onSelect?: (name: string) => void;
+  onEdit: (id: string) => void;
+  onDelete: (name: string) => void;
+  onToggle?: (file: AuthFileItem, enabled: boolean) => void;
+  onReorder?: (file: AuthFileItem) => void;
+};
+
+function ConnectionDetails({
+  file,
+  compact,
+  onReorder,
+  disabled,
+  readOnly,
+}: Pick<CardProps, 'file' | 'compact' | 'onReorder' | 'disabled' | 'readOnly'>) {
+  const { t } = useTranslation();
+  const ref = file.config_ref!;
+  return (
+    <>
+      <dl className={cardStyles.connection}>
+        <dt>API Key</dt>
+        <dd>
+          <code>{file.api_key_mask || t('api_credentials.no_key')}</code>
+        </dd>
+        <dt>Base URL</dt>
+        <dd>{file.base_url || t('api_credentials.default_endpoint')}</dd>
+      </dl>
+      <div className={`${styles.cardMeta} ${compact ? styles.cardMetaCompact : ''}`}>
+        <div className={styles.metaItem}>
+          <span className={styles.metaLabel}>{t('api_credentials.priority')}</span>
+          <span className={styles.metaValue}>{String(file.priority ?? 0)}</span>
+        </div>
+        {file.weight !== undefined && (
+          <div className={styles.metaItem}>
+            <span className={styles.metaLabel}>{t('ai_providers.weight_label')}</span>
+            <span className={styles.metaValue}>{file.weight}</span>
+          </div>
+        )}
+        {ref.kind === 'codex' && (
+          <CodexImageGenerationSummary
+            file={file}
+            className={styles.metaItem}
+            labelClassName={styles.metaLabel}
+            valueClassName={styles.metaValue}
+          />
+        )}
+        {file.models_count !== undefined && (
+          <div className={styles.metaItem}>
+            <span className={styles.metaLabel}>{t('api_credentials.models')}</span>
+            <span className={styles.metaValue}>{file.models_count}</span>
+          </div>
+        )}
+        {file.fill_order && (
+          <div className={styles.metaItem}>
+            <span className={styles.metaLabel}>{t('fill_order.position')}</span>
+            <span className={styles.metaValue}>{file.fill_order.position}</span>
+            {onReorder && !readOnly && (
+              <Button variant="ghost" size="sm" onClick={() => onReorder(file)} disabled={disabled}>
+                {t('fill_order.adjust')}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function CredentialInsights({
+  compact,
+  file,
+  usageSummary,
+  usageLoading,
+  quotaSource = file,
+}: Pick<CardProps, 'compact' | 'file' | 'usageSummary' | 'usageLoading' | 'quotaSource'>) {
+  const { t } = useTranslation();
+  const hasUsage = hasCredentialUsage(usageSummary);
+  return (
+    <div className={styles.cardInsights}>
+      {hasUsage ? (
+        <>
+          <div className={styles.cardStats}>
+            <span className={`${styles.statPill} ${styles.statSuccess}`}>
+              <span className={styles.statLabel}>{t('stats.success')}</span>
+              <strong className={styles.statValue}>{usageSummary.successCount}</strong>
+            </span>
+            <span className={`${styles.statPill} ${styles.statFailure}`}>
+              <span className={styles.statLabel}>{t('stats.failure')}</span>
+              <strong className={styles.statValue}>{usageSummary.failureCount}</strong>
+            </span>
+          </div>
+          {!compact && (
+            <AuthFileUsageStatsPanel
+              summary={usageSummary}
+              compact={compact}
+              loading={usageLoading}
+            />
+          )}
+        </>
+      ) : (
+        <span className={styles.noteText}>
+          {t(usageLoading ? 'auth_files.usage_stats_loading' : 'auth_files.usage_stats_empty')}
+        </span>
+      )}
+      {!compact && file.config_ref?.kind === 'codex' && quotaSource.quota_observation && (
+        <CodexQuotaObservationPanel file={quotaSource} compact={compact} />
+      )}
+    </div>
+  );
+}
+
 export function ProviderCredentialCard({
   file,
   selected,
@@ -48,26 +172,7 @@ export function ProviderCredentialCard({
   onDelete,
   onToggle,
   onReorder,
-}: {
-  file: AuthFileItem;
-  selected: boolean;
-  compact: boolean;
-  disabled: boolean;
-  readOnly?: boolean;
-  traffic?: TrafficSnapshot;
-  quotaSource?: CredentialQuotaSource;
-  trafficStale?: boolean;
-  trafficVisible?: boolean;
-  trafficUnsupported?: boolean;
-  resolvedTheme: ResolvedTheme;
-  usageSummary?: AuthFileUsageSummary;
-  usageLoading: boolean;
-  onSelect?: (name: string) => void;
-  onEdit: (id: string) => void;
-  onDelete: (name: string) => void;
-  onToggle?: (file: AuthFileItem, enabled: boolean) => void;
-  onReorder?: (file: AuthFileItem) => void;
-}) {
+}: CardProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const ref = file.config_ref!;
@@ -83,7 +188,6 @@ export function ProviderCredentialCard({
   const lastErrorStatus = Number(
     file.lastErrorStatusCode ?? file.last_error_status_code ?? file.last_error?.http_status
   );
-  const hasUsage = hasCredentialUsage(usageSummary);
   return (
     <div
       className={`${styles.fileCard} ${styles.apiCredentialCard} ${compact ? styles.fileCardCompact : ''} ${selected ? styles.fileCardSelected : ''} ${file.disabled ? styles.fileCardDisabled : ''}`}
@@ -117,10 +221,7 @@ export function ProviderCredentialCard({
               </span>
               <CredentialCaptureLink authIndex={authIndex} />
             </div>
-            <span
-              className={styles.fileName}
-              title={[name, authIndex].filter(Boolean).join(' · ')}
-            >
+            <span className={styles.fileName} title={[name, authIndex].filter(Boolean).join(' · ')}>
               {name}
             </span>
             {parentName && parentName !== name && (
@@ -138,56 +239,13 @@ export function ProviderCredentialCard({
             credential
           />
         )}
-        <dl className={cardStyles.connection}>
-          <dt>API Key</dt>
-          <dd>
-            <code>{file.api_key_mask || t('api_credentials.no_key')}</code>
-          </dd>
-          <dt>Base URL</dt>
-          <dd>{file.base_url || t('api_credentials.default_endpoint')}</dd>
-        </dl>
-        <div className={`${styles.cardMeta} ${compact ? styles.cardMetaCompact : ''}`}>
-          <div className={styles.metaItem}>
-            <span className={styles.metaLabel}>{t('api_credentials.priority')}</span>
-            <span className={styles.metaValue}>{String(file.priority ?? 0)}</span>
-          </div>
-          {file.weight !== undefined && (
-            <div className={styles.metaItem}>
-              <span className={styles.metaLabel}>{t('ai_providers.weight_label')}</span>
-              <span className={styles.metaValue}>{file.weight}</span>
-            </div>
-          )}
-          {ref.kind === 'codex' && (
-            <CodexImageGenerationSummary
-              file={file}
-              className={styles.metaItem}
-              labelClassName={styles.metaLabel}
-              valueClassName={styles.metaValue}
-            />
-          )}
-          {file.models_count !== undefined && (
-            <div className={styles.metaItem}>
-              <span className={styles.metaLabel}>{t('api_credentials.models')}</span>
-              <span className={styles.metaValue}>{file.models_count}</span>
-            </div>
-          )}
-          {file.fill_order && (
-            <div className={styles.metaItem}>
-              <span className={styles.metaLabel}>{t('fill_order.position')}</span>
-              <span className={styles.metaValue}>{file.fill_order.position}</span>
-              {onReorder && !readOnly && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onReorder(file)}
-                  disabled={disabled}
-                >
-                  {t('fill_order.adjust')}
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
+        <ConnectionDetails
+          file={file}
+          compact={compact}
+          onReorder={onReorder}
+          readOnly={readOnly}
+          disabled={disabled}
+        />
         <TierSummary file={file} />
         <AuthFileProxyStatus
           file={file}
@@ -211,36 +269,13 @@ export function ProviderCredentialCard({
         <AuthFileErrorHistory file={file} disabled={disabled} />
         {!compact && <AuthFileResponseModelStatus file={file} disabled={disabled} />}
       </div>
-      <div className={styles.cardInsights}>
-        {hasUsage ? (
-          <>
-            <div className={styles.cardStats}>
-              <span className={`${styles.statPill} ${styles.statSuccess}`}>
-                <span className={styles.statLabel}>{t('stats.success')}</span>
-                <strong className={styles.statValue}>{usageSummary.successCount}</strong>
-              </span>
-              <span className={`${styles.statPill} ${styles.statFailure}`}>
-                <span className={styles.statLabel}>{t('stats.failure')}</span>
-                <strong className={styles.statValue}>{usageSummary.failureCount}</strong>
-              </span>
-            </div>
-            {!compact && (
-              <AuthFileUsageStatsPanel
-                summary={usageSummary}
-                compact={compact}
-                loading={usageLoading}
-              />
-            )}
-          </>
-        ) : (
-          <span className={styles.noteText}>
-            {t(usageLoading ? 'auth_files.usage_stats_loading' : 'auth_files.usage_stats_empty')}
-          </span>
-        )}
-        {!compact && ref.kind === 'codex' && quotaSource.quota_observation && (
-          <CodexQuotaObservationPanel file={quotaSource} compact={compact} />
-        )}
-      </div>
+      <CredentialInsights
+        file={file}
+        compact={compact}
+        usageSummary={usageSummary}
+        usageLoading={usageLoading}
+        quotaSource={quotaSource}
+      />
       {!readOnly && (
         <div className={`${styles.cardActions} ${cardStyles.actions}`}>
           <Button variant="secondary" size="sm" onClick={() => onEdit(ref.id)} disabled={disabled}>

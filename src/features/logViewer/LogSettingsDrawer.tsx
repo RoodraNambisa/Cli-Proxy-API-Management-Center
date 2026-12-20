@@ -213,29 +213,33 @@ function useLogSettingsReview({ tab, status, onSaved, onClose }: Props) {
   const config = useConfigStore((state) => state.config);
   const notify = useNotificationStore((state) => state.showNotification);
   const readOnly = useStartupStatusStore((state) => startupMutationsBlocked(state.snapshot));
-  const [connection] = useState(() => apiClient.captureConnection());
-  const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [revision, setRevision] = useState(0);
-  const [review, setReview] = useState<{ yaml: string; supported: boolean }>();
-  const [readback, setReadback] = useState<Readback>();
-  const [issue, setIssue] = useState<'load' | 'draft' | 'conflict' | 'save'>();
-  const [busy, setBusy] = useState(false);
   const [discard, setDiscard] = useState<Exit>();
-  const lifetime = useRef<AbortController | null>(null);
-  const skipGuard = useRef(false);
+  const editor = useVisualConfig();
+  const {
+    snapshot,
+    review,
+    setReview,
+    readback,
+    issue,
+    setIssue,
+    busy,
+    skipGuard,
+    anotherDraft,
+    closeEditor,
+    reload,
+    commit,
+  } = useLogSettingsDocument(editor, onSaved, onClose);
   const {
     visualValues,
     baselineValues,
     storageDefaults,
     visualDirty,
-    visualDirtyFields,
     visualValidationErrors,
     visualHasCodexCustomModelValidationErrors,
     visualHasPayloadValidationErrors,
-    loadVisualValuesFromYaml,
     setVisualValues,
     applyVisualChangesToYaml,
-  } = useVisualConfig();
+  } = editor;
   const supported = storageDefaults.logManagementV2Supported;
   // The visual writer excludes unsupported fields. Keep their pending edits protected here.
   const hiddenPolicyDraft =
@@ -268,6 +272,143 @@ function useLogSettingsReview({ tab, status, onSaved, onClose }: Props) {
     event.preventDefault();
     event.returnValue = true;
   });
+
+  useEffect(() => {
+    if (!snapshot || review || discard) return;
+    const timer = window.setTimeout(() => {
+      const selector = tab === 'run' ? '#config-logging-to-file input' : '#config-request-log';
+      document.querySelector<HTMLElement>('.' + styles.drawer + ' ' + selector)?.focus();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [snapshot, tab, review, discard]);
+
+  function exit(action: Exit, confirmed = false) {
+    if (busy) return;
+    if (dirty && !confirmed) {
+      setDiscard(action);
+      return;
+    }
+    setDiscard(undefined);
+    if (action === 'reload') {
+      reload();
+      return;
+    }
+    closeEditor();
+    if (action === 'full') void navigate('/config?section=config-logging');
+  }
+
+  function prepare() {
+    if (busy || !snapshot || blocked || !visualDirty || invalid) return;
+    if (anotherDraft()) {
+      setIssue('draft');
+      return;
+    }
+    try {
+      const next = applyVisualChangesToYaml(snapshot.yaml, { strict: true });
+      if (next === snapshot.yaml) {
+        notify(t('config_management.diff.no_changes'), 'info');
+        return;
+      }
+      setIssue(undefined);
+      setReview({ yaml: next, supported });
+    } catch {
+      setIssue('save');
+    }
+  }
+
+  function save() {
+    if (
+      !readback &&
+      (!review || review.supported !== supported || blocked || invalid || !visualDirty)
+    )
+      return;
+    return commit();
+  }
+
+  return {
+    busy,
+    readback,
+    t,
+    issue,
+    text,
+    conflict,
+    readOnly,
+    invalid,
+    router,
+    dirty,
+    skipGuard,
+    review,
+    snapshot,
+    visualDirty,
+    storageDefaults,
+    save,
+    setReview,
+    discard,
+    setDiscard,
+    exit,
+    m,
+    blocked,
+    prepare,
+    visualValues,
+    baselineValues,
+    setVisualValues,
+    visualValidationErrors,
+    supported,
+    commercialActive,
+    status,
+  };
+}
+
+function compareLogReadback(
+  latest: Snapshot,
+  check: Readback,
+  initial: Snapshot,
+  storageDefaults: ReturnType<typeof useVisualConfig>['storageDefaults']
+) {
+  const { expected, fields, version } = check;
+  // A read can overtake a timed-out write. Keep rechecking the original snapshot read-only.
+  if (
+    check.unconfirmed &&
+    latest.tag === initial.tag &&
+    latest.encoding === initial.encoding &&
+    latest.yaml === initial.yaml
+  )
+    return 'pending';
+  if (latest.yaml !== expected) requirePersistedConfig(parseConfigHead(latest.yaml).doc);
+  // Without an acknowledgement, a concurrent edit can match just the fields we changed.
+  // Require the entire draft, plus a fresh strong validator on versioned servers.
+  const mismatch = check.unconfirmed
+    ? latest.yaml !== expected ||
+      latest.encoding !== initial.encoding ||
+      (initial.tag && (!latest.tag || latest.tag === initial.tag))
+    : latest.yaml !== expected &&
+      (splitConfigStream(latest.yaml).tail !== splitConfigStream(expected).tail ||
+        overlapsVisualEdits(
+          latest.yaml,
+          readVisualDocument(expected, storageDefaults),
+          fields,
+          storageDefaults
+        ));
+  return (version && !version.matchesSnapshot(latest.tag)) || mismatch ? 'conflict' : 'confirmed';
+}
+
+function useLogSettingsDocument(
+  editor: ReturnType<typeof useVisualConfig>,
+  onSaved: Props['onSaved'],
+  onClose: Props['onClose']
+) {
+  const { t } = useTranslation();
+  const { loadVisualValuesFromYaml, visualDirtyFields, storageDefaults } = editor;
+  const notify = useNotificationStore((state) => state.showNotification);
+  const [connection] = useState(() => apiClient.captureConnection());
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [revision, setRevision] = useState(0);
+  const [review, setReview] = useState<{ yaml: string; supported: boolean }>();
+  const [readback, setReadback] = useState<Readback>();
+  const [issue, setIssue] = useState<'load' | 'draft' | 'conflict' | 'save'>();
+  const [busy, setBusy] = useState(false);
+  const lifetime = useRef<AbortController | null>(null);
+  const skipGuard = useRef(false);
 
   // The registry also includes this drawer while it has local changes.
   function anotherDraft() {
@@ -306,80 +447,23 @@ function useLogSettingsReview({ tab, status, onSaved, onClose }: Props) {
     return () => controller.abort();
   }, [connection, revision, loadVisualValuesFromYaml]);
 
-  useEffect(() => {
-    if (!snapshot || review || discard) return;
-    const timer = window.setTimeout(() => {
-      const selector = tab === 'run' ? '#config-logging-to-file input' : '#config-request-log';
-      document.querySelector<HTMLElement>('.' + styles.drawer + ' ' + selector)?.focus();
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [snapshot, tab, review, discard]);
-
-  function exit(action: Exit, confirmed = false) {
-    if (busy) return;
-    if (dirty && !confirmed) {
-      setDiscard(action);
-      return;
-    }
-    setDiscard(undefined);
-    if (action === 'reload') {
-      setIssue(undefined);
-      setSnapshot(undefined);
-      setRevision((value) => value + 1);
-      return;
-    }
+  function closeEditor() {
     skipGuard.current = true;
     onClose();
-    if (action === 'full') void navigate('/config?section=config-logging');
   }
 
-  function prepare() {
-    if (busy || !snapshot || blocked || !visualDirty || invalid) return;
-    if (anotherDraft()) {
-      setIssue('draft');
-      return;
-    }
-    try {
-      const next = applyVisualChangesToYaml(snapshot.yaml, { strict: true });
-      if (next === snapshot.yaml) {
-        notify(t('config_management.diff.no_changes'), 'info');
-        return;
-      }
-      setIssue(undefined);
-      setReview({ yaml: next, supported });
-    } catch {
-      setIssue('save');
-    }
+  function reload() {
+    setIssue(undefined);
+    setSnapshot(undefined);
+    setRevision((value) => value + 1);
   }
 
   async function verify(check: Readback, initial: Snapshot, signal: AbortSignal) {
     const latest = await readConfigDocument(connection, signal);
     signal.throwIfAborted();
-    const { expected, fields, version } = check;
-    // A read can overtake a timed-out write. Keep rechecking the original snapshot read-only.
-    if (
-      check.unconfirmed &&
-      latest.tag === initial.tag &&
-      latest.encoding === initial.encoding &&
-      latest.yaml === initial.yaml
-    )
-      return;
-    if (latest.yaml !== expected) requirePersistedConfig(parseConfigHead(latest.yaml).doc);
-    // Without an acknowledgement, a concurrent edit can match just the fields we changed.
-    // Require the entire draft, plus a fresh strong validator on versioned servers.
-    const mismatch = check.unconfirmed
-      ? latest.yaml !== expected ||
-        latest.encoding !== initial.encoding ||
-        (initial.tag && (!latest.tag || latest.tag === initial.tag))
-      : latest.yaml !== expected &&
-        (splitConfigStream(latest.yaml).tail !== splitConfigStream(expected).tail ||
-          overlapsVisualEdits(
-            latest.yaml,
-            readVisualDocument(expected, storageDefaults),
-            fields,
-            storageDefaults
-          ));
-    if ((version && !version.matchesSnapshot(latest.tag)) || mismatch) {
+    const outcome = compareLogReadback(latest, check, initial, storageDefaults);
+    if (outcome === 'pending') return;
+    if (outcome === 'conflict') {
       setReadback(undefined);
       setIssue('conflict');
       return;
@@ -400,14 +484,9 @@ function useLogSettingsReview({ tab, status, onSaved, onClose }: Props) {
     else notify(t('config_management.save_success'), 'success');
   }
 
-  async function save() {
+  async function commit() {
     const signal = lifetime.current?.signal;
     if (busy || !snapshot || !signal || signal.aborted) return;
-    if (
-      !readback &&
-      (!review || review.supported !== supported || blocked || invalid || !visualDirty)
-    )
-      return;
     if (!readback && anotherDraft()) {
       setReview(undefined);
       setIssue('draft');
@@ -468,35 +547,17 @@ function useLogSettingsReview({ tab, status, onSaved, onClose }: Props) {
   }
 
   return {
-    busy,
-    readback,
-    t,
-    issue,
-    text,
-    conflict,
-    readOnly,
-    invalid,
-    router,
-    dirty,
-    skipGuard,
-    review,
     snapshot,
-    visualDirty,
-    storageDefaults,
-    save,
+    review,
     setReview,
-    discard,
-    setDiscard,
-    exit,
-    m,
-    blocked,
-    prepare,
-    visualValues,
-    baselineValues,
-    setVisualValues,
-    visualValidationErrors,
-    supported,
-    commercialActive,
-    status,
+    readback,
+    issue,
+    setIssue,
+    busy,
+    skipGuard,
+    anotherDraft,
+    closeEditor,
+    reload,
+    commit,
   };
 }
