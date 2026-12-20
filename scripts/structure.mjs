@@ -141,7 +141,7 @@ export function regressions(current, base) {
     });
 }
 
-function run(base, top) {
+function run(base, top, check) {
   let files = 0,
     functions = 0;
   const findings = [];
@@ -182,16 +182,20 @@ function run(base, top) {
     }
     console.log(metric + ': ' + group.length + ' findings');
   }
-  if (base && rows.length) process.exitCode = 1;
+  if ((base || check) && rows.length) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const { values } = parseArgs({
-      options: { base: { type: 'string' }, top: { type: 'string', default: '10' } },
+      options: {
+        base: { type: 'string' },
+        top: { type: 'string', default: '10' },
+        check: { type: 'boolean' },
+      },
     });
     if (!/^\d+$/.test(values.top)) throw new Error('--top expects a nonnegative integer');
-    run(values.base, Number(values.top));
+    run(values.base, Number(values.top), values.check);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 2;

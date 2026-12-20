@@ -11,6 +11,7 @@
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,scss}\"",
     "structure": "node scripts/structure.mjs",
+    "check": "npm run type-check && npm run lint && npm run structure -- --check && npm test -- --maxWorkers=2",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {

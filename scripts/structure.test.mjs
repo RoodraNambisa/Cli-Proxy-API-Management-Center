@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { isSource, scan, regressions } from './structure.mjs';
@@ -108,4 +112,19 @@ test('uses separate baselines for repeated names, files and metrics', () => {
     current.slice(1).sort((a, b) => b.value - a.value)
   );
   assert.deepEqual(regressions([row(300), row(330)], base), []);
+});
+
+test('check fails at the limit even without a Git baseline, reporting stays opt-in', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'cpa-structure-'));
+  const script = join(process.cwd(), 'scripts/structure.mjs');
+  const check = (...args) => spawnSync(process.execPath, [script, ...args], { cwd }).status;
+  try {
+    mkdirSync(join(cwd, 'src'));
+    assert.equal(check('--check'), 0);
+    writeFileSync(join(cwd, 'src', 'file.ts'), '// pad\n'.repeat(1000));
+    assert.equal(check(), 0);
+    assert.equal(check('--check'), 1);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
