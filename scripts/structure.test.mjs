@@ -86,9 +86,15 @@ test('tracks direct useCallback bindings separately from anonymous callbacks', (
       }`
     ).findings;
   const base = findings(85, 1);
-  assert.deepEqual(base.map((row) => row.name), ['Panel.load', 'Panel.(callback)']);
+  assert.deepEqual(
+    base.map((row) => row.name),
+    ['Panel.load', 'Panel.(callback)']
+  );
   const changes = regressions(findings(1, 80), base);
-  assert.deepEqual(changes.map((row) => row.name), ['Panel.save']);
+  assert.deepEqual(
+    changes.map((row) => row.name),
+    ['Panel.save']
+  );
   assert.deepEqual(regressions(findings(80, 1), base), []);
 });
 
@@ -127,4 +133,18 @@ test('check fails at the limit even without a Git baseline, reporting stays opt-
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
+});
+
+test('applies the lower branch threshold only to long functions', () => {
+  function metrics(lines, score) {
+    const body = 'if (a) work();\n'.repeat(score - 1) + '// padding\n'.repeat(lines - score - 1);
+    return scan('src/fixture.ts', 'function sample(a:boolean){\n' + body + '}\n').findings.map(
+      ({ metric, value }) => [metric, value]
+    );
+  }
+  assert.deepEqual(metrics(199, 40), []);
+  assert.deepEqual(metrics(200, 39), []);
+  assert.deepEqual(metrics(200, 40), [['long function branch score', 40]]);
+  assert.deepEqual(metrics(222, 79), [['long function branch score', 79]]);
+  assert.deepEqual(metrics(200, 80), [['branch score', 80]]);
 });

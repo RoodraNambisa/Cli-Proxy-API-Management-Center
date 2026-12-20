@@ -9,6 +9,9 @@ import ts from 'typescript';
 const fileLimit = 1000;
 const functionLimit = 300;
 const branchLimit = 80;
+const longFunctionLines = 200;
+const longBranchLimit = 40;
+const longBranchMetric = 'long function branch score';
 const logical = new Set([
   ts.SyntaxKind.BarBarToken,
   ts.SyntaxKind.AmpersandAmpersandToken,
@@ -101,6 +104,8 @@ export function scan(file, source) {
       report.findings.push({ ...location, metric: 'function lines', value: span });
     if (score >= branchLimit)
       report.findings.push({ ...location, metric: 'branch score', value: score });
+    else if (span >= longFunctionLines && score >= longBranchLimit)
+      report.findings.push({ ...location, metric: longBranchMetric, value: score });
   }
   walk(tree, '');
   return report;
@@ -167,10 +172,10 @@ function run(base, top, check) {
       functionLimit +
       ' function lines, ' +
       branchLimit +
-      ' branch score.'
+      ` branch score, ${longBranchLimit} branch score for functions of ${longFunctionLines}+ lines.`
   );
   if (base) console.log('New or larger since ' + base + ': ' + rows.length);
-  for (const metric of ['file lines', 'function lines', 'branch score']) {
+  for (const metric of ['file lines', 'function lines', 'branch score', longBranchMetric]) {
     const group = rows.filter((row) => row.metric === metric);
     for (const row of group.slice(0, top || undefined)) {
       console.log(
