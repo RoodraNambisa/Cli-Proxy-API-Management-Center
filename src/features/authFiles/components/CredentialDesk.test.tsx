@@ -1151,11 +1151,13 @@ describe('credential desk', () => {
     await screen.findByRole('button', { name: /desk\.json/ });
     const providers = within(screen.getByRole('group', { name: t('credential_desk.provider') }));
     expect(providers.getByRole('button').textContent).toBe(t('auth_files.filter_all') + '27');
-    expect(stats).toHaveBeenCalledOnce();
+    await waitFor(() => expect(stats).toHaveBeenCalledOnce());
     expect(stats.mock.calls[0][0]?.authIndexes).toEqual(['idx-a']);
     fireEvent.click(button(t('auth_files.pagination_next')));
     await screen.findByRole('button', { name: /Build API/ });
-    expect(stats.mock.calls.map(([opts]) => opts?.authIndexes)).toEqual([['idx-a'], ['idx-b']]);
+    await waitFor(() =>
+      expect(stats.mock.calls.map(([opts]) => opts?.authIndexes)).toEqual([['idx-a'], ['idx-b']])
+    );
     expect(authFilesApi.getOauthExcludedModels).toHaveBeenCalledOnce();
     expect(authFilesApi.getOauthModelAlias).toHaveBeenCalledOnce();
     expect(authFilesApi.listPaged).toHaveBeenCalledTimes(2);
@@ -1306,20 +1308,41 @@ describe('credential desk', () => {
       total: search ? 1 : 30,
       pagination: { enabled: true, page, total_pages: search ? 1 : 2 },
     }));
-    mount();
-    await screen.findByRole('button', { name: /desk\.json/ });
-    fireEvent.click(button(t('auth_files.pagination_next')));
-    await screen.findByRole('button', { name: /web\.json/ });
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ag' } });
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'agent' } });
-    expect(screen.queryByRole('button', { name: /web\.json/ })).toBeNull();
-    expect(authFilesApi.listPaged).toHaveBeenCalledTimes(2);
-    await screen.findByRole('button', { name: /agent\.json/ });
-    expect(authFilesApi.listPaged).toHaveBeenCalledTimes(3);
-    expect(vi.mocked(authFilesApi.listPaged).mock.calls[2][0]).toMatchObject({
-      page: 1,
-      search: 'agent',
+    await act(async () => {
+      mount();
     });
+    expect(button(/desk\.json/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(button(t('auth_files.pagination_next')));
+    });
+    expect(button(/web\.json/)).toBeTruthy();
+    expect(vi.mocked(authFilesApi.listPaged).mock.calls[1][0].page).toBe(2);
+    const search = screen.getByRole('searchbox');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.change(search, { target: { value: 'ag' } });
+      expect(screen.queryByRole('button', { name: /web\.json/ })).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(250);
+      });
+      fireEvent.change(search, { target: { value: 'agent' } });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(299);
+      });
+      expect(authFilesApi.listPaged).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('button', { name: /web\.json/ })).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(button(/agent\.json/)).toBeTruthy();
+      expect(authFilesApi.listPaged).toHaveBeenCalledTimes(3);
+      expect(vi.mocked(authFilesApi.listPaged).mock.calls[2][0]).toMatchObject({
+        page: 1,
+        search: 'agent',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
     expect(authFilesApi.getOauthModelAlias).toHaveBeenCalledOnce();
   });
 

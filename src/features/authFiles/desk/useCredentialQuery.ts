@@ -196,7 +196,13 @@ export function useCredentialQuery(
     legacyFilesRef.current = sorted;
   }, [sorted, serverPagination]);
 
-  useAuthFilesServerPageSync(serverPagination, filesPagination?.page, filesSnapshotOrder, setPage);
+  // The list only exposes a snapshot for the current query key.
+  useAuthFilesServerPageSync(
+    serverPagination && !queryPending ? listParams.page : undefined,
+    filesPagination?.page,
+    filesSnapshotOrder,
+    setPage
+  );
 
   const rememberFiles = useCallback((incoming: AuthFileItem[]) => {
     setCache((current) => ({
