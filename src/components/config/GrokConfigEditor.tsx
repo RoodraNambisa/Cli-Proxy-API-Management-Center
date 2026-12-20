@@ -16,56 +16,19 @@ import {
 } from '@/utils/grokUpstream';
 import styles from './GrokConfigEditor.module.scss';
 
-export function GrokConfigEditor({
-  sourceYaml,
-  value,
-  baselineValue,
-  focusTarget,
-  disabled,
-  onChange,
-}: {
+type GrokEditorProps = {
   sourceYaml?: string;
   value: GrokVisualConfig;
   baselineValue: GrokVisualConfig;
   focusTarget?: string;
   disabled?: boolean;
   onChange: (value: GrokVisualConfig) => void;
-}) {
-  const { t } = useTranslation();
-  const key = (name: string) => t(`config_management.grok.${name}`);
-  const patch = (next: Partial<GrokVisualConfig>) => onChange({ ...value, ...next });
-  const errors = grokConfigErrors(value);
-  const changed = (...fields: Array<keyof GrokVisualConfig>) =>
-    fields.some((field) => JSON.stringify(value[field]) !== JSON.stringify(baselineValue[field]));
-  const errorCount = (...fields: string[]) =>
-    fields.filter((field) => errors[`grok.${field}`]).length;
-  const error = (name: string) =>
-    errors[`grok.${name}`]
-      ? t(`config_management.visual.validation.${errors[`grok.${name}`]}`)
-      : undefined;
-  const toggle = (
-    name:
-      | 'passthrough'
-      | 'spoof'
-      | 'convergence'
-      | 'confuse'
-      | 'webSearch'
-      | 'xSearch'
-      | 'dynamicHeaders'
-  ) => (
-    <div key={name} className={styles.toggle} id={`config-grok-${name}`}>
-      <div>
-        <strong>{key(name)}</strong>
-        <ConfigHelp title={key(name)} text={key(`${name}_hint`)} />
-      </div>
-      <ToggleSwitch
-        checked={value[name]}
-        onChange={(checked) => patch({ [name]: checked })}
-        disabled={disabled}
-        ariaLabel={key(name)}
-      />
-    </div>
-  );
+};
+
+export function GrokConfigEditor(props: GrokEditorProps) {
+  const editor = useGrokEditor(props);
+  const { t, focusTarget, changed, errorCount, value, disabled, patch, error, key, toggle } =
+    editor;
   return (
     <div className={styles.sections}>
       <SettingsDisclosure
@@ -137,119 +100,7 @@ export function GrokConfigEditor({
           onChange={(routing) => patch({ routing })}
         />
       </SettingsDisclosure>
-      <SettingsDisclosure
-        id="config-grok-headers"
-        title={key('headers')}
-        description={key('global_hint')}
-        focusTarget={focusTarget}
-        targetIds={[
-          'config-grok-dynamicHeaders',
-          'config-grok-officialBuild',
-          'config-grok-requestCompression',
-        ]}
-        dirty={changed(
-          'userAgent',
-          'clientVersion',
-          'clientIdentifier',
-          'headers',
-          'dynamicHeaders',
-          'officialBuild',
-          'clientMode',
-          'requestCompression'
-        )}
-        errorCount={errorCount(
-          'userAgent',
-          'clientVersion',
-          'clientIdentifier',
-          'headers',
-          'clientMode',
-          'requestCompression'
-        )}
-      >
-        <div className={styles.grid}>
-          <GrokHeadersPreview
-            sourceYaml={sourceYaml}
-            value={value}
-            baselineValue={baselineValue}
-            disabled={disabled || Object.keys(errors).length > 0}
-          />
-          {(['userAgent', 'clientVersion', 'clientIdentifier'] as const).map((name) => (
-            <Input
-              key={name}
-              label={key(name)}
-              value={value[name]}
-              placeholder={
-                name === 'clientVersion'
-                  ? key('version_auto')
-                  : name === 'clientIdentifier'
-                    ? 'grok-shell'
-                    : key('agent_auto')
-              }
-              error={error(name)}
-              disabled={disabled}
-              onChange={(event) => patch({ [name]: event.target.value })}
-            />
-          ))}
-        </div>
-        <ConfigHelp title={key('headers')} text={key('headers_hint')} />
-        <div className={styles.toggle} id="config-grok-officialBuild">
-          <div>
-            <strong>{key('officialBuild')}</strong>
-            <ConfigHelp title={key('officialBuild')} text={key('officialBuild_hint')} />
-          </div>
-          <ToggleSwitch
-            checked={value.officialBuild}
-            onChange={(officialBuild) => patch({ officialBuild })}
-            disabled={disabled}
-            ariaLabel={key('officialBuild')}
-          />
-        </div>
-        <div className={styles.grid}>
-          <div className="form-group">
-            <label>{key('clientMode')}</label>
-            <Select
-              ariaLabel={key('clientMode')}
-              value={value.clientMode}
-              disabled={disabled || !value.officialBuild}
-              onChange={(clientMode) => patch({ clientMode })}
-              options={['headless', 'interactive'].map((mode) => ({ value: mode, label: mode }))}
-            />
-          </div>
-          <div className="form-group" id="config-grok-requestCompression">
-            <label>{key('requestCompression')}</label>
-            <Select
-              ariaLabel={key('requestCompression')}
-              value={value.requestCompression}
-              disabled={disabled}
-              onChange={(requestCompression) => patch({ requestCompression })}
-              options={['none', 'auto'].map((mode) => ({
-                value: mode,
-                label: key(`compression_${mode}`),
-              }))}
-            />
-          </div>
-        </div>
-        <ConfigHelp title={key('requestCompression')} text={key('compression_hint')} />
-
-        {toggle('dynamicHeaders')}
-        <div className={styles.headers}>
-          <HeaderInputList
-            entries={value.headers}
-            onChange={(headers) => patch({ headers })}
-            disabled={disabled}
-            addLabel={key('add_header')}
-            removeButtonTitle={t('common.delete')}
-            removeButtonAriaLabel={t('common.delete')}
-            keyPlaceholder={key('header_name')}
-            valuePlaceholder={key('header_value')}
-          />
-        </div>
-        {error('headers') && (
-          <p role="alert" className={styles.error}>
-            {error('headers')}
-          </p>
-        )}
-      </SettingsDisclosure>
+      <GrokHeaderSettings editor={editor} />
       <SettingsDisclosure
         id="config-grok-identity"
         title={key('identity')}
@@ -367,5 +218,198 @@ export function GrokConfigEditor({
         )}
       </SettingsDisclosure>
     </div>
+  );
+}
+
+function useGrokEditor({
+  sourceYaml,
+  value,
+  baselineValue,
+  focusTarget,
+  disabled,
+  onChange,
+}: GrokEditorProps) {
+  const { t } = useTranslation();
+  const key = (name: string) => t(`config_management.grok.${name}`);
+  const patch = (next: Partial<GrokVisualConfig>) => onChange({ ...value, ...next });
+  const errors = grokConfigErrors(value);
+  const changed = (...fields: Array<keyof GrokVisualConfig>) =>
+    fields.some((field) => JSON.stringify(value[field]) !== JSON.stringify(baselineValue[field]));
+  const errorCount = (...fields: string[]) =>
+    fields.filter((field) => errors[`grok.${field}`]).length;
+  const error = (name: string) =>
+    errors[`grok.${name}`]
+      ? t(`config_management.visual.validation.${errors[`grok.${name}`]}`)
+      : undefined;
+  const toggle = (
+    name:
+      | 'passthrough'
+      | 'spoof'
+      | 'convergence'
+      | 'confuse'
+      | 'webSearch'
+      | 'xSearch'
+      | 'dynamicHeaders'
+  ) => (
+    <div key={name} className={styles.toggle} id={`config-grok-${name}`}>
+      <div>
+        <strong>{key(name)}</strong>
+        <ConfigHelp title={key(name)} text={key(`${name}_hint`)} />
+      </div>
+      <ToggleSwitch
+        checked={value[name]}
+        onChange={(checked) => patch({ [name]: checked })}
+        disabled={disabled}
+        ariaLabel={key(name)}
+      />
+    </div>
+  );
+  return {
+    t,
+    focusTarget,
+    changed,
+    errorCount,
+    value,
+    disabled,
+    patch,
+    error,
+    key,
+    sourceYaml,
+    baselineValue,
+    errors,
+    toggle,
+  };
+}
+
+function GrokHeaderSettings({ editor }: { editor: ReturnType<typeof useGrokEditor> }) {
+  const {
+    key,
+    focusTarget,
+    changed,
+    errorCount,
+    sourceYaml,
+    value,
+    baselineValue,
+    disabled,
+    errors,
+    error,
+    patch,
+    toggle,
+    t,
+  } = editor;
+  return (
+    <SettingsDisclosure
+      id="config-grok-headers"
+      title={key('headers')}
+      description={key('global_hint')}
+      focusTarget={focusTarget}
+      targetIds={[
+        'config-grok-dynamicHeaders',
+        'config-grok-officialBuild',
+        'config-grok-requestCompression',
+      ]}
+      dirty={changed(
+        'userAgent',
+        'clientVersion',
+        'clientIdentifier',
+        'headers',
+        'dynamicHeaders',
+        'officialBuild',
+        'clientMode',
+        'requestCompression'
+      )}
+      errorCount={errorCount(
+        'userAgent',
+        'clientVersion',
+        'clientIdentifier',
+        'headers',
+        'clientMode',
+        'requestCompression'
+      )}
+    >
+      <div className={styles.grid}>
+        <GrokHeadersPreview
+          sourceYaml={sourceYaml}
+          value={value}
+          baselineValue={baselineValue}
+          disabled={disabled || Object.keys(errors).length > 0}
+        />
+        {(['userAgent', 'clientVersion', 'clientIdentifier'] as const).map((name) => (
+          <Input
+            key={name}
+            label={key(name)}
+            value={value[name]}
+            placeholder={
+              name === 'clientVersion'
+                ? key('version_auto')
+                : name === 'clientIdentifier'
+                  ? 'grok-shell'
+                  : key('agent_auto')
+            }
+            error={error(name)}
+            disabled={disabled}
+            onChange={(event) => patch({ [name]: event.target.value })}
+          />
+        ))}
+      </div>
+      <ConfigHelp title={key('headers')} text={key('headers_hint')} />
+      <div className={styles.toggle} id="config-grok-officialBuild">
+        <div>
+          <strong>{key('officialBuild')}</strong>
+          <ConfigHelp title={key('officialBuild')} text={key('officialBuild_hint')} />
+        </div>
+        <ToggleSwitch
+          checked={value.officialBuild}
+          onChange={(officialBuild) => patch({ officialBuild })}
+          disabled={disabled}
+          ariaLabel={key('officialBuild')}
+        />
+      </div>
+      <div className={styles.grid}>
+        <div className="form-group">
+          <label>{key('clientMode')}</label>
+          <Select
+            ariaLabel={key('clientMode')}
+            value={value.clientMode}
+            disabled={disabled || !value.officialBuild}
+            onChange={(clientMode) => patch({ clientMode })}
+            options={['headless', 'interactive'].map((mode) => ({ value: mode, label: mode }))}
+          />
+        </div>
+        <div className="form-group" id="config-grok-requestCompression">
+          <label>{key('requestCompression')}</label>
+          <Select
+            ariaLabel={key('requestCompression')}
+            value={value.requestCompression}
+            disabled={disabled}
+            onChange={(requestCompression) => patch({ requestCompression })}
+            options={['none', 'auto'].map((mode) => ({
+              value: mode,
+              label: key(`compression_${mode}`),
+            }))}
+          />
+        </div>
+      </div>
+      <ConfigHelp title={key('requestCompression')} text={key('compression_hint')} />
+
+      {toggle('dynamicHeaders')}
+      <div className={styles.headers}>
+        <HeaderInputList
+          entries={value.headers}
+          onChange={(headers) => patch({ headers })}
+          disabled={disabled}
+          addLabel={key('add_header')}
+          removeButtonTitle={t('common.delete')}
+          removeButtonAriaLabel={t('common.delete')}
+          keyPlaceholder={key('header_name')}
+          valuePlaceholder={key('header_value')}
+        />
+      </div>
+      {error('headers') && (
+        <p role="alert" className={styles.error}>
+          {error('headers')}
+        </p>
+      )}
+    </SettingsDisclosure>
   );
 }

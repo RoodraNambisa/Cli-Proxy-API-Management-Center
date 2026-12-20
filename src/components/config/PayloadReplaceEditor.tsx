@@ -265,72 +265,13 @@ export function PayloadReplaceEditor({
                     )}
                   </div>
                 </div>
-                <div className={styles.blockStack}>
-                  <div className={styles.blockLabel}>{t('payload_replace.steps')}</div>
-                  {rule.steps.map((step, i) => {
-                    const update = (changes: Partial<typeof step>) =>
-                      patch({
-                        steps: rule.steps.map((s) => (s === step ? { ...s, ...changes } : s)),
-                      });
-                    return (
-                      <div className={styles.payloadReplacementStep} key={step.id}>
-                        <Select
-                          ariaLabel={t('payload_replace.mode')}
-                          value={step.regex ? 'regex' : 'literal'}
-                          disabled={disabled}
-                          options={['literal', 'regex'].map((mode) => ({
-                            value: mode,
-                            label: t('payload_replace.' + mode),
-                          }))}
-                          onChange={(mode) => update({ regex: mode === 'regex' })}
-                        />
-                        <textarea
-                          rows={2}
-                          className="input"
-                          aria-label={t('payload_replace.find')}
-                          placeholder={t('payload_replace.find')}
-                          value={step.source}
-                          disabled={disabled}
-                          onChange={(e) => update({ source: e.target.value })}
-                        />
-                        <textarea
-                          rows={2}
-                          className="input"
-                          aria-label={t('payload_replace.replace')}
-                          placeholder={t('payload_replace.replace')}
-                          value={step.replacement}
-                          disabled={disabled}
-                          onChange={(e) => update({ replacement: e.target.value })}
-                        />
-                        <div className={styles.actionRow}>
-                          {actions(
-                            i,
-                            rule.steps.length,
-                            (offset) => patch({ steps: ordered(rule.steps, i, offset) }),
-                            () => patch({ steps: rule.steps.filter((s) => s !== step) })
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <div className="hint">{t('payload_replace.step_hint')}</div>
-                  {invalid && (
-                    <div role="alert" className="error-box">
-                      {t('payload_replace.invalid')}
-                    </div>
-                  )}
-                  <div className={styles.actionRow}>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={() => patch({ steps: [...rule.steps, newStep()] })}
-                    >
-                      {t('payload_replace.add_step')}
-                    </Button>
-                  </div>
-                </div>
+                <ReplacementSteps
+                  rule={rule}
+                  patch={patch}
+                  invalid={invalid}
+                  disabled={disabled}
+                  actions={actions}
+                />
               </ConfigTableRow>
             );
           })}
@@ -358,6 +299,95 @@ export function PayloadReplaceEditor({
           }
         >
           {t('payload_replace.add_rule')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ReplacementSteps({
+  rule,
+  patch,
+  invalid,
+  disabled,
+  actions,
+}: {
+  rule: ReplacementRule;
+  patch: (changes: Partial<ReplacementRule>) => void;
+  invalid: boolean;
+  disabled?: boolean;
+  actions: (
+    index: number,
+    length: number,
+    move: (offset: number) => void,
+    remove: () => void
+  ) => React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.blockStack}>
+      <div className={styles.blockLabel}>{t('payload_replace.steps')}</div>
+      {rule.steps.map((step, i) => {
+        const update = (changes: Partial<typeof step>) =>
+          patch({
+            steps: rule.steps.map((s) => (s === step ? { ...s, ...changes } : s)),
+          });
+        return (
+          <div className={styles.payloadReplacementStep} key={step.id}>
+            <Select
+              ariaLabel={t('payload_replace.mode')}
+              value={step.regex ? 'regex' : 'literal'}
+              disabled={disabled}
+              options={['literal', 'regex'].map((mode) => ({
+                value: mode,
+                label: t('payload_replace.' + mode),
+              }))}
+              onChange={(mode) => update({ regex: mode === 'regex' })}
+            />
+            <textarea
+              rows={2}
+              className="input"
+              aria-label={t('payload_replace.find')}
+              placeholder={t('payload_replace.find')}
+              value={step.source}
+              disabled={disabled}
+              onChange={(e) => update({ source: e.target.value })}
+            />
+            <textarea
+              rows={2}
+              className="input"
+              aria-label={t('payload_replace.replace')}
+              placeholder={t('payload_replace.replace')}
+              value={step.replacement}
+              disabled={disabled}
+              onChange={(e) => update({ replacement: e.target.value })}
+            />
+            <div className={styles.actionRow}>
+              {actions(
+                i,
+                rule.steps.length,
+                (offset) => patch({ steps: ordered(rule.steps, i, offset) }),
+                () => patch({ steps: rule.steps.filter((s) => s !== step) })
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <div className="hint">{t('payload_replace.step_hint')}</div>
+      {invalid && (
+        <div role="alert" className="error-box">
+          {t('payload_replace.invalid')}
+        </div>
+      )}
+      <div className={styles.actionRow}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={disabled}
+          onClick={() => patch({ steps: [...rule.steps, newStep()] })}
+        >
+          {t('payload_replace.add_step')}
         </Button>
       </div>
     </div>
