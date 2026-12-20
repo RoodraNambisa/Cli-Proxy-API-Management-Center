@@ -1293,6 +1293,7 @@
     "routing_strategy": "路由策略",
     "usage_statistics_persist_interval": "統計快照落盤間隔",
     "usage_statistics_shutdown_only": "僅正常退出時落盤",
+    "auth_maintenance": "帳號自動維護",
     "setting_disabled": "已停用",
     "seconds_short": "秒",
     "max_retry_credentials_legacy": "0 = 目前優先級全部可用憑證",
@@ -1341,7 +1342,8 @@
     "routing_strategy_update": "更新",
     "routing_strategy_round_robin": "round-robin（輪詢）",
     "routing_strategy_weighted_round_robin": "加權輪詢 (Weighted Round Robin)",
-    "routing_strategy_fill_first": "fill-first（優先填充）"
+    "routing_strategy_fill_first": "fill-first（優先填充）",
+    "routing_strategy_random": "random（隨機）"
   },
   "api_keys": {
     "title": "API 金鑰管理",
@@ -2619,6 +2621,8 @@
     "oauth_callback_status_success": "回調 URL 已提交，等待驗證中...",
     "oauth_callback_status_error": "回調 URL 提交失敗:",
     "missing_state": "無法取得驗證狀態參數",
+    "login_another_account": "登入另一個帳號",
+    "view_auth_files": "查看驗證檔案",
     "remote_access_disabled": "遠端存取不支援此登入方式，請從本地（localhost）存取"
   },
   "detail_desk": {
@@ -3515,10 +3519,6 @@
           "description": "管理用戶端存取密鑰及其提供者限制。"
         },
         "proxy": {
-    "proxy_hint": "留空時依代理規則選路。未符合規則時使用全域代理或直連。填入 direct 可指定直連。",
-    "proxy_unavailable": "代理路由無法使用，請檢查代理位址與符合的代理規則。",
-    "proxy_pool_unavailable": "符合的代理路由暫無可用節點（代理池 {{pool}}）。",
-    "proxy_invalid": "請輸入有效的代理位址，或填入 direct 指定直連。",
           "title": "代理與代理池",
           "description": "設定全域代理、檢測連線並進入結構化憑證代理管理。"
         },
