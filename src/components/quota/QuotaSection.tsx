@@ -7,9 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { useNotificationStore } from '@/stores';
+import { useResetCreditConfirmation } from './useResetCreditConfirmation';
 import type { AuthFileItem, CodexRateLimitResetCredit } from '@/types';
-import { formatShanghaiDateTime } from '@/utils/quota';
 import { QuotaCard } from './QuotaCard';
 import type { QuotaStatusState } from './QuotaCard';
 import { useQuotaLoader } from './useQuotaLoader';
@@ -72,26 +71,7 @@ const useQuotaPagination = <T,>(items: T[], defaultPageSize = 6): QuotaPaginatio
   };
 };
 
-export interface QuotaSectionProps {
-  sectionFiles: AuthFileItem[];
-  visibleFiles: AuthFileItem[];
-  active: boolean;
-  loading: boolean;
-  disabled: boolean;
-  refreshFiles: () => Promise<AuthFileItem[] | undefined>;
-}
-
-export function QuotaSection<TState extends QuotaStatusState, TData, TResetData = unknown>({
-  config,
-  sectionFiles,
-  visibleFiles,
-  active,
-  loading,
-  disabled,
-  refreshFiles,
-}: QuotaSectionProps & { config: QuotaConfig<TState, TData, TResetData> }) {
-  const { t } = useTranslation();
-  const showConfirmation = useNotificationStore((state) => state.showConfirmation);
+function useQuotaView(visibleFiles: AuthFileItem[]) {
   const [columns, gridRef] = useGridColumns(380); // Min card width 380px matches SCSS
   const [viewMode, setViewMode] = useState<ViewMode>('paged');
   const [showTooManyWarning, setShowTooManyWarning] = useState(false);
@@ -99,8 +79,8 @@ export function QuotaSection<TState extends QuotaStatusState, TData, TResetData 
   const showAllAllowed = visibleFiles.length <= MAX_SHOW_ALL_THRESHOLD;
   const effectiveViewMode: ViewMode = viewMode === 'all' && !showAllAllowed ? 'paged' : viewMode;
 
-  const { pageSize, totalPages, currentPage, pageItems, setPageSize, goToPrev, goToNext } =
-    useQuotaPagination(visibleFiles);
+  const pagination = useQuotaPagination(visibleFiles);
+  const { setPageSize } = pagination;
 
   useEffect(() => {
     if (showAllAllowed) return;
@@ -128,28 +108,63 @@ export function QuotaSection<TState extends QuotaStatusState, TData, TResetData 
     }
   }, [effectiveViewMode, pagedSize, visibleFiles.length, setPageSize]);
 
+  return {
+    gridRef,
+    pagedSize,
+    effectiveViewMode,
+    setViewMode,
+    showTooManyWarning,
+    setShowTooManyWarning,
+    ...pagination,
+  };
+}
+
+export interface QuotaSectionProps {
+  sectionFiles: AuthFileItem[];
+  visibleFiles: AuthFileItem[];
+  active: boolean;
+  loading: boolean;
+  disabled: boolean;
+  refreshFiles: () => Promise<AuthFileItem[] | undefined>;
+}
+
+export function QuotaSection<TState extends QuotaStatusState, TData, TResetData = unknown>({
+  config,
+  sectionFiles,
+  visibleFiles,
+  active,
+  loading,
+  disabled,
+  refreshFiles,
+}: QuotaSectionProps & { config: QuotaConfig<TState, TData, TResetData> }) {
+  const { t } = useTranslation();
+  const {
+    gridRef,
+    pagedSize,
+    effectiveViewMode,
+    setViewMode,
+    showTooManyWarning,
+    setShowTooManyWarning,
+    pageSize,
+    totalPages,
+    currentPage,
+    pageItems,
+    goToPrev,
+    goToNext,
+  } = useQuotaView(visibleFiles);
   const { quota, loadQuota, busy, hasPending, atCapacity } = useQuotaLoader(
     config,
     !disabled,
     refreshFiles
   );
 
-  const resetQuotaForFile = (file: AuthFileItem, credit: CodexRateLimitResetCredit) => {
-    const creditId = credit.id.trim();
-    if (!config.resetQuota || !creditId || disabled || file.disabled || busy || hasPending) return;
-    showConfirmation({
-      title: t('codex_quota.reset_confirm_title'),
-      message: t('codex_quota.reset_credit_confirm_message', {
-        name: file.name,
-        expiresAt: formatShanghaiDateTime(credit.expiresAt) || credit.expiresAt,
-      }),
-      confirmText: t('codex_quota.reset_confirm_button'),
-      variant: 'primary',
-      onConfirm: async () => {
-        await loadQuota([file], { fileName: file.name, creditId });
-      },
+  const confirmReset = useResetCreditConfirmation(
+    Boolean(config.resetQuota && active && !disabled && !busy && !hasPending)
+  );
+  const resetQuotaForFile = (file: AuthFileItem, credit: CodexRateLimitResetCredit) =>
+    confirmReset(file, credit, async (creditId) => {
+      await loadQuota([file], { fileName: file.name, creditId, credit });
     });
-  };
 
   if (!active || !visibleFiles.length) return null;
 

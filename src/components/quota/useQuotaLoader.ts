@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AuthFileItem } from '@/types';
+import type { AuthFileItem, CodexRateLimitResetCredit } from '@/types';
 import { useNotificationStore, useQuotaStore } from '@/stores';
 import { quotaIdentity } from '@/stores/useQuotaStore';
 import { mapWithConcurrency } from '@/utils/concurrency';
@@ -9,7 +9,11 @@ import type { QuotaConfig } from './quotaConfigs';
 import type { QuotaStatusState } from './QuotaCard';
 
 const CONCURRENCY = 4;
-type Action = 'single' | 'batch' | 'credits' | { fileName: string; creditId: string };
+type Action =
+  | 'single'
+  | 'batch'
+  | 'credits'
+  | { fileName: string; creditId: string; credit: CodexRateLimitResetCredit };
 type QuotaSetter<T> = (updater: (prev: Record<string, T>) => Record<string, T>) => void;
 type Request = { identity: string; cancel: () => void };
 
@@ -64,6 +68,13 @@ export function useQuotaLoader<TState extends QuotaStatusState, TData, TResetDat
         store.identities.get(name) !== identity
       )
         return;
+      if (
+        typeof action === 'object' &&
+        (action.fileName !== name || !store.codexQuota[name]?.resetCredits?.includes(action.credit))
+      ) {
+        notify(t('console_overview.quota_changed'), 'warning');
+        return;
+      }
       const previous = config.storeSelector(store)[name];
       if (previous?.status === 'loading') return;
 
