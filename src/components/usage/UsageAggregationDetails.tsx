@@ -4,13 +4,14 @@ import { Button } from '@/components/ui/Button';
 import { apiClient } from '@/services/api/client';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type { UsageDetailsResponse } from '@/types';
+import { formatMediaAmount, mediaCostLabel, normalizeUsageMedia } from '@/utils/usage/media';
 import {
   normalizeUsageFailureDetails,
   type UsageFailureDetails,
 } from '@/utils/usage/failureDetails';
 
 export function UsageAggregationDetails({ detail }: { detail: UsageFailureDetails }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const generation = useAuthStore((s) => s.connectionGeneration);
   const [origin] = useState(generation);
   const [requested, setRequested] = useState(false);
@@ -76,10 +77,14 @@ export function UsageAggregationDetails({ detail }: { detail: UsageFailureDetail
           {requested && !rows && !error && <p>{label('loading')}</p>}
           {error && <p role="alert">{label('error')}</p>}
           {rows?.length === 0 && <p>{label('empty')}</p>}
+          {rows?.some((row) => row.media_usage || row.media_cost) && (
+            <p className="hint">{t('usage_stats.media_billing.estimate_hint')}</p>
+          )}
           {rows && rows.length > 0 && (
             <ul>
               {rows.map((row, index) => {
                 const d = normalizeUsageFailureDetails(row);
+                const { media_usage: usage, media_cost: cost } = normalizeUsageMedia(row);
                 return (
                   <li key={index}>
                     {label('attempt')} {d.image_aggregation?.attempt_index}:{' '}
@@ -91,6 +96,20 @@ export function UsageAggregationDetails({ detail }: { detail: UsageFailureDetail
                       </>
                     )}
                     {d.failure_stage && <> · {d.failure_stage}</>}
+                    {usage && (
+                      <>
+                        {' '}
+                        · {t('usage_stats.media_billing.source')}{' '}
+                        {t('usage_stats.media_billing.source_' + usage.status)}
+                      </>
+                    )}
+                    {cost && (
+                      <>
+                        {' '}
+                        · {t('usage_stats.media_billing.amount')}{' '}
+                        {formatMediaAmount(cost, i18n.language)} ({mediaCostLabel(cost, t)})
+                      </>
+                    )}
                   </li>
                 );
               })}

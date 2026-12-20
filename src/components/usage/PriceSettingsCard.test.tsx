@@ -175,6 +175,136 @@ const priced = {
   ultrafast_defaults: { alpha: rate(10, 40, 0.75) },
 };
 
+const mediaCatalog = {
+  media_defaults_as_of: '2026-12-16',
+  media_defaults: {
+    ' ALPHA ': {
+      kind: 'image',
+      text_input: 1.5,
+      image_input: 3,
+      cached_image: 0,
+      image_output: 8,
+      audio_input: 0,
+      cached_audio: 0,
+      audio_output: 0,
+      active: 0,
+      minimum_seconds: 0,
+    },
+    'voice/realtime': {
+      kind: 'realtime',
+      reference: true,
+      image_input: 5,
+      image_output: 0,
+      audio_input: 4,
+      cached_audio: 0.05,
+    },
+    'voice/live': {
+      kind: 'live',
+      active: 0.1,
+      standby: 0.01,
+      video: 0.15,
+      minimum_seconds: 30,
+      text_input: 0,
+    },
+    'gpt-live-1.1-codex': {
+      kind: 'live',
+      reference: true,
+      active: 0.05,
+      standby: 0.02,
+      video: 0,
+      minimum_seconds: 0,
+    },
+  },
+} as const;
+
+it('searches read-only media prices without filling, saving or falling back to legacy text tiers', async () => {
+  const patch = vi.spyOn(usageApi, 'patchUsagePrices').mockResolvedValue({});
+  const read = await renderPrices({ ...priced, ...mediaCatalog });
+  const labels = text.media_billing;
+  const expand = button(new RegExp(labels.catalog));
+  expect(expand.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByText(/2026-12-16/).getAttribute('datetime')).toBe('2026-12-16');
+  expect(Array.from(model().list!.options, (item) => item.value)).toContain('voice/live');
+  change(model(), ' Alpha ');
+  expect(values()).toEqual(['', '', '']);
+  expect(screen.getByText(labels.default)).toBeTruthy();
+  expect(button(cn.common.save).hasAttribute('disabled')).toBe(true);
+  fireEvent.submit(model().form!);
+  fireEvent.click(button(new RegExp(text.price_catalog)));
+  for (const tier of ['Standard', 'Fast', 'Ultrafast']) {
+    fireEvent.click(button(tier));
+    expect(table(text.price_catalog).queryByText('alpha')).toBeNull();
+  }
+  fireEvent.click(expand);
+  expect(screen.getByText(labels.estimate_hint)).toBeTruthy();
+  const search = screen.getByRole('searchbox', { name: labels.search });
+  const tokens = table(text.price_unit);
+  const tokenRows = within(tokens.getByText('alpha').closest('tbody')!);
+  expect(tokenRows.getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+    '1.5',
+    '—',
+    '—',
+    '3',
+    '—',
+    '8',
+  ]);
+  expect(tokens.queryByText('0')).toBeNull();
+  expect(tokens.queryByText('voice/live')).toBeNull();
+  expect(tokens.queryByText('项目初始化 0 秒')).toBeNull();
+  expect(tokens.queryByRole('button')).toBeNull();
+  expect(tokens.getByText(new RegExp(labels.reference))).toBeTruthy();
+  expect(tokens.getByText('0.05')).toBeTruthy();
+  change(search, ' VOICE/Li ');
+  expect(screen.queryByRole('table', { name: text.price_unit })).toBeNull();
+  const live = table(labels.minute_unit);
+  expect(live.getByText('voice/live')).toBeTruthy();
+  expect(live.getByText('项目初始化 30 秒')).toBeTruthy();
+  expect(live.getByText(labels.video)).toBeTruthy();
+  expect(live.getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+    '0.1',
+    '0.01',
+    '0.15',
+  ]);
+  expect(live.queryByRole('button')).toBeNull();
+  change(search, 'codex');
+  const alias = table(labels.minute_unit);
+  expect(alias.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['0.05', '0.02', '—']);
+  expect(alias.queryByText(/项目初始化/)).toBeNull();
+  change(search, 'gateway/GPT-LIVE-1.1-CODEX');
+  expect(table(labels.minute_unit).getByText('gpt-live-1.1-codex')).toBeTruthy();
+  change(model(), 'gateway/GPT-LIVE-1.1-CODEX');
+  expect(screen.getByText(labels.default)).toBeTruthy();
+  expect(button(cn.common.save).hasAttribute('disabled')).toBe(true);
+  change(search, 'absent');
+  expect(screen.getByText(text.price_no_match)).toBeTruthy();
+  expect(patch).not.toHaveBeenCalled();
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it('sends only explicit fixed prices and restores the server media rates after a zero override', async () => {
+  const patch = vi.spyOn(usageApi, 'patchUsagePrices').mockResolvedValue({});
+  const remove = vi.spyOn(usageApi, 'deleteUsagePrice').mockResolvedValue({});
+  const read = await renderPrices({ models: {}, ...mediaCatalog });
+  const labels = text.media_billing;
+  fireEvent.click(button(new RegExp(labels.catalog)));
+  change(model(), 'VOICE/live');
+  fields().forEach((field) => change(field, '0'));
+  read.mockResolvedValue({ ...mediaCatalog, models: { 'voice/live': zero } });
+  fireEvent.click(button(cn.common.save));
+  await screen.findByText(labels.restore);
+  expect(patch).toHaveBeenCalledExactlyOnceWith({ 'voice/live': zero }, request);
+  expect(table(labels.minute_unit).getByText(text.price_overridden)).toBeTruthy();
+  change(model(), 'voice/live');
+  expect(values()).toEqual(['0', '0', '0']);
+  expect(screen.getByText(labels.custom)).toBeTruthy();
+  read.mockResolvedValue({ models: {}, ...mediaCatalog });
+  fireEvent.click(button(labels.restore));
+  await screen.findByText(text.model_price_empty);
+  expect(remove).toHaveBeenCalledExactlyOnceWith('voice/live', request);
+  expect(screen.queryByText(text.price_overridden)).toBeNull();
+  expect(table(labels.minute_unit).getByText('0.15')).toBeTruthy();
+});
+
 it('only enables billing save for a real override or switch change', async () => {
   await renderPrices(priced);
   fireEvent.click(button(text.billing_title));
@@ -577,6 +707,9 @@ it.each([
   { models: {}, defaults, long_context_defaults: { alpha: zero } },
   { models: {}, defaults, long_context_defaults: { alpha: { ...longRate, 'min-input-tokens': 0 } } },
   { models: {}, defaults, long_context_defaults: { alpha: longRate, ALPHA: longRate } },
+  { models: {}, media_defaults: { alpha: { kind: 'live', video: -1 } } },
+  { models: {}, media_defaults: { alpha: { kind: 'image' }, ' ALPHA ': { kind: 'live' } } },
+  { models: {}, media_defaults: { alpha: { kind: 'image', reference: 'false' } } },
 ])('blocks edits and legacy import after an invalid price response %j', async (response) => {
   localStorage.setItem(legacyKey, legacy);
   vi.spyOn(usageApi, 'getUsagePrices').mockResolvedValue(response as UsagePricesResponse);
@@ -925,6 +1058,7 @@ it.each([
   ['a new billing revision', { billing_revision: 'r2', billing: { ...billing, accelerated: true } }],
   ['a remote custom price edit on the same revision', { models: { alpha: zero } }],
   ['a new official catalog', { defaults_as_of: '2026-12-15', defaults: { alpha: zero } }],
+  ['a new media catalog', mediaCatalog],
 ] as const)('invalidates cached credential costs after observing %s', async (_, change) => {
   const first = { ...priced, defaults_as_of: '2026-12-14' };
   const read = vi.spyOn(usageApi, 'getUsagePrices').mockResolvedValue(first);

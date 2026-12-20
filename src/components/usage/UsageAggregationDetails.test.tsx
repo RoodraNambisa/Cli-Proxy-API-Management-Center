@@ -9,7 +9,9 @@ vi.mock('@/services/api/client', () => ({
 vi.mock('@/stores/useAuthStore', () => ({
   useAuthStore: (fn: (s: unknown) => unknown) => fn({ connectionGeneration: mocks.generation }),
 }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+}));
 const detail = normalizeUsageFailureDetails({
   timestamp: '2026-11-09T12:00:00Z',
   latency_ms: 20000,
@@ -77,6 +79,29 @@ describe('image delivery diagnostics', () => {
       to: '2026-11-09T12:01:20.000Z',
     });
   });
+  it('shows media evidence only on the individual image attempts that supply it', async () => {
+    mocks.get.mockResolvedValue({
+      items: [
+        {
+          media_usage: { kind: 'image', status: 'reported' },
+          media_cost: { status: 'estimated', amount_micros: 150012 },
+        },
+        { media_cost: { status: 'unknown', amount_micros: 0 } },
+        { failed: true },
+      ],
+    });
+    render(<UsageAggregationDetails detail={detail} />);
+    fireEvent.click(screen.getByRole('button'));
+    const [first, second, legacy] = await screen.findAllByRole('listitem');
+    expect(first.textContent).toContain('media_billing.source_reported');
+    expect(first.textContent).toContain('media_billing.cost_estimated');
+    expect(first.textContent).toContain('$0.150012');
+    expect(second.textContent).toContain('media_billing.cost_unknown');
+    expect(second.textContent).not.toContain('$');
+    expect(legacy.textContent).not.toContain('media_billing');
+    expect(mocks.get).toHaveBeenCalledOnce();
+  });
+
   it('cancels and hides stale results when changing connection', async () => {
     let resolve!: (v: unknown) => void;
     mocks.get.mockImplementation(

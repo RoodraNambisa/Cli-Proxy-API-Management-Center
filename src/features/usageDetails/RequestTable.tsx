@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { IconChevronRight } from '@/components/ui/icons';
 import { formatDurationMs } from '@/utils/usage';
 import { formatExecutionValue } from '@/utils/usage/execution';
+import { formatMediaAmount, mediaCostLabel, mediaKindLabel } from '@/utils/usage/media';
 import { formatTps } from '@/utils/usage/throughput';
 import { columnLabel, type Column } from './columns';
 import {
@@ -39,6 +40,7 @@ const numeric = new Set<Column>([
   'cached_tokens',
   'cache_creation_tokens',
   'total_tokens',
+  'media_cost',
 ]);
 const mono = new Set<Column>([
   'session_id',
@@ -266,6 +268,28 @@ function cell(
       return shown(r.cachedTokens);
     case 'cache_creation_tokens':
       return shown(r.cacheCreationTokens);
+    case 'media_usage': {
+      const usage = r.record.media_usage;
+      return usage ? (
+        <>
+          {text(mediaKindLabel(usage.kind, t))}
+          <small>{t('usage_stats.media_billing.source_' + usage.status)}</small>
+        </>
+      ) : (
+        blank
+      );
+    }
+    case 'media_cost': {
+      const cost = r.record.media_cost;
+      return cost ? (
+        <>
+          {formatMediaAmount(cost, lang)}
+          <small>{mediaCostLabel(cost, t)}</small>
+        </>
+      ) : (
+        blank
+      );
+    }
     case 'total_tokens':
       return (
         <>
@@ -329,6 +353,8 @@ const DataRow = memo(function DataRow({
     !!row.evidence ||
     !!row.persistent ||
     !!row.diagnostics.request_id ||
+    !!row.record.media_usage ||
+    !!row.record.media_cost ||
     Object.keys(row.execution).length > 0 ||
     Object.keys(row.media).length > 0;
   const name = hasDetails

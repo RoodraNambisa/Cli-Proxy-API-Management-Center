@@ -11,6 +11,7 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
 import { tierFields, normalizeEvidence } from '@/utils/usage/execution';
 import { formatTps } from '@/utils/usage/throughput';
+import { formatCost } from '@/utils/usage/trend';
 import { RequestEventsDetailsCard } from './RequestHistory';
 import {
   allColumns,
@@ -162,6 +163,185 @@ test('keeps a single ordered set of column IDs, four independent tier columns an
       }
     }
   }
+});
+
+test('shows independent media evidence on the request, including sessions without tokens', async () => {
+  columns(['model', 'media_usage', 'media_cost']);
+  const usage = {
+    kind: 'live',
+    status: 'reported',
+    seconds: 60,
+    active_seconds: 45.25,
+    standby_seconds: 0,
+    video_seconds: 8,
+    project: true,
+  };
+  const cost = { status: 'estimated', amount_micros: 123456 };
+  const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      { model: 'astra', media_usage: usage, media_cost: cost },
+      {
+        model: 'image',
+        media_usage: { kind: 'image', status: 'partial' },
+        media_cost: { status: 'unknown', amount_micros: 0 },
+        tokens: { image_output_tokens: 217 },
+      },
+      { model: 'free', media_cost: { status: 'reported', amount_micros: 0 } },
+      { model: 'missing', media_cost: { status: 'partial' } },
+      { model: 'legacy' },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  const table = await screen.findByRole('table');
+  const amounts = Array.from(
+    table.querySelectorAll('td[data-field="media_cost"]'),
+    (el) => el.textContent
+  );
+  expect(amounts).toEqual([
+    formatCost(0.123456, 'zh-CN') + '估算金额',
+    '—金额未知',
+    formatCost(0, 'zh-CN') + '按上报用量估算',
+    '—仅部分可计算',
+    '—',
+  ]);
+  const dialog = await open();
+  const value = (label: string) => dialog.getByText(label).nextElementSibling?.textContent;
+  const next = () => fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(value('用量来源')).toBe('上游上报');
+  expect(value('金额依据')).toBe('估算金额');
+  expect(value('多模态预估费用')).toBe(formatCost(0.123456, 'zh-CN'));
+  expect(dialog.getByText(/OAuth.*公开 API.*上游上报.*实际扣费/)).toBeTruthy();
+  expect(value('时长')).toBe('60 秒');
+  expect(value('活跃时长')).toBe('45.25 秒');
+  expect(value('视频时长')).toBe('8 秒');
+  expect(value('待机时长')).toBe('0 秒');
+  expect(value('项目初始化')).toBe('是');
+  next();
+  expect(value('用量来源')).toBe('部分用量');
+  expect(value('金额依据')).toBe('金额未知');
+  expect(value('多模态预估费用')).toBe('—');
+  expect(dialog.getByText('217')).toBeTruthy();
+  expect(dialog.queryByText('活跃时长')).toBeNull();
+  next();
+  expect(dialog.queryByText('用量来源')).toBeNull();
+  expect(value('多模态预估费用')).toBe(formatCost(0, 'zh-CN'));
+  expect(value('金额依据')).toBe('按上报用量估算');
+  next();
+  expect(value('多模态预估费用')).toBe('—');
+  next();
+  expect(dialog.queryByText('多模态计费')).toBeNull();
+  expect(read).toHaveBeenCalledOnce();
+});
+
+test('keeps server audio-duration estimates and one-way scenarios inside the inspector', async () => {
+  columns(['model', 'input_tokens', 'output_tokens', 'total_tokens', 'media_cost']);
+  const cost = {
+    status: 'estimated',
+    estimate_method: 'audio_duration',
+    amount_micros: 48000,
+    estimated_input_tokens: 300,
+    estimated_output_tokens: 600,
+    input_only_micros: 19200,
+    output_only_micros: 76800,
+  };
+  const usage = { kind: 'realtime', status: 'reported', seconds: 60 };
+  const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      { model: 'gpt-realtime', media_usage: usage, media_cost: cost },
+      {
+        model: 'gpt-realtime',
+        tokens: { input_tokens: 4, output_tokens: 3, total_tokens: 7 },
+        media_usage: { kind: 'realtime', status: 'partial', active_seconds: 12 },
+        media_cost: {
+          ...cost,
+          status: 'partial',
+          amount_micros: 9,
+          estimated_input_tokens: 0,
+          estimated_output_tokens: 81,
+          input_only_micros: -2,
+          output_only_micros: undefined,
+        },
+      },
+      { model: 'older', media_usage: usage, media_cost: { status: 'estimated' } },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  const table = await screen.findByRole('table');
+  const cells = (key: string) =>
+    Array.from(table.querySelectorAll('td[data-field="' + key + '"]'), (cell) => cell.textContent);
+  expect(cells('input_tokens')).toEqual(['0', '4', '0']);
+  expect(cells('output_tokens')).toEqual(['0', '3', '0']);
+  expect(cells('total_tokens')).toEqual(['0', '7', '0']);
+  expect(cells('media_cost')[0]).toContain('估算金额');
+  expect(cells('media_cost')[1]).toContain('仅部分可估算');
+  expect(screen.queryByText('预计输入 Token')).toBeNull();
+  expect(table.textContent).not.toContain(formatCost(0.0192, 'zh-CN'));
+  fireEvent.click(screen.getByRole('button', { name: '导出 JSON' }));
+  const records = JSON.parse(await fileContents());
+  expect(records[0].media_cost).toEqual(cost);
+  expect(records[0].tokens).toMatchObject({ input_tokens: 0, output_tokens: 0, total_tokens: 0 });
+  fireEvent.click(body().getAllByText('gpt-realtime')[0]);
+  const dialog = within(await screen.findByRole('dialog'));
+  const value = (label: string) => dialog.getByText(label).nextElementSibling?.textContent;
+  const next = () => fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(value('用量来源')).toBe('上游上报');
+  expect(value('预计输入 Token')).toBe('300');
+  expect(value('预计输出 Token')).toBe('600');
+  expect(value('预估音频费')).toBe(formatCost(0.048, 'zh-CN'));
+  expect(value('仅输入场景')).toBe(formatCost(0.0192, 'zh-CN'));
+  expect(value('仅输出场景')).toBe(formatCost(0.0768, 'zh-CN'));
+  expect(
+    dialog.getByText(/50%.*10 Token.*50%.*20 Token.*历史、文字、缓存和静音.*上下限/)
+  ).toBeTruthy();
+  next();
+  expect(value('活跃时长')).toBe('12 秒');
+  expect(value('预计输入 Token')).toBe('0');
+  expect(value('预计输出 Token')).toBe('81');
+  expect(value('预估音频费')).toBe(formatCost(0.000009, 'zh-CN'));
+  expect(value('仅输入场景')).toBe('—');
+  expect(value('仅输出场景')).toBe('—');
+  next();
+  expect(dialog.queryByText('预计输入 Token')).toBeNull();
+  expect(dialog.queryByText('仅输入场景')).toBeNull();
+  expect(read).toHaveBeenCalledOnce();
+});
+
+test('keeps optional media exports separate and drops invalid or unknown amounts', async () => {
+  const usage = { kind: 'realtime', status: 'estimated', project: false, seconds: 0.5 };
+  const cost = { status: 'partial', amount_micros: 17 };
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      {
+        model: 'astra',
+        media_usage: { ...usage, active_seconds: -1, video_seconds: '9', private: true },
+        media_cost: { ...cost, private: true },
+      },
+      { media_cost: { status: 'unknown', amount_micros: 0 } },
+      { media_cost: { status: 'reported', amount_micros: -4 } },
+      { media_usage: { kind: 'image', status: 'unknown' } },
+      { model: 'legacy' },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  const table = await screen.findByRole('table');
+  expect(table.querySelector('[data-field="media_cost"],[data-field="media_usage"]')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '导出 JSON' }));
+  const json = JSON.parse(await fileContents());
+  expect(json[0].media_usage).toEqual(usage);
+  expect(json[0].media_cost).toEqual(cost);
+  expect(json[1].media_cost).toEqual({ status: 'unknown' });
+  expect(json[2].media_cost).toEqual({ status: 'reported' });
+  expect(json[3]).not.toHaveProperty('media_cost');
+  expect(json[4]).not.toHaveProperty('media_usage');
+  fireEvent.click(screen.getByRole('button', { name: '导出 CSV' }));
+  const [fields, firstRow, unknown] = (await fileContents())
+    .split('\n')
+    .map((line) => line.split(','));
+  expect(firstRow[fields.indexOf('media_usage_status')]).toBe('"estimated"');
+  expect(firstRow[fields.indexOf('media_usage_project')]).toBe('"false"');
+  expect(firstRow[fields.indexOf('media_cost_status')]).toBe('"partial"');
+  expect(firstRow[fields.indexOf('media_cost_amount_micros')]).toBe('"17"');
+  expect(unknown[fields.indexOf('media_cost_amount_micros')]).toBe('""');
 });
 
 test('only accepts observed WebSocket fields and keeps ordinary HTTP and retries separate', () => {

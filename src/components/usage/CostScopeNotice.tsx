@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { UsageCostsResponse } from '@/types';
 import { parseTimestamp } from '@/utils/timestamp';
+import { hasMediaCostGap } from '@/utils/usage/costs';
 import type { UsageResource } from './hooks/useUsageData';
 import styles from '@/pages/UsagePage.module.scss';
 
@@ -20,7 +21,11 @@ export function CostScopeNotice({ resource }: { resource: UsageResource<UsageCos
   }
   if (resource.status !== 'ready' && resource.status !== 'empty') return null;
   const costs = resource.data;
-  if (!costs?.truncated && !costs?.coverage?.estimated) return null;
+  const media = costs?.by_model?.some((item) => item.media_status);
+  const textEstimate =
+    costs?.coverage?.estimated &&
+    (!media || costs.by_model?.some((item) => !item.media_status && item.estimated));
+  if (!costs || (!costs.truncated && !costs.coverage?.estimated && !media)) return null;
 
   const from = parseTimestamp(costs.from);
   const to = parseTimestamp(costs.to);
@@ -43,7 +48,9 @@ export function CostScopeNotice({ resource }: { resource: UsageResource<UsageCos
             : t('usage_workspace.cost_truncated')}
         </span>
       )}{' '}
-      {costs.coverage?.estimated && <span>{t('usage_workspace.estimated_hint')}</span>}
+      {textEstimate && <span>{t('usage_workspace.estimated_hint')}</span>}{' '}
+      {media && <span>{t('usage_stats.media_billing.estimate_hint')}</span>}{' '}
+      {hasMediaCostGap(costs) && <span>{t('usage_stats.media_billing.cost_hint')}</span>}
     </p>
   );
 }

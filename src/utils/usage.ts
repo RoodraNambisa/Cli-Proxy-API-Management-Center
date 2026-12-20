@@ -14,6 +14,7 @@ import type {
   UsagePricesResponse,
 } from '@/types/usage';
 import { billingSetting, normalizeBilling } from './usage/billing';
+import { normalizeUsageMedia, readMediaPrice, type UsageMediaDetail } from './usage/media';
 import type { UsagePerformance } from '@/types/usage';
 import type { LatencyAccumulator, LatencyStats } from './usage/latency';
 import { normalizeUsageResponseMetrics, type UsageResponseMetrics } from './usage/responseMetrics';
@@ -69,7 +70,14 @@ export interface ModelPrice {
   cache: number;
 }
 
-export interface UsageDetail extends UsageResponseMetrics, UsageFailureDetails, UsageRequestRoute, UsageExecution, RequestEvidence {
+export interface UsageDetail
+  extends
+    UsageResponseMetrics,
+    UsageFailureDetails,
+    UsageRequestRoute,
+    UsageExecution,
+    RequestEvidence,
+    UsageMediaDetail {
   timestamp: string;
   source: string;
   auth_index: string | number | null;
@@ -637,6 +645,7 @@ export function collectUsageDetails(usageData: unknown): UsageDetail[] {
           auth_index: detailAuthIndex(detailRaw),
           latency_ms: latencyMs ?? undefined,
           ...normalizeUsageResponseMetrics(detailRaw),
+          ...normalizeUsageMedia(detailRaw),
           ...normalizeExecution(detailRaw),
           ...normalizeEvidence(detailRaw),
           ...normalizeUsageFailureDetails(detailRaw),
@@ -711,6 +720,7 @@ export function collectUsageDetailsWithEndpoint(usageData: unknown): UsageDetail
           auth_index: detailAuthIndex(detailRaw),
           latency_ms: latencyMs ?? undefined,
           ...normalizeUsageResponseMetrics(detailRaw),
+          ...normalizeUsageMedia(detailRaw),
           ...normalizeExecution(detailRaw),
           ...normalizeEvidence(detailRaw),
           ...normalizeUsageFailureDetails(detailRaw),
@@ -892,6 +902,7 @@ export function effectiveUsageModelPrices(
     ...Object.keys(response.fast_defaults ?? {}),
     ...Object.keys(response.ultrafast_defaults ?? {}),
   ]);
+  for (const name of Object.keys(response.media_defaults ?? {})) names.delete(name);
   for (const name of names) {
     prices[name] = {
       ...(response.defaults?.[name] ?? unpricedStandard),
@@ -1061,6 +1072,26 @@ export function normalizeUsagePrices(
     const rates = readAcceleratedRates(value[field]);
     if (!rates) return null;
     response[field] = rates;
+  }
+  if (value.media_defaults !== undefined) {
+    if (!isRecord(value.media_defaults)) return null;
+    const media: NonNullable<UsagePricesResponse['media_defaults']> = Object.create(null);
+    for (const [name, raw] of Object.entries(value.media_defaults)) {
+      const key = usagePriceKey(name);
+      const price = readMediaPrice(raw);
+      if (!key || media[key] || !price) return null;
+      media[key] = price;
+      // Some catalogs still list these IDs in their older flat text tables.
+      // Only remove those defaults from our copies. Explicit custom prices win.
+      delete response.defaults?.[key];
+      delete response.long_context_defaults?.[key];
+      delete response.fast_defaults?.[key];
+      delete response.ultrafast_defaults?.[key];
+    }
+    response.media_defaults = media;
+    if (typeof value.media_defaults_as_of === 'string') {
+      response.media_defaults_as_of = value.media_defaults_as_of;
+    }
   }
   if (value.billing !== undefined) {
     const billing = normalizeBilling(value.billing);

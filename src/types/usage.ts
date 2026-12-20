@@ -401,10 +401,33 @@ export interface UsageCostCoverage {
   calculation_token_coverage?: number | null;
 }
 
+export type UsageMediaStatus = 'reported' | 'estimated' | 'partial' | 'unknown';
+
+export interface UsageMediaMetrics {
+  kind: string;
+  status: UsageMediaStatus;
+  active_seconds?: number;
+  video_seconds?: number;
+  standby_seconds?: number;
+  seconds?: number;
+  project?: boolean;
+}
+
+export interface UsageMediaCost {
+  status: UsageMediaStatus;
+  amount_micros?: number;
+  estimate_method?: 'audio_duration';
+  estimated_input_tokens?: number;
+  estimated_output_tokens?: number;
+  input_only_micros?: number;
+  output_only_micros?: number;
+}
+
 export interface UsageModelCost {
   model?: string;
   priced?: boolean;
   estimated?: boolean;
+  media_status?: UsageMediaStatus;
   requests?: number;
   success_count?: number;
   failure_count?: number;
@@ -479,6 +502,25 @@ export interface UsageModelPriceConfig {
 
 export type UsageModelPrices = Record<string, UsageModelPriceConfig>;
 
+/** Read-only server rates. Token prices are per million, time prices per minute. */
+export interface UsageMediaPrice {
+  kind: 'image' | 'realtime' | 'live';
+  reference?: boolean;
+  text_input?: number;
+  cached_text?: number;
+  text_output?: number;
+  image_input?: number;
+  cached_image?: number;
+  image_output?: number;
+  audio_input?: number;
+  cached_audio?: number;
+  audio_output?: number;
+  active?: number;
+  standby?: number;
+  video?: number;
+  minimum_seconds?: number;
+}
+
 export interface UsageLongContextPrice extends UsageModelPriceConfig {
   'min-input-tokens': number;
 }
@@ -518,6 +560,8 @@ export type EffectiveUsageModelPrices = Record<
 export interface UsagePricesResponse {
   models?: UsageModelPrices;
   defaults?: UsageModelPrices;
+  media_defaults?: Record<string, UsageMediaPrice>;
+  media_defaults_as_of?: string;
   long_context_defaults?: Record<string, UsageLongContextPrice>;
   fast_defaults?: Record<string, UsageAcceleratedPrice>;
   ultrafast_defaults?: Record<string, UsageAcceleratedPrice>;

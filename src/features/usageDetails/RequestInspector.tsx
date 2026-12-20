@@ -4,6 +4,14 @@ import { Modal } from '@/components/ui/Modal';
 import { IconChevronDown, IconChevronUp, IconX, IconCheck } from '@/components/ui/icons';
 import { formatDurationMs } from '@/utils/usage';
 import {
+  audioScenarios,
+  audioTokenEstimates,
+  formatMediaAmount,
+  mediaCostLabel,
+  mediaDurations,
+  mediaKindLabel,
+} from '@/utils/usage/media';
+import {
   mediaRows,
   formatExecutionValue,
   hasWebSocketEvidence,
@@ -189,6 +197,64 @@ function Reasoning({ row: r }: { row: RequestEventRow }) {
         <p className={styles.note}>{t('detail_desk.native_work_hint')}</p>
       )}
       {hint && <p className={styles.note}>{t('detail_desk.' + hint)}</p>}
+    </section>
+  );
+}
+
+function MediaBilling({ row }: { row: RequestEventRow }) {
+  const { t, i18n } = useTranslation();
+  const { media_usage: usage, media_cost: cost } = row.record;
+  if (!usage && !cost) return null;
+  const number = new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 15 });
+  const audio = cost?.estimate_method === 'audio_duration';
+  return (
+    <section>
+      <h4>
+        {t('usage_stats.media_billing.title')}
+        {usage && <b>{mediaKindLabel(usage.kind, t)}</b>}
+      </h4>
+      <Pairs
+        values={[
+          [
+            t('usage_stats.media_billing.source'),
+            usage && t('usage_stats.media_billing.source_' + usage.status),
+          ],
+          ...mediaDurations.map((field): [string, ReactNode] => {
+            const value = usage?.[field];
+            return [
+              t('usage_stats.media_billing.' + field),
+              value !== undefined && number.format(value) + ' ' + t('usage_stats.duration_unit_s'),
+            ];
+          }),
+          [
+            t('usage_stats.media_billing.project'),
+            usage?.project !== undefined && t(usage.project ? 'common.yes' : 'common.no'),
+          ],
+          [t('usage_stats.media_billing.basis'), cost && mediaCostLabel(cost, t)],
+          [
+            t(audio ? 'usage_stats.media_billing.audio_amount' : columnLabel('media_cost')),
+            formatMediaAmount(cost, i18n.language),
+          ],
+        ]}
+      />
+      {audio && (
+        <>
+          <Pairs
+            values={[
+              ...audioTokenEstimates.map((field): [string, ReactNode] => [
+                t('usage_stats.media_billing.' + field),
+                cost[field] === undefined ? '—' : number.format(cost[field]),
+              ]),
+              ...audioScenarios.map((field): [string, ReactNode] => [
+                t('usage_stats.media_billing.' + field),
+                formatMediaAmount(cost, i18n.language, field),
+              ]),
+            ]}
+          />
+          <p className={styles.note}>{t('usage_stats.media_billing.audio_hint')}</p>
+        </>
+      )}
+      <p className={styles.note}>{t('usage_stats.media_billing.estimate_hint')}</p>
     </section>
   );
 }
@@ -429,6 +495,7 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
           ]}
         />
       </section>
+      <MediaBilling row={r} />
       <TokenUsage row={r} />
       <Correlation row={r} />
     </>

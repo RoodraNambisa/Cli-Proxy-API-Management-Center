@@ -22,7 +22,9 @@ import {
   usagePriceKey,
 } from '@/utils/usage';
 import { sameBilling } from '@/utils/usage/billing';
+import { mediaPriceId } from '@/utils/usage/media';
 import { BillingRules } from './BillingRules';
+import { MediaPrices } from './MediaPrices';
 import { useUsageAction } from './hooks/useUsageAction';
 import { useUsageConnectionKey, type UsageResource } from './hooks/useUsageData';
 import styles from '@/pages/UsagePage.module.scss';
@@ -305,14 +307,21 @@ function PriceEditor({
     latestResource.current = resource;
   }, [resource]);
 
+  const media = resource.data?.media_defaults;
   const suggestions = useMemo(
     () =>
       active
-        ? Array.from(new Set([...modelNames.map(usagePriceKey), ...Object.keys(modelPrices)]))
+        ? Array.from(
+            new Set([
+              ...modelNames.map(usagePriceKey),
+              ...Object.keys(modelPrices),
+              ...Object.keys(media ?? {}),
+            ])
+          )
             .filter(Boolean)
             .sort()
         : [],
-    [active, modelNames, modelPrices]
+    [active, modelNames, modelPrices, media]
   );
   if (!active) return null;
   const controlsDisabled =
@@ -339,12 +348,20 @@ function PriceEditor({
       !billing.credentials);
   const customRows = Object.entries(custom);
   const normalizedModel = usagePriceKey(model);
+  const hasMediaPrice = (name: string) =>
+    !hasOfficialPrice(name) && !!mediaPriceId(name, media, custom);
+  const mediaModel = hasMediaPrice(normalizedModel);
+  const customModel = hasPrice(custom, normalizedModel);
   const current =
-    hasPrice(custom, normalizedModel) || hasPrice(defaults, normalizedModel)
+    customModel || (!mediaModel && hasPrice(defaults, normalizedModel))
       ? modelPrices[normalizedModel]
       : undefined;
   const fieldValue = (key: keyof UsageModelPriceConfig) =>
     draft[key] ?? String(current?.[key] ?? '');
+  // A lookup alone must never convert missing media rates to a zero-price override.
+  const canSave =
+    !controlsDisabled &&
+    (!mediaModel || customModel || priceFields.some(([key]) => fieldValue(key).trim() !== ''));
 
   const resetForm = () => {
     setModel('');
@@ -437,7 +454,13 @@ function PriceEditor({
       if (!action.current()) return;
       invalidateUsageAuths();
       showNotification(
-        t(hasOfficialPrice(name) ? 'usage_stats.price_restored' : 'usage_stats.price_deleted'),
+        t(
+          hasMediaPrice(name)
+            ? 'usage_stats.media_billing.restored'
+            : hasOfficialPrice(name)
+              ? 'usage_stats.price_restored'
+              : 'usage_stats.price_deleted'
+        ),
         'success'
       );
       if (normalizedModel === name) resetForm();
@@ -509,7 +532,7 @@ function PriceEditor({
 
       // Servers with a catalog check table emptiness atomically. Older servers
       // need a fresh read immediately before PATCH.
-      let conditional = resource.data.defaults !== undefined;
+      let conditional = resource.data.defaults !== undefined || media !== undefined;
       if (!conditional) {
         const before = normalizeUsagePrices(await usageApi.getUsagePrices(action.request));
         if (!action.current()) return;
@@ -524,7 +547,7 @@ function PriceEditor({
           showNotification(t('usage_stats.legacy_prices_unverified'), 'warning');
           return;
         }
-        conditional = before.defaults !== undefined;
+        conditional = before.defaults !== undefined || before.media_defaults !== undefined;
       }
       await usageApi.patchUsagePrices(
         models,
@@ -620,7 +643,7 @@ function PriceEditor({
             ref={formRef}
             onSubmit={(event) => {
               event.preventDefault();
-              if (!controlsDisabled) void savePrice();
+              if (canSave) void savePrice();
             }}
           >
             <div className={styles.formRow}>
@@ -651,30 +674,42 @@ function PriceEditor({
                   step="any"
                   value={fieldValue(key)}
                   onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
-                  placeholder="0"
+                  placeholder={mediaModel && !customModel ? '—' : '0'}
                   disabled={controlsDisabled}
                 />
               ))}
-              <Button type="submit" loading={saving} disabled={controlsDisabled}>
+              <Button type="submit" loading={saving} disabled={!canSave}>
                 {t('common.save')}
               </Button>
             </div>
             <div className={styles.formHint}>
-              {current && (
+              {mediaModel ? (
                 <strong>
-                  {current.longContext && standardTiers
-                    ? t('usage_stats.price_active_tiered', {
-                        min: current.longContext['min-input-tokens'].toLocaleString(i18n.language),
-                      })
-                    : t(
-                        hasPrice(custom, normalizedModel)
-                          ? 'usage_stats.price_active_custom'
-                          : 'usage_stats.price_active_official'
-                      )}
+                  {t(
+                    customModel
+                      ? 'usage_stats.media_billing.custom'
+                      : 'usage_stats.media_billing.default'
+                  )}
                 </strong>
+              ) : (
+                current && (
+                  <strong>
+                    {current.longContext && standardTiers
+                      ? t('usage_stats.price_active_tiered', {
+                          min: current.longContext['min-input-tokens'].toLocaleString(
+                            i18n.language
+                          ),
+                        })
+                      : t(
+                          customModel
+                            ? 'usage_stats.price_active_custom'
+                            : 'usage_stats.price_active_official'
+                        )}
+                  </strong>
+                )
               )}
               {t('usage_stats.model_price_exact_hint')}
-              {hasDefaults && ' ' + t('usage_stats.price_override_hint')}
+              {hasDefaults && !mediaModel && ' ' + t('usage_stats.price_override_hint')}
             </div>
           </form>
 
@@ -688,6 +723,14 @@ function PriceEditor({
               overrides={custom}
               disabled={controlsDisabled}
               onSelect={editPrice}
+            />
+          )}
+
+          {media && Object.keys(media).length > 0 && (
+            <MediaPrices
+              prices={media}
+              asOf={resource.data?.media_defaults_as_of}
+              overrides={custom}
             />
           )}
 
@@ -713,7 +756,8 @@ function PriceEditor({
                 title={t('usage_stats.saved_prices')}
                 rows={customRows}
                 actions={(name, price) => {
-                  const restore = hasOfficialPrice(name);
+                  const restoreMedia = hasMediaPrice(name);
+                  const restore = restoreMedia || hasOfficialPrice(name);
                   return (
                     <>
                       <Button
@@ -732,7 +776,13 @@ function PriceEditor({
                         loading={deletingModel === name}
                         disabled={controlsDisabled}
                       >
-                        {t(restore ? 'usage_stats.price_restore' : 'common.delete')}
+                        {t(
+                          restoreMedia
+                            ? 'usage_stats.media_billing.restore'
+                            : restore
+                              ? 'usage_stats.price_restore'
+                              : 'common.delete'
+                        )}
                       </Button>
                     </>
                   );
