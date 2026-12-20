@@ -2378,6 +2378,7 @@
     "result_file": "儲存檔案"
   },
   "oauth_excluded": {
+    "changed": "伺服器上的設定已變更，請重新開啟頁面確認。",
     "title": "OAuth 模型停用",
     "description": "按供應商分列展示，點擊卡片編輯或刪除；支援 * 萬用字元，範圍跟隨上方的設定檔篩選標籤。",
     "add": "新增停用",
@@ -2418,6 +2419,7 @@
     "upgrade_required_desc": "目前伺服器版本不支援取得 OAuth 模型停用功能，請升級到最新版本的 CPA（CLI Proxy API）後重試。"
   },
   "oauth_model_alias": {
+    "incomplete_pair": "請填寫完整的來源模型和別名。",
     "title": "OAuth 模型別名",
     "add": "新增別名",
     "add_title": "新增供應商模型別名",
