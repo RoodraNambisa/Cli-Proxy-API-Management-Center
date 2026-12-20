@@ -406,31 +406,36 @@ export const providersApi = {
   deleteCodexConfig: (apiKey: string, baseUrl?: string, request?: ProviderWrite) =>
     removeEntry(`/codex-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`, request),
 
-  async getXaiConfigs(): Promise<ProviderKeyConfig[]> {
-    const data = await apiClient.getAtConnection(apiClient.captureConnection(), '/xai-api-key');
+  async getXaiConfigs(
+    signal?: AbortSignal,
+    connection = apiClient.captureConnection()
+  ): Promise<ProviderKeyConfig[]> {
+    const data = await readList('/xai-api-key', signal, connection);
     const list = extractArrayPayload(data, 'xai-api-key');
     return list.map((item) => normalizeCodexKeyConfig(item, false)).filter(Boolean) as ProviderKeyConfig[];
   },
 
-  saveXaiConfigs: (configs: ProviderKeyConfig[]) =>
+  saveXaiConfigs: (configs: ProviderKeyConfig[], request?: ProviderWrite) =>
     apiClient.putAtConnection(
-      apiClient.captureConnection(),
+      request?.connection ?? apiClient.captureConnection(),
       '/xai-api-key',
-      configs.map((item) => serializeCodexKey({ ...item, alphaSearch: false, disableImageGeneration: undefined }))
+      configs.map((item) => serializeCodexKey({ ...item, alphaSearch: false, disableImageGeneration: undefined })),
+      { signal: request?.signal }
     ),
 
-  updateXaiConfig: (index: number, value: ProviderKeyConfig) =>
-    updateManagedProvider(value, serializeCodexKey({ ...value, alphaSearch: false, disableImageGeneration: undefined }, true), () =>
-      apiClient.patchAtConnection(apiClient.captureConnection(), '/xai-api-key', {
-        index,
-        value: serializeCodexKey({ ...value, alphaSearch: false, disableImageGeneration: undefined }, true),
-      })
+  setXaiExcludedModels: (index: number, excluded: string[], request: ProviderWrite) =>
+    apiClient.patchAtConnection(
+      request.connection,
+      '/xai-api-key',
+      { index, value: { 'excluded-models': excluded } },
+      { signal: request.signal }
     ),
 
-  deleteXaiConfig: (apiKey: string, baseUrl?: string) =>
+  deleteXaiConfig: (apiKey: string, baseUrl?: string, request?: ProviderWrite) =>
     apiClient.deleteAtConnection(
-      apiClient.captureConnection(),
-      `/xai-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`
+      request?.connection ?? apiClient.captureConnection(),
+      '/xai-api-key' + buildProviderDeleteQuery(apiKey, baseUrl),
+      { signal: request?.signal }
     ),
 
   async getClaudeConfigs(

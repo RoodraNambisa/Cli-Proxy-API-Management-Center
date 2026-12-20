@@ -966,8 +966,8 @@ describe('credential desk', () => {
     await act(async () => {
       await useNotificationStore.getState().confirmation.options?.onConfirm();
     });
-    expect(remove).toHaveBeenCalledWith(api.config_ref);
-    expect(remove).toHaveBeenCalledWith(other.config_ref);
+    expect(remove).toHaveBeenCalledWith(api.config_ref, { apiBase: 'fixture' });
+    expect(remove).toHaveBeenCalledWith(other.config_ref, { apiBase: 'fixture' });
     expect(removeAll).not.toHaveBeenCalled();
   });
 
@@ -1219,7 +1219,9 @@ describe('credential desk', () => {
         })
       );
       fireEvent.click(button(t('credential_desk.confirm_delete')));
-      await waitFor(() => expect(removeApi).toHaveBeenCalledWith(api.config_ref));
+      await waitFor(() =>
+        expect(removeApi).toHaveBeenCalledWith(api.config_ref, { apiBase: 'fixture' })
+      );
       expect(remove).toHaveBeenCalledWith([oauth.name, web.name], action);
     }
   );

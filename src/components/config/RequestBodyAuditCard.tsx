@@ -198,6 +198,12 @@ function KeywordList({
   );
 }
 
+const auditSwitches = [
+  ['enable', 'enable'],
+  ['caseSensitive', 'case_sensitive'],
+  ['rejectOversize', 'reject_oversize'],
+] as const;
+
 export const RequestBodyAuditCard = forwardRef<
   RequestBodyAuditCardHandle,
   RequestBodyAuditCardProps
@@ -232,39 +238,19 @@ export const RequestBodyAuditCard = forwardRef<
 
       <div className={styles.section}>
         <div className={styles.toggleGrid}>
-          <div className={styles.toggleItem}>
-            <ToggleSwitch
-              label={t('config_management.request_body_audit.enable')}
-              checked={draft.enable}
-              disabled={controlsDisabled}
-              onChange={(value) => setDraft((current) => ({ ...current, enable: value }))}
-            />
-            <span className={styles.toggleDescription}>
-              {t('config_management.request_body_audit.enable_desc')}
-            </span>
-          </div>
-          <div className={styles.toggleItem}>
-            <ToggleSwitch
-              label={t('config_management.request_body_audit.case_sensitive')}
-              checked={draft.caseSensitive}
-              disabled={controlsDisabled}
-              onChange={(value) => setDraft((current) => ({ ...current, caseSensitive: value }))}
-            />
-            <span className={styles.toggleDescription}>
-              {t('config_management.request_body_audit.case_sensitive_desc')}
-            </span>
-          </div>
-          <div className={styles.toggleItem}>
-            <ToggleSwitch
-              label={t('config_management.request_body_audit.reject_oversize')}
-              checked={draft.rejectOversize}
-              disabled={controlsDisabled}
-              onChange={(value) => setDraft((current) => ({ ...current, rejectOversize: value }))}
-            />
-            <span className={styles.toggleDescription}>
-              {t('config_management.request_body_audit.reject_oversize_desc')}
-            </span>
-          </div>
+          {auditSwitches.map(([field, label]) => (
+            <div key={field} className={styles.toggleItem}>
+              <ToggleSwitch
+                label={t('config_management.request_body_audit.' + label)}
+                checked={draft[field]}
+                disabled={controlsDisabled}
+                onChange={(value) => setDraft((current) => ({ ...current, [field]: value }))}
+              />
+              <span className={styles.toggleDescription}>
+                {t('config_management.request_body_audit.' + label + '_desc')}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 

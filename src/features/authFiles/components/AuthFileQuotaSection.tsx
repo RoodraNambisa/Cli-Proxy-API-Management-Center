@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import type { QuotaStatusState } from '@/components/quota/QuotaCard';
@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/Button';
 import { useNotificationStore, useQuotaStore } from '@/stores';
 import { quotaIdentity } from '@/stores/useQuotaStore';
 import type { AuthFileItem, CodexRateLimitResetCredit } from '@/types';
-import { formatShanghaiDateTime } from '@/utils/quota';
+import { useResetCreditConfirmation } from '@/components/quota/useResetCreditConfirmation';
 import {
   isRuntimeOnlyAuthFile,
   resolveQuotaErrorMessage,
@@ -55,9 +55,7 @@ function QuotaDetails<T extends QuotaState, Data, Credits>({
 }: Omit<AuthFileQuotaSectionProps, 'quotaType'> & { config: QuotaConfig<T, Data, Credits> }) {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
-  const showConfirmation = useNotificationStore((state) => state.showConfirmation);
   const [busy, setBusy] = useState<{ action: QuotaAction } | null>(null);
-  const pendingConfirm = useRef<(() => Promise<void>) | null>(null);
   const currentLayer = usePageTransitionLayer()?.isCurrentLayer ?? true;
   const quotaReadBlocked =
     !currentLayer ||
@@ -109,44 +107,13 @@ function QuotaDetails<T extends QuotaState, Data, Credits>({
     }
   };
 
-  useLayoutEffect(
-    () => () => {
-      const notifications = useNotificationStore.getState();
-      if (
-        pendingConfirm.current &&
-        notifications.confirmation.options?.onConfirm === pendingConfirm.current
-      )
-        notifications.hideConfirmation();
-      pendingConfirm.current = null;
-    },
-    [isCurrent, quota?.resetCredits]
+  const confirmReset = useResetCreditConfirmation(
+    Boolean(config.resetQuota && !quotaLocked && !busy && !file.disabled),
+    fileIdentity,
+    quota?.resetCredits
   );
-
-  const resetQuotaForFile = (credit: CodexRateLimitResetCredit) => {
-    const creditId = credit.id.trim();
-    if (!creditId || quotaLocked || file.disabled || busy || !config.resetQuota) return;
-    const onConfirm = async () => {
-      if (
-        pendingConfirm.current !== onConfirm ||
-        useNotificationStore.getState().confirmation.options?.onConfirm !== onConfirm ||
-        !useQuotaStore.getState().codexQuota[file.name]?.resetCredits?.includes(credit)
-      )
-        return;
-      pendingConfirm.current = null;
-      await refresh({ creditId });
-    };
-    pendingConfirm.current = onConfirm;
-    showConfirmation({
-      title: t('codex_quota.reset_confirm_title'),
-      message: t('codex_quota.reset_credit_confirm_message', {
-        name: file.name,
-        expiresAt: formatShanghaiDateTime(credit.expiresAt) || credit.expiresAt,
-      }),
-      confirmText: t('codex_quota.reset_confirm_button'),
-      variant: 'primary',
-      onConfirm,
-    });
-  };
+  const resetQuotaForFile = (credit: CodexRateLimitResetCredit) =>
+    confirmReset(file, credit, (creditId) => refresh({ creditId }));
 
   const canRefreshQuota = !quotaLocked && !busy && quotaStatus !== 'loading';
   const supportsResetCredits = Boolean(

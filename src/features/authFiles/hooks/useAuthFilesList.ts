@@ -1,3 +1,4 @@
+import { isCurrentManagementConnection } from '@/services/api/connection';
 import {
   useCallback,
   useLayoutEffect,
@@ -60,6 +61,14 @@ export function useAuthFilesScope(key: string) {
     };
   }, [generation]);
   return useCallback(() => current.current === generation, [generation]);
+}
+
+// The desk is keyed by management connection. Deferred confirmations and
+// follow-ups are valid only while that specific mount is still current.
+export function useCredentialActionScope() {
+  const mounted = useAuthFilesScope('credential-actions');
+  const [owner] = useState(() => apiClient.captureConnection());
+  return useCallback(() => mounted() && isCurrentManagementConnection(owner), [mounted, owner]);
 }
 
 export function useAuthFilesList(

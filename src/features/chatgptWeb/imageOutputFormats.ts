@@ -1,3 +1,4 @@
+import serverDefaults from '@/contracts/server-defaults.json';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
 
 export const IMAGE_FORMATS_KEY = 'model-output-formats';
@@ -5,15 +6,7 @@ export const IMAGE_FORMATS_FEATURE = 'image_model_output_formats_v1';
 export const IMAGE_OUTPUT_FORMATS = ['png', 'jpeg', 'webp', 'gif'] as const;
 export type ImageOutputFormat = (typeof IMAGE_OUTPUT_FORMATS)[number];
 export type ModelOutputFormats = Record<string, ImageOutputFormat[]>;
-export const DEFAULT_WEB_IMAGE_ALIASES = [
-  'gpt-image-2',
-  'gpt-image-2.5',
-  'gpt-image-2.5-flare',
-  'gpt-image-2.5-sunburst',
-  'gpt-image-2.6',
-  'gpt-image-2.6-flare',
-  'gpt-image-2.6-sunburst',
-];
+export const DEFAULT_WEB_IMAGE_ALIASES = serverDefaults.images.webModels.map(({ id }) => id);
 export const aliasKey = (value: string) => value.trim().toLowerCase();
 export function effectiveImageAliases(
   models: string[],
@@ -24,7 +17,9 @@ export function effectiveImageAliases(
     .map((m) => m.trim())
     .filter((m, i, all) => m && all.findIndex((n) => aliasKey(n) === aliasKey(m)) === i);
   if (unique.length) return unique;
-  return legacy.trim() && legacy.trim() !== 'gpt-image-2' ? [legacy.trim()] : [...defaults];
+  return legacy.trim() && legacy.trim() !== serverDefaults.images.defaultModel
+    ? [legacy.trim()]
+    : [...defaults];
 }
 export function readModelOutputFormats(value: unknown, aliases?: string[]): ModelOutputFormats {
   if (value === undefined || value === null) return {};

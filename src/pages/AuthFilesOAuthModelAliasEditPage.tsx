@@ -1,5 +1,8 @@
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
+import { useEditorEscape } from '@/features/providers/useEditorSession';
+import { useOAuthMappings } from '@/features/oauth/useOAuthMappings';
 import { useOAuthModelProviders } from '@/hooks/useOAuthModelProviders';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
@@ -60,6 +63,11 @@ const mappingSignature = (entries: OAuthModelAliasEntry[]) =>
   );
 
 export function AuthFilesOAuthModelAliasEditPage() {
+  const key = useAuthStore(managementConnectionKey);
+  return <BoundEditor key={key} />;
+}
+
+function BoundEditor() {
   const {
     swipeRef,
     title,
@@ -69,6 +77,8 @@ export function AuthFilesOAuthModelAliasEditPage() {
     saving,
     canSave,
     initialLoading,
+    loadFailed,
+    retry,
     modelAliasUnsupported,
     headerHint,
     provider,
@@ -99,7 +109,14 @@ export function AuthFilesOAuthModelAliasEditPage() {
       isLoading={initialLoading}
       loadingLabel={t('common.loading')}
     >
-      {modelAliasUnsupported ? (
+      {loadFailed ? (
+        <Card>
+          <div role="alert">{t('notification.load_failed')}</div>
+          <Button onClick={retry} size="sm" variant="secondary">
+            {t('common.refresh')}
+          </Button>
+        </Card>
+      ) : modelAliasUnsupported ? (
         <Card>
           <EmptyState
             title={t('oauth_model_alias.upgrade_required_title')}
@@ -245,26 +262,20 @@ function useOAuthAliasEditor() {
   const navigate = useNavigate();
   const location = useLocation();
   const { showNotification } = useNotificationStore();
-  const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const disableControls = connectionStatus !== 'connected';
+  const {
+    values: modelAlias,
+    initialLoading,
+    loadFailed,
+    retry,
+    disableControls,
+    unsupported: modelAliasUnsupported,
+    saving,
+    canSave,
+    commit,
+  } = useOAuthMappings(authFilesApi.getOauthModelAlias);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const providerFromParams = searchParams.get('provider') ?? '';
-
-  const [provider, setProvider] = useState(providerFromParams);
-  const [modelAlias, setModelAlias] = useState<Record<string, OAuthModelAliasEntry[]>>({});
-  const [initialLoading, setInitialLoading] = useState(true);
-  const [modelAliasUnsupported, setModelAliasUnsupported] = useState(false);
-
-  const [mappings, setMappings] = useState<OAuthModelMappingFormEntry[]>([
-    buildEmptyMappingEntry(),
-  ]);
-
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setProvider(providerFromParams);
-  }, [providerFromParams]);
+  const provider = searchParams.get('provider') ?? '';
 
   const getTypeLabel = useCallback(
     (type: string): string => {
@@ -281,10 +292,20 @@ function useOAuthAliasEditor() {
   const resolvedProviderKey = useMemo(() => normalizeProviderKey(provider), [provider]);
   const { modelsList, modelsError, modelsLoading } = useOAuthModelDefinitions(
     resolvedProviderKey,
-    modelAliasUnsupported,
+    modelAliasUnsupported || loadFailed || initialLoading || disableControls,
     t,
     showNotification
   );
+  const source = useMemo(
+    () => normalizeMappingEntries(modelAlias[resolvedProviderKey]),
+    [modelAlias, resolvedProviderKey]
+  );
+  const [seed, setSeed] = useState(source);
+  const [mappings, setMappings] = useState(source);
+  if (seed !== source) {
+    setSeed(source);
+    setMappings(source);
+  }
   const hasUnsavedChanges =
     !initialLoading &&
     !modelAliasUnsupported &&
@@ -323,68 +344,7 @@ function useOAuthAliasEditor() {
 
   const swipeRef = useEdgeSwipeBack({ onBack: handleBack });
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleBack();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleBack]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const load = async () => {
-      setInitialLoading(true);
-      setModelAliasUnsupported(false);
-      try {
-        const [aliasResult] = await Promise.allSettled([authFilesApi.getOauthModelAlias()]);
-
-        if (cancelled) return;
-
-        if (aliasResult.status === 'fulfilled') {
-          setModelAlias(aliasResult.value ?? {});
-          return;
-        }
-
-        const err = aliasResult.status === 'rejected' ? aliasResult.reason : null;
-        const status =
-          typeof err === 'object' && err !== null && 'status' in err
-            ? (err as { status?: unknown }).status
-            : undefined;
-
-        if (status === 404) {
-          setModelAliasUnsupported(true);
-          return;
-        }
-      } finally {
-        if (!cancelled) {
-          setInitialLoading(false);
-        }
-      }
-    };
-
-    load().catch(() => {
-      if (!cancelled) {
-        setInitialLoading(false);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!resolvedProviderKey) {
-      setMappings([buildEmptyMappingEntry()]);
-      return;
-    }
-    const existing = modelAlias[resolvedProviderKey] ?? [];
-    setMappings(normalizeMappingEntries(existing));
-  }, [modelAlias, resolvedProviderKey]);
+  useEditorEscape(handleBack, saving);
 
   const updateProvider = useCallback(
     (value: string) => {
@@ -395,9 +355,9 @@ function useOAuthAliasEditor() {
       } else {
         next.delete('provider');
       }
-      setSearchParams(next, { replace: true });
+      setSearchParams(next, { replace: true, state: location.state });
     },
-    [searchParams, setSearchParams]
+    [searchParams, setSearchParams, location.state]
   );
 
   const updateMappingEntry = useCallback(
@@ -427,6 +387,16 @@ function useOAuthAliasEditor() {
       return;
     }
 
+    if (
+      mappings.some(
+        (entry) =>
+          (entry.name.trim() || entry.alias.trim() || entry.displayName?.trim()) &&
+          (!entry.name.trim() || !entry.alias.trim())
+      )
+    ) {
+      showNotification(t('oauth_model_alias.incomplete_pair'), 'error');
+      return;
+    }
     const seen = new Set<string>();
     const normalized = mappings
       .map((entry) => {
@@ -442,25 +412,32 @@ function useOAuthAliasEditor() {
       })
       .filter(Boolean) as OAuthModelAliasEntry[];
 
-    setSaving(true);
     try {
-      if (normalized.length) {
-        await authFilesApi.saveOauthModelAlias(channel, normalized);
-      } else {
-        await authFilesApi.deleteOauthModelAlias(channel);
-      }
+      if (
+        !(await commit(resolvedProviderKey, () =>
+          normalized.length
+            ? authFilesApi.saveOauthModelAlias(resolvedProviderKey, normalized)
+            : authFilesApi.deleteOauthModelAlias(resolvedProviderKey)
+        ))
+      )
+        return;
       showNotification(t('oauth_model_alias.save_success'), 'success');
       allowNextNavigation();
       handleBack();
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : '';
       showNotification(`${t('oauth_model_alias.save_failed')}: ${errorMessage}`, 'error');
-    } finally {
-      setSaving(false);
     }
-  }, [allowNextNavigation, handleBack, mappings, provider, showNotification, t]);
-
-  const canSave = !disableControls && !saving && !modelAliasUnsupported;
+  }, [
+    commit,
+    allowNextNavigation,
+    handleBack,
+    mappings,
+    provider,
+    resolvedProviderKey,
+    showNotification,
+    t,
+  ]);
   return {
     swipeRef,
     title,
@@ -470,6 +447,8 @@ function useOAuthAliasEditor() {
     saving,
     canSave,
     initialLoading,
+    loadFailed,
+    retry,
     modelAliasUnsupported,
     headerHint,
     provider,

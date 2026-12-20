@@ -1,7 +1,10 @@
-import { captureLimits } from './document/requestCapture';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type ConfigPageId } from '@/components/config/configCatalog';
+import {
+  CONFIG_PAGE_DEFINITIONS,
+  configPageHasDirtyFields,
+  type ConfigPageId,
+} from '@/components/config/configCatalog';
 import type { VisualConfigFieldPath } from '@/types/visualConfig';
 import { getValidationMessage } from '@/features/config/settingsFields';
 import { type VisualConfigEditorProps } from '@/features/config/settingsTypes';
@@ -17,57 +20,23 @@ export function useSettingsIssues({
 
   const maxRetryCredentialsError = getValidationMessage(t, validationErrors?.maxRetryCredentials);
 
-  const fixedErrorCooldownsErrorCount = useMemo(
-    () =>
-      Object.keys(validationErrors ?? {}).filter((key) => key.startsWith('fixedErrorCooldowns.'))
-        .length,
-    [validationErrors]
-  );
-
-  const nonRetryableErrorsErrorCount = useMemo(
-    () =>
-      Object.keys(validationErrors ?? {}).filter((key) => key.startsWith('nonRetryableErrors.'))
-        .length,
-    [validationErrors]
-  );
-
-  const errorResponseRewritesErrorCount = useMemo(
-    () =>
-      Object.keys(validationErrors ?? {}).filter((key) => key.startsWith('errorResponseRewrites.'))
-        .length,
-    [validationErrors]
-  );
-
-  const oauthRequestScopedErrorsErrorCount = useMemo(
-    () =>
-      Object.keys(validationErrors ?? {}).filter((key) =>
-        key.startsWith('oauthRequestScopedErrors.')
-      ).length,
-    [validationErrors]
-  );
-
-  const authModelExclusionsErrorCount = useMemo(
-    () =>
-      Object.keys(validationErrors ?? {}).filter((key) => key.startsWith('authModelExclusions.'))
-        .length,
-    [validationErrors]
-  );
-
-  const routingAdmissionErrorCount = Object.entries(validationErrors ?? {}).filter(
-    ([key, error]) => key.startsWith('routingAdmission') && error
-  ).length;
-
-  const routingPriorityOverridesErrorCount = useMemo(
-    () =>
-      Object.keys(validationErrors ?? {}).filter((key) =>
-        key.startsWith('routingPriorityOverrides.')
-      ).length,
-    [validationErrors]
-  );
-
-  const liveMediaErrorCount = Object.entries(validationErrors ?? {}).filter(
-    ([key, error]) => key.startsWith('codexLiveMediaRelay.') && error
-  ).length;
+  const { groups, pages } = useMemo(() => {
+    // Validation and dirty markers share the catalog's field ownership.
+    // Only actual errors count; validators also declare valid keys as undefined.
+    const errors = Object.entries(validationErrors ?? {}).filter(([, error]) => !!error);
+    const groups = new Map<string, number>();
+    const pages = Object.fromEntries(CONFIG_PAGE_DEFINITIONS.map((page) => [page.id, 0])) as Record<
+      ConfigPageId,
+      number
+    >;
+    for (const [field] of errors) {
+      const root = field.split('.', 1)[0];
+      groups.set(root, (groups.get(root) ?? 0) + 1);
+      const page = CONFIG_PAGE_DEFINITIONS.find((item) => configPageHasDirtyFields(item, [field]));
+      if (page) pages[page.id]++;
+    }
+    return { groups, pages };
+  }, [validationErrors]);
 
   const countErrors = useCallback(
     (fields: VisualConfigFieldPath[]) =>
@@ -86,138 +55,32 @@ export function useSettingsIssues({
 
   const pageErrorCounts = useMemo<Record<ConfigPageId, number>>(
     () => ({
-      'global-basics': countErrors(['port', 'rmAccessPath']),
-      'global-interface': 0,
-      'global-credentials': authModelExclusionsErrorCount + countErrors(['oauthSettings', 'wsAuth']),
-      'global-network':
-        countErrors([
-          'network',
-          'requestRetry',
-          'maxRetryCredentials',
-          'maxRetryInterval',
-          'routingCooldownStatusCode',
-          'routingFillFirstRange',
-          'routingFillFirstPerAuthRpm',
-          'routingPerAuthRequestLimit',
-          'routingPerAuthRequestWindowMinutes',
-        ]) +
-        routingAdmissionErrorCount +
-        routingPriorityOverridesErrorCount,
-      'global-request':
-        countErrors(['responseModelRewrite']) +
-        nonRetryableErrorsErrorCount +
-        oauthRequestScopedErrorsErrorCount +
-        errorResponseRewritesErrorCount +
-        fixedErrorCooldownsErrorCount +
-        countErrors(['noCooldownStatusCodes', 'cooldownSeconds']) +
-        requestBodyErrorCount,
-      'global-observability': countErrors([
-        ...captureLimits.map(({ field }) => field),
-        'errorLogsMaxFiles',
-        'requestLogRetentionMaxTotalSizeMb',
-        'requestLogRetentionDays',
-        'logsMaxTotalSizeMb',
-        'logsRetentionDays',
-        'usageStatisticsMemoryMaxDetails',
-        'usageStatisticsMemoryRetentionDays',
-        'usageStatisticsPersistIntervalSeconds',
-        'usageStatisticsDetailRetentionDays',
-        'usageStatisticsMaxStorageMegabytes',
-        'authMaintenance.scanIntervalSeconds',
-        'authMaintenance.deleteIntervalSeconds',
-        'authMaintenance.deleteStatusCodes',
-        'authMaintenance.quotaStrikeThreshold',
-        'authMaintenance.disableQuotaStrikeThreshold',
-      ]),
-      'global-streaming': countErrors([
-        'streaming.keepaliveSeconds',
-        'streaming.bootstrapRetries',
-        'streaming.streamFlushIntervalMs',
-        'streaming.streamFlushMinBytes',
-        'streaming.nonstreamKeepaliveInterval',
-      ]),
-      'provider-codex':
-        authSectionErrorCount +
-        liveMediaErrorCount +
-        countErrors([
-          'codexClientTools.cacheTTL',
-          'codexClientTools.cacheLimit',
-          'codexServiceTierRules',
-          'codexStreamBootstrapTimeout',
-          'codexQuotaAutoDisable',
-          'codexAutoCookie',
-          'codexStateOverride',
-          'codexResponseGuard',
-          'codexFingerprintSessionIdentityPoolSize',
-          'disabledImageGenerationToolError.statusCode',
-          'images.unsupportedStatusCode',
-          'images.codexRequestTimeoutSeconds',
-          'images.streamFlushIntervalMs',
-          'images.streamFlushMinBytes',
-          'images.native.generations.unsupportedModelStatusCode',
-          'images.native.edits.unsupportedModelStatusCode',
-        ]),
-      'provider-antigravity': 0,
-      'provider-chatgpt-web':
-        chatGptWebSentinelErrorCount +
-        countErrors([
-          'chatgptWebAutoDeleteDeadPriorities',
-          'chatgptWebStrictSize',
-          'chatgptWebGIFAllowAspectRatioMismatch',
-          'chatgptWebGIFAspectRatioMaxErrorPercent',
-          'chatgptWebAspectRatioMaxErrorPercent',
-          'chatgptWebMaxResizeEdgePixels',
-          'chatgptWebResizeToRequestedSize',
-          'chatgptWebResizeFilter',
-          'chatgptWebMaxImageResponseMegabytes',
-          'chatgptWebMaxN',
-          'chatgptWebNAggregationMaxRetries',
-          'chatgptWebNAggregationReturnPartial',
-          'chatgptWebNAggregationConcurrency',
-          'chatgptWebImageMaxInFlight',
-          'chatgptWebImageAdmissionQueueSize',
-          'chatgptWebImageAdmissionWaitMilliseconds',
-          'chatgptWebImageMaxFinalizers',
-          'chatgptWebImageCompletionReserveMegabytes',
-          'chatgptWebImageMemoryCapacityMegabytes',
-          'chatgptWebImagePollConcurrency',
-          'chatgptWebImagePollStallSeconds',
-          'chatgptWebImageRequestTimeoutSeconds',
-          'chatgptWebImageBootstrapTimeoutSeconds',
-          'chatgptWebImageBootstrapRetries',
-          'chatgptWebImageMemoryFinalizerConcurrency',
-        ]),
-      'provider-grok': countErrors(['videoBindingTTL']),
-      'advanced-payload': hasPayloadValidationErrors ? 1 : 0,
+      ...pages,
+      'global-request': pages['global-request'] + requestBodyErrorCount,
+      'provider-codex': pages['provider-codex'] + authSectionErrorCount,
+      'provider-chatgpt-web': pages['provider-chatgpt-web'] + chatGptWebSentinelErrorCount,
+      'advanced-payload': pages['advanced-payload'] + Number(hasPayloadValidationErrors),
     }),
     [
-      authModelExclusionsErrorCount,
-      authSectionErrorCount,
-      liveMediaErrorCount,
-      countErrors,
-      errorResponseRewritesErrorCount,
-      fixedErrorCooldownsErrorCount,
-      hasPayloadValidationErrors,
-      nonRetryableErrorsErrorCount,
-      oauthRequestScopedErrorsErrorCount,
-      routingPriorityOverridesErrorCount,
-      routingAdmissionErrorCount,
+      pages,
       requestBodyErrorCount,
+      authSectionErrorCount,
       chatGptWebSentinelErrorCount,
+      hasPayloadValidationErrors,
     ]
   );
   return {
     maxRetryCredentialsError,
-    fixedErrorCooldownsErrorCount,
-    nonRetryableErrorsErrorCount,
-    errorResponseRewritesErrorCount,
-    oauthRequestScopedErrorsErrorCount,
-    authModelExclusionsErrorCount,
-    routingPriorityOverridesErrorCount,
-    routingAdmissionErrorCount,
+    fixedErrorCooldownsErrorCount: groups.get('fixedErrorCooldowns') ?? 0,
+    nonRetryableErrorsErrorCount: groups.get('nonRetryableErrors') ?? 0,
+    errorResponseRewritesErrorCount: groups.get('errorResponseRewrites') ?? 0,
+    oauthRequestScopedErrorsErrorCount: groups.get('oauthRequestScopedErrors') ?? 0,
+    authModelExclusionsErrorCount: groups.get('authModelExclusions') ?? 0,
+    routingPriorityOverridesErrorCount: groups.get('routingPriorityOverrides') ?? 0,
+    routingAdmissionErrorCount: groups.get('routingAdmission') ?? 0,
     countErrors,
     authSectionErrorCount,
-    liveMediaErrorCount,
+    liveMediaErrorCount: groups.get('codexLiveMediaRelay') ?? 0,
     pageErrorCounts,
   };
 }

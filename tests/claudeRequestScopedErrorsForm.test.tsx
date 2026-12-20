@@ -1,9 +1,9 @@
+import { mockListPut } from './providerListFixture';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { AiProvidersClaudeEditLayout } from '@/pages/AiProvidersClaudeEditLayout';
 import { AiProvidersClaudeEditPage } from '@/pages/AiProvidersClaudeEditPage';
-import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { useClaudeEditDraftStore } from '@/stores/useClaudeEditDraftStore';
@@ -28,7 +28,7 @@ test('Claude rules persist across route layers and rejection without losing the 
   vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'claude-api-key': saved }).claudeApiKeys);
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
+  const put = mockListPut('claude-api-key', (rows) => { saved = rows; });
   const first = mount();
   fireEvent.click(await screen.findByRole('button', { name: /common.edit:/ }));
   const input = await screen.findByRole('textbox', { name: 'request_scoped_errors.match 1' });

@@ -1,6 +1,8 @@
+import { useCredentialTask } from './useCredentialTask';
+import { useCredentialActionScope } from './useAuthFilesList';
 import { patchCredentialEntries } from '@/features/providerCredentials/operations';
 import { isValidCredentialWeight } from '@/utils/credentialWeight';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chatGptWebApi } from '@/services/api';
 import { useNotificationStore } from '@/stores';
@@ -84,8 +86,6 @@ export type UseAuthFilesBatchSettingsResult = {
 };
 
 type BatchSettingsPatch = AuthFileFieldsPatch & { headers?: AuthFileHeaders };
-
-const CONVERSION_TASK_POLL_INTERVAL_MS = 1500;
 
 const createEmptyBatchSettingsState = (): AuthFilesBatchSettingsState => ({
   open: false,
@@ -236,10 +236,42 @@ export const buildBatchSettingsRequests = (
   return requests;
 };
 
+async function applySettingsGroups(
+  targets: AuthFileItem[],
+  patchRequests: ReturnType<typeof buildBatchSettingsRequests>,
+  isCurrent: () => boolean,
+  fallbackMessage: string
+) {
+  const result = {
+    updated: 0,
+    failed: [] as AuthFileBatchFailure[],
+  };
+  for (const request of patchRequests) {
+    if (!isCurrent()) return null;
+    try {
+      const partial = await patchCredentialEntries(request.names, targets, request.patch);
+      result.updated += partial.updated;
+      result.failed.push(...partial.failed);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error ?? '');
+      result.failed.push(
+        ...request.names.map((name) => ({
+          name,
+          error: message || fallbackMessage,
+        }))
+      );
+    }
+  }
+
+  return result;
+}
+
 export function useAuthFilesBatchSettings(
   options: UseAuthFilesBatchSettingsOptions
 ): UseAuthFilesBatchSettingsResult {
   const { files, disableControls, loadFiles, deselectAll, replaceSelection } = options;
+  const isCurrent = useCredentialActionScope();
+  const submitting = useRef(false);
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
   const [batchSettings, setBatchSettings] = useState<AuthFilesBatchSettingsState>(
@@ -254,7 +286,7 @@ export function useAuthFilesBatchSettings(
     applyConversionTask,
     resetConversion,
     startConversion,
-  } = useBatchConversion(options, t, showNotification);
+  } = useBatchConversion(options, t, showNotification, isCurrent);
 
   const batchSettingsDirty = useMemo(
     () =>
@@ -283,7 +315,7 @@ export function useAuthFilesBatchSettings(
       return;
     }
     setBatchSettings(createEmptyBatchSettingsState());
-    resetConversion(false);
+    resetConversion();
   };
 
   const openBatchSettings = (names: string[]) => {
@@ -299,7 +331,7 @@ export function useAuthFilesBatchSettings(
       names: targets.map((file) => file.name),
       codexNames: targets.filter(isCodexAuthFile).map((file) => file.name),
     });
-    resetConversion(true);
+    resetConversion();
   };
 
   const handleBatchSettingsChange = (field: AuthFilesBatchSettingsField, value: string) => {
@@ -330,7 +362,7 @@ export function useAuthFilesBatchSettings(
   };
 
   const saveBatchSettings = async () => {
-    if (disableControls || batchSettings.saving) return;
+    if (disableControls || batchSettings.saving || submitting.current || !isCurrent()) return;
 
     const targets = resolveTargetFiles(batchSettings.names, files);
     if (targets.length === 0) {
@@ -352,48 +384,31 @@ export function useAuthFilesBatchSettings(
       return;
     }
 
+    submitting.current = true;
     setBatchSettings((prev) => ({ ...prev, saving: true, failures: [] }));
 
     try {
-      const result = {
-        status: 'ok',
-        matched: 0,
-        updated: 0,
-        files: [] as string[],
-        failed: [] as AuthFileBatchFailure[],
-      };
-      for (const request of patchRequests) {
-        try {
-          const partial = await patchCredentialEntries(request.names, targets, request.patch);
-          result.matched += partial.matched;
-          result.updated += partial.updated;
-          result.files.push(...partial.files);
-          result.failed.push(...partial.failed);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error ?? '');
-          result.failed.push(
-            ...request.names.map((name) => ({
-              name,
-              error: message || t('auth_files.batch_settings_request_failed'),
-            }))
-          );
-        }
-      }
+      const result = await applySettingsGroups(
+        targets,
+        patchRequests,
+        isCurrent,
+        t('auth_files.batch_settings_request_failed')
+      );
+      if (!result || !isCurrent()) return;
       const failedNames = result.failed.map((failure) => failure.name).filter(Boolean);
+
+      const keepForRetry = (retry: string[] = []) => {
+        const pending = Array.from(new Set([...retry, ...failedNames]));
+        const names = pending.length ? pending : targets.map((file) => file.name);
+        replaceSelection(names);
+        setBatchSettings((prev) => ({ ...prev, names, saving: false, failures: result.failed }));
+        if (result.updated > 0) void loadFiles().catch(() => {});
+      };
 
       if (shouldCreateWebCopies) {
         const conversionNames = targets.filter(isCodexAuthFile).map((file) => file.name);
         if (conversionNames.length === 0) {
-          const retainedNames =
-            failedNames.length > 0 ? failedNames : targets.map((file) => file.name);
-          replaceSelection(retainedNames);
-          setBatchSettings((prev) => ({
-            ...prev,
-            names: retainedNames,
-            saving: false,
-            failures: result.failed,
-          }));
-          if (result.updated > 0) void loadFiles().catch(() => {});
+          keepForRetry();
           showNotification(t('auth_files.chatgpt_web_conversion_no_sources'), 'warning');
           return;
         }
@@ -401,16 +416,10 @@ export function useAuthFilesBatchSettings(
         let nextTask: ChatGptWebMutationTask;
         try {
           nextTask = await chatGptWebApi.startConversionTask(conversionNames);
+          if (!isCurrent()) return;
         } catch (error) {
-          const retryNames = Array.from(new Set([...conversionNames, ...failedNames]));
-          replaceSelection(retryNames);
-          setBatchSettings((prev) => ({
-            ...prev,
-            names: retryNames,
-            saving: false,
-            failures: result.failed,
-          }));
-          if (result.updated > 0) void loadFiles().catch(() => {});
+          if (!isCurrent()) return;
+          keepForRetry(conversionNames);
           const message = error instanceof Error ? error.message : '';
           showNotification(
             t('auth_files.chatgpt_web_conversion_start_failed', { message }),
@@ -459,18 +468,7 @@ export function useAuthFilesBatchSettings(
         return;
       }
 
-      const retainedNames = failedNames.length > 0 ? failedNames : targets.map((file) => file.name);
-      replaceSelection(retainedNames);
-      setBatchSettings((prev) => ({
-        ...prev,
-        names: retainedNames,
-        saving: false,
-        failures: result.failed,
-      }));
-      if (result.updated > 0) {
-        void loadFiles().catch(() => {});
-      }
-
+      keepForRetry();
       showNotification(
         result.updated > 0
           ? t('auth_files.batch_settings_partial', {
@@ -481,12 +479,15 @@ export function useAuthFilesBatchSettings(
         result.updated > 0 ? 'warning' : 'error'
       );
     } catch (err: unknown) {
+      if (!isCurrent()) return;
       setBatchSettings((prev) => ({ ...prev, saving: false }));
       const message = err instanceof Error ? err.message : '';
       showNotification(
         `${t('auth_files.batch_settings_failed', { failed: targets.length })}${message ? `: ${message}` : ''}`,
         'error'
       );
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -508,31 +509,26 @@ export function useAuthFilesBatchSettings(
 function useBatchConversion(
   { replaceSelection, deselectAll, loadFiles }: UseAuthFilesBatchSettingsOptions,
   t: ReturnType<typeof useTranslation>['t'],
-  showNotification: ReturnType<typeof useNotificationStore.getState>['showNotification']
+  showNotification: ReturnType<typeof useNotificationStore.getState>['showNotification'],
+  isCurrent: () => boolean
 ) {
   const [conversionTask, setConversionTask] = useState<ChatGptWebMutationTask | null>(null);
-  const [conversionRefreshing, setConversionRefreshing] = useState(false);
-  const [conversionCanceling, setConversionCanceling] = useState(false);
   const handledConversionTaskIdRef = useRef('');
-  const conversionPollErrorNotifiedRef = useRef(false);
   const conversionFieldFailureNamesRef = useRef<string[]>([]);
 
-  function resetConversion(opening: boolean) {
+  function resetConversion() {
     setConversionTask(null);
     handledConversionTaskIdRef.current = '';
-    if (opening) conversionPollErrorNotifiedRef.current = false;
     conversionFieldFailureNamesRef.current = [];
   }
   function startConversion(nextTask: ChatGptWebMutationTask, failedNames: string[]) {
     handledConversionTaskIdRef.current = '';
-    conversionPollErrorNotifiedRef.current = false;
     conversionFieldFailureNamesRef.current = failedNames;
     setConversionTask(nextTask);
   }
   const applyConversionTask = useCallback(
     (nextTask: ChatGptWebMutationTask) => {
       setConversionTask(nextTask);
-      conversionPollErrorNotifiedRef.current = false;
       if (
         !isChatGptWebMutationTaskTerminal(nextTask.state) ||
         handledConversionTaskIdRef.current === nextTask.id
@@ -578,84 +574,21 @@ function useBatchConversion(
     [deselectAll, loadFiles, replaceSelection, showNotification, t]
   );
 
-  const fetchConversionTask = useCallback(
-    async (taskId: string, quiet = false): Promise<ChatGptWebMutationTask | null> => {
-      if (!quiet) setConversionRefreshing(true);
-      try {
-        const nextTask = await chatGptWebApi.getConversionTask(taskId);
-        applyConversionTask(nextTask);
-        return nextTask;
-      } catch (error) {
-        if (!quiet || !conversionPollErrorNotifiedRef.current) {
-          const message = error instanceof Error ? error.message : '';
-          showNotification(
-            t('auth_files.chatgpt_web_conversion_refresh_failed', { message }),
-            'error'
-          );
-          conversionPollErrorNotifiedRef.current = true;
-        }
-        return null;
-      } finally {
-        if (!quiet) setConversionRefreshing(false);
-      }
-    },
-    [applyConversionTask, showNotification, t]
-  );
-
-  const conversionTaskId = conversionTask?.id ?? '';
-  const conversionTaskState = conversionTask?.state;
-
-  useEffect(() => {
-    if (
-      !conversionTaskId ||
-      !conversionTaskState ||
-      isChatGptWebMutationTaskTerminal(conversionTaskState)
-    ) {
-      return undefined;
-    }
-    let disposed = false;
-    let timer: number | undefined;
-
-    const poll = async () => {
-      const nextTask = await fetchConversionTask(conversionTaskId, true);
-      if (disposed || (nextTask && isChatGptWebMutationTaskTerminal(nextTask.state))) return;
-      timer = window.setTimeout(poll, CONVERSION_TASK_POLL_INTERVAL_MS);
-    };
-
-    timer = window.setTimeout(poll, CONVERSION_TASK_POLL_INTERVAL_MS);
-    return () => {
-      disposed = true;
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
-  }, [conversionTaskId, conversionTaskState, fetchConversionTask]);
-
-  const refreshConversionTask = useCallback(async () => {
-    if (!conversionTaskId) return;
-    await fetchConversionTask(conversionTaskId);
-  }, [conversionTaskId, fetchConversionTask]);
-
-  const cancelConversionTask = useCallback(async () => {
-    if (
-      !conversionTask ||
-      conversionCanceling ||
-      conversionTask.state === 'canceling' ||
-      isChatGptWebMutationTaskTerminal(conversionTask.state)
-    ) {
-      return;
-    }
-    setConversionCanceling(true);
-    try {
-      const nextTask = await chatGptWebApi.cancelConversionTask(conversionTask.id);
-      applyConversionTask(nextTask);
-      showNotification(t('auth_files.chatgpt_web_conversion_cancel_requested'), 'info');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '';
-      showNotification(t('auth_files.chatgpt_web_conversion_cancel_failed', { message }), 'error');
-    } finally {
-      setConversionCanceling(false);
-    }
-  }, [applyConversionTask, conversionCanceling, conversionTask, showNotification, t]);
-
+  const {
+    refreshing: conversionRefreshing,
+    canceling: conversionCanceling,
+    refresh: refreshConversionTask,
+    cancel: cancelConversionTask,
+  } = useCredentialTask({
+    task: conversionTask,
+    terminal: !!conversionTask && isChatGptWebMutationTaskTerminal(conversionTask.state),
+    cancelRequested: conversionTask?.state === 'canceling',
+    prefix: 'auth_files.chatgpt_web_conversion',
+    isCurrent,
+    read: (id) => chatGptWebApi.getConversionTask(id),
+    requestCancel: (id) => chatGptWebApi.cancelConversionTask(id),
+    onTask: applyConversionTask,
+  });
   return {
     conversionTask,
     conversionRefreshing,

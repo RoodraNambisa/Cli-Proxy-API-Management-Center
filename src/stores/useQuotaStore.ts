@@ -4,7 +4,7 @@
 
 import { create } from 'zustand';
 import { credentialIdentity as quotaIdentity } from '@/utils/credentialIdentity';
-import { useAuthStore } from './useAuthStore';
+import { onConnectionChange } from './connectionLifecycle';
 import type {
   AntigravityQuotaState,
   AuthFileItem,
@@ -110,15 +110,4 @@ export const useQuotaStore = create<QuotaStoreState>((set, get) => {
   return session(0);
 });
 
-useAuthStore.subscribe((state, previous) => {
-  if (
-    state.apiBase !== previous.apiBase ||
-    state.managementAccessPath !== previous.managementAccessPath ||
-    state.managementKey !== previous.managementKey ||
-    state.connectionGeneration !== previous.connectionGeneration ||
-    state.isAuthenticated !== previous.isAuthenticated ||
-    state.connectionStatus !== previous.connectionStatus
-  ) {
-    useQuotaStore.getState().clearQuotaCache();
-  }
-});
+onConnectionChange(() => useQuotaStore.getState().clearQuotaCache());

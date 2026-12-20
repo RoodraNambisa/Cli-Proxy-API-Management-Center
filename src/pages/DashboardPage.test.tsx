@@ -8,13 +8,17 @@ import { useAuthStore, useConfigStore, useModelsStore } from '@/stores';
 import { apiClient } from '@/services/api/client';
 import { modelsApi } from '@/services/api/models';
 import { DashboardPage } from './DashboardPage';
-import { systemConnectionKey } from '@/features/system/useSystemSession';
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import { normalizeStartupStatus } from '@/services/api/historyStorage';
 import { useStartupStatusStore } from '@/stores/useStartupStatusStore';
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   useModelsStore.getState().clearCache();
+  // A connection change replaces the Zustand state while a spy is installed.
+  // Restoring that old object cannot remove the copied spy on the next snapshot.
+  useModelsStore.setState({ fetchModels: useModelsStore.getInitialState().fetchModels });
+  useConfigStore.setState({ fetchConfig: useConfigStore.getInitialState().fetchConfig });
   useStartupStatusStore.getState().reset();
   useAuthStore.setState({
     connectionStatus: 'connected',
@@ -346,7 +350,7 @@ test('fails closed on an invalid directory and on a failed config refresh', asyn
 test('waits for startup and reads the completed directory as soon as the server is ready', async () => {
   useConfigStore.setState({ config: supported });
   useStartupStatusStore.setState({
-    connectionKey: systemConnectionKey(useAuthStore.getState()),
+    connectionKey: managementConnectionKey(useAuthStore.getState()),
     snapshot: normalizeStartupStatus({
       status: 'initializing',
       phase: 'auth_loading',

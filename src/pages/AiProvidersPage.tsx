@@ -106,10 +106,7 @@ function ProviderWorkspace({ identity }: { identity: string }) {
       onAdd: () => openEditor(`/ai-providers/${id}/new${editSearch}`),
       onDelete: (index: number) => void confirmDelete(id, index),
       onEdit: (index: number) =>
-        openEditor(
-          `/ai-providers/${id}/${index}${editSearch}`,
-          id === 'codex' || id === 'openai' ? groups[id][index]?.credentialId : undefined
-        ),
+        openEditor(`/ai-providers/${id}/${index}${editSearch}`, groups[id][index]?.credentialId),
     };
     if (id === 'openai') {
       return <OpenAISection {...props} configs={groups.openai} resolvedTheme={resolvedTheme} />;

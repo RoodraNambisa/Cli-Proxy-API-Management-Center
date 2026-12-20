@@ -474,16 +474,21 @@ const serializeRoutingPriorityOverrides = (
 
 export const configApi = {
   // Resolve display preferences from the same server as the configuration snapshot.
-  async getConfig(): Promise<Config> {
+  async getConfig(signal?: AbortSignal): Promise<Config> {
     const connection = apiClient.captureConnection();
-    const raw = await apiClient.getAtConnection(connection, '/config');
+    const raw = signal
+      ? await apiClient.getAtConnection(connection, '/config', { signal })
+      : await apiClient.getAtConnection(connection, '/config');
+    signal?.throwIfAborted();
     const config = normalizeConfigResponse(raw);
     Object.assign(config, readLogManagementConfig(config.raw));
     if (!Object.prototype.hasOwnProperty.call(config.raw ?? {}, 'management-ui')) {
       try {
         const yaml = await apiClient.getAtConnection<string>(connection, '/config.yaml', {
+          ...(signal ? { signal } : {}),
           responseType: 'text', headers: { Accept: 'application/yaml' },
         });
+        signal?.throwIfAborted();
         if (typeof yaml !== 'string') throw new Error('Invalid configuration response');
         const document = parseDocument(yaml, { merge: true });
         if (document.errors.length) throw document.errors[0];
@@ -511,6 +516,7 @@ export const configApi = {
           'credential-traffic': preferences['credential-traffic'] !== false,
         } };
       } catch {
+        signal?.throwIfAborted();
         config.managementUIReadFailed = true;
       }
     }

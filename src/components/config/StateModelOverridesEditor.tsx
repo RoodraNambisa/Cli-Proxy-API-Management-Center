@@ -1,5 +1,5 @@
 import { StateStrategyEditor } from './StateStrategyEditor';
-import { useState } from 'react';
+import { useStateModelOverrides } from './useStateModelOverrides';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -7,42 +7,45 @@ import { Select } from '@/components/ui/Select';
 import { ConfigTable, ConfigTableRow } from './ConfigTable';
 import { StateSettingsSummary } from './StateRuleModelOverrides';
 import { StateValuePicker, type StateChoice } from './StateValuePicker';
-import { sameStateValue } from '@/utils/codexStateModelRules';
 import { generateId } from '@/utils/helpers';
 import { shareCookieRule } from '@/utils/codexCookieSharing';
-import {
-  readStateModelOverrides,
-  stateListItemError,
-  type CodexStateOverride,
-} from '@/utils/codexStateOverride';
+import { stateListItemError, type CodexStateOverride } from '@/utils/codexStateOverride';
 import styles from './CodexStateEditor.module.scss';
 
-type ModelDefaultGroup = {
-  id: string;
-  models: string[];
-  settings: Record<string, unknown>;
-};
+type InheritedField = 'lengths' | 'prompt' | 'response-contains';
 
-function groupDefaults(raw: string): ModelDefaultGroup[] | undefined {
-  const entries = readStateModelOverrides(raw);
-  if (!entries || entries.some((entry) => typeof entry.model !== 'string')) return;
-  const groups: ModelDefaultGroup[] = [];
-  for (const { model, ...settings } of entries) {
-    const name = model as string;
-    const previous = groups[groups.length - 1];
-    // Group identical adjacent defaults without merging different criteria or extensions.
-    if (
-      name &&
-      previous?.models.length &&
-      !previous.models.includes(name) &&
-      sameStateValue(previous.settings, settings)
-    ) {
-      previous.models.push(name);
-    } else {
-      groups.push({ id: generateId(), models: name ? [name] : [], settings });
-    }
-  }
-  return groups;
+function OverrideMode({
+  field,
+  index,
+  custom,
+  disabled,
+  onChange,
+}: {
+  field: InheritedField;
+  index: number;
+  custom: boolean;
+  disabled?: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const text = (key: string) => t('codex_state.' + key);
+  return (
+    <div className="form-group">
+      <label htmlFor={`state-override-${index}-${field}`}>
+        {text(field === 'lengths' ? 'plan_lengths_field' : field)}
+      </label>
+      <Select
+        id={`state-override-${index}-${field}`}
+        value={custom ? 'custom' : 'inherit'}
+        disabled={disabled}
+        options={['inherit', 'custom'].map((v) => ({
+          value: v,
+          label: text(`override_${v}`),
+        }))}
+        onChange={(choice) => onChange(choice === 'custom')}
+      />
+    </div>
+  );
 }
 
 export function StateModelOverridesEditor({
@@ -66,36 +69,8 @@ export function StateModelOverridesEditor({
 }) {
   const { t } = useTranslation();
   const text = (key: string) => t(`codex_state.${key}`);
-  const raw = value['model-overrides'];
-  const [draft, setDraft] = useState(() => ({ raw, groups: groupDefaults(raw) }));
-  let groups = draft.groups;
-  if (draft.raw !== raw) {
-    groups = groupDefaults(raw);
-    setDraft({ raw, groups });
-  }
-  const save = (next: ModelDefaultGroup[]) => {
-    const serialized = JSON.stringify(
-      next.flatMap(({ models, settings }) =>
-        (models.length ? models : ['']).map((model) => ({ model, ...settings }))
-      ),
-      null,
-      2
-    );
-    setDraft({ raw: serialized, groups: next });
-    onChange(serialized);
-  };
-  const replace = (index: number, patch: Partial<ModelDefaultGroup>) => {
-    if (groups) save(groups.map((group, i) => (i === index ? { ...group, ...patch } : group)));
-  };
-  const update = (index: number, patch: Record<string, unknown>) => {
-    if (!groups) return;
-    replace(index, {
-      settings: Object.fromEntries(
-        Object.entries({ ...groups[index].settings, ...patch }).filter(([, v]) => v !== undefined)
-      ),
-    });
-  };
-  const count = groups?.reduce((sum, group) => sum + Math.max(group.models.length, 1), 0) ?? 0;
+  const { groups, save, replace, update, conflicts, claimedByAnother, count } =
+    useStateModelOverrides(value['model-overrides'], onChange);
   const columns = [text('default_rule_models'), text('override_settings'), t('common.action')];
   return (
     <section className={styles.overrides} aria-label={text('model_overrides')}>
@@ -133,41 +108,22 @@ export function StateModelOverridesEditor({
             <ConfigTable label={text('model_overrides')} columns={columns}>
               {groups.map((group, index) => {
                 const rule = group.settings;
-                const invalid =
-                  !group.models.length ||
-                  groups.some(
-                    (other, i) =>
-                      i !== index && other.models.some((model) => group.models.includes(model))
-                  );
-                const mode = (field: 'lengths' | 'prompt' | 'response-contains') =>
-                  rule[field] == null ? 'inherit' : 'custom';
-                const modeSelect = (field: 'lengths' | 'prompt' | 'response-contains') => (
-                  <div className="form-group">
-                    <label htmlFor={`state-override-${index}-${field}`}>
-                      {text(field === 'lengths' ? 'plan_lengths_field' : field)}
-                    </label>
-                    <Select
-                      id={`state-override-${index}-${field}`}
-                      value={mode(field)}
-                      disabled={disabled}
-                      options={['inherit', 'custom'].map((v) => ({
-                        value: v,
-                        label: text(`override_${v}`),
-                      }))}
-                      onChange={(v) =>
-                        update(index, {
-                          [field]:
-                            v === 'inherit'
-                              ? undefined
-                              : field === 'lengths'
-                                ? []
-                                : field === 'prompt'
-                                  ? value.prompt
-                                  : '',
-                        })
-                      }
-                    />
-                  </div>
+                const invalid = conflicts.has(group);
+                const modeSelect = (field: InheritedField) => (
+                  <OverrideMode
+                    field={field}
+                    index={index}
+                    custom={rule[field] != null}
+                    disabled={disabled}
+                    onChange={(custom) => {
+                      const defaults = {
+                        lengths: [],
+                        prompt: value.prompt,
+                        'response-contains': '',
+                      };
+                      update(index, { [field]: custom ? defaults[field] : undefined });
+                    }}
+                  />
                 );
                 return (
                   <ConfigTableRow
@@ -207,7 +163,7 @@ export function StateModelOverridesEditor({
                       validate={(item) =>
                         stateListItemError(item, 'model')
                           ? text('picker_invalid_identifier')
-                          : groups.some((other, i) => i !== index && other.models.includes(item))
+                          : claimedByAnother(item, group)
                             ? text('override_duplicate')
                             : undefined
                       }
@@ -223,7 +179,7 @@ export function StateModelOverridesEditor({
                     <div className={styles.grid}>
                       <div>
                         {modeSelect('lengths')}
-                        {mode('lengths') === 'custom' && (
+                        {rule['lengths'] != null && (
                           <StateValuePicker
                             label={text('plan_lengths_field')}
                             value={Array.isArray(rule.lengths) ? rule.lengths.map(String) : []}
@@ -266,7 +222,7 @@ export function StateModelOverridesEditor({
                       </div>
                       <div>
                         {modeSelect('response-contains')}
-                        {mode('response-contains') === 'custom' && (
+                        {rule['response-contains'] != null && (
                           <Input
                             label={text('response-contains')}
                             disabled={disabled}
@@ -281,7 +237,7 @@ export function StateModelOverridesEditor({
                       </div>
                     </div>
                     {modeSelect('prompt')}
-                    {mode('prompt') === 'custom' && (
+                    {rule['prompt'] != null && (
                       <Input
                         label={text('prompt')}
                         disabled={disabled}

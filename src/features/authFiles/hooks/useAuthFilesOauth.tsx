@@ -1,3 +1,5 @@
+import { useCredentialActionScope } from './useAuthFilesList';
+import { getStatusCode } from '@/services/api/authFiles/parse';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { authFilesApi } from '@/services/api';
@@ -50,6 +52,10 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
     {}
   );
 
+  const isCurrent = useCredentialActionScope();
+  const exclusionsRead = useRef(0);
+  const aliasesRead = useRef(0);
+
   const excludedUnsupportedRef = useRef(false);
   const mappingsUnsupportedRef = useRef(false);
 
@@ -76,6 +82,7 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
 
   const hasAliases = Object.keys(modelAlias).length > 0;
   useEffect(() => {
+    if (!isCurrent()) return;
     if (viewMode !== 'diagram' || !hasAliases) return;
 
     let cancelled = false;
@@ -97,7 +104,7 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
         })
       );
 
-      if (cancelled) return;
+      if (cancelled || !isCurrent()) return;
 
       const nextModels: Record<string, AuthFileModelItem[]> = {};
       results.forEach(({ provider, models }) => {
@@ -114,20 +121,21 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
     return () => {
       cancelled = true;
     };
-  }, [hasAliases, providerList, viewMode]);
+  }, [hasAliases, providerList, viewMode, isCurrent]);
 
   const loadExcluded = useCallback(async () => {
+    if (!isCurrent()) return;
+    const ticket = ++exclusionsRead.current;
+    const latest = () => isCurrent() && ticket === exclusionsRead.current;
     try {
       const res = await authFilesApi.getOauthExcludedModels();
+      if (!latest()) return;
       excludedUnsupportedRef.current = false;
       setExcluded(res || {});
       setExcludedError(null);
     } catch (err: unknown) {
-      const status =
-        typeof err === 'object' && err !== null && 'status' in err
-          ? (err as { status?: unknown }).status
-          : undefined;
-
+      if (!latest()) return;
+      const status = getStatusCode(err);
       if (status === 404) {
         setExcluded({});
         setExcludedError('unsupported');
@@ -137,22 +145,23 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
         }
         return;
       }
-      // 静默失败
+      // Keep the last known settings on a transient read failure.
     }
-  }, [showNotification, t]);
+  }, [showNotification, t, isCurrent]);
 
   const loadModelAlias = useCallback(async () => {
+    if (!isCurrent()) return;
+    const ticket = ++aliasesRead.current;
+    const latest = () => isCurrent() && ticket === aliasesRead.current;
     try {
       const res = await authFilesApi.getOauthModelAlias();
+      if (!latest()) return;
       mappingsUnsupportedRef.current = false;
       setModelAlias(res || {});
       setModelAliasError(null);
     } catch (err: unknown) {
-      const status =
-        typeof err === 'object' && err !== null && 'status' in err
-          ? (err as { status?: unknown }).status
-          : undefined;
-
+      if (!latest()) return;
+      const status = getStatusCode(err);
       if (status === 404) {
         setModelAlias({});
         setModelAliasError('unsupported');
@@ -162,9 +171,9 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
         }
         return;
       }
-      // 静默失败
+      // Keep the last known settings on a transient read failure.
     }
-  }, [showNotification, t]);
+  }, [showNotification, t, isCurrent]);
 
   const deleteExcluded = useCallback(
     (provider: string) => {
@@ -180,35 +189,36 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
             showNotification(t('oauth_excluded.provider_required'), 'error');
             return;
           }
+
+          if (!isCurrent()) return;
           try {
-            await authFilesApi.deleteOauthExcludedEntry(providerKey);
-            await loadExcluded();
-            showNotification(t('oauth_excluded.delete_success'), 'success');
-          } catch (err: unknown) {
             try {
+              await authFilesApi.deleteOauthExcludedEntry(providerKey);
+            } catch (error) {
+              // Old servers may have only the full-map endpoint. Never turn
+              // transient, authorization or conflict errors into a full write.
+              if (!isCurrent()) return;
+              if (![404, 405, 501].includes(getStatusCode(error) ?? 0)) throw error;
               const current = await authFilesApi.getOauthExcludedModels();
-              const next: Record<string, string[]> = {};
-              Object.entries(current).forEach(([key, models]) => {
-                if (normalizeProviderKey(key) === providerKey) return;
-                next[key] = models;
-              });
-              await authFilesApi.replaceOauthExcludedModels(next);
-              await loadExcluded();
-              showNotification(t('oauth_excluded.delete_success'), 'success');
-            } catch (fallbackErr: unknown) {
-              const errorMessage =
-                fallbackErr instanceof Error
-                  ? fallbackErr.message
-                  : err instanceof Error
-                    ? err.message
-                    : '';
-              showNotification(`${t('oauth_excluded.delete_failed')}: ${errorMessage}`, 'error');
+              if (!isCurrent()) return;
+              const entries = Object.entries(current);
+              const keep = entries.filter(([key]) => normalizeProviderKey(key) !== providerKey);
+              if (keep.length !== entries.length)
+                await authFilesApi.replaceOauthExcludedModels(Object.fromEntries(keep));
             }
+            await loadExcluded();
+            if (isCurrent()) showNotification(t('oauth_excluded.delete_success'), 'success');
+          } catch (error) {
+            if (isCurrent())
+              showNotification(
+                t('oauth_excluded.delete_failed') + ': ' + errorMessage(error),
+                'error'
+              );
           }
         },
       });
     },
-    [loadExcluded, showConfirmation, showNotification, t]
+    [loadExcluded, showConfirmation, showNotification, t, isCurrent]
   );
 
   const deleteModelAlias = useCallback(
@@ -220,17 +230,19 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
         confirmText: t('common.confirm'),
         onConfirm: async () => {
           try {
+            if (!isCurrent()) return;
             await authFilesApi.deleteOauthModelAlias(provider);
             await loadModelAlias();
-            showNotification(t('oauth_model_alias.delete_success'), 'success');
+            if (isCurrent()) showNotification(t('oauth_model_alias.delete_success'), 'success');
           } catch (err: unknown) {
+            if (!isCurrent()) return;
             const errorMessage = err instanceof Error ? err.message : '';
             showNotification(`${t('oauth_model_alias.delete_failed')}: ${errorMessage}`, 'error');
           }
         },
       });
     },
-    [loadModelAlias, showConfirmation, showNotification, t]
+    [loadModelAlias, showConfirmation, showNotification, t, isCurrent]
   );
 
   const aliasActions = useAliasActions(
@@ -238,7 +250,8 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
     loadModelAlias,
     t,
     showNotification,
-    showConfirmation
+    showConfirmation,
+    isCurrent
   );
 
   return {
@@ -256,263 +269,143 @@ export function useAuthFilesOauth(options: UseAuthFilesOauthOptions): UseAuthFil
   };
 }
 
+const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error ?? '');
+const matchKey = (value: string) => value.trim().toLowerCase();
+type MappingChange = { provider: string; mappings: OAuthModelAliasEntry[] };
+
 function useAliasActions(
   modelAlias: UseAuthFilesOauthResult['modelAlias'],
   loadModelAlias: UseAuthFilesOauthResult['loadModelAlias'],
   t: ReturnType<typeof useTranslation>['t'],
   showNotification: ReturnType<typeof useNotificationStore.getState>['showNotification'],
-  showConfirmation: ReturnType<typeof useNotificationStore.getState>['showConfirmation']
+  showConfirmation: ReturnType<typeof useNotificationStore.getState>['showConfirmation'],
+  isCurrent: () => boolean
 ) {
-  const handleMappingUpdate = useCallback(
-    async (provider: string, sourceModel: string, newAlias: string) => {
-      if (!provider || !sourceModel || !newAlias) return;
-      const normalizedProvider = normalizeProviderKey(provider);
-      if (!normalizedProvider) return;
-
-      const providerKey = Object.keys(modelAlias).find(
-        (key) => normalizeProviderKey(key) === normalizedProvider
+  const commit = useCallback(
+    async (changes: MappingChange[], action: 'delete' | 'save' = 'save') => {
+      if (!changes.length || !isCurrent()) return;
+      const results = await Promise.allSettled(
+        changes.map(async ({ provider, mappings }) => {
+          if (mappings.length) await authFilesApi.saveOauthModelAlias(provider, mappings);
+          else await authFilesApi.deleteOauthModelAlias(provider);
+        })
       );
-      const currentMappings = (providerKey ? modelAlias[providerKey] : null) ?? [];
-
-      const nameTrim = sourceModel.trim();
-      const aliasTrim = newAlias.trim();
-      const nameKey = nameTrim.toLowerCase();
-      const aliasKey = aliasTrim.toLowerCase();
-
-      if (
-        currentMappings.some(
-          (m) =>
-            (m.name ?? '').trim().toLowerCase() === nameKey &&
-            (m.alias ?? '').trim().toLowerCase() === aliasKey
-        )
-      ) {
-        return;
-      }
-
-      const nextMappings: OAuthModelAliasEntry[] = [
-        ...currentMappings,
-        { name: nameTrim, alias: aliasTrim, fork: true },
-      ];
-
-      try {
-        await authFilesApi.saveOauthModelAlias(normalizedProvider, nextMappings);
-        await loadModelAlias();
-        showNotification(t('oauth_model_alias.save_success'), 'success');
-      } catch (err: unknown) {
-        const errorMessage = err instanceof Error ? err.message : '';
-        showNotification(`${t('oauth_model_alias.save_failed')}: ${errorMessage}`, 'error');
-      }
+      if (!isCurrent()) return;
+      // Reconcile all providers even on a mixed outcome.
+      await loadModelAlias();
+      if (!isCurrent()) return;
+      const failed = results.find((r) => r.status === 'rejected');
+      const prefix = 'oauth_model_alias.' + action;
+      if (failed) {
+        const message = errorMessage(failed.reason);
+        showNotification(t(prefix + '_failed') + (message ? ': ' + message : ''), 'error');
+      } else showNotification(t(prefix + '_success'), 'success');
     },
-    [loadModelAlias, modelAlias, showNotification, t]
+    [isCurrent, loadModelAlias, showNotification, t]
   );
 
-  const handleDeleteLink = useCallback(
-    (provider: string, sourceModel: string, alias: string) => {
-      const nameTrim = sourceModel.trim();
-      const aliasTrim = alias.trim();
-      if (!provider || !nameTrim || !aliasTrim) return;
+  const editLink = useCallback(
+    async (
+      provider: string,
+      sourceModel: string,
+      alias: string,
+      operation: 'add' | 'unlink' | boolean
+    ) => {
+      const normalized = normalizeProviderKey(provider);
+      const name = sourceModel.trim();
+      const label = alias.trim();
+      if (!normalized || !name || !label) return;
+      const key = Object.keys(modelAlias).find((k) => normalizeProviderKey(k) === normalized);
+      const current = key ? modelAlias[key] : [];
+      const matches = (m: OAuthModelAliasEntry) =>
+        matchKey(m.name) === matchKey(name) && matchKey(m.alias) === matchKey(label);
+      const exists = current.some(matches);
+      if ((operation === 'add') === exists) return;
+      let mappings: OAuthModelAliasEntry[];
+      if (operation === 'add') mappings = [...current, { name, alias: label, fork: true }];
+      else if (operation === 'unlink') mappings = current.filter((m) => !matches(m));
+      else mappings = current.map((m) => (matches(m) ? { ...m, fork: operation } : m));
+      await commit([{ provider: normalized, mappings }]);
+    },
+    [commit, modelAlias]
+  );
 
+  const handleMappingUpdate = useCallback(
+    (provider: string, source: string, alias: string) => editLink(provider, source, alias, 'add'),
+    [editLink]
+  );
+  const handleToggleFork = useCallback(
+    (provider: string, source: string, alias: string, fork: boolean) =>
+      editLink(provider, source, alias, fork),
+    [editLink]
+  );
+  const handleDeleteLink = useCallback(
+    (provider: string, source: string, alias: string) => {
+      if (!provider || !source.trim() || !alias.trim()) return;
       showConfirmation({
         title: t('oauth_model_alias.delete_link_title', { defaultValue: 'Unlink mapping' }),
         message: (
           <Trans
             i18nKey="oauth_model_alias.delete_link_confirm"
-            values={{ provider, sourceModel: nameTrim, alias: aliasTrim }}
+            values={{ provider, sourceModel: source.trim(), alias: alias.trim() }}
             components={{ code: <code /> }}
           />
         ),
         variant: 'danger',
         confirmText: t('common.confirm'),
-        onConfirm: async () => {
-          const normalizedProvider = normalizeProviderKey(provider);
-          const providerKey = Object.keys(modelAlias).find(
-            (key) => normalizeProviderKey(key) === normalizedProvider
-          );
-          const currentMappings = (providerKey ? modelAlias[providerKey] : null) ?? [];
-          const nameKey = nameTrim.toLowerCase();
-          const aliasKey = aliasTrim.toLowerCase();
-          const nextMappings = currentMappings.filter(
-            (m) =>
-              (m.name ?? '').trim().toLowerCase() !== nameKey ||
-              (m.alias ?? '').trim().toLowerCase() !== aliasKey
-          );
-          if (nextMappings.length === currentMappings.length) return;
-
-          try {
-            if (nextMappings.length === 0) {
-              await authFilesApi.deleteOauthModelAlias(normalizedProvider);
-            } else {
-              await authFilesApi.saveOauthModelAlias(normalizedProvider, nextMappings);
-            }
-            await loadModelAlias();
-            showNotification(t('oauth_model_alias.save_success'), 'success');
-          } catch (err: unknown) {
-            const errorMessage = err instanceof Error ? err.message : '';
-            showNotification(`${t('oauth_model_alias.save_failed')}: ${errorMessage}`, 'error');
-          }
-        },
+        onConfirm: () => editLink(provider, source, alias, 'unlink'),
       });
     },
-    [loadModelAlias, modelAlias, showConfirmation, showNotification, t]
+    [editLink, showConfirmation, t]
   );
 
-  const handleToggleFork = useCallback(
-    async (provider: string, sourceModel: string, alias: string, fork: boolean) => {
-      const normalizedProvider = normalizeProviderKey(provider);
-      if (!normalizedProvider) return;
-
-      const providerKey = Object.keys(modelAlias).find(
-        (key) => normalizeProviderKey(key) === normalizedProvider
-      );
-      const currentMappings = (providerKey ? modelAlias[providerKey] : null) ?? [];
-      const nameKey = sourceModel.trim().toLowerCase();
-      const aliasKey = alias.trim().toLowerCase();
-      let changed = false;
-
-      const nextMappings = currentMappings.map((m) => {
-        const mName = (m.name ?? '').trim().toLowerCase();
-        const mAlias = (m.alias ?? '').trim().toLowerCase();
-        if (mName === nameKey && mAlias === aliasKey) {
-          changed = true;
-          return { ...m, fork };
-        }
-        return m;
-      });
-
-      if (!changed) return;
-
-      try {
-        await authFilesApi.saveOauthModelAlias(normalizedProvider, nextMappings);
-        await loadModelAlias();
-        showNotification(t('oauth_model_alias.save_success'), 'success');
-      } catch (err: unknown) {
-        const errorMessage = err instanceof Error ? err.message : '';
-        showNotification(`${t('oauth_model_alias.save_failed')}: ${errorMessage}`, 'error');
+  const groupChanges = useCallback(
+    (alias: string, next?: string) => {
+      const changes: MappingChange[] = [];
+      if (!alias.trim()) return changes;
+      const label = matchKey(alias);
+      const matches = (m: OAuthModelAliasEntry) => matchKey(m.alias) === label;
+      for (const [provider, rows] of Object.entries(modelAlias)) {
+        if (!rows.some(matches)) continue;
+        const mappings = next
+          ? rows.map((row) => (matches(row) ? { ...row, alias: next } : row))
+          : rows.filter((row) => !matches(row));
+        changes.push({ provider, mappings });
       }
+      return changes;
     },
-    [loadModelAlias, modelAlias, showNotification, t]
+    [modelAlias]
   );
-
   const handleRenameAlias = useCallback(
-    async (oldAlias: string, newAlias: string) => {
-      const oldTrim = oldAlias.trim();
-      const newTrim = newAlias.trim();
-      if (!oldTrim || !newTrim || oldTrim === newTrim) return;
-
-      const oldKey = oldTrim.toLowerCase();
-      const providersToUpdate = Object.entries(modelAlias).filter(([_, mappings]) =>
-        mappings.some((m) => (m.alias ?? '').trim().toLowerCase() === oldKey)
-      );
-
-      if (providersToUpdate.length === 0) return;
-
-      let hadFailure = false;
-      let failureMessage = '';
-
-      try {
-        const results = await Promise.allSettled(
-          providersToUpdate.map(([provider, mappings]) => {
-            const nextMappings = mappings.map((m) =>
-              (m.alias ?? '').trim().toLowerCase() === oldKey ? { ...m, alias: newTrim } : m
-            );
-            return authFilesApi.saveOauthModelAlias(provider, nextMappings);
-          })
-        );
-
-        const failures = results.filter(
-          (result): result is PromiseRejectedResult => result.status === 'rejected'
-        );
-
-        if (failures.length > 0) {
-          hadFailure = true;
-          const reason = failures[0].reason;
-          failureMessage = reason instanceof Error ? reason.message : String(reason ?? '');
-        }
-      } finally {
-        await loadModelAlias();
-      }
-
-      if (hadFailure) {
-        showNotification(
-          failureMessage
-            ? `${t('oauth_model_alias.save_failed')}: ${failureMessage}`
-            : t('oauth_model_alias.save_failed'),
-          'error'
-        );
-      } else {
-        showNotification(t('oauth_model_alias.save_success'), 'success');
-      }
+    async (oldAlias: string, nextAlias: string) => {
+      const next = nextAlias.trim();
+      if (next && next !== oldAlias.trim()) await commit(groupChanges(oldAlias, next));
     },
-    [loadModelAlias, modelAlias, showNotification, t]
+    [commit, groupChanges]
   );
-
   const handleDeleteAlias = useCallback(
     (aliasName: string) => {
-      const aliasTrim = aliasName.trim();
-      if (!aliasTrim) return;
-      const aliasKey = aliasTrim.toLowerCase();
-      const providersToUpdate = Object.entries(modelAlias).filter(([_, mappings]) =>
-        mappings.some((m) => (m.alias ?? '').trim().toLowerCase() === aliasKey)
-      );
-
-      if (providersToUpdate.length === 0) return;
-
+      const alias = aliasName.trim();
+      const changes = groupChanges(alias);
+      if (!changes.length) return;
       showConfirmation({
         title: t('oauth_model_alias.delete_alias_title', { defaultValue: 'Delete Alias' }),
         message: (
           <Trans
             i18nKey="oauth_model_alias.delete_alias_confirm"
-            values={{ alias: aliasTrim }}
+            values={{ alias }}
             components={{ code: <code /> }}
           />
         ),
         variant: 'danger',
         confirmText: t('common.confirm'),
-        onConfirm: async () => {
-          let hadFailure = false;
-          let failureMessage = '';
-
-          try {
-            const results = await Promise.allSettled(
-              providersToUpdate.map(([provider, mappings]) => {
-                const nextMappings = mappings.filter(
-                  (m) => (m.alias ?? '').trim().toLowerCase() !== aliasKey
-                );
-                if (nextMappings.length === 0) {
-                  return authFilesApi.deleteOauthModelAlias(provider);
-                }
-                return authFilesApi.saveOauthModelAlias(provider, nextMappings);
-              })
-            );
-
-            const failures = results.filter(
-              (result): result is PromiseRejectedResult => result.status === 'rejected'
-            );
-
-            if (failures.length > 0) {
-              hadFailure = true;
-              const reason = failures[0].reason;
-              failureMessage = reason instanceof Error ? reason.message : String(reason ?? '');
-            }
-          } finally {
-            await loadModelAlias();
-          }
-
-          if (hadFailure) {
-            showNotification(
-              failureMessage
-                ? `${t('oauth_model_alias.delete_failed')}: ${failureMessage}`
-                : t('oauth_model_alias.delete_failed'),
-              'error'
-            );
-          } else {
-            showNotification(t('oauth_model_alias.delete_success'), 'success');
-          }
-        },
+        onConfirm: () => commit(changes, 'delete'),
       });
     },
-    [loadModelAlias, modelAlias, showConfirmation, showNotification, t]
+    [commit, groupChanges, showConfirmation, t]
   );
+
   return {
     handleMappingUpdate,
     handleDeleteLink,

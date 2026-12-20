@@ -1,4 +1,4 @@
-import { systemConnectionKey } from '@/features/system/useSystemSession';
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useStartupStatusStore } from '@/stores/useStartupStatusStore';
 import { managementRestriction } from '@/services/api/managementAccess';
@@ -31,7 +31,7 @@ export interface ModelOverview {
 // The management model registry is only complete after startup. Reuse the
 // existing status subscription instead of starting a second poller.
 export function useAwaitingModels() {
-  const key = useAuthStore(systemConnectionKey);
+  const key = useAuthStore(managementConnectionKey);
   return useStartupStatusStore(
     (state) => state.connectionKey === key && state.snapshot?.status === 'initializing'
   );

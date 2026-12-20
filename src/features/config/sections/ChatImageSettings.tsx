@@ -11,6 +11,22 @@ import { getValidationMessage, hasDirtyConfigField } from '@/features/config/set
 import { ToggleRow, SectionGrid, SectionStack, FieldShell } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
+const imageSizeFields = [
+  'chatgptWebAdaptSizeToAspectRatio',
+  'chatgptWebStrictSize',
+  'chatgptWebGIFAllowAspectRatioMismatch',
+  'chatgptWebGIFAspectRatioMaxErrorPercent',
+  'chatgptWebAspectRatioMaxErrorPercent',
+  'chatgptWebMaxResizeEdgePixels',
+  'chatgptWebResizeToRequestedSize',
+  'chatgptWebResizeFilter',
+  'chatgptWebMaxImageResponseMegabytes',
+  'chatgptWebMaxN',
+  'chatgptWebNAggregationMaxRetries',
+  'chatgptWebNAggregationReturnPartial',
+  'chatgptWebNAggregationConcurrency',
+];
+
 export function ChatImageSettings(props: SettingsSectionProps) {
   const {
     values,
@@ -24,63 +40,13 @@ export function ChatImageSettings(props: SettingsSectionProps) {
   } = props;
   const { t } = useTranslation();
 
-  const chatGptWebAspectRatioMaxErrorPercentError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebAspectRatioMaxErrorPercent
-  );
-
-  const chatGptWebStrictSizeError = getValidationMessage(t, validationErrors?.chatgptWebStrictSize);
-
-  const chatGptWebMaxResizeEdgePixelsError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebMaxResizeEdgePixels
-  );
-
-  const chatGptWebResizeToRequestedSizeError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebResizeToRequestedSize
-  );
-
-  const chatGptWebResizeFilterError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebResizeFilter
-  );
-
-  const chatGptWebMaxImageResponseMegabytesError = getValidationMessage(
-    t,
-    validationErrors?.chatgptWebMaxImageResponseMegabytes
-  );
-
-  const chatGptWebMaxNError = getValidationMessage(t, validationErrors?.chatgptWebMaxN);
-
-  const chatGptWebImageSizeDirty = hasDirtyConfigField(dirtyFields, [
-    'chatgptWebAdaptSizeToAspectRatio',
-    'chatgptWebStrictSize',
-    'chatgptWebGIFAllowAspectRatioMismatch',
-    'chatgptWebGIFAspectRatioMaxErrorPercent',
-    'chatgptWebAspectRatioMaxErrorPercent',
-    'chatgptWebMaxResizeEdgePixels',
-    'chatgptWebResizeToRequestedSize',
-    'chatgptWebResizeFilter',
-    'chatgptWebMaxImageResponseMegabytes',
-    'chatgptWebMaxN',
-    'chatgptWebNAggregationMaxRetries',
-    'chatgptWebNAggregationReturnPartial',
-    'chatgptWebNAggregationConcurrency',
-  ]);
-
-  const chatGptWebImageSizeErrorCount = [
-    chatGptWebStrictSizeError,
-    chatGptWebAspectRatioMaxErrorPercentError,
-    validationErrors?.chatgptWebGIFAspectRatioMaxErrorPercent,
-    chatGptWebMaxResizeEdgePixelsError,
-    chatGptWebResizeToRequestedSizeError,
-    chatGptWebResizeFilterError,
-    chatGptWebMaxImageResponseMegabytesError,
-    chatGptWebMaxNError,
-    validationErrors?.chatgptWebNAggregationConcurrency,
-    validationErrors?.chatgptWebNAggregationMaxRetries,
-  ].filter(Boolean).length;
+  const chatGptWebImageSizeDirty = hasDirtyConfigField(dirtyFields, imageSizeFields);
+  const chatGptWebImageSizeErrorCount = imageSizeFields.filter(
+    (field) => validationErrors?.[field]
+  ).length;
+  const error = (field: string) => getValidationMessage(t, validationErrors?.[field]);
+  const strictError = error('chatgptWebStrictSize');
+  const resizeError = error('chatgptWebResizeToRequestedSize');
   return (
     <>
       <RemoteImageSettings {...props} />
@@ -157,9 +123,7 @@ export function ChatImageSettings(props: SettingsSectionProps) {
               disabled={disabled || !values.chatgptWebAdaptSizeToAspectRatio}
               onChange={(chatgptWebStrictSize) => onChange({ chatgptWebStrictSize })}
             />
-            {chatGptWebStrictSizeError ? (
-              <div className="error-box">{chatGptWebStrictSizeError}</div>
-            ) : null}
+            {strictError ? <div className="error-box">{strictError}</div> : null}
           </div>
           <SectionGrid>
             <Input
@@ -174,7 +138,7 @@ export function ChatImageSettings(props: SettingsSectionProps) {
               hint={t(
                 'config_management.settings_center.chatgpt_web.aspect_ratio_max_error_percent_description'
               )}
-              error={chatGptWebAspectRatioMaxErrorPercentError}
+              error={error('chatgptWebAspectRatioMaxErrorPercent')}
               value={values.chatgptWebAspectRatioMaxErrorPercent}
               disabled={disabled || !values.chatgptWebAdaptSizeToAspectRatio}
               onChange={(event) =>
@@ -191,7 +155,7 @@ export function ChatImageSettings(props: SettingsSectionProps) {
               hint={t(
                 'config_management.settings_center.chatgpt_web.max_resize_edge_pixels_description'
               )}
-              error={chatGptWebMaxResizeEdgePixelsError}
+              error={error('chatgptWebMaxResizeEdgePixels')}
               value={values.chatgptWebMaxResizeEdgePixels}
               disabled={disabled || !values.chatgptWebAdaptSizeToAspectRatio}
               onChange={(event) => onChange({ chatgptWebMaxResizeEdgePixels: event.target.value })}
@@ -203,10 +167,7 @@ export function ChatImageSettings(props: SettingsSectionProps) {
             disabled={disabled || !values.chatgptWebAdaptSizeToAspectRatio}
             enabled={values.chatgptWebGIFAllowAspectRatioMismatch}
             tolerance={values.chatgptWebGIFAspectRatioMaxErrorPercent}
-            error={getValidationMessage(
-              t,
-              validationErrors?.chatgptWebGIFAspectRatioMaxErrorPercent
-            )}
+            error={error('chatgptWebGIFAspectRatioMaxErrorPercent')}
             onEnabledChange={(chatgptWebGIFAllowAspectRatioMismatch) =>
               onChange({ chatgptWebGIFAllowAspectRatioMismatch })
             }
@@ -226,14 +187,12 @@ export function ChatImageSettings(props: SettingsSectionProps) {
                 onChange({ chatgptWebResizeToRequestedSize })
               }
             />
-            {chatGptWebResizeToRequestedSizeError ? (
-              <div className="error-box">{chatGptWebResizeToRequestedSizeError}</div>
-            ) : null}
+            {resizeError ? <div className="error-box">{resizeError}</div> : null}
           </div>
           <ImageResizeOutputSettings
             {...props}
-            chatGptWebResizeFilterError={chatGptWebResizeFilterError}
-            chatGptWebMaxImageResponseMegabytesError={chatGptWebMaxImageResponseMegabytesError}
+            chatGptWebResizeFilterError={error('chatgptWebResizeFilter')}
+            chatGptWebMaxImageResponseMegabytesError={error('chatgptWebMaxImageResponseMegabytes')}
           />
           <SectionGrid>
             <Input
@@ -244,14 +203,14 @@ export function ChatImageSettings(props: SettingsSectionProps) {
               step={1}
               label={t('config_management.settings_center.chatgpt_web.max_n')}
               hint={t('config_management.settings_center.chatgpt_web.max_n_description')}
-              error={chatGptWebMaxNError}
+              error={error('chatgptWebMaxN')}
               value={values.chatgptWebMaxN}
               disabled={disabled}
               onChange={(event) => onChange({ chatgptWebMaxN: event.target.value })}
             />
             <ChatGptWebImageAggregation
               value={values.chatgptWebNAggregationConcurrency}
-              error={getValidationMessage(t, validationErrors?.chatgptWebNAggregationConcurrency)}
+              error={error('chatgptWebNAggregationConcurrency')}
               onChange={(chatgptWebNAggregationConcurrency) =>
                 onChange({ chatgptWebNAggregationConcurrency })
               }
@@ -273,7 +232,7 @@ export function ChatImageSettings(props: SettingsSectionProps) {
             connectionKey={chatGptWebConnectionGenerationKey}
             active={activePageId === 'provider-chatgpt-web'}
             disabled={disabled}
-            error={getValidationMessage(t, validationErrors?.chatgptWebNAggregationMaxRetries)}
+            error={error('chatgptWebNAggregationMaxRetries')}
           />
         </SectionStack>
       </SettingsDisclosure>

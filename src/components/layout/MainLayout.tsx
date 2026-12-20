@@ -9,39 +9,12 @@ import { ConsoleSearch } from '@/features/config/ConsoleSearch';
 import { PageTransition } from '@/components/common/PageTransition';
 import { StartupStatusBanner } from '@/components/layout/StartupStatusBanner';
 import { MainRoutes } from '@/router/MainRoutes';
-import {
-  useAuthStore,
-  useConfigStore,
-  useNotificationStore,
-  useStartupStatusStore,
-} from '@/stores';
-import { triggerHeaderRefresh } from '@/hooks/useHeaderRefresh';
+import { useConfigStore } from '@/stores';
+import { useConsoleSession } from './useConsoleSession';
 
-export function MainLayout() {
-  const { t } = useTranslation();
-  const { showNotification } = useNotificationStore();
-  const location = useLocation();
-
-  const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const startupConnectionKey = useAuthStore((state) =>
-    JSON.stringify([state.apiBase, state.managementAccessPath, state.connectionGeneration ?? 0])
-  );
-
-  const config = useConfigStore((state) => state.config);
-  const solverOnly = config?.runtimeRole === 'sentinel-solver';
-  const fetchConfig = useConfigStore((state) => state.fetchConfig);
-  const clearCache = useConfigStore((state) => state.clearCache);
-
-  const startup = useStartupStatusStore((state) => state.snapshot);
-  const loadStartup = useStartupStatusStore((state) => state.load);
-  const resetStartup = useStartupStatusStore((state) => state.reset);
-
+function useSidebar() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [searchHost, setSearchHost] = useState<HTMLDivElement | null>(null);
-  const contentRef = useRef<HTMLDivElement | null>(null);
-  const isLogsPage = location.pathname.startsWith('/logs');
-  const inSettings = location.pathname.replace(/\/+$/, '') === '/config';
   const showSidebarLabels = !sidebarCollapsed || sidebarOpen;
 
   const toggleSidebar = useCallback((mobile: boolean) => {
@@ -49,12 +22,24 @@ export function MainLayout() {
     else setSidebarCollapsed((collapsed) => !collapsed);
   }, []);
   const drawer = useRef<HTMLElement>(null);
+  const pendingFocus = useRef<number | undefined>(undefined);
+  const focusNext = useCallback((selector: string) => {
+    if (pendingFocus.current !== undefined) cancelAnimationFrame(pendingFocus.current);
+    pendingFocus.current = requestAnimationFrame(() => {
+      pendingFocus.current = undefined;
+      document.querySelector<HTMLElement>(selector)?.focus();
+    });
+  }, []);
+  useLayoutEffect(
+    () => () => {
+      if (pendingFocus.current !== undefined) cancelAnimationFrame(pendingFocus.current);
+    },
+    []
+  );
   const closeDrawer = useCallback(() => {
     setSidebarOpen(false);
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLButtonElement>('.mobile-menu-btn')?.focus()
-    );
-  }, []);
+    focusNext('.mobile-menu-btn');
+  }, [focusNext]);
   useLayoutEffect(() => {
     if (!sidebarOpen) return;
     const panel = drawer.current;
@@ -103,9 +88,7 @@ export function MainLayout() {
       if (e.key.toLowerCase() === 'k' && sidebarOpen) {
         e.preventDefault();
         setSidebarOpen(false);
-        requestAnimationFrame(() =>
-          document.querySelector<HTMLInputElement>('[data-settings-search]')?.focus()
-        );
+        focusNext('[data-settings-search]');
         return;
       }
       if (!sidebarOpen && document.querySelector('[role="dialog"][aria-modal="true"]')) return;
@@ -120,7 +103,39 @@ export function MainLayout() {
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [sidebarOpen, toggleSidebar, closeDrawer]);
+  }, [sidebarOpen, toggleSidebar, closeDrawer, focusNext]);
+
+  return {
+    sidebarOpen,
+    setSidebarOpen,
+    sidebarCollapsed,
+    showSidebarLabels,
+    toggleSidebar,
+    drawer,
+    closeDrawer,
+  };
+}
+
+export function MainLayout() {
+  const { t } = useTranslation();
+  const location = useLocation();
+
+  const config = useConfigStore((state) => state.config);
+  const solverOnly = config?.runtimeRole === 'sentinel-solver';
+  const handleRefreshAll = useConsoleSession(solverOnly);
+  const {
+    sidebarOpen,
+    setSidebarOpen,
+    sidebarCollapsed,
+    showSidebarLabels,
+    toggleSidebar,
+    drawer,
+    closeDrawer,
+  } = useSidebar();
+  const [searchHost, setSearchHost] = useState<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const isLogsPage = location.pathname.startsWith('/logs');
+  const inSettings = location.pathname.replace(/\/+$/, '') === '/config';
 
   // Align selection bars with the content area when the sidebar changes width.
   useLayoutEffect(() => {
@@ -154,29 +169,6 @@ export function MainLayout() {
     };
   }, []);
 
-  useEffect(() => {
-    fetchConfig().catch(() => {
-      // ignore initial failure; login flow会提示
-    });
-  }, [fetchConfig]);
-
-  useEffect(() => {
-    if (connectionStatus !== 'connected' || solverOnly) {
-      resetStartup();
-      return undefined;
-    }
-    void loadStartup(startupConnectionKey);
-    return () => resetStartup();
-  }, [connectionStatus, loadStartup, resetStartup, startupConnectionKey, solverOnly]);
-
-  useEffect(() => {
-    if (connectionStatus !== 'connected' || startup?.status !== 'initializing') return undefined;
-    const timer = window.setInterval(() => {
-      void loadStartup(startupConnectionKey);
-    }, 2000);
-    return () => window.clearInterval(timer);
-  }, [connectionStatus, loadStartup, startup?.status, startupConnectionKey]);
-
   const navItems = useMemo(() => navigationItems(config, t), [config, t]);
   const finder = useMemo(
     () => ({
@@ -186,26 +178,6 @@ export function MainLayout() {
     [searchHost, navItems]
   );
   const { getRouteOrder, getTransitionVariant } = pageTransitions(navItems);
-
-  const handleRefreshAll = async () => {
-    clearCache();
-    const results = await Promise.allSettled([
-      fetchConfig(undefined, true),
-      triggerHeaderRefresh(),
-    ]);
-    const rejected = results.find((result) => result.status === 'rejected');
-    if (rejected && rejected.status === 'rejected') {
-      const reason = rejected.reason;
-      const message =
-        typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : '';
-      showNotification(
-        `${t('notification.refresh_failed')}${message ? `: ${message}` : ''}`,
-        'error'
-      );
-      return;
-    }
-    showNotification(t('notification.data_refreshed'), 'success');
-  };
 
   return (
     <SearchHost.Provider value={finder}>

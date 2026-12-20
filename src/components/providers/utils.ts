@@ -69,12 +69,6 @@ export const normalizeClaudeBaseUrl = (baseUrl: string): string => {
   return trimmed;
 };
 
-export const buildOpenAIModelsEndpoint = (baseUrl: string): string => {
-  const trimmed = normalizeOpenAIBaseUrl(baseUrl);
-  if (!trimmed) return '';
-  return `${trimmed}/models`;
-};
-
 export const buildOpenAIChatCompletionsEndpoint = (baseUrl: string): string => {
   const trimmed = normalizeOpenAIBaseUrl(baseUrl);
   if (!trimmed) return '';

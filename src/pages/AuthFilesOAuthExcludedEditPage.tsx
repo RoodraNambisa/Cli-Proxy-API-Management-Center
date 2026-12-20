@@ -1,5 +1,8 @@
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
+import { useEditorEscape } from '@/features/providers/useEditorSession';
+import { useOAuthMappings } from '@/features/oauth/useOAuthMappings';
 import { useChannelProviders } from '@/hooks/useChannelProviders';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
@@ -15,7 +18,7 @@ import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { useAuthStore, useNotificationStore } from '@/stores';
 import { authFilesApi } from '@/services/api';
 import { isRetiredNativeProvider } from '@/utils/providers';
-import type { AuthFileItem, OAuthModelAliasEntry } from '@/types';
+import { useAdditionalOAuthProviders } from '@/features/oauth/useAdditionalOAuthProviders';
 import styles from './AuthFilesOAuthExcludedEditPage.module.scss';
 
 type LocationState = { fromAuthFiles?: boolean } | null;
@@ -25,6 +28,11 @@ const OAUTH_PROVIDER_EXCLUDES = new Set(['all', 'unknown', 'empty']);
 const normalizeProviderKey = (value: string) => value.trim().toLowerCase();
 
 export function AuthFilesOAuthExcludedEditPage() {
+  const key = useAuthStore(managementConnectionKey);
+  return <BoundEditor key={key} />;
+}
+
+function BoundEditor() {
   const {
     swipeRef,
     title,
@@ -34,6 +42,8 @@ export function AuthFilesOAuthExcludedEditPage() {
     saving,
     canSave,
     initialLoading,
+    loadFailed,
+    retry,
     excludedUnsupported,
     provider,
     updateProvider,
@@ -64,7 +74,14 @@ export function AuthFilesOAuthExcludedEditPage() {
       isLoading={initialLoading}
       loadingLabel={t('common.loading')}
     >
-      {excludedUnsupported ? (
+      {loadFailed ? (
+        <Card>
+          <div role="alert">{t('oauth_excluded.load_failed')}</div>
+          <Button onClick={retry} size="sm" variant="secondary">
+            {t('common.refresh')}
+          </Button>
+        </Card>
+      ) : excludedUnsupported ? (
         <Card>
           <EmptyState
             title={t('oauth_excluded.upgrade_required_title')}
@@ -194,40 +211,27 @@ function useOAuthExclusionsEditor() {
   const navigate = useNavigate();
   const location = useLocation();
   const { showNotification } = useNotificationStore();
-  const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const disableControls = connectionStatus !== 'connected';
+  const {
+    values: excluded,
+    initialLoading,
+    loadFailed,
+    retry,
+    disableControls,
+    unsupported: excludedUnsupported,
+    saving,
+    canSave,
+    commit,
+  } = useOAuthMappings(authFilesApi.getOauthExcludedModels);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const providerFromParams = searchParams.get('provider') ?? '';
+  const provider = searchParams.get('provider') ?? '';
 
-  const [provider, setProvider] = useState(providerFromParams);
-  const [files, setFiles] = useState<AuthFileItem[]>([]);
-  const [excluded, setExcluded] = useState<Record<string, string[]>>({});
-  const [modelAlias, setModelAlias] = useState<Record<string, OAuthModelAliasEntry[]>>({});
-  const [initialLoading, setInitialLoading] = useState(true);
-  const [excludedUnsupported, setExcludedUnsupported] = useState(false);
-
-  const [selectedModels, setSelectedModels] = useState<Set<string>>(new Set());
-
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setProvider(providerFromParams);
-  }, [providerFromParams]);
-
+  const extraNames = useAdditionalOAuthProviders();
   const providerOptions = useMemo(() => {
     const presets = oauth.map((channel) => channel.value);
     const extraProviders = new Set<string>();
     Object.keys(excluded).forEach((value) => extraProviders.add(value));
-    Object.keys(modelAlias).forEach((value) => extraProviders.add(value));
-    files.forEach((file) => {
-      if (typeof file.type === 'string') {
-        extraProviders.add(file.type);
-      }
-      if (typeof file.provider === 'string') {
-        extraProviders.add(file.provider);
-      }
-    });
+    extraNames.forEach((name) => extraProviders.add(name));
 
     const normalizedExtras = Array.from(extraProviders)
       .map((value) => value.trim())
@@ -244,7 +248,7 @@ function useOAuthExclusionsEditor() {
       .sort((a, b) => a.localeCompare(b));
 
     return [...presets, ...extraList];
-  }, [excluded, files, modelAlias, oauth]);
+  }, [excluded, extraNames, oauth]);
 
   const getTypeLabel = useCallback(
     (type: string): string => {
@@ -261,10 +265,16 @@ function useOAuthExclusionsEditor() {
   const resolvedProviderKey = useMemo(() => normalizeProviderKey(provider), [provider]);
   const { modelsList, modelsError, modelsLoading } = useOAuthModelDefinitions(
     resolvedProviderKey,
-    excludedUnsupported,
+    excludedUnsupported || loadFailed || initialLoading || disableControls,
     t,
     showNotification
   );
+  const seed = useMemo(
+    () => new Set(excluded[resolvedProviderKey] ?? []),
+    [excluded, resolvedProviderKey]
+  );
+  const [selection, setSelection] = useState({ seed, models: seed });
+  const selectedModels = selection.seed === seed ? selection.models : seed;
   const isEditing = useMemo(() => {
     if (!resolvedProviderKey) return false;
     return Object.prototype.hasOwnProperty.call(excluded, resolvedProviderKey);
@@ -288,84 +298,10 @@ function useOAuthExclusionsEditor() {
 
   const swipeRef = useEdgeSwipeBack({ onBack: handleBack });
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleBack();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleBack]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const load = async () => {
-      setInitialLoading(true);
-      setExcludedUnsupported(false);
-      try {
-        const [filesResult, excludedResult, aliasResult] = await Promise.allSettled([
-          authFilesApi.list(),
-          authFilesApi.getOauthExcludedModels(),
-          authFilesApi.getOauthModelAlias(),
-        ]);
-
-        if (cancelled) return;
-
-        if (filesResult.status === 'fulfilled') {
-          setFiles(filesResult.value?.files ?? []);
-        }
-
-        if (aliasResult.status === 'fulfilled') {
-          setModelAlias(aliasResult.value ?? {});
-        }
-
-        if (excludedResult.status === 'fulfilled') {
-          setExcluded(excludedResult.value ?? {});
-          return;
-        }
-
-        const err = excludedResult.status === 'rejected' ? excludedResult.reason : null;
-        const status =
-          typeof err === 'object' && err !== null && 'status' in err
-            ? (err as { status?: unknown }).status
-            : undefined;
-
-        if (status === 404) {
-          setExcludedUnsupported(true);
-          return;
-        }
-      } finally {
-        if (!cancelled) {
-          setInitialLoading(false);
-        }
-      }
-    };
-
-    load().catch(() => {
-      if (!cancelled) {
-        setInitialLoading(false);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!resolvedProviderKey) {
-      setSelectedModels(new Set());
-      return;
-    }
-    const existing = excluded[resolvedProviderKey] ?? [];
-    setSelectedModels(new Set(existing));
-  }, [excluded, resolvedProviderKey]);
+  useEditorEscape(handleBack, saving);
 
   const updateProvider = useCallback(
     (value: string) => {
-      setProvider(value);
       const next = new URLSearchParams(searchParams);
       const trimmed = value.trim();
       if (trimmed) {
@@ -373,22 +309,25 @@ function useOAuthExclusionsEditor() {
       } else {
         next.delete('provider');
       }
-      setSearchParams(next, { replace: true });
+      setSearchParams(next, { replace: true, state: location.state });
     },
-    [searchParams, setSearchParams]
+    [searchParams, setSearchParams, location.state]
   );
 
-  const toggleModel = useCallback((modelId: string, checked: boolean) => {
-    setSelectedModels((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        next.add(modelId);
-      } else {
-        next.delete(modelId);
-      }
-      return next;
-    });
-  }, []);
+  const toggleModel = useCallback(
+    (modelId: string, checked: boolean) => {
+      setSelection((prev) => {
+        const next = new Set(prev.seed === seed ? prev.models : seed);
+        if (checked) {
+          next.add(modelId);
+        } else {
+          next.delete(modelId);
+        }
+        return { seed, models: next };
+      });
+    },
+    [seed]
+  );
 
   const handleSave = useCallback(async () => {
     const normalizedProvider = normalizeProviderKey(provider);
@@ -398,24 +337,22 @@ function useOAuthExclusionsEditor() {
     }
 
     const models = [...selectedModels];
-    setSaving(true);
     try {
-      if (models.length) {
-        await authFilesApi.saveOauthExcludedModels(normalizedProvider, models);
-      } else {
-        await authFilesApi.deleteOauthExcludedEntry(normalizedProvider);
-      }
+      if (
+        !(await commit(normalizedProvider, () =>
+          models.length
+            ? authFilesApi.saveOauthExcludedModels(normalizedProvider, models)
+            : authFilesApi.deleteOauthExcludedEntry(normalizedProvider)
+        ))
+      )
+        return;
       showNotification(t('oauth_excluded.save_success'), 'success');
       handleBack();
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : '';
       showNotification(`${t('oauth_excluded.save_failed')}: ${errorMessage}`, 'error');
-    } finally {
-      setSaving(false);
     }
-  }, [handleBack, provider, selectedModels, showNotification, t]);
-
-  const canSave = !disableControls && !saving && !excludedUnsupported;
+  }, [commit, handleBack, provider, selectedModels, showNotification, t]);
   return {
     swipeRef,
     title,
@@ -425,6 +362,8 @@ function useOAuthExclusionsEditor() {
     saving,
     canSave,
     initialLoading,
+    loadFailed,
+    retry,
     excludedUnsupported,
     provider,
     updateProvider,

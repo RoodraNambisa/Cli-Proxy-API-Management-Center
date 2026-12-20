@@ -24,7 +24,7 @@ import {
   CodexModelFields,
   CodexRoutingFields,
 } from '@/features/providerEditors/codex/CodexEditFields';
-import { CodexModelDiscoveryDialog } from '@/features/providerEditors/codex/CodexModelDiscoveryDialog';
+import { ModelDiscoveryDialog } from '@/features/providers/ModelDiscoveryFields';
 import type { CodexEditorProvider } from '@/features/providerEditors/codex/codexEditForm';
 import { useCodexEditDraft } from '@/features/providerEditors/codex/useCodexEditDraft';
 import { useCodexModelDiscovery } from '@/features/providerEditors/codex/useCodexModelDiscovery';
@@ -79,7 +79,10 @@ function CodexEditor({ route, provider }: { route: EditorRoute; provider: CodexE
   });
   const { form, setForm, loading, saving, canSave, handleSave, error, loadFailure } = draft;
   const invalidIndex = Boolean(loadFailure);
-  const discovery = useCodexModelDiscovery(form);
+  const discovery = useCodexModelDiscovery(
+    form,
+    !disableControls && !loading && !invalidIndex && !invalidIndexParam
+  );
   const disabled = disableControls || saving;
   const fields = { form, setForm, disabled, provider, t };
 
@@ -194,7 +197,9 @@ function CodexEditor({ route, provider }: { route: EditorRoute; provider: CodexE
               onDiscover={discovery.show}
               canDiscover={canDiscover}
             />
-            <CodexModelDiscoveryDialog
+            <ModelDiscoveryDialog
+              open={discovery.open}
+              onClose={discovery.close}
               t={t}
               provider={provider}
               disabled={disabled}

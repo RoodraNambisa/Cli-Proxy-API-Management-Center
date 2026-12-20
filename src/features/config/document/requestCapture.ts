@@ -1,6 +1,8 @@
+import serverDefaults from '@/contracts/server-defaults.json';
 import type { VisualConfigValidationErrors } from '@/types/visualConfig';
 
-const defaultMemoryMiB = 1024;
+const capture = serverDefaults.requestCapture;
+const defaultMemoryMiB = capture['max-memory-mib'];
 const maxMemoryMiB = 16_384;
 
 // Only the server ceilings belong to the document. A session is always started manually.
@@ -9,23 +11,38 @@ export const captureLimits = [
     field: 'requestCaptureMaxDurationSeconds',
     key: 'max-duration-seconds',
     max: 86_400,
-    defaultValue: 900,
+    defaultValue: capture['max-duration-seconds'],
   },
   {
     field: 'requestCaptureMaxRetentionSeconds',
     key: 'max-retention-seconds',
     max: 86_400,
-    defaultValue: 1800,
+    defaultValue: capture['max-retention-seconds'],
   },
-  { field: 'requestCaptureMaxRecords', key: 'max-records', max: 100_000, defaultValue: 100 },
+  {
+    field: 'requestCaptureMaxRecords',
+    key: 'max-records',
+    max: 100_000,
+    defaultValue: capture['max-records'],
+  },
   {
     field: 'requestCaptureMaxMemoryMiB',
     key: 'max-memory-mib',
     max: maxMemoryMiB,
     defaultValue: defaultMemoryMiB,
   },
-  { field: 'requestCaptureMaxRecordKiB', key: 'max-record-kib', max: null, defaultValue: 0 },
-  { field: 'requestCaptureMaxInFlight', key: 'max-in-flight', max: 100_000, defaultValue: 0 },
+  {
+    field: 'requestCaptureMaxRecordKiB',
+    key: 'max-record-kib',
+    max: null,
+    defaultValue: capture['max-record-kib'],
+  },
+  {
+    field: 'requestCaptureMaxInFlight',
+    key: 'max-in-flight',
+    max: 100_000,
+    defaultValue: capture['max-in-flight'],
+  },
 ] as const;
 
 type CaptureLimit = (typeof captureLimits)[number];

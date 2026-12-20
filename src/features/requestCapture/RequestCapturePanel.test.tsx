@@ -7,6 +7,8 @@ import { usageApi } from '@/services/api/usage';
 import { authFilesApi } from '@/services/api/authFiles';
 import { useAuthStore, useConfigStore } from '@/stores';
 import * as download from '@/utils/download';
+import { createCaptureApi } from './api';
+import { defaults, startRequest } from './settings';
 import { RequestCapturePanel } from './RequestCapturePanel';
 import { compare, type CompareInput, type Comparison } from './compare';
 import type { Current, Directory, Part, Session, Summary } from './types';
@@ -240,6 +242,64 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+test.each([200, 403])(
+  'a late %i from a previous panel cannot revoke the next capture',
+  async (status) => {
+    const server = mockServer();
+    const lifetime = new AbortController();
+    const signal = new AbortController().signal;
+    try {
+      const old = createCaptureApi(apiClient.captureConnection(), lifetime.signal);
+      const current = createCaptureApi(apiClient.captureConnection(), lifetime.signal);
+      let reject!: (error: unknown) => void;
+      let complete!: (value: Current) => void;
+      server.get.mockReturnValueOnce(
+        new Promise<Current>((resolve, fail) => {
+          reject = fail;
+          complete = resolve;
+        })
+      );
+      const late = old.current(signal);
+      const draft = startRequest(
+        defaults(server.current.limits, { authIndex: '', model: '', requestId: '' })
+      );
+      await current.start(draft, signal);
+      if (status === 403) reject({ status });
+      else complete({ ...server.current, session: null });
+      await expect(late).rejects.toMatchObject({ name: 'AbortError' });
+      await expect(
+        current.list(session.id, { offset: 0, requestId: '', failed: false }, signal)
+      ).resolves.toMatchObject({ total: 1 });
+    } finally {
+      lifetime.abort();
+    }
+  }
+);
+
+test('retired connections and aborted starts never claim or replace a capture', async () => {
+  const server = mockServer();
+  const lifetime = new AbortController();
+  const signal = new AbortController().signal;
+  const api = createCaptureApi(apiClient.captureConnection(), lifetime.signal);
+  const draft = startRequest(
+    defaults(server.current.limits, { authIndex: '', model: '', requestId: '' })
+  );
+  try {
+    await api.start(draft, signal);
+    const aborted = new AbortController();
+    aborted.abort();
+    await expect(api.start(draft, aborted.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(api.pendingStart()).toBe(false);
+    lifetime.abort();
+    await expect(api.start(draft, signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(api.settings()).toBeUndefined();
+    expect(server.post).toHaveBeenCalledTimes(1);
+  } finally {
+    api.forget();
+    lifetime.abort();
+  }
 });
 
 async function start(content = false) {

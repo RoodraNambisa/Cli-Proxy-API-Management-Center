@@ -201,58 +201,17 @@ export function CredentialList(props: Props) {
   );
 }
 
-function renderCredentialListRow(
-  row: ReturnType<typeof useCredentialRows>['rows'][number],
-  index: number,
-  context: ReturnType<typeof useCredentialRows>
-) {
-  const {
-    expanded,
-    t,
-    id,
-    grid,
-    setExpanded,
-    selectableNames,
-    showSignIn,
-    panel,
-    rowButton,
-    quotaAsOf,
-  } = context;
-  const {
-    summaries,
-    traffic,
-    selected,
-    getEditAction,
-    getCodexRenewalActions,
-    getStatusAction,
-    onToggle,
-    renderCard,
-    view,
-    showCost,
-    onReorder,
-  } = context.props;
-  const {
-    file,
-    ref,
-    providerLabel,
-    icon,
-    rowKey,
-    authIndex,
-    label,
-    name,
-    identifier,
-    status,
-    priority,
-    source,
-  } = row;
-  const open = expanded === rowKey;
-  const summary = authIndex ? summaries.get(authIndex) : undefined;
-  const point = traffic.visible && authIndex ? traffic.items[authIndex] : undefined;
-  const quota = (authIndex && traffic.quotas?.get(authIndex)) || file;
+type CredentialRows = ReturnType<typeof useCredentialRows>;
+type CredentialRow = CredentialRows['rows'][number];
+
+function rowControls(row: CredentialRow, nameId: string, context: CredentialRows) {
+  const { t, grid, selectableNames, showSignIn } = context;
+  const { selected, getEditAction, getCodexRenewalActions, getStatusAction, onToggle } =
+    context.props;
+  const { file, ref, name, authIndex } = row;
   const checked = selected.has(file.name);
   const edit = getEditAction(file);
   const editLabel = t(ref ? 'credential_actions.edit_channel' : 'credential_actions.edit_file');
-  const nameId = id + '-name-' + index;
   const signIn = row.needsSignIn ? getCodexRenewalActions?.(file) : undefined;
   const editButton = edit && (
     <button
@@ -268,7 +227,6 @@ function renderCredentialListRow(
       <IconEdit size={16} aria-hidden="true" />
     </button>
   );
-  const onExpand = () => setExpanded(open ? null : rowKey);
   const action = getStatusAction(file);
   const toggle = action && (
     <button
@@ -317,7 +275,15 @@ function renderCredentialListRow(
   ) : (
     editButton
   );
-  const detail = open && (
+
+  return { checked, signIn, selection, toggle, actions, canReorder: action && !action.disabled };
+}
+
+function rowInspector(row: CredentialRow, context: CredentialRows, quota: CredentialQuotaSource) {
+  const { grid, panel, rowButton, setExpanded, id, t } = context;
+  const { renderCard } = context.props;
+  const { name, file } = row;
+  return (
     <div
       className={styles.rowDetail}
       ref={panel}
@@ -354,6 +320,37 @@ function renderCredentialListRow(
       {renderCard(file, quota)}
     </div>
   );
+}
+
+function renderCredentialListRow(row: CredentialRow, index: number, context: CredentialRows) {
+  const { expanded, t, id, grid, setExpanded, showSignIn, rowButton, quotaAsOf } = context;
+  const { summaries, traffic, view, showCost, onReorder } = context.props;
+  const {
+    file,
+    ref,
+    providerLabel,
+    icon,
+    rowKey,
+    authIndex,
+    label,
+    name,
+    identifier,
+    status,
+    priority,
+    source,
+  } = row;
+  const open = expanded === rowKey;
+  const summary = authIndex ? summaries.get(authIndex) : undefined;
+  const point = traffic.visible && authIndex ? traffic.items[authIndex] : undefined;
+  const quota = (authIndex && traffic.quotas?.get(authIndex)) || file;
+  const nameId = id + '-name-' + index;
+  const onExpand = () => setExpanded(open ? null : rowKey);
+  const { checked, signIn, selection, toggle, actions, canReorder } = rowControls(
+    row,
+    nameId,
+    context
+  );
+  const detail = open && rowInspector(row, context, quota);
   if (grid) {
     return (
       <Fragment key={rowKey}>
@@ -380,7 +377,7 @@ function renderCredentialListRow(
             triggerRef={open ? rowButton : undefined}
             detailId={id}
             onExpand={onExpand}
-            onReorder={onReorder && action && !action.disabled ? () => onReorder(file) : undefined}
+            onReorder={onReorder && canReorder ? () => onReorder(file) : undefined}
           />
         </li>
         {detail && (

@@ -1,3 +1,4 @@
+import serverDefaults from '@/contracts/server-defaults.json';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
 import { aliasKey, effectiveImageAliases } from './imageOutputFormats';
 
@@ -44,19 +45,12 @@ export function readImageUsageModelProfiles(
   return result;
 }
 
+const defaultProfiles = new Map(
+  serverDefaults.images.webModels.map(({ id, profile }) => [id, profile])
+);
 export function defaultImageUsageProfile(model: string): ImageUsageProfile {
-  switch (aliasKey(model)) {
-    case 'gpt-image-2.5':
-    case 'gpt-image-2.5-flare':
-    case 'gpt-image-2.5-sunburst':
-      return 'gpt-image-2.5';
-    case 'gpt-image-2.6':
-    case 'gpt-image-2.6-flare':
-    case 'gpt-image-2.6-sunburst':
-      return 'gpt-image-2.6';
-    default:
-      return 'gpt-image-2';
-  }
+  const profile = defaultProfiles.get(aliasKey(model));
+  return IMAGE_USAGE_PROFILES.find((value) => value === profile) ?? IMAGE_USAGE_PROFILES[0];
 }
 
 export function imageUsageProfilesInvalid(

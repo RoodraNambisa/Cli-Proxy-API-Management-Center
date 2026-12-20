@@ -11,65 +11,17 @@ import type { Config } from '@/types';
 import {
   families,
   isOpenAI,
-  type Family,
   type NativeFamily,
   type Provider,
   type ProviderGroups,
 } from './workspace';
 
-const sources = {
-  gemini: {
-    field: 'geminiApiKeys',
-    section: 'gemini-api-key',
-    read: 'getGeminiKeys',
-    save: 'saveGeminiKeys',
-    remove: 'deleteGeminiKey',
-    deleted: 'gemini_key_deleted',
-  },
-  interactions: {
-    field: 'interactionsApiKeys',
-    section: 'interactions-api-key',
-    read: 'getInteractionsKeys',
-    save: 'saveInteractionsKeys',
-    remove: 'deleteInteractionsKey',
-    deleted: 'interactions_key_deleted',
-  },
-  codex: {
-    field: 'codexApiKeys',
-    section: 'codex-api-key',
-    read: 'getCodexConfigs',
-    save: 'saveCodexConfigs',
-    remove: 'deleteCodexConfig',
-    deleted: 'codex_config_deleted',
-  },
-  claude: {
-    field: 'claudeApiKeys',
-    section: 'claude-api-key',
-    read: 'getClaudeConfigs',
-    save: 'saveClaudeConfigs',
-    remove: 'deleteClaudeConfig',
-    deleted: 'claude_config_deleted',
-  },
-  vertex: {
-    field: 'vertexApiKeys',
-    section: 'vertex-api-key',
-    read: 'getVertexConfigs',
-    save: 'saveVertexConfigs',
-    remove: 'deleteVertexConfig',
-    deleted: 'vertex_config_deleted',
-  },
-  openai: {
-    field: 'openaiCompatibility',
-    section: 'openai-compatibility',
-    read: 'getOpenAIProviders',
-    deleted: 'openai_provider_deleted',
-  },
-} as const;
+import { sources, type KeyFamily, type ListFamily } from './providerSources';
 
-const currentList = (family: Family): Provider[] =>
+const currentList = (family: ListFamily): Provider[] =>
   useConfigStore.getState().config?.[sources[family].field] ?? [];
 
-const publish = (family: Family, list: Provider[]) => {
+const publish = (family: ListFamily, list: Provider[]) => {
   // updateConfigValue also invalidates the section and the full config cache.
   useConfigStore.getState().updateConfigValue(sources[family].section, list);
 };
@@ -89,13 +41,17 @@ export type ListRequest = {
   current: () => boolean;
 };
 
+export async function refreshXaiList({ connection, signal, current }: ListRequest) {
+  const before = useConfigStore.getState().config?.xaiApiKeys;
+  const list = await providersApi.getXaiConfigs(signal, connection);
+  if (current() && useConfigStore.getState().config?.xaiApiKeys === before) publish('xai', list);
+}
+
 export async function refreshProviderLists({ connection, signal, current }: ListRequest) {
   // Join a layout refresh without starting a page-owned request in the global store.
   const store = useConfigStore.getState();
   const [lists, shared] = await Promise.all([
-    Promise.allSettled(
-      families.map((id) => providersApi[sources[id].read](signal, connection))
-    ),
+    Promise.allSettled(families.map((id) => providersApi[sources[id].read](signal, connection))),
     store.loading ? store.fetchConfig(undefined, true).catch(() => null) : null,
   ]);
   if (!current()) return;
@@ -119,14 +75,15 @@ export async function refreshProviderLists({ connection, signal, current }: List
 }
 
 export type ProviderToggle = {
-  family: NativeFamily;
+  family: KeyFamily;
   index: number;
   source: ProviderGroups[NativeFamily];
   updated: ProviderGroups[NativeFamily];
 };
 
 export function providerGroups(data: Config | null, toggle: ProviderToggle | null) {
-  const lists: ProviderGroups = {
+  const lists: ProviderGroups & { xai: ProviderGroups[NativeFamily] } = {
+    xai: data?.xaiApiKeys ?? [],
     gemini: data?.geminiApiKeys ?? [],
     interactions: data?.interactionsApiKeys ?? [],
     codex: data?.codexApiKeys ?? [],
@@ -140,7 +97,7 @@ export function providerGroups(data: Config | null, toggle: ProviderToggle | nul
 }
 
 export function prepareToggle(
-  family: NativeFamily,
+  family: KeyFamily,
   source: ProviderGroups[NativeFamily],
   index: number,
   enabled: boolean
@@ -164,6 +121,15 @@ export async function saveToggle(
   const entry = source[index];
   const next = updated[index];
   const api = sources[family];
+  // Older list-only servers can expose an ID without a conditional update API.
+  // A managed row with a missing revision must be refreshed before mutation.
+  if (
+    entry.credentialId &&
+    !entry.revision &&
+    (family === 'xai' ||
+      useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true)
+  )
+    return 'changed';
   if (entry.credentialId && entry.revision) {
     await providerCredentialsApi.save(
       { id: entry.credentialId, kind: family, revision: entry.revision, values: {} },
@@ -185,7 +151,23 @@ export async function saveToggle(
     }
     publish(family, fresh);
   } else {
-    await providersApi[api.save](updated, { connection, signal });
+    if (family === 'xai') {
+      // This endpoint only accepts a position. Check the selected row before
+      // patching and send just the exclusion rule, never the whole key.
+      const rows = await providersApi.getXaiConfigs(signal, connection);
+      if (
+        !current() ||
+        currentList(family) !== source ||
+        JSON.stringify(rows[index]) !== JSON.stringify(entry)
+      )
+        return 'changed';
+      await providersApi.setXaiExcludedModels(index, next.excludedModels ?? [], {
+        connection,
+        signal,
+      });
+    } else {
+      await providersApi[api.save](updated, { connection, signal });
+    }
     if (!current()) return;
     if (currentList(family) !== source) return 'changed';
     publish(family, updated);
@@ -194,8 +176,8 @@ export async function saveToggle(
 }
 
 // A versioned row may move while the prompt is open. A legacy row must retain its identity.
-export function prepareDeletion(family: Family, entry: Provider) {
-  const id = entry.credentialId?.trim();
+export function prepareDeletion(family: ListFamily, entry: Provider) {
+  const id = entry.credentialId;
   let revision = entry.revision?.trim();
   const findTarget = (list: Provider[]) => {
     if (!id) return list.find((row) => row === entry);

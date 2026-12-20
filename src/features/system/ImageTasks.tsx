@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { useNotificationStore } from '@/stores';
@@ -16,37 +16,27 @@ interface Props {
   inFlight: SystemImageExecutionAdmissionSnapshot;
 }
 
-export function ImageTasks({ tasks, open, onOpen, canWrite, inFlight }: Props) {
-  const { t, i18n } = useTranslation();
+function useCancelImageTask({ tasks, canWrite }: Pick<Props, 'tasks' | 'canWrite'>) {
+  const { t } = useTranslation();
+  const { setSnapshot: setImageTasks, refresh, cancel } = tasks;
+  const inFlight = useRef(new Set<string>());
   const current = useSystemSession();
-  const {
-    snapshot: imageTasks,
-    setSnapshot: setImageTasks,
-    loading: imageTasksLoading,
-    error: imageTasksError,
-    unsupported: imageTasksUnsupported,
-    refresh,
-    cancel,
-  } = tasks;
   const showNotification = useNotificationStore((s) => s.showNotification);
   const showConfirmation = useNotificationStore((s) => s.showConfirmation);
-  const formatMetricDate = (value: string | null) => formatDate(value, i18n.language);
-  const [showLongImageTasksOnly, setShowLongImageTasksOnly] = useState(false);
   const [cancelingImageTaskIds, setCancelingImageTaskIds] = useState<Set<string>>(() => new Set());
-  const visibleImageTasks =
-    open && showLongImageTasksOnly
-      ? imageTasks?.tasks.filter((task) => task.over_15_minutes)
-      : imageTasks?.tasks;
   const handleCancelImageTask = useCallback(
     (taskID: string) => {
       if (!canWrite || !current()) return;
+      let confirmed = false;
       showConfirmation({
         title: t('system_info.image_runtime.task_cancel_confirm_title'),
         message: t('system_info.image_runtime.task_cancel_confirm_message', { id: taskID }),
         confirmText: t('common.confirm'),
         variant: 'danger',
         onConfirm: async () => {
-          if (!current() || writesBlocked()) return;
+          if (confirmed || inFlight.current.has(taskID) || !current() || writesBlocked()) return;
+          confirmed = true;
+          inFlight.current.add(taskID);
           setCancelingImageTaskIds((current) => new Set(current).add(taskID));
           try {
             await cancel(taskID);
@@ -74,6 +64,7 @@ export function ImageTasks({ tasks, open, onOpen, canWrite, inFlight }: Props) {
               'error'
             );
           } finally {
+            inFlight.current.delete(taskID);
             if (current())
               setCancelingImageTaskIds((current) => {
                 const next = new Set(current);
@@ -86,6 +77,25 @@ export function ImageTasks({ tasks, open, onOpen, canWrite, inFlight }: Props) {
     },
     [cancel, refresh, setImageTasks, current, canWrite, showConfirmation, showNotification, t]
   );
+  return { cancelingImageTaskIds, handleCancelImageTask };
+}
+
+export function ImageTasks({ tasks, open, onOpen, canWrite, inFlight }: Props) {
+  const { t, i18n } = useTranslation();
+  const { cancelingImageTaskIds, handleCancelImageTask } = useCancelImageTask({ tasks, canWrite });
+  const {
+    snapshot: imageTasks,
+    loading: imageTasksLoading,
+    error: imageTasksError,
+    unsupported: imageTasksUnsupported,
+    refresh,
+  } = tasks;
+  const formatMetricDate = (value: string | null) => formatDate(value, i18n.language);
+  const [showLongImageTasksOnly, setShowLongImageTasksOnly] = useState(false);
+  const visibleImageTasks =
+    open && showLongImageTasksOnly
+      ? imageTasks?.tasks.filter((task) => task.over_15_minutes)
+      : imageTasks?.tasks;
   return (
     <details
       className={styles.tasksPanel}

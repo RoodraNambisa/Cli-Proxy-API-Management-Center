@@ -1,13 +1,7 @@
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useMemo } from 'react';
+import { usePanelDraft, type PanelAdapter } from './usePanelDraft';
+import { usePanelFeedback, useChatGptWebPanelDisclosure } from './useChatGptWebPanelDisclosure';
 import { useTranslation } from 'react-i18next';
 import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';
 import { Button } from '@/components/ui/Button';
@@ -15,13 +9,11 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { IconRefreshCw } from '@/components/ui/icons';
 import { chatGptWebApi } from '@/services/api';
-import { useNotificationStore } from '@/stores';
 import type {
   ChatGptWebImportConfig,
   ChatGptWebImportConfigPatch,
   ChatGptWebImportSnapshot,
 } from '@/types';
-import { getChatGptWebErrorMessage } from '@/utils/chatgptWeb';
 import { readChatGptWebImportConfig, type ChatGptWebImportDraft } from '../chatGptWebImportConfig';
 import styles from './ChatGptWebImportPanel.module.scss';
 
@@ -41,8 +33,6 @@ type ChatGptWebImportPanelProps = {
   onDirtyChange?: (dirty: boolean) => void;
   onErrorCountChange?: (count: number) => void;
 };
-
-const DISCLOSURE_STORAGE_KEY = 'config-management:chatgpt-web-import-expanded';
 
 const DEFAULT_DRAFT: ChatGptWebImportDraft = {
   workers: '4',
@@ -86,6 +76,7 @@ export const ChatGptWebImportPanel = forwardRef<
     draft,
     setDraft,
     parsedDraft,
+    serverConfigConflict,
     loadSnapshot,
     loading,
     disabled,
@@ -173,6 +164,11 @@ export const ChatGptWebImportPanel = forwardRef<
           />
         </div>
 
+        {serverConfigConflict && (
+          <p className={styles.validationError} role="alert">
+            {t('chatgpt_web.import.server_configuration_changed_draft_retained')}
+          </p>
+        )}
         {parsedDraft.errorKey ? (
           <p className={styles.validationError} role="alert">
             {t(parsedDraft.errorKey)}
@@ -227,6 +223,22 @@ export const ChatGptWebImportPanel = forwardRef<
   );
 });
 
+const importPanel: PanelAdapter<
+  ChatGptWebImportSnapshot,
+  ChatGptWebImportDraft,
+  ChatGptWebImportConfig
+> = {
+  section: 'import',
+  initial: DEFAULT_DRAFT,
+  project: (snapshot) => toDraft(snapshot.config),
+  read: (connection, signal) => chatGptWebApi.getImport(connection, signal),
+  write: (snapshot, config, ...version) =>
+    chatGptWebApi.patchImport(buildPatch(snapshot.config, config), ...version),
+  afterWrite: (snapshot, config) => ({ ...snapshot, config: { ...snapshot.config, ...config } }),
+  discardOnSwitch: true,
+  notifySaved: true,
+};
+
 function useImportSettings(
   {
     active = true,
@@ -240,172 +252,60 @@ function useImportSettings(
   ref: React.ForwardedRef<ChatGptWebImportPanelHandle>
 ) {
   const { t } = useTranslation();
-  const { showNotification } = useNotificationStore();
-  const requestSequenceRef = useRef(0);
-  const translateRef = useRef(t);
-  const notifyRef = useRef(showNotification);
-  const hasLoadedRef = useRef(false);
-  translateRef.current = t;
-  notifyRef.current = showNotification;
-  const [snapshot, setSnapshot] = useState<ChatGptWebImportSnapshot | null>(null);
-  const [draft, setDraft] = useState<ChatGptWebImportDraft>(DEFAULT_DRAFT);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [loadError, setLoadError] = useState('');
-  const [expanded, setExpanded] = useState(
-    () => localStorage.getItem(DISCLOSURE_STORAGE_KEY) === 'true'
-  );
 
-  const loadSnapshot = useCallback(
-    async (notifyOnError = true): Promise<ChatGptWebImportSnapshot | null> => {
-      const requestSequence = ++requestSequenceRef.current;
-      setLoading(true);
-      try {
-        const next = await chatGptWebApi.getImport();
-        if (requestSequence !== requestSequenceRef.current) return null;
-        setSnapshot(next);
-        setDraft(toDraft(next.config));
-        setLoadError('');
-        return next;
-      } catch (error) {
-        if (requestSequence !== requestSequenceRef.current) return null;
-        const message = getChatGptWebErrorMessage(error, translateRef.current);
-        setLoadError(message);
-        if (notifyOnError) {
-          notifyRef.current(
-            `${translateRef.current('chatgpt_web.import.load_failed')}: ${message}`,
-            'error'
-          );
-        }
-        return null;
-      } finally {
-        if (requestSequence === requestSequenceRef.current) setLoading(false);
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    requestSequenceRef.current += 1;
-    hasLoadedRef.current = false;
-    setSnapshot(null);
-    setDraft(DEFAULT_DRAFT);
-    setLoadError('');
-  }, [connectionGenerationKey]);
-
-  useEffect(() => {
-    if (disabled || !active || hasLoadedRef.current) return;
-    hasLoadedRef.current = true;
-    void loadSnapshot();
-  }, [active, connectionGenerationKey, disabled, loadSnapshot]);
-
-  useEffect(
-    () => () => {
-      requestSequenceRef.current += 1;
-    },
-    []
-  );
-
+  const {
+    expanded,
+    setExpanded,
+    onExpandedChange: handleExpandedChange,
+  } = useChatGptWebPanelDisclosure('import', focusTarget);
+  const {
+    snapshot,
+    draft,
+    setDraft,
+    loading,
+    saving,
+    loadError,
+    dirty,
+    save,
+    reset: handleReset,
+    reload,
+    refresh: loadSnapshot,
+    serverConfigConflict,
+  } = usePanelDraft(importPanel, { active, disabled, connectionGenerationKey });
   const parsedDraft = useMemo(() => readChatGptWebImportConfig(draft), [draft]);
-  const dirty = snapshot
-    ? JSON.stringify(draft) !== JSON.stringify(toDraft(snapshot.config))
-    : false;
-  const patch = useMemo(
-    () => (snapshot && parsedDraft.config ? buildPatch(snapshot.config, parsedDraft.config) : {}),
-    [parsedDraft.config, snapshot]
-  );
-  const errorCount = (parsedDraft.errorKey ? 1 : 0) + (loadError ? 1 : 0);
   const controlsDisabled = disabled || externalSaving || loading || saving || !snapshot;
-
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-    return () => onDirtyChange?.(false);
-  }, [dirty, onDirtyChange]);
-
-  useEffect(() => {
-    onErrorCountChange?.(errorCount);
-    return () => onErrorCountChange?.(0);
-  }, [errorCount, onErrorCountChange]);
-
-  useEffect(() => {
-    if (!focusTarget?.startsWith('config-chatgpt-web-import')) return;
-    setExpanded(true);
-    const timer = window.setTimeout(() => {
-      const target = document.getElementById('config-chatgpt-web-import');
-      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [focusTarget]);
-
-  const runValidation = useCallback(() => {
-    const valid = parsedDraft.config !== null;
-    if (!valid) setExpanded(true);
-    return valid;
-  }, [parsedDraft.config]);
-
+  const errorCount =
+    Number(!!parsedDraft.errorKey) + Number(!!loadError) + Number(serverConfigConflict);
+  usePanelFeedback(dirty, errorCount, onDirtyChange, onErrorCountChange);
   const handleSave = useCallback(
-    async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
-      if (!dirty) return true;
-      if (!snapshot || !parsedDraft.config || saving) return false;
-      if (Object.keys(patch).length === 0) {
-        setDraft(toDraft(snapshot.config));
+    async (...version: [ConfigWriteVersion?]) => {
+      if (
+        snapshot &&
+        parsedDraft.config &&
+        !serverConfigConflict &&
+        !Object.keys(buildPatch(snapshot.config, parsedDraft.config)).length
+      ) {
+        handleReset();
         return true;
       }
-      setSaving(true);
-      try {
-        await chatGptWebApi.patchImport(patch, ...version);
-        const refreshed = await loadSnapshot(false);
-        if (refreshed) {
-          showNotification(t('chatgpt_web.import.save_success'), 'success');
-        } else {
-          const nextSnapshot = {
-            ...snapshot,
-            config: { ...snapshot.config, ...parsedDraft.config },
-          };
-          setSnapshot(nextSnapshot);
-          setDraft(toDraft(nextSnapshot.config));
-          showNotification(t('chatgpt_web.import.saved_refresh_failed'), 'warning');
-        }
-        return true;
-      } catch (error) {
-        showNotification(
-          `${t('chatgpt_web.import.save_failed')}: ${getChatGptWebErrorMessage(error, t)}`,
-          'error'
-        );
-        return false;
-      } finally {
-        setSaving(false);
-      }
+      return save(parsedDraft.config, ...version);
     },
-    [dirty, loadSnapshot, parsedDraft.config, patch, saving, showNotification, snapshot, t]
+    [snapshot, parsedDraft.config, serverConfigConflict, handleReset, save]
   );
-
-  const handleReset = useCallback(() => {
-    if (!snapshot) return;
-    setDraft(toDraft(snapshot.config));
-  }, [snapshot]);
-
-  const handleExpandedChange = useCallback((nextExpanded: boolean) => {
-    setExpanded(nextExpanded);
-    localStorage.setItem(DISCLOSURE_STORAGE_KEY, String(nextExpanded));
-  }, []);
-
   useImperativeHandle(
     ref,
     () => ({
       save: handleSave,
-      reload: async () => {
-        if (disabled || (!active && !hasLoadedRef.current)) return;
-        hasLoadedRef.current = true;
-        await loadSnapshot(false);
-      },
+      reload,
       reset: handleReset,
-      validate: runValidation,
+      validate: () => {
+        const valid = parsedDraft.config !== null && !serverConfigConflict;
+        if (!valid) setExpanded(true);
+        return valid;
+      },
     }),
-    [active, disabled, handleReset, handleSave, loadSnapshot, runValidation]
+    [handleSave, handleReset, parsedDraft.config, reload, serverConfigConflict, setExpanded]
   );
-
   return {
     snapshot,
     t,
@@ -419,6 +319,7 @@ function useImportSettings(
     draft,
     setDraft,
     parsedDraft,
+    serverConfigConflict,
     loadSnapshot,
     loading,
     disabled,

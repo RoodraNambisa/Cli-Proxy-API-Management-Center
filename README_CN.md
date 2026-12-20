@@ -91,19 +91,18 @@
 
 [配置开发与发布指南](docs/config-iteration_CN.md) 介绍如何添加 Codex 开关、验证配置往返和核对更新说明。
 
-使用兼容本仓库锁文件的 Node.js 和 npm。开发与预览地址以 Vite 输出为准。单文件产物为 `dist/index.html`。发布工作流将它命名为 `management.html`。
+使用 [.node-version](.node-version) 指定的 Node.js 及配套 npm。先检查锁文件再安装。开发与预览地址以 Vite 输出为准。单文件产物为 `dist/index.html`。发布工作流将它命名为 `management.html`。
 
 ```sh
-npm ci
+npm run check:lock
+npm ci --ignore-scripts
 npm run dev
 ```
 
-修改后可运行以下检查。
+修改后运行以下命令。跨仓变更和旧版兼容的检查见[工程维护](docs/engineering_CN.md)。
 
 ```sh
-npm run type-check
-npm run lint -- --max-warnings 0
-npm test -- --maxWorkers=3 --testTimeout=20000
+npm run check
 npm run build
 npm run preview
 ```

@@ -89,6 +89,99 @@ function useRequestSelection(
   return { frame, inline, inspector, errorRow, close, select, showError, position, move };
 }
 
+function EmptyHistory({
+  history,
+  filters,
+  disabled,
+}: {
+  history: ReturnType<typeof useDetailPage>;
+  filters: ReturnType<typeof useDetailFilters>;
+  disabled: boolean;
+}) {
+  const { t } = useTranslation();
+  const { page, loading, offset } = history;
+  if (history.error || filters.invalidSearch) return null;
+  if (loading || !page || filters.pending)
+    return <div className={styles.hint}>{t('common.loading')}</div>;
+  return (
+    <>
+      <EmptyState
+        title={t(
+          filters.active
+            ? 'usage_stats.request_events_no_result_title'
+            : 'usage_stats.request_events_empty_title'
+        )}
+        description={t(
+          filters.active
+            ? 'usage_stats.request_events_no_result_desc'
+            : 'usage_stats.request_events_empty_desc'
+        )}
+      />
+      {offset > 0 && (
+        <div className={styles.pages}>
+          <Button variant="secondary" size="sm" disabled={disabled} onClick={history.previous}>
+            <IconChevronLeft size={14} />
+            {t('detail_desk.previous')}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function HistoryButtons({
+  ready,
+  filters,
+  history,
+  rows,
+}: {
+  ready: boolean;
+  filters: ReturnType<typeof useDetailFilters>;
+  history: ReturnType<typeof useDetailPage>;
+  rows: ReturnType<typeof useEventRows>['rows'];
+}) {
+  const { t } = useTranslation();
+  const { loading } = history;
+  const refresh = () => {
+    if (filters.pending) filters.flush();
+    history.refresh();
+  };
+  return (
+    <>
+      <Button variant="ghost" size="sm" onClick={filters.reset} disabled={!filters.active}>
+        {t('usage_stats.clear_filters')}
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={refresh}
+        disabled={loading || history.filtersUnavailable || filters.invalidSearch}
+      >
+        <IconRefreshCw size={14} />
+        {t('usage_stats.refresh')}
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        title={t('detail_desk.export_page')}
+        onClick={() => exportEventCsv(rows)}
+        disabled={!ready}
+      >
+        {t('usage_stats.export_csv')}
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        title={t('detail_desk.export_page')}
+        onClick={() => exportEventJson(rows)}
+        disabled={!ready}
+      >
+        {t('usage_stats.export_json')}
+      </Button>
+    </>
+  );
+}
+
 function RequestHistory(props: RequestEventsDetailsCardProps) {
   const { t } = useTranslation();
   const { active, availabilityStatus: status, availabilityError, range, onRefresh } = props;
@@ -102,7 +195,7 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
     pending: filters.pending,
     onRefresh,
   });
-  const { page, loading, filtersSupported, unsupported, offset } = history;
+  const { page, loading, filtersSupported, unsupported } = history;
   const open = opened && available && !unsupported;
   const data = useEventRows(
     props,
@@ -131,10 +224,6 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
   const viewReady = open && !disabled && !!rows.length;
   if (active === false) return null;
   const title = t('usage_stats.request_events_title');
-  const refresh = () => {
-    if (filters.pending) filters.flush();
-    history.refresh();
-  };
   const hint =
     status === 'disabled'
       ? t('usage_stats.state_disabled')
@@ -157,36 +246,7 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
                 preferences={preferences}
                 preview={setPreview}
               />
-              <Button variant="ghost" size="sm" onClick={filters.reset} disabled={!filters.active}>
-                {t('usage_stats.clear_filters')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={refresh}
-                disabled={loading || history.filtersUnavailable || filters.invalidSearch}
-              >
-                <IconRefreshCw size={14} />
-                {t('usage_stats.refresh')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                title={t('detail_desk.export_page')}
-                onClick={() => exportEventCsv(rows)}
-                disabled={!viewReady}
-              >
-                {t('usage_stats.export_csv')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                title={t('detail_desk.export_page')}
-                onClick={() => exportEventJson(rows)}
-                disabled={!viewReady}
-              >
-                {t('usage_stats.export_json')}
-              </Button>
+              <HistoryButtons ready={viewReady} filters={filters} history={history} rows={rows} />
             </>
           ) : (
             available &&
@@ -273,39 +333,7 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
               )}
             </div>
           ) : (
-            !history.error &&
-            !filters.invalidSearch &&
-            (loading || !page || filters.pending ? (
-              <div className={styles.hint}>{t('common.loading')}</div>
-            ) : (
-              <>
-                <EmptyState
-                  title={t(
-                    filters.active
-                      ? 'usage_stats.request_events_no_result_title'
-                      : 'usage_stats.request_events_empty_title'
-                  )}
-                  description={t(
-                    filters.active
-                      ? 'usage_stats.request_events_no_result_desc'
-                      : 'usage_stats.request_events_empty_desc'
-                  )}
-                />
-                {offset > 0 && (
-                  <div className={styles.pages}>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={history.previous}
-                    >
-                      <IconChevronLeft size={14} />
-                      {t('detail_desk.previous')}
-                    </Button>
-                  </div>
-                )}
-              </>
-            ))
+            <EmptyHistory history={history} filters={filters} disabled={disabled} />
           )}
           {errorRow && <UsageErrorDetails detail={errorRow.diagnostics} onClose={close} />}
         </div>

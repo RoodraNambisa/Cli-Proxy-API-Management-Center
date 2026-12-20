@@ -18,14 +18,11 @@ export function ColumnChooser(props: Props) {
   return <Chooser key={props.preferences.scope} {...props} />;
 }
 
-function Chooser({ columns, preferences, preview }: Props) {
-  const { t } = useTranslation();
-  const id = useId();
+function useColumnDraft({ preferences, preview }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<{ base: Preferences; columns: readonly string[] }>();
-  const [filter, setFilter] = useState('');
   const [error, showError] = useState<SaveIssue>();
   // A rejection and a tab change can commit together, before the alert renders.
   const lastError = useRef<SaveIssue>(undefined);
@@ -46,7 +43,6 @@ function Chooser({ columns, preferences, preview }: Props) {
     preview(undefined);
     setOpen(false);
     setDraft(undefined);
-    setFilter('');
     if (retry || !restore) preferences.report(lastError.current);
     setError(undefined);
     if (restore) button.current?.focus({ preventScroll: true });
@@ -156,6 +152,20 @@ function Chooser({ columns, preferences, preview }: Props) {
     preview(next);
     setDraft({ base, columns: next });
   };
+  return { open, locked, busy, retry, error, button, popup, start, cancel, finish, setColumns };
+}
+
+function ColumnOptions({
+  columns,
+  locked,
+  setColumns,
+}: {
+  columns: readonly Column[];
+  locked: boolean;
+  setColumns: (columns: readonly Column[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [filter, setFilter] = useState('');
   const change = (col: Column) => {
     if (columns.length === 1 && columns[0] === col) return;
     setColumns(
@@ -163,7 +173,6 @@ function Chooser({ columns, preferences, preview }: Props) {
     );
   };
   const term = filter.trim().toLowerCase();
-  const title = t('detail_desk.columns');
   const shown = groups
     .map(([name, keys]) => ({
       name,
@@ -177,6 +186,70 @@ function Chooser({ columns, preferences, preview }: Props) {
       ),
     }))
     .filter((g) => g.keys.length);
+  return (
+    <>
+      <label className={styles.search}>
+        <IconSearch size={15} />
+        <input
+          value={filter}
+          onChange={(ev) => setFilter(ev.target.value)}
+          aria-label={t('detail_desk.find_column')}
+          placeholder={t('detail_desk.find_column')}
+        />
+        {filter && (
+          <button
+            type="button"
+            aria-label={t('usage_stats.clear_filters')}
+            onClick={() => setFilter('')}
+          >
+            <IconX size={14} />
+          </button>
+        )}
+      </label>
+      <div className={styles.presets}>
+        <button type="button" disabled={locked} onClick={() => setColumns(compactColumns)}>
+          {t('detail_desk.compact')}
+        </button>
+        <button type="button" disabled={locked} onClick={() => setColumns(allColumns)}>
+          {t('detail_desk.all_columns')}
+        </button>
+      </div>
+      <div className={styles.items}>
+        {shown.map(({ name, keys }) => (
+          <div role="group" key={name} aria-label={t('detail_desk.group_' + name)}>
+            <div className={styles.caption}>{t('detail_desk.group_' + name)}</div>
+            {keys.map((key) => {
+              const checked = columns.includes(key);
+              return (
+                <button
+                  type="button"
+                  role="checkbox"
+                  disabled={locked || (checked && columns.length === 1)}
+                  aria-checked={checked}
+                  key={key}
+                  className={styles.option}
+                  onClick={() => change(key)}
+                >
+                  <span>{t(columnLabel(key))}</span>
+                  {checked && <IconCheck size={16} aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        {!shown.length && <p>{t('detail_desk.no_column')}</p>}
+      </div>
+    </>
+  );
+}
+
+function Chooser(props: Props) {
+  const { columns, preferences } = props;
+  const { open, locked, busy, retry, error, button, popup, start, cancel, finish, setColumns } =
+    useColumnDraft(props);
+  const { t } = useTranslation();
+  const id = useId();
+  const title = t('detail_desk.columns');
   return (
     <>
       <button
@@ -218,57 +291,7 @@ function Chooser({ columns, preferences, preview }: Props) {
                 {t('detail_desk.default')}
               </button>
             </header>
-            <label className={styles.search}>
-              <IconSearch size={15} />
-              <input
-                value={filter}
-                onChange={(ev) => setFilter(ev.target.value)}
-                aria-label={t('detail_desk.find_column')}
-                placeholder={t('detail_desk.find_column')}
-              />
-              {filter && (
-                <button
-                  type="button"
-                  aria-label={t('usage_stats.clear_filters')}
-                  onClick={() => setFilter('')}
-                >
-                  <IconX size={14} />
-                </button>
-              )}
-            </label>
-            <div className={styles.presets}>
-              <button type="button" disabled={locked} onClick={() => setColumns(compactColumns)}>
-                {t('detail_desk.compact')}
-              </button>
-              <button type="button" disabled={locked} onClick={() => setColumns(allColumns)}>
-                {t('detail_desk.all_columns')}
-              </button>
-            </div>
-            <div className={styles.items}>
-              {shown.map(({ name, keys }) => (
-                <div role="group" key={name} aria-label={t('detail_desk.group_' + name)}>
-                  <div className={styles.caption}>{t('detail_desk.group_' + name)}</div>
-                  {keys.map((key) => {
-                    const checked = columns.includes(key);
-                    return (
-                      <button
-                        type="button"
-                        role="checkbox"
-                        disabled={locked || (checked && columns.length === 1)}
-                        aria-checked={checked}
-                        key={key}
-                        className={styles.option}
-                        onClick={() => change(key)}
-                      >
-                        <span>{t(columnLabel(key))}</span>
-                        {checked && <IconCheck size={16} aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-              {!shown.length && <p>{t('detail_desk.no_column')}</p>}
-            </div>
+            <ColumnOptions columns={columns} locked={locked} setColumns={setColumns} />
             {error && (
               <div className={styles.error} role="alert">
                 {t('detail_desk.columns_' + error)}

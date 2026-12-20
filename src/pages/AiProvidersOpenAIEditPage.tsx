@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -29,18 +29,14 @@ import styles from './AiProvidersPage.module.scss';
 function useOpenAIKeyTests(editor: OpenAIEditOutletContext, t: TFunction) {
   const { form, setTestStatus, setTestMessage, setDraftKeyTestStatus, resetDraftKeyTestStatuses } =
     editor;
-  const { options, modelName, report, showNotification } = useProviderConnectivity(editor, {
-    count: form.apiKeyEntries.length,
-    reset: resetDraftKeyTestStatuses,
-  });
+  const { options, modelName, report, showNotification, getTestSignal } = useProviderConnectivity(
+    editor,
+    {
+      count: form.apiKeyEntries.length,
+      reset: resetDraftKeyTestStatuses,
+    }
+  );
   const [isTestingKeys, setIsTestingKeys] = useState(false);
-
-  const tests = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    tests.current = controller;
-    return () => controller.abort();
-  }, []);
 
   const getEndpoint = () => {
     const baseUrl = form.baseUrl.trim();
@@ -48,7 +44,7 @@ function useOpenAIKeyTests(editor: OpenAIEditOutletContext, t: TFunction) {
   };
 
   const runSingleKeyTest = async (keyIndex: number, endpoint: string): Promise<boolean> => {
-    const signal = tests.current?.signal;
+    const signal = getTestSignal();
     if (!signal || signal.aborted) return false;
 
     if (!endpoint) {
@@ -121,7 +117,8 @@ function useOpenAIKeyTests(editor: OpenAIEditOutletContext, t: TFunction) {
   };
 
   const testAllKeys = async () => {
-    if (isTestingKeys) return;
+    const signal = getTestSignal();
+    if (isTestingKeys || !signal || signal.aborted) return;
     const endpoint = getEndpoint();
     if (!endpoint) return report(t('notification.openai_test_url_required'), 'error');
     if (!modelName) return report(t('notification.openai_test_model_required'), 'error');
@@ -139,7 +136,7 @@ function useOpenAIKeyTests(editor: OpenAIEditOutletContext, t: TFunction) {
       const results = await Promise.all(
         validKeyIndexes.map((index) => runSingleKeyTest(index, endpoint))
       );
-      if (tests.current?.signal.aborted) return;
+      if (signal.aborted) return;
       const success = results.filter(Boolean).length;
       const failed = results.length - success;
       if (!failed) report(t('ai_providers.openai_test_all_success', { count: success }), 'success');

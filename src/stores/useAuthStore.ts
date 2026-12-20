@@ -18,8 +18,6 @@ import {
 } from '@/services/api/serverIdentity';
 import { useNotificationStore } from './useNotificationStore';
 import { useConfigStore } from './useConfigStore';
-import { useUsageStatsStore } from './useUsageStatsStore';
-import { useModelsStore } from './useModelsStore';
 import {
   detectApiBaseFromLocation,
   detectManagementAccessPathFromLocation,
@@ -60,12 +58,10 @@ function cancelRestore() {
   restoreSessionPromise = null;
 }
 
-function clearConnectionCaches() {
+function invalidatePendingConfig() {
   // Invalidate any in-flight /config as well as cached values. Otherwise a
   // concurrent login could join a request authorized by the previous key.
   useConfigStore.getState().clearCache();
-  useUsageStatsStore.getState().clearUsageStats();
-  useModelsStore.getState().clearCache();
 }
 
 function dismissMismatch() {
@@ -123,7 +119,7 @@ async function connect(
   const current = () =>
     revision === loginRevision && generation === apiClient.captureConnection().generation;
   dismissMismatch();
-  clearConnectionCaches();
+  invalidatePendingConfig();
   useAuthStore.setState({
     connectionStatus: 'connecting',
     restoreRestriction: undefined,
@@ -279,7 +275,7 @@ export const useAuthStore = create<AuthStoreState>()(
         dismissMismatch();
         apiClient.disconnect();
         obfuscatedStorage.removeItem('managementKey');
-        clearConnectionCaches();
+        invalidatePendingConfig();
         set((state) => ({
           isAuthenticated: false,
           apiBase: '',

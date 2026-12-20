@@ -1,3 +1,4 @@
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores';
@@ -51,9 +52,7 @@ export function ProxyRegionFields({
   );
 }
 export function GlobalProxyRegionEditor({ disabled = false }: { disabled?: boolean }) {
-  const key = useAuthStore((s) =>
-    JSON.stringify([s.apiBase, s.managementAccessPath, s.connectionGeneration])
-  );
+  const key = useAuthStore(managementConnectionKey);
   return <ConnectionRegionEditor key={key} disabled={disabled} />;
 }
 

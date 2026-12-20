@@ -1,3 +1,4 @@
+import serverDefaults from '@/contracts/server-defaults.json';
 import { isAlias, isScalar, type Document } from 'yaml';
 import { mergedYamlNode } from '@/utils/requestScopedErrorsYaml';
 
@@ -7,7 +8,7 @@ export const usageMemoryMaxDetails = {
   labelKey: 'config_management.visual.sections.system.usage_statistics_memory_max_details',
   key: 'usage-statistics-memory-max-details',
   max: 2_147_483_647,
-  defaultValue: 1_000_000,
+  defaultValue: serverDefaults.usageMemory.maxDetails,
   error: 'integer_range_0_2147483647',
 } as const;
 
@@ -17,7 +18,7 @@ export const usageMemoryRetentionDays = {
   labelKey: 'config_management.visual.sections.system.usage_statistics_memory_retention_days',
   key: 'usage-statistics-memory-retention-days',
   max: 36_500,
-  defaultValue: 0,
+  defaultValue: serverDefaults.usageMemory.retentionDays,
   error: 'integer_range_0_36500',
 } as const;
 

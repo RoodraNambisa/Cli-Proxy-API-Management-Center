@@ -2330,6 +2330,7 @@
     "result_file": "Persisted file"
   },
   "oauth_excluded": {
+    "changed": "Settings changed on the server. Reopen this page to review them.",
     "title": "OAuth Model Disablement",
     "description": "Per-provider model disablement is shown as cards; click a card to edit or delete. Wildcards * are supported and the scope follows the auth file filter.",
     "add": "Add Disablement",
@@ -2370,6 +2371,7 @@
     "upgrade_required_desc": "The current server version does not support fetching OAuth model disablement. Please upgrade to the latest CPA (CLI Proxy API) version and try again."
   },
   "oauth_model_alias": {
+    "incomplete_pair": "Enter both the source model and its alias.",
     "title": "OAuth Model Aliases",
     "add": "Add Alias",
     "add_title": "Add provider model aliases",
@@ -5249,6 +5251,7 @@
         "hint": "Log in with account, password, and optional 2FA"
       },
       "import": {
+      "server_configuration_changed_draft_retained": "The server settings changed while editing. Reset to the latest settings before saving.",
         "label": "Import Web JSON",
         "hint": "Import existing ChatGPT Web credential files"
       }

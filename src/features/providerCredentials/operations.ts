@@ -1,3 +1,4 @@
+import { assertCurrentManagementConnection } from '@/services/api/connection';
 import type { AuthFileItem } from '@/types/authFile';
 import { authFilesApi, type AuthFileDependencyAction } from '@/services/api/authFiles';
 import type { AuthFileFieldsPatch } from '@/services/api/authFiles';
@@ -33,6 +34,7 @@ export async function deleteCredentialEntries(
   files: AuthFileItem[],
   action?: AuthFileDependencyAction
 ) {
+  const connection = apiClient.captureConnection();
   const byName = new Map(files.map((file) => [file.name, file]));
   const apiNames = names.filter((name) => byName.get(name)?.config_ref);
   const fileNames = names.filter((name) => !byName.get(name)?.config_ref);
@@ -40,14 +42,16 @@ export async function deleteCredentialEntries(
     ? await authFilesApi.deleteFiles(fileNames, action)
     : await authFilesApi.deleteFiles(fileNames);
   for (const name of apiNames) {
+    assertCurrentManagementConnection(connection);
     try {
-      await providerCredentialsApi.remove(byName.get(name)!.config_ref!);
+      await providerCredentialsApi.remove(byName.get(name)!.config_ref!, connection);
       result.files.push(name);
       result.deleted++;
     } catch (error) {
       result.failed.push({ name, error: error instanceof Error ? error.message : String(error) });
     }
   }
+  assertCurrentManagementConnection(connection);
   return result;
 }
 
@@ -56,6 +60,7 @@ export async function patchCredentialEntries(
   files: AuthFileItem[],
   patch: AuthFileFieldsPatch
 ) {
+  const connection = apiClient.captureConnection();
   const byName = new Map(files.map((file) => [file.name, file]));
   const fileNames = names.filter((name) => !byName.get(name)?.config_ref);
   const result = fileNames.length
@@ -80,6 +85,7 @@ export async function patchCredentialEntries(
     request_scoped_errors: 'request-scoped-errors',
   };
   for (const name of names.filter((name) => byName.get(name)?.config_ref)) {
+    assertCurrentManagementConnection(connection);
     const ref = byName.get(name)!.config_ref!;
     result.matched++;
     try {
@@ -91,7 +97,8 @@ export async function patchCredentialEntries(
       );
       await providerCredentialsApi.save(
         { id: ref.id, revision: ref.revision, kind: ref.kind, values: {} },
-        values
+        values,
+        connection
       );
       result.updated++;
       result.files.push(name);
@@ -99,5 +106,6 @@ export async function patchCredentialEntries(
       result.failed.push({ name, error: error instanceof Error ? error.message : String(error) });
     }
   }
+  assertCurrentManagementConnection(connection);
   return result;
 }

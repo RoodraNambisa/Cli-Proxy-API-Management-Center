@@ -1,12 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { resolveCodexPlanType } from '@/utils/quota';
-import {
-  getAuthFileStatusMessage,
-  hasAuthFileStatusMessage,
-  normalizeProviderKey,
-  parsePriorityValue,
-} from '../constants';
+import { credentialSearch, matchesCredential, sortedCredentials } from '../credentialList';
+import { hasAuthFileStatusMessage } from '../constants';
 import {
   ALL_PLAN_FILTER,
   ALL_PRIORITY_FILTER,
@@ -19,25 +14,6 @@ import {
 } from '../linkedFilters';
 import { RECOVERY_STATES, type CredentialDesk } from './useCredentialDesk';
 import type { UseAuthFilesDataResult } from './useAuthFilesData';
-
-const escapeWildcardSearchSegment = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-const buildWildcardSearch = (value: string): RegExp | null => {
-  if (!value.includes('*')) return null;
-  const pattern = value.split('*').map(escapeWildcardSearchSegment).join('.*');
-  return new RegExp(pattern, 'i');
-};
-
-const stringifySearchValue = (value: unknown): string => {
-  if (value == null) return '';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return '';
-  }
-};
 
 export function useCredentialResults(
   desk: CredentialDesk,
@@ -212,89 +188,30 @@ export function useCredentialResults(
     sourceUnavailable,
   ]);
 
-  const normalizedSearch = serverPagination ? '' : search.trim();
-  const wildcardSearch = useMemo(() => buildWildcardSearch(normalizedSearch), [normalizedSearch]);
-
-  const filtered = useMemo(() => {
-    if (serverPagination) return sourceFiles;
-    const normalizedTerm = normalizedSearch.toLowerCase();
-
-    return filesMatchingStatusFilters.filter((item) => {
-      const matchType = filter === 'all' || item.type === filter;
-      const itemPlanType = resolveCodexPlanType(item);
-      const matchPlan = matchesAuthFilePlanFilter(item, planFilter);
-      const matchPriority = matchesAuthFilePriorityFilter(item, priorityFilter);
-      const matchSearch =
-        !normalizedSearch ||
-        [
-          item.name,
-          item.auth_index ?? item.authIndex,
-          item.display_name,
-          item.config_ref?.parent_name,
-          item.email,
-          item.type,
-          item.provider,
-          itemPlanType,
-          item.status,
-          item.note,
-          item.error,
-          item['error_message'],
-          item['last_error'],
-          item.lastError,
-          item.account_info_recovery_state,
-          item.account_info_recovery_stop_reason,
-          item.account_info_last_failure,
-          getAuthFileStatusMessage(item),
-        ].some((value) => {
-          const content = stringifySearchValue(value);
-          return wildcardSearch
-            ? wildcardSearch.test(content)
-            : content.toLowerCase().includes(normalizedTerm);
-        });
-      return matchType && matchPlan && matchPriority && matchSearch;
-    });
-  }, [
-    filesMatchingStatusFilters,
-    sourceFiles,
-    filter,
-    normalizedSearch,
-    planFilter,
-    priorityFilter,
-    wildcardSearch,
-    serverPagination,
-  ]);
-
+  const matcher = useMemo(
+    () => (serverPagination ? undefined : credentialSearch(search)),
+    [search, serverPagination]
+  );
   const sorted = useMemo(() => {
     if (serverPagination) return sourceFiles;
-    const copy = [...filtered];
-    if (sortMode === 'default') {
-      copy.sort((a, b) => {
-        const providerA = normalizeProviderKey(String(a.provider ?? a.type ?? 'unknown'));
-        const providerB = normalizeProviderKey(String(b.provider ?? b.type ?? 'unknown'));
-        const providerCompare = providerA.localeCompare(providerB);
-        if (providerCompare !== 0) return providerCompare;
-        return a.name.localeCompare(b.name);
-      });
-    } else if (sortMode === 'az') {
-      copy.sort((a, b) => a.name.localeCompare(b.name));
-    } else if (sortMode === 'fill-order') {
-      copy.sort((a, b) => {
-        const priority =
-          (parsePriorityValue(b.priority) ?? 0) - (parsePriorityValue(a.priority) ?? 0);
-        if (priority) return priority;
-        const left = BigInt(a.fill_order?.position ?? '0');
-        const right = BigInt(b.fill_order?.position ?? '0');
-        return left < right ? -1 : left > right ? 1 : 0;
-      });
-    } else if (sortMode === 'priority') {
-      copy.sort((a, b) => {
-        const pa = parsePriorityValue(a.priority ?? a['priority']) ?? 0;
-        const pb = parsePriorityValue(b.priority ?? b['priority']) ?? 0;
-        return pb - pa; // 高优先级排前面
-      });
-    }
-    return copy;
-  }, [sourceFiles, filtered, serverPagination, sortMode]);
+    const filtered = filesMatchingStatusFilters.filter(
+      (item) =>
+        (filter === 'all' || item.type === filter) &&
+        matchesAuthFilePriorityFilter(item, priorityFilter) &&
+        matchesAuthFilePlanFilter(item, planFilter) &&
+        (!matcher || matchesCredential(item, matcher))
+    );
+    return sortedCredentials(filtered, sortMode);
+  }, [
+    filesMatchingStatusFilters,
+    filter,
+    matcher,
+    planFilter,
+    priorityFilter,
+    serverPagination,
+    sortMode,
+    sourceFiles,
+  ]);
 
   const totalPages = serverPagination
     ? Math.max(1, Number(filesPagination?.total_pages) || 1)

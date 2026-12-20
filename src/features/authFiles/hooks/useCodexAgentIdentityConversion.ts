@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCredentialTask } from './useCredentialTask';
+import { useCredentialActionScope } from './useAuthFilesList';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { codexAgentIdentityApi } from '@/services/api';
 import { useNotificationStore } from '@/stores';
 import type { CodexAgentIdentityTask, CodexAuthMode } from '@/types';
 import { isCodexAgentIdentityTaskTerminal } from '@/types';
-
-const CONVERSION_TASK_POLL_INTERVAL_MS = 1500;
 
 export type CodexAgentIdentityConversionSource = 'names' | 'access_tokens';
 
@@ -80,7 +80,8 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
   const [state, setState] = useState<CodexAgentIdentityConversionState>(createInitialState);
   const taskRef = useRef<CodexAgentIdentityTask | null>(null);
   const handledTaskIdRef = useRef('');
-  const pollErrorNotifiedRef = useRef(false);
+  const isCurrent = useCredentialActionScope();
+  const starting = useRef(false);
   const sourceRef = useRef<CodexAgentIdentityConversionSource>('names');
 
   const active = Boolean(state.task && !isCodexAgentIdentityTaskTerminal(state.task.status));
@@ -94,7 +95,6 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
       if (isOlderTaskSnapshot(taskRef.current, task)) return;
       taskRef.current = task;
       setState((current) => ({ ...current, task }));
-      pollErrorNotifiedRef.current = false;
       if (!isCodexAgentIdentityTaskTerminal(task.status) || handledTaskIdRef.current === task.id) {
         return;
       }
@@ -139,7 +139,6 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
     sourceRef.current = 'names';
     taskRef.current = null;
     handledTaskIdRef.current = '';
-    pollErrorNotifiedRef.current = false;
     setState({
       ...createInitialState(),
       open: true,
@@ -153,7 +152,6 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
     sourceRef.current = 'access_tokens';
     taskRef.current = null;
     handledTaskIdRef.current = '';
-    pollErrorNotifiedRef.current = false;
     setState({
       ...createInitialState(),
       open: true,
@@ -167,7 +165,6 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
     setState(createInitialState());
     taskRef.current = null;
     handledTaskIdRef.current = '';
-    pollErrorNotifiedRef.current = false;
   }, [active, state.starting]);
 
   const setAccessTokenText = useCallback((value: string) => {
@@ -175,7 +172,7 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
   }, []);
 
   const start = useCallback(async () => {
-    if (state.starting || active || state.task) return;
+    if (!isCurrent() || starting.current || state.starting || active || state.task) return;
     const names = normalizeNames(state.names);
     const accessTokens = parseAccessTokens(state.accessTokenText);
     if (state.source === 'names' && names.length === 0) {
@@ -187,12 +184,14 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
       return;
     }
 
+    starting.current = true;
     setState((current) => ({ ...current, starting: true }));
     try {
       const task =
         state.source === 'names'
           ? await codexAgentIdentityApi.startNamesTask(names, state.targetMode)
           : await codexAgentIdentityApi.startAccessTokensTask(accessTokens);
+      if (!isCurrent()) return;
       setState((current) => ({
         ...current,
         starting: false,
@@ -206,82 +205,27 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
         'success'
       );
     } catch (error) {
+      if (!isCurrent()) return;
       const message = error instanceof Error ? error.message : '';
       setState((current) => ({ ...current, starting: false }));
       showNotification(t('auth_files.codex_identity_start_failed', { message }), 'error');
-    }
-  }, [active, applyTask, showNotification, state, t]);
-
-  const fetchTask = useCallback(
-    async (taskId: string, quiet = false): Promise<CodexAgentIdentityTask | null> => {
-      if (!quiet) setState((current) => ({ ...current, refreshing: true }));
-      try {
-        const task = await codexAgentIdentityApi.getTask(taskId);
-        applyTask(task);
-        return task;
-      } catch (error) {
-        if (!quiet || !pollErrorNotifiedRef.current) {
-          const message = error instanceof Error ? error.message : '';
-          showNotification(t('auth_files.codex_identity_refresh_failed', { message }), 'error');
-          pollErrorNotifiedRef.current = true;
-        }
-        return null;
-      } finally {
-        if (!quiet) setState((current) => ({ ...current, refreshing: false }));
-      }
-    },
-    [applyTask, showNotification, t]
-  );
-
-  useEffect(() => {
-    const task = state.task;
-    if (!task || isCodexAgentIdentityTaskTerminal(task.status)) return undefined;
-    let disposed = false;
-    let timer: number | undefined;
-
-    const poll = async () => {
-      const nextTask = await fetchTask(task.id, true);
-      if (disposed || (nextTask && isCodexAgentIdentityTaskTerminal(nextTask.status))) return;
-      timer = window.setTimeout(poll, CONVERSION_TASK_POLL_INTERVAL_MS);
-    };
-
-    timer = window.setTimeout(poll, CONVERSION_TASK_POLL_INTERVAL_MS);
-    return () => {
-      disposed = true;
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
-  }, [fetchTask, state.task]);
-
-  const refresh = useCallback(async () => {
-    if (!state.task) return;
-    await fetchTask(state.task.id);
-  }, [fetchTask, state.task]);
-
-  const cancel = useCallback(async () => {
-    const task = state.task;
-    if (
-      !task ||
-      state.canceling ||
-      task.status === 'canceling' ||
-      isCodexAgentIdentityTaskTerminal(task.status)
-    ) {
-      return;
-    }
-    setState((current) => ({ ...current, canceling: true }));
-    try {
-      const nextTask = await codexAgentIdentityApi.cancelTask(task.id);
-      applyTask(nextTask);
-      showNotification(t('auth_files.codex_identity_cancel_requested'), 'info');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '';
-      showNotification(t('auth_files.codex_identity_cancel_failed', { message }), 'error');
     } finally {
-      setState((current) => ({ ...current, canceling: false }));
+      starting.current = false;
     }
-  }, [applyTask, showNotification, state.canceling, state.task, t]);
+  }, [active, applyTask, isCurrent, showNotification, state, t]);
 
+  const { refresh, cancel, refreshing, canceling } = useCredentialTask({
+    task: state.task,
+    terminal: !!state.task && isCodexAgentIdentityTaskTerminal(state.task.status),
+    cancelRequested: state.task?.status === 'canceling',
+    prefix: 'auth_files.codex_identity',
+    isCurrent,
+    read: (id) => codexAgentIdentityApi.getTask(id),
+    requestCancel: (id) => codexAgentIdentityApi.cancelTask(id),
+    onTask: applyTask,
+  });
   return {
-    state,
+    state: { ...state, refreshing, canceling },
     active,
     accessTokenCount,
     openNames,

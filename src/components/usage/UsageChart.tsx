@@ -93,29 +93,14 @@ function areaFill(color: string) {
   };
 }
 
-export function UsageChart({
-  title,
-  data,
-  formatPoint,
-  period,
-  range,
-  currency,
-  compactLabels,
-}: UsageChartProps) {
-  const { t, i18n } = useTranslation();
-  const isDark = useThemeStore((state) => state.resolvedTheme === 'dark');
-  const isMobile = useMediaQuery('(max-width: 768px)');
-  const ref = useRef<Chart<'line'>>(null);
-  const [selected, setSelected] = useState<number | null>(null);
-  const compact = Boolean(compactLabels);
-  const locale = i18n.language;
-  const colors = palette[isDark ? 'dark' : 'light'];
-  const { timestamps, datasets } = data;
-  const last = timestamps.length - 1;
-  const index = Math.min(selected ?? last, last);
+function useChartFormatting(
+  locale: string,
+  { period, range, compactLabels, data: { timestamps }, formatPoint, currency }: UsageChartProps
+) {
   const { from, to } = range ?? {};
-
-  const formatting = useMemo(() => {
+  const longRange = timestamps.length > (period === 'day' ? 366 : 25);
+  // Sliding windows can change every refresh. Reuse locale objects while the format stays the same.
+  const dates = useMemo(() => {
     const short = new Intl.DateTimeFormat(
       locale,
       period === 'day'
@@ -123,13 +108,13 @@ export function UsageChart({
             month: '2-digit',
             day: '2-digit',
             timeZone: 'UTC',
-            ...(timestamps.length > 366 ? { year: '2-digit' } : {}),
+            ...(longRange ? { year: '2-digit' } : {}),
           }
         : {
             hour: '2-digit',
             minute: '2-digit',
             hourCycle: 'h23',
-            ...(timestamps.length > 25 ? { month: '2-digit', day: '2-digit' } : {}),
+            ...(longRange ? { month: '2-digit', day: '2-digit' } : {}),
           }
     );
     const full = new Intl.DateTimeFormat(locale, {
@@ -148,6 +133,15 @@ export function UsageChart({
       hourCycle: 'h23',
       ...(period === 'day' ? { timeZone: 'UTC' } : {}),
     });
+    return {
+      short,
+      full,
+      end,
+      numbers: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
+    };
+  }, [locale, period, longRange]);
+  return useMemo(() => {
+    const { short, full, end, numbers } = dates;
     const startTime = parseTimestampMs(from);
     const endTime = parseTimestampMs(to);
     const interval = (i: number) => {
@@ -174,14 +168,29 @@ export function UsageChart({
         startDate.getTimezoneOffset() === endDate.getTimezoneOffset();
       return `${full.format(a)} – ${sameDay ? end.format(b) : full.format(b)}`;
     };
-    const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
     const value = (v: number | null, i?: number) => {
       if (formatPoint && i !== undefined) return formatPoint(v, i);
       if (v === null) return '—';
       return currency ? formatCost(v, locale) : numbers.format(v);
     };
     return { short, interval, value };
-  }, [compactLabels, currency, formatPoint, from, locale, period, timestamps, to]);
+  }, [compactLabels, currency, dates, formatPoint, from, locale, period, timestamps, to]);
+}
+
+export function UsageChart(props: UsageChartProps) {
+  const { title, data, currency, compactLabels } = props;
+  const { t, i18n } = useTranslation();
+  const isDark = useThemeStore((state) => state.resolvedTheme === 'dark');
+  const isMobile = useMediaQuery('(max-width: 768px)');
+  const ref = useRef<Chart<'line'>>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const compact = Boolean(compactLabels);
+  const locale = i18n.language;
+  const colors = palette[isDark ? 'dark' : 'light'];
+  const { timestamps, datasets } = data;
+  const last = timestamps.length - 1;
+  const index = Math.min(selected ?? last, last);
+  const formatting = useChartFormatting(locale, props);
 
   const chartData = useMemo<ChartData<'line'>>(
     () => ({

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { buildClaudeMessagesEndpoint, parseTextList } from '@/components/providers/utils';
 import { Input } from '@/components/ui/Input';
@@ -35,10 +35,11 @@ const resolveBearerTokenFromAuthorization = (headers: Record<string, string>): s
 
 function useClaudeConnectivity(editor: ClaudeEditOutletContext, t: TFunction) {
   const { form, setTestStatus, setTestMessage } = editor;
-  const { modelName, options, report } = useProviderConnectivity(editor);
+  const { modelName, options, report, getTestSignal } = useProviderConnectivity(editor);
   const [isTesting, setIsTesting] = useState(false);
   const run = async () => {
-    if (isTesting) return;
+    const signal = getTestSignal();
+    if (isTesting || !signal || signal.aborted) return;
     if (!modelName) return report(t('ai_providers.claude_test_model_required'), 'error');
 
     const customHeaders = buildHeaderObject(form.headers);
@@ -76,18 +77,23 @@ function useClaudeConnectivity(editor: ClaudeEditOutletContext, t: TFunction) {
     setTestMessage(t('ai_providers.claude_test_running'));
 
     try {
-      await checkModelResponse({
-        method: 'POST',
-        url: endpoint,
-        header: headers,
-        data: JSON.stringify({
-          model: modelName,
-          max_tokens: 8,
-          messages: [{ role: 'user', content: 'Hi' }],
-        }),
-      });
+      await checkModelResponse(
+        {
+          method: 'POST',
+          url: endpoint,
+          header: headers,
+          data: JSON.stringify({
+            model: modelName,
+            max_tokens: 8,
+            messages: [{ role: 'user', content: 'Hi' }],
+          }),
+        },
+        signal
+      );
+      if (signal.aborted) return;
       report(t('ai_providers.claude_test_success'), 'success');
     } catch (err) {
+      if (signal.aborted) return;
       report(connectivityError(err, 'claude', t), 'error');
     } finally {
       setIsTesting(false);
@@ -215,6 +221,7 @@ function ClaudeCloakFields({ settings: { cloak, toggle, update }, t, disabled }:
 export function AiProvidersClaudeEditPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const editor = useOutletContext<ClaudeEditOutletContext>();
   const {
     form,
@@ -263,7 +270,11 @@ export function AiProvidersClaudeEditPage() {
               disabled={disabled}
             />
           </ProviderRequestFields>
-          <ProviderModelFields {...fields} provider="claude" onDiscover={() => navigate('models')}>
+          <ProviderModelFields
+            {...fields}
+            provider="claude"
+            onDiscover={() => navigate('models', { state })}
+          >
             <ProviderModelTest
               t={t}
               state={editor}

@@ -151,37 +151,27 @@ function CleanupForm({
   );
 }
 
-export function StoragePanel({ storage, blocked }: { storage: StorageState; blocked: boolean }) {
-  const { t, i18n } = useTranslation();
-  const { history, loading, cleaning, task, unsupported, error, taskError, cleanupError, refresh } =
-    storage;
-  const config = useConfigStore((state) => state.config);
+type StorageProps = { storage: StorageState; blocked: boolean };
+
+const size = (storage: { available: boolean; total_bytes: number }) =>
+  storage.available ? formatBytes(storage.total_bytes) : '—';
+
+function StorageNotices({
+  storage,
+  restoreLabel,
+}: {
+  storage: StorageState;
+  restoreLabel: string;
+}) {
+  const { t } = useTranslation();
+  const { history, task, loading, cleaning, taskError, cleanupError, error, refresh } = storage;
   const usage = history?.usage;
-  const logs = history?.logs;
-  const active = usePageTransitionLayer()?.isCurrentLayer ?? true;
-  const [pruneOpen, setPruneOpen] = useState(false);
-  const canPreview =
-    storage.logCleanup === 'preview' &&
-    active &&
-    !blocked &&
-    !cleaning &&
-    !error &&
-    logs?.storage.available;
-  if (pruneOpen && !canPreview) setPruneOpen(false);
-  const date = (value: string | null) => formatDate(value, i18n.language);
-  const size = (storage: { available: boolean; total_bytes: number }) =>
-    storage.available ? formatBytes(storage.total_bytes) : '—';
   const recent =
     usage?.prune_tasks.recent.filter((entry) => entry.task_id !== task?.id).map(pruneTask) ?? [];
   const issues = recent.filter(
     (item) => item.status === 'failed' || item.status === 'completed_with_errors'
   );
   const restore = usage?.restore;
-  const restoreLabel = restore
-    ? t('system_info.history_storage.restore.' + restore.status, {
-        defaultValue: restore.status || '—',
-      })
-    : '';
   const showRestore =
     restore && (restore.active || ['failed', 'pending', 'running'].includes(restore.status));
   return (
@@ -224,6 +214,202 @@ export function StoragePanel({ storage, blocked }: { storage: StorageState; bloc
             </div>
           )
       )}
+    </>
+  );
+}
+
+function UsageStorage({ storage, blocked, restoreLabel }: StorageProps & { restoreLabel: string }) {
+  const { t, i18n } = useTranslation();
+  const config = useConfigStore((state) => state.config);
+  const usage = storage.history?.usage;
+  const date = (value: string | null) => formatDate(value, i18n.language);
+  if (!usage) return null;
+  return (
+    <article className={styles.historyPanel}>
+      <header>
+        <div>
+          <h3>{t('system_info.history_storage.usage_title')}</h3>
+          <p>
+            {t(
+              usage.collection_enabled
+                ? 'system_info.history_storage.collection_on'
+                : 'system_info.history_storage.collection_off'
+            )}
+            {' · '}
+            {t(
+              usage.persistence_enabled
+                ? 'system_info.history_storage.persistence_on'
+                : 'system_info.history_storage.persistence_off'
+            )}
+          </p>
+        </div>
+        <strong>{size(usage.storage)}</strong>
+      </header>
+      <dl className={styles.statGrid}>
+        <div>
+          <dt>{t('system_info.history_storage.detail_count')}</dt>
+          <dd>{usage.detail_count.toLocaleString(i18n.language)}</dd>
+        </div>
+        <div>
+          <dt>{t('system_info.history_storage.total_requests')}</dt>
+          <dd>{usage.total_requests.toLocaleString(i18n.language)}</dd>
+        </div>
+        {config &&
+          supportsUsageMemoryRetention(config.raw) &&
+          usageMemoryFields.map(({ field, id, labelKey, defaultValue }) => {
+            const value = config[field] || defaultValue;
+            return (
+              <div key={id}>
+                <dt>
+                  <a href={`#/config?section=${id}`}>{t(labelKey)}</a>
+                </dt>
+                <dd>
+                  {value === 0
+                    ? t('system_info.history_storage.no_expiry')
+                    : value.toLocaleString(i18n.language)}
+                </dd>
+              </div>
+            );
+          })}
+        <div>
+          <dt>{t('system_info.history_storage.restore_status')}</dt>
+          <dd>{restoreLabel}</dd>
+        </div>
+        <div>
+          <dt>{t('system_info.history_storage.history_range')}</dt>
+          <dd>
+            {usage.oldest_at || usage.newest_at
+              ? date(usage.oldest_at) + ' – ' + date(usage.newest_at)
+              : '—'}
+          </dd>
+        </div>
+      </dl>
+      <p className={styles.storageCaveat}>
+        {t('system_info.history_storage.usage_storage_caveat')}
+      </p>
+      <CleanupForm
+        kind="usage"
+        days={usage.detail_retention_days}
+        megabytes={usage.max_storage_megabytes}
+        key={usage.detail_retention_days + '-' + usage.max_storage_megabytes}
+        storage={storage}
+        blocked={blocked}
+      />
+    </article>
+  );
+}
+
+function LogStorage({
+  storage,
+  blocked,
+  canPreview,
+  onOpen,
+}: StorageProps & { canPreview: boolean; onOpen: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { history, loading } = storage;
+  const logs = history?.logs;
+  if (!logs) return null;
+  const date = (value: string | null) => formatDate(value, i18n.language);
+  return (
+    <article className={styles.historyPanel}>
+      <header>
+        <div>
+          <h3>
+            <a href="#/config?section=config-logging">
+              {t('system_info.history_storage.logs_title')}
+            </a>
+          </h3>
+          <p>
+            {t(
+              logs.file_logging_enabled
+                ? 'system_info.history_storage.file_logging_on'
+                : 'system_info.history_storage.file_logging_off'
+            )}
+          </p>
+        </div>
+        <strong>{size(logs.storage)}</strong>
+      </header>
+      <dl className={styles.statGrid}>
+        <div>
+          <dt>{t('system_info.history_storage.file_count')}</dt>
+          <dd>
+            {logs.storage.available ? logs.storage.file_count.toLocaleString(i18n.language) : '—'}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('system_info.history_storage.oldest_file')}</dt>
+          <dd>{date(logs.storage.oldest_at)}</dd>
+        </div>
+        <div>
+          <dt>{t('system_info.history_storage.newest_file')}</dt>
+          <dd>{date(logs.storage.newest_at)}</dd>
+        </div>
+        <div>
+          <dt>{t('system_info.history_storage.policy')}</dt>
+          <dd>
+            {logs.retention_days} d / {logs.max_total_size_mb} MiB
+          </dd>
+        </div>
+      </dl>
+      <p className={styles.storageCaveat}>
+        {t('observability_workspace.storage_scope')}{' '}
+        <a href="#/logs?tab=files">{t('observability_workspace.request_files')}</a>
+      </p>
+      {storage.logCleanup === 'legacy' ? (
+        <CleanupForm
+          kind="logs"
+          days={logs.retention_days}
+          megabytes={logs.max_total_size_mb}
+          key={logs.retention_days + '-' + logs.max_total_size_mb}
+          storage={storage}
+          blocked={blocked}
+        />
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          aria-haspopup="dialog"
+          disabled={!canPreview || loading}
+          onClick={() => {
+            if (storage.canPreviewLogs()) onOpen();
+          }}
+        >
+          {t(
+            storage.logCleanup === 'preview'
+              ? 'system_workspace.logs_cleanup'
+              : 'system_info.history_storage.cleanup_logs'
+          )}
+        </Button>
+      )}
+    </article>
+  );
+}
+
+export function StoragePanel({ storage, blocked }: StorageProps) {
+  const { t } = useTranslation();
+  const { history, loading, cleaning, task, unsupported, error, refresh } = storage;
+  const usage = history?.usage;
+  const logs = history?.logs;
+  const active = usePageTransitionLayer()?.isCurrentLayer ?? true;
+  const [pruneOpen, setPruneOpen] = useState(false);
+  const canPreview =
+    storage.logCleanup === 'preview' &&
+    active &&
+    !blocked &&
+    !cleaning &&
+    !error &&
+    logs?.storage.available;
+  if (pruneOpen && !canPreview) setPruneOpen(false);
+  const restore = usage?.restore;
+  const restoreLabel = restore
+    ? t('system_info.history_storage.restore.' + restore.status, {
+        defaultValue: restore.status || '—',
+      })
+    : '';
+  return (
+    <>
+      <StorageNotices storage={storage} restoreLabel={restoreLabel} />
       <Card
         collapsible
         defaultOpen={false}
@@ -268,151 +454,13 @@ export function StoragePanel({ storage, blocked }: { storage: StorageState; bloc
               </div>
             )}
             <div className={styles.historyGrid}>
-              <article className={styles.historyPanel}>
-                <header>
-                  <div>
-                    <h3>{t('system_info.history_storage.usage_title')}</h3>
-                    <p>
-                      {t(
-                        usage.collection_enabled
-                          ? 'system_info.history_storage.collection_on'
-                          : 'system_info.history_storage.collection_off'
-                      )}
-                      {' · '}
-                      {t(
-                        usage.persistence_enabled
-                          ? 'system_info.history_storage.persistence_on'
-                          : 'system_info.history_storage.persistence_off'
-                      )}
-                    </p>
-                  </div>
-                  <strong>{size(usage.storage)}</strong>
-                </header>
-                <dl className={styles.statGrid}>
-                  <div>
-                    <dt>{t('system_info.history_storage.detail_count')}</dt>
-                    <dd>{usage.detail_count.toLocaleString(i18n.language)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('system_info.history_storage.total_requests')}</dt>
-                    <dd>{usage.total_requests.toLocaleString(i18n.language)}</dd>
-                  </div>
-                  {config &&
-                    supportsUsageMemoryRetention(config.raw) &&
-                    usageMemoryFields.map(({ field, id, labelKey, defaultValue }) => {
-                      const value = config[field] || defaultValue;
-                      return (
-                        <div key={id}>
-                          <dt>
-                            <a href={`#/config?section=${id}`}>{t(labelKey)}</a>
-                          </dt>
-                          <dd>
-                            {value === 0
-                              ? t('system_info.history_storage.no_expiry')
-                              : value.toLocaleString(i18n.language)}
-                          </dd>
-                        </div>
-                      );
-                    })}
-                  <div>
-                    <dt>{t('system_info.history_storage.restore_status')}</dt>
-                    <dd>{restoreLabel}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('system_info.history_storage.history_range')}</dt>
-                    <dd>
-                      {usage.oldest_at || usage.newest_at
-                        ? date(usage.oldest_at) + ' – ' + date(usage.newest_at)
-                        : '—'}
-                    </dd>
-                  </div>
-                </dl>
-                <p className={styles.storageCaveat}>
-                  {t('system_info.history_storage.usage_storage_caveat')}
-                </p>
-                <CleanupForm
-                  kind="usage"
-                  days={usage.detail_retention_days}
-                  megabytes={usage.max_storage_megabytes}
-                  key={usage.detail_retention_days + '-' + usage.max_storage_megabytes}
-                  storage={storage}
-                  blocked={blocked}
-                />
-              </article>
-              <article className={styles.historyPanel}>
-                <header>
-                  <div>
-                    <h3>
-                      <a href="#/config?section=config-logging">
-                        {t('system_info.history_storage.logs_title')}
-                      </a>
-                    </h3>
-                    <p>
-                      {t(
-                        logs.file_logging_enabled
-                          ? 'system_info.history_storage.file_logging_on'
-                          : 'system_info.history_storage.file_logging_off'
-                      )}
-                    </p>
-                  </div>
-                  <strong>{size(logs.storage)}</strong>
-                </header>
-                <dl className={styles.statGrid}>
-                  <div>
-                    <dt>{t('system_info.history_storage.file_count')}</dt>
-                    <dd>
-                      {logs.storage.available
-                        ? logs.storage.file_count.toLocaleString(i18n.language)
-                        : '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('system_info.history_storage.oldest_file')}</dt>
-                    <dd>{date(logs.storage.oldest_at)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('system_info.history_storage.newest_file')}</dt>
-                    <dd>{date(logs.storage.newest_at)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('system_info.history_storage.policy')}</dt>
-                    <dd>
-                      {logs.retention_days} d / {logs.max_total_size_mb} MiB
-                    </dd>
-                  </div>
-                </dl>
-                <p className={styles.storageCaveat}>
-                  {t('observability_workspace.storage_scope')}{' '}
-                  <a href="#/logs?tab=files">{t('observability_workspace.request_files')}</a>
-                </p>
-                {storage.logCleanup === 'legacy' ? (
-                  <CleanupForm
-                    kind="logs"
-                    days={logs.retention_days}
-                    megabytes={logs.max_total_size_mb}
-                    key={logs.retention_days + '-' + logs.max_total_size_mb}
-                    storage={storage}
-                    blocked={blocked || !active}
-                  />
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    aria-haspopup="dialog"
-                    disabled={!canPreview || loading}
-                    onClick={() => {
-                      if (storage.canPreviewLogs()) setPruneOpen(true);
-                    }}
-                  >
-                    {t(
-                      storage.logCleanup === 'preview'
-                        ? 'system_workspace.logs_cleanup'
-                        : 'system_info.history_storage.cleanup_logs'
-                    )}
-                  </Button>
-                )}
-              </article>
+              <UsageStorage storage={storage} blocked={blocked} restoreLabel={restoreLabel} />
+              <LogStorage
+                storage={storage}
+                blocked={blocked || !active}
+                canPreview={!!canPreview}
+                onOpen={() => setPruneOpen(true)}
+              />
             </div>
           </div>
         )}

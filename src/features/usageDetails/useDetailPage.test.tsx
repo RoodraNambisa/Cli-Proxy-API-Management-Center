@@ -13,9 +13,7 @@ vi.mock('@/stores', () => ({
   useUsageStatsStore: (selector: (state: typeof store) => unknown) => selector(store),
 }));
 vi.mock('@/services/api', () => ({ usageApi: { getUsageDetails: vi.fn() } }));
-vi.mock('@/stores/useAuthStore', () => ({
-  useAuthStore: { getState: () => ({ apiBase: 'fixture' }) },
-}));
+vi.mock('@/stores/connectionLifecycle', () => ({ onConnectionChange: vi.fn() }));
 vi.mock('@/i18n', () => ({ default: { t: (key: string) => key } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 

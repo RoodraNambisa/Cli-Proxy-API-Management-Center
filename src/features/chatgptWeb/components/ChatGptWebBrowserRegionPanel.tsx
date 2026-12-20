@@ -4,10 +4,13 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import { usePanelFeedback } from './useChatGptWebPanelDisclosure';
+import { useBrowserRegionPreview } from './useBrowserRegionPreview';
 import { useTranslation } from 'react-i18next';
 import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';
 import { Button } from '@/components/ui/Button';
@@ -23,7 +26,6 @@ import {
   regionToDraft,
   type BrowserRegionConfig,
   type BrowserRegionDraft,
-  type BrowserRegionPreview,
 } from '../browserRegion';
 import styles from './ChatGptWebBrowserRegionPanel.module.scss';
 
@@ -62,7 +64,6 @@ export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPa
       connection,
       authIndex,
       setAuthIndex,
-      setPreview,
       refreshing,
       active,
       baseline,
@@ -73,6 +74,8 @@ export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPa
       saving,
       reload,
       save,
+      disabled,
+      externalSaving,
     } = useBrowserRegionSettings(props, ref);
     const fieldLabel = (key: (typeof textFields)[number]) =>
       key === 'language'
@@ -140,12 +143,9 @@ export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPa
                   connection={connection.api}
                   provider="chatgpt-web"
                   value={authIndex}
-                  onChange={(index) => {
-                    setAuthIndex(index);
-                    setPreview(null);
-                  }}
+                  onChange={setAuthIndex}
                   disabled={readOnly || refreshing}
-                  active={active && expanded && !!baseline && !unsupported}
+                  active={active && !disabled && expanded && !!baseline && !unsupported}
                 />
                 <div className={styles.actions}>
                   <Button
@@ -208,7 +208,11 @@ export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPa
             </p>
           )}
           <div className={styles.actions}>
-            <Button variant="secondary" disabled={loading || saving} onClick={() => void reload()}>
+            <Button
+              variant="secondary"
+              disabled={disabled || externalSaving || loading || saving}
+              onClick={() => void reload()}
+            >
               {label('reload')}
             </Button>
             <Button disabled={readOnly || !dirty || !valid} onClick={() => void save()}>
@@ -239,9 +243,7 @@ function useBrowserRegionSettings(
     () => ({ key: connectionGenerationKey, api: apiClient.captureConnection() }),
     [connectionGenerationKey]
   );
-  const current = useRef(connection);
-  current.current = connection;
-  const mounted = useRef(true);
+  const current = useRef<typeof connection | null>(null);
   const requests = useRef(new Set<AbortController>());
   const loadedConnection = useRef<typeof connection | null>(null);
   const loadVersion = useRef(0);
@@ -254,10 +256,7 @@ function useBrowserRegionSettings(
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [authIndex, setAuthIndex] = useState('');
-  const [preview, setPreview] = useState<BrowserRegionPreview | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [pollStopped, setPollStopped] = useState(false);
+  const saveInFlight = useRef<AbortController | null>(null);
   const parsed = useMemo(() => parseBrowserRegionDraft(draft), [draft]);
   const dirty =
     baseline !== null && JSON.stringify(draft) !== JSON.stringify(regionToDraft(baseline));
@@ -270,10 +269,7 @@ function useBrowserRegionSettings(
     unsupported ||
     loadedConnection.current !== connection;
   const label = (key: string) => t(`chatgpt_web.browser_region.${key}`);
-  const isCurrent = useCallback(
-    () => mounted.current && current.current === connection,
-    [connection]
-  );
+  const isCurrent = useCallback(() => current.current === connection, [connection]);
   const newRequest = useCallback(() => {
     const abort = new AbortController();
     requests.current.add(abort);
@@ -297,6 +293,7 @@ function useBrowserRegionSettings(
     [t]
   );
   const reload = useCallback(async () => {
+    if (!isCurrent() || saveInFlight.current || disabled) return;
     const version = ++loadVersion.current;
     const abort = newRequest();
     setLoading(true);
@@ -327,42 +324,35 @@ function useBrowserRegionSettings(
       requests.current.delete(abort);
       if (isCurrent() && version === loadVersion.current) setLoading(false);
     }
-  }, [connection, isCurrent, newRequest, reportError]);
-  useEffect(() => {
-    mounted.current = true;
+  }, [connection, disabled, isCurrent, newRequest, reportError]);
+  useLayoutEffect(() => {
+    current.current = connection;
     const pending = requests.current;
     return () => {
-      mounted.current = false;
-      pending.forEach((r) => r.abort());
-      pending.clear();
-    };
-  }, []);
-  useEffect(() => {
-    setBaseline(null);
-    setDraft(regionToDraft(browserRegionDefaults));
-    setPreview(null);
-    setAuthIndex('');
-    setUnsupported(false);
-    setError('');
-    setRefreshing(false);
-    setSaving(false);
-    loadedConnection.current = null;
-    const pending = requests.current;
-    return () => {
+      current.current = null;
       pending.forEach((r) => r.abort());
       pending.clear();
     };
   }, [connection]);
   useEffect(() => {
+    setBaseline(null);
+    setDraft(regionToDraft(browserRegionDefaults));
+    setUnsupported(false);
+    setError('');
+    saveInFlight.current = null;
+    setSaving(false);
+    setLoading(false);
+    loadedConnection.current = null;
+  }, [connection]);
+  useEffect(() => {
     if (active && loadedConnection.current !== connection) void reload();
-    if (!active) requests.current.forEach((request) => request.abort());
+    if (!active)
+      requests.current.forEach((request) => {
+        // A combined save can be running even after the user leaves this section.
+        if (request !== saveInFlight.current) request.abort();
+      });
   }, [active, connection, reload]);
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-  }, [dirty, onDirtyChange]);
-  useEffect(() => {
-    onErrorCountChange?.(dirty && !valid ? 1 : 0);
-  }, [dirty, valid, onErrorCountChange]);
+  usePanelFeedback(dirty, dirty && !valid ? 1 : 0, onDirtyChange, onErrorCountChange);
   useEffect(() => {
     if (focusTarget?.startsWith(panelID)) setExpanded(true);
   }, [focusTarget]);
@@ -371,6 +361,9 @@ function useBrowserRegionSettings(
     async (...version: [ConfigWriteVersion?]) => {
       if (
         disabled ||
+        loading ||
+        !isCurrent() ||
+        saveInFlight.current ||
         saving ||
         unsupported ||
         !baseline ||
@@ -383,7 +376,12 @@ function useBrowserRegionSettings(
           ([key, value]) => value !== baseline[key as keyof BrowserRegionConfig]
         )
       );
+      if (!Object.keys(patch).length) {
+        setDraft(regionToDraft(parsed));
+        return true;
+      }
       const abort = newRequest();
+      saveInFlight.current = abort;
       setSaving(true);
       setError('');
       try {
@@ -398,7 +396,10 @@ function useBrowserRegionSettings(
         return false;
       } finally {
         requests.current.delete(abort);
-        if (isCurrent()) setSaving(false);
+        if (saveInFlight.current === abort) {
+          saveInFlight.current = null;
+          if (isCurrent()) setSaving(false);
+        }
       }
     },
     [
@@ -406,6 +407,7 @@ function useBrowserRegionSettings(
       connection,
       disabled,
       isCurrent,
+      loading,
       newRequest,
       notify,
       parsed,
@@ -428,61 +430,20 @@ function useBrowserRegionSettings(
     [baseline, reload, save, valid]
   );
 
-  useEffect(() => {
-    setPreview(null);
-    setPollStopped(false);
-    if (!active || !expanded || !authIndex || unsupported) return;
-    if (loadedConnection.current !== connection) return;
-    const abort = newRequest();
-    const pending = requests.current;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let remaining = 60;
-    const read = async () => {
-      try {
-        const value = await browserRegionApi.preview(connection.api, authIndex, abort.signal);
-        if (!isCurrent() || abort.signal.aborted) return;
-        setPreview(value);
-        if (value.refresh_state === 'queued' || value.refresh_state === 'running') {
-          if (--remaining > 0) timer = setTimeout(() => void read(), 1000);
-          else setPollStopped(true);
-        }
-      } catch (err) {
-        if (isCurrent() && !abort.signal.aborted) reportError(err);
-      }
-    };
-    void read();
-    return () => {
-      clearTimeout(timer);
-      abort.abort();
-      pending.delete(abort);
-    };
-  }, [
-    active,
-    authIndex,
+  const region = useBrowserRegionPreview({
+    connection: connection.api,
+    enabled:
+      active &&
+      !disabled &&
+      expanded &&
+      !unsupported &&
+      !!baseline &&
+      loadedConnection.current === connection,
     baseline,
-    connection,
-    expanded,
-    isCurrent,
-    newRequest,
-    refreshing,
+    readOnly,
     reportError,
-    unsupported,
-  ]);
-
-  const refresh = async () => {
-    if (readOnly || !authIndex || refreshing) return;
-    const abort = newRequest();
-    setRefreshing(true);
-    setError('');
-    try {
-      await browserRegionApi.refresh(connection.api, authIndex, abort.signal);
-    } catch (err) {
-      if (isCurrent() && !abort.signal.aborted) reportError(err);
-    } finally {
-      requests.current.delete(abort);
-      if (isCurrent()) setRefreshing(false);
-    }
-  };
+    clearError: () => setError(''),
+  });
   return {
     label,
     draft,
@@ -496,18 +457,14 @@ function useBrowserRegionSettings(
     loading,
     t,
     connection,
-    authIndex,
-    setAuthIndex,
-    setPreview,
-    refreshing,
+    ...region,
     active,
     baseline,
-    refresh,
-    preview,
-    pollStopped,
     error,
     saving,
     reload,
+    disabled,
+    externalSaving,
     save,
   };
 }

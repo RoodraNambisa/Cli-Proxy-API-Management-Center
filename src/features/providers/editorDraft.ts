@@ -1,3 +1,4 @@
+import { sources, type ListFamily as Kind } from './providerSources';
 import { providerCredentialsApi } from '@/features/providerCredentials/api';
 import { providersApi } from '@/services/api';
 import { useAuthStore, useConfigStore } from '@/stores';
@@ -6,7 +7,6 @@ import type { DraftChanges } from './editorChanges';
 import type { EditorRequest, EditorRoute } from './useEditorSession';
 
 type Config = ProviderKeyConfig | OpenAIProviderConfig;
-type Kind = 'codex' | 'openai' | 'xai';
 export type DraftSource<T extends Config> = {
   original?: T;
   managed: boolean;
@@ -48,14 +48,13 @@ async function readTarget(
   return detail;
 }
 
-const sectionFor = (kind: Kind) =>
-  kind === 'openai' ? 'openai-compatibility' : kind === 'codex' ? 'codex-api-key' : 'xai-api-key';
-
 async function currentList(kind: Kind, request: EditorRequest) {
   checkRequest(request);
-  if (kind === 'openai') return providersApi.getOpenAIProviders(request.signal, request.connection);
-  if (kind === 'codex') return providersApi.getCodexConfigs(request.signal, request.connection);
-  return providersApi.getXaiConfigs();
+  return providersApi[sources[kind].read](request.signal, request.connection);
+}
+
+function usesDedicatedList(kind: Kind) {
+  return kind === 'vertex' || kind === 'interactions' || kind === 'xai';
 }
 
 export async function readDraft<T extends Config>(
@@ -65,21 +64,24 @@ export async function readDraft<T extends Config>(
 ): Promise<DraftSource<T>> {
   const { index, credentialId } = route;
   const { config, fetchConfig } = useConfigStore.getState();
-  const managed = kind !== 'xai' && config?.raw?.['api-credential-management-supported'] === true;
+  const managed = config?.raw?.['api-credential-management-supported'] === true;
   if (route.invalid) throw new DraftConflict();
   if (index === null && managed) return { managed: true, list: [] };
 
   // The dedicated endpoints include revisions and child IDs. /config on older
   // servers only supplies a list, which is also needed for legacy whole-list PUT.
-  const dedicated = managed || Boolean(credentialId);
-  const items = dedicated ? await currentList(kind, request) : await fetchConfig(sectionFor(kind));
   checkRequest(request);
+  const dedicated = managed || Boolean(credentialId) || usesDedicatedList(kind);
+  const items = dedicated
+    ? await currentList(kind, request)
+    : await fetchConfig(sources[kind].section);
+  checkRequest(request);
+  if (items != null && !Array.isArray(items)) throw new DraftConflict();
   const list = (Array.isArray(items) ? items : []) as T[];
   if (index === null) {
     const create =
-      kind !== 'xai' &&
-      (list.some((item) => !!item.credentialId) ||
-        useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true);
+      list.some((item) => !!item.credentialId) ||
+      useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true;
     return { managed: create, list: create ? [] : list };
   }
 
@@ -88,9 +90,21 @@ export async function readDraft<T extends Config>(
     : [list[index]];
   let original = matches[0];
   if (matches.length !== 1 || !original) throw new DraftConflict();
-  if (kind === 'xai') return { original, list, managed: false };
   if (!original.credentialId) {
     if (managed || credentialId || original.revision) throw new DraftConflict();
+    return { original, list, managed: false };
+  }
+  // Older key editors may have a versioned row but no detail endpoint.
+  // They can still submit the original revision without a positional fallback.
+  if (
+    kind !== 'codex' &&
+    kind !== 'openai' &&
+    kind !== 'xai' &&
+    !managed &&
+    !credentialId &&
+    original.revision &&
+    useConfigStore.getState().config?.raw?.['api-credential-management-supported'] !== true
+  ) {
     return { original, list, managed: false };
   }
   const id = original.credentialId;
@@ -125,26 +139,26 @@ export async function prepareLegacyList<T extends Config>(
   payload: T,
   request: EditorRequest
 ): Promise<T[]> {
-  let list = source.list;
-  if (kind !== 'xai') {
-    const rows = await useConfigStore.getState().fetchConfig(sectionFor(kind), true);
-    checkRequest(request);
-    if (rows != null && !Array.isArray(rows)) throw new DraftConflict();
-    list = (rows ?? []) as T[];
-    if (
-      useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true ||
-      list.some((row) => row.credentialId || row.revision) ||
-      (index !== null && JSON.stringify(list[index]) !== JSON.stringify(source.original))
-    )
-      throw new DraftConflict();
-  }
+  checkRequest(request);
+  const rows = usesDedicatedList(kind)
+    ? await currentList(kind, request)
+    : await useConfigStore.getState().fetchConfig(sources[kind].section, true);
+  checkRequest(request);
+  if (rows != null && !Array.isArray(rows)) throw new DraftConflict();
+  const list = (rows ?? []) as T[];
+  if (
+    useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true ||
+    list.some((row) => row.credentialId || row.revision) ||
+    (index !== null && JSON.stringify(list[index]) !== JSON.stringify(source.original))
+  )
+    throw new DraftConflict();
   return index === null
     ? [...list, payload]
     : list.map((item, position) => (position === index ? payload : item));
 }
 
 export async function saveManagedDraft(
-  kind: 'codex' | 'openai',
+  kind: Kind,
   original: Config | undefined,
   { values, child }: DraftChanges,
   request: EditorRequest
@@ -166,7 +180,7 @@ export async function saveManagedDraft(
   }
 
   checkRequest(request);
-  const section = sectionFor(kind);
+  const section = sources[kind].section;
   const { clearCache, updateConfigValue } = useConfigStore.getState();
   clearCache(section);
   // A successful save must not turn into a second create on a failed refresh.

@@ -77,7 +77,6 @@ export function SentinelSolverPage() {
     validSentinelAccessPath(draft['access-path'] ?? '');
   const update = (patch: Partial<SentinelSolverConfig>) =>
     setDraft((current) => (current ? { ...current, ...patch } : current));
-  const status = snapshot?.status;
 
   return (
     <div className={styles.panel}>
@@ -254,36 +253,49 @@ export function SentinelSolverPage() {
           </Button>
         }
       >
-        {status?.restart_required && <p role="status">{t('sentinel_compute.restart_required')}</p>}
-        {status && (
-          <dl className={styles.statusGrid}>
-            <div>
-              <dt>{t('sentinel_compute.active_endpoint')}</dt>
-              <dd style={{ overflowWrap: 'anywhere' }}>
-                {sentinelEndpointURL(apiBase, status.access_path)}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('sentinel_compute.running')}</dt>
-              <dd>{String(status.running)}</dd>
-            </div>
-            {Object.entries(status.runtime)
-              .filter(
-                ([key]) => !['sdk', 'limits', 'instance', 'protocol', 'enabled'].includes(key)
-              )
-              .map(([key, value]) => (
-                <div key={key}>
-                  <dt>{t(`sentinel_compute.${key}`, { defaultValue: key })}</dt>
-                  <dd>{String(value)}</dd>
-                </div>
-              ))}
-            <div>
-              <dt>SDK</dt>
-              <dd>{status.runtime.sdk?.sdk_version || '-'}</dd>
-            </div>
-          </dl>
-        )}
+        <RuntimeStatus status={snapshot?.status} apiBase={apiBase} />
       </Card>
     </div>
+  );
+}
+
+function RuntimeStatus({
+  status,
+  apiBase,
+}: {
+  status: SentinelSolverSnapshot['status'] | undefined;
+  apiBase: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {status?.restart_required && <p role="status">{t('sentinel_compute.restart_required')}</p>}
+      {status && (
+        <dl className={styles.statusGrid}>
+          <div>
+            <dt>{t('sentinel_compute.active_endpoint')}</dt>
+            <dd style={{ overflowWrap: 'anywhere' }}>
+              {sentinelEndpointURL(apiBase, status.access_path)}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('sentinel_compute.running')}</dt>
+            <dd>{String(status.running)}</dd>
+          </div>
+          {Object.entries(status.runtime)
+            .filter(([key]) => !['sdk', 'limits', 'instance', 'protocol', 'enabled'].includes(key))
+            .map(([key, value]) => (
+              <div key={key}>
+                <dt>{t(`sentinel_compute.${key}`, { defaultValue: key })}</dt>
+                <dd>{String(value)}</dd>
+              </div>
+            ))}
+          <div>
+            <dt>SDK</dt>
+            <dd>{status.runtime.sdk?.sdk_version || '-'}</dd>
+          </div>
+        </dl>
+      )}
+    </>
   );
 }

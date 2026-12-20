@@ -8,9 +8,7 @@ import { useDetailPage } from './useDetailPage';
 
 vi.mock('@/stores', () => import('@/stores/useUsageStatsStore'));
 vi.mock('@/services/api', () => import('@/services/api/usage'));
-vi.mock('@/stores/useAuthStore', () => ({
-  useAuthStore: { getState: () => ({ apiBase: 'fixture' }) },
-}));
+vi.mock('@/stores/connectionLifecycle', () => ({ onConnectionChange: vi.fn() }));
 vi.mock('@/i18n', () => ({ default: { t: (key: string) => key } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 

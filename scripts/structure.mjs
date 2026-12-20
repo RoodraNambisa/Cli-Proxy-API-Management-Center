@@ -9,6 +9,9 @@ import ts from 'typescript';
 const fileLimit = 1000;
 const functionLimit = 300;
 const branchLimit = 80;
+const longFunctionLines = 200;
+const longBranchLimit = 40;
+const longBranchMetric = 'long function branch score';
 const logical = new Set([
   ts.SyntaxKind.BarBarToken,
   ts.SyntaxKind.AmpersandAmpersandToken,
@@ -101,6 +104,8 @@ export function scan(file, source) {
       report.findings.push({ ...location, metric: 'function lines', value: span });
     if (score >= branchLimit)
       report.findings.push({ ...location, metric: 'branch score', value: score });
+    else if (span >= longFunctionLines && score >= longBranchLimit)
+      report.findings.push({ ...location, metric: longBranchMetric, value: score });
   }
   walk(tree, '');
   return report;
@@ -141,7 +146,7 @@ export function regressions(current, base) {
     });
 }
 
-function run(base, top) {
+function run(base, top, check) {
   let files = 0,
     functions = 0;
   const findings = [];
@@ -167,10 +172,10 @@ function run(base, top) {
       functionLimit +
       ' function lines, ' +
       branchLimit +
-      ' branch score.'
+      ` branch score, ${longBranchLimit} branch score for functions of ${longFunctionLines}+ lines.`
   );
   if (base) console.log('New or larger since ' + base + ': ' + rows.length);
-  for (const metric of ['file lines', 'function lines', 'branch score']) {
+  for (const metric of ['file lines', 'function lines', 'branch score', longBranchMetric]) {
     const group = rows.filter((row) => row.metric === metric);
     for (const row of group.slice(0, top || undefined)) {
       console.log(
@@ -182,16 +187,20 @@ function run(base, top) {
     }
     console.log(metric + ': ' + group.length + ' findings');
   }
-  if (base && rows.length) process.exitCode = 1;
+  if ((base || check) && rows.length) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const { values } = parseArgs({
-      options: { base: { type: 'string' }, top: { type: 'string', default: '10' } },
+      options: {
+        base: { type: 'string' },
+        top: { type: 'string', default: '10' },
+        check: { type: 'boolean' },
+      },
     });
     if (!/^\d+$/.test(values.top)) throw new Error('--top expects a nonnegative integer');
-    run(values.base, Number(values.top));
+    run(values.base, Number(values.top), values.check);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 2;

@@ -231,3 +231,24 @@ it('clears only the edited OpenAI row, then resets all row statuses when the lis
   expect(editor.resetDraftKeyTestStatuses).toHaveBeenCalledExactlyOnceWith(4);
   expect(editor.setDraftKeyTestStatus).toHaveBeenCalledTimes(1);
 });
+
+it('cancels an unmounted Claude probe without publishing a stale result', async () => {
+  const editor = { ...commonEditor(), form: { ...base, apiKey: 'fixture', excludedText: '' } };
+  const notify = vi
+    .spyOn(useNotificationStore.getState(), 'showNotification')
+    .mockImplementation(() => {});
+  let finish!: (result: ApiCallResult) => void;
+  const call = vi.spyOn(apiCallApi, 'request').mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  const { unmount } = render(withEditor(editor, <AiProvidersClaudeEditPage />));
+  fireEvent.click(button('ai_providers.claude_test_action'));
+  unmount();
+  await act(async () => finish(success));
+  expect(call.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(editor.setTestStatus).toHaveBeenCalledExactlyOnceWith('loading');
+  expect(notify).not.toHaveBeenCalled();
+});

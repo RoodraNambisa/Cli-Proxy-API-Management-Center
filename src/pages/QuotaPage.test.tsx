@@ -130,9 +130,12 @@ test('single refresh supports retries and spending a reset credit still requires
   );
   expect(credits).toHaveBeenCalledOnce();
   expect(reset).not.toHaveBeenCalled();
+  const confirm = useNotificationStore.getState().confirmation.options!.onConfirm;
   await act(async () => {
-    await useNotificationStore.getState().confirmation.options?.onConfirm();
+    await confirm();
+    await confirm();
   });
+  expect(reset).toHaveBeenCalledOnce();
   expect(reset).toHaveBeenCalledWith(
     expect.objectContaining({ name: 'first' }),
     expect.any(Function),
@@ -409,6 +412,38 @@ test('unmount aborts active workers, restores the cache and prevents queued requ
     'file-0': expect.objectContaining({ status: 'success', planType: 'plus' }),
   });
 });
+
+test.each(['before confirmation', 'during refresh'])(
+  'does not spend a replaced credit %s',
+  async (when) => {
+    const reset = vi
+      .spyOn(CODEX_CONFIG, 'resetQuota')
+      .mockResolvedValue({ windows: [], planType: 'plus' });
+    vi.spyOn(CODEX_CONFIG, 'fetchResetCredits').mockResolvedValue(creditData);
+    mount([indexed('A')]);
+    await screen.findByText('same.json');
+    refreshCredits();
+    fireEvent.click(
+      await screen.findByRole('button', { name: i18n.t('codex_quota.use_reset_credit_button') })
+    );
+    const confirm = useNotificationStore.getState().confirmation.options!.onConfirm;
+    const expire = () =>
+      useQuotaStore.getState().setCodexQuota((prev) => ({
+        ...prev,
+        'same.json': { ...prev['same.json'], resetCredits: [], resetCreditsAvailableCount: 0 },
+      }));
+    if (when === 'during refresh')
+      vi.mocked(authFilesApi.list).mockImplementationOnce(async () => {
+        expire();
+        return { files: [indexed('A')] };
+      });
+    await act(async () => {
+      if (when === 'before confirmation') expire();
+      await confirm();
+    });
+    expect(reset).not.toHaveBeenCalled();
+  }
+);
 
 test('confirmation from an unmounted page cannot read the new server or spend credits', async () => {
   const reset = vi

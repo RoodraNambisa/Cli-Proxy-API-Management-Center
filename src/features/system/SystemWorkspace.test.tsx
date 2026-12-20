@@ -28,7 +28,7 @@ import {
   useStartupStatusStore,
 } from '@/stores';
 import { StartupHistoryPanel } from './StartupHistoryPanel';
-import { systemConnectionKey } from './useSystemSession';
+import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import cn from '@/i18n/locales/zh-CN.json';
 import tw from '@/i18n/locales/zh-TW.json';
 import en from '@/i18n/locales/en.json';
@@ -160,7 +160,7 @@ describe('system workspace', () => {
   });
 
   it('shares startup state and keeps image reads opt-in without restarting runtime polling', async () => {
-    await useStartupStatusStore.getState().load(systemConnectionKey(useAuthStore.getState()));
+    await useStartupStatusStore.getState().load(managementConnectionKey(useAuthStore.getState()));
     const timers = vi.spyOn(window, 'setInterval');
     const view = render(<SystemPage />);
     const summary = await screen.findByText(labels.image_runtime.tasks_title);
@@ -200,7 +200,11 @@ describe('system workspace', () => {
     const oldSignal = read.mock.calls[1][0];
     const button = screen.getByText(labels.image_runtime.task_cancel).closest('button')!;
     fireEvent.click(button);
-    await act(async () => useNotificationStore.getState().confirmation.options!.onConfirm());
+    const confirm = useNotificationStore.getState().confirmation.options!.onConfirm;
+    await act(async () => {
+      await Promise.all([confirm(), confirm()]);
+      await confirm();
+    });
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(oldSignal?.aborted).toBe(true);
     expect(read).toHaveBeenCalledTimes(3);
@@ -419,6 +423,29 @@ describe('system workspace', () => {
     expect(screen.getByText(labels.history_storage.cleanup_usage).closest('button')?.disabled).toBe(
       true
     );
+  });
+
+  it('does not regress task progress if a slow poll arrives after a newer storage read', async () => {
+    vi.useFakeTimers();
+    const pending = deferred<ReturnType<typeof normalizeUsagePruneTask>>();
+    vi.mocked(historyStorageApi.getUsagePruneTask).mockReturnValueOnce(pending.promise);
+    vi.mocked(historyStorageApi.getStorageHistory)
+      .mockResolvedValueOnce(history(active))
+      .mockResolvedValueOnce(
+        history({
+          ...active,
+          task_summary: { ...active.task_summary, progress: { processed: 32, total: 80 } },
+        })
+      );
+    render(<StartupHistoryPanel connected connectionKey="one" />);
+    await tick(0);
+    await tick(1000);
+    const card = screen.getByText(labels.history_storage.title).closest('details')!;
+    fireEvent.click(within(card).getByRole('button', { name: cn.common.refresh }));
+    await tick(0);
+    expect(screen.getByRole('progressbar').getAttribute('value')).toBe('32');
+    await act(async () => pending.resolve(normalizeUsagePruneTask(active)));
+    expect(screen.getByRole('progressbar').getAttribute('value')).toBe('32');
   });
 
   it('stops a missing task, retries from storage and never polls a finished task twice', async () => {

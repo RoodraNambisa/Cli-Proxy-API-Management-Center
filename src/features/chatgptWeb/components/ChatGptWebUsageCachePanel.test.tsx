@@ -1,4 +1,4 @@
-import { createRef } from 'react';
+import { createRef, StrictMode } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatGptWebApi } from '@/services/api';
@@ -83,6 +83,105 @@ describe('usage cache panel', () => {
     vi.useRealTimers();
   });
 
+  it('remains editable after Strict Mode replays initial effects', async () => {
+    await act(async () => {
+      render(
+        <StrictMode>
+          <ChatGptWebUsageCachePanel />
+        </StrictMode>
+      );
+    });
+    expect(input('max-disk').value).toBe('128');
+    expect(input('max-disk').disabled).toBe(false);
+  });
+
+  it('never polls over an unfinished initial read', async () => {
+    vi.useFakeTimers();
+    let complete!: (result: ChatGptWebUsageSnapshot) => void;
+    api.getUsageCache.mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve;
+      })
+    );
+    render(<ChatGptWebUsageCachePanel />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15000);
+    });
+    expect(api.getUsageCache).toHaveBeenCalledTimes(1);
+    await act(async () => complete(snapshot));
+    expect(input('max-disk').disabled).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(api.getUsageCache).toHaveBeenCalledTimes(2);
+  });
+
+  it('deduplicates a write within the event, ignores a late error after A to B to A', async () => {
+    const ref = createRef<ChatGptWebUsageCachePanelHandle>();
+    const panel = (key: string) => (
+      <ChatGptWebUsageCachePanel ref={ref} connectionGenerationKey={key} />
+    );
+    const view = render(panel('a'));
+    await screen.findByText(key('resource_pressure'));
+    fireEvent.change(input('max-disk'), { target: { value: '256' } });
+    let reject!: (reason: Error) => void;
+    api.patchUsageCache.mockImplementation(
+      () =>
+        new Promise((_, fail) => {
+          reject = fail;
+        })
+    );
+    const submit = ref.current!.save;
+    let writes!: Promise<boolean>[];
+    act(() => {
+      writes = [submit(), submit()];
+    });
+    expect(api.patchUsageCache).toHaveBeenCalledOnce();
+    await act(async () => view.rerender(panel('b')));
+    await act(async () => view.rerender(panel('a')));
+    expect(input('max-disk').disabled).toBe(false);
+    expect(input('max-disk').value).toBe('256');
+    await act(async () => {
+      reject(new Error('stale'));
+      expect(await Promise.all(writes)).toEqual([false, false]);
+    });
+    expect(notify).not.toHaveBeenCalled();
+    await act(async () => {
+      expect(await submit()).toBe(false);
+    });
+    expect(api.patchUsageCache).toHaveBeenCalledOnce();
+    act(() => ref.current?.reset());
+    expect(input('max-disk').value).toBe('128');
+  });
+
+  it('aborts a stale read on switch and keeps the last known baseline on a malformed reload', async () => {
+    const ref = createRef<ChatGptWebUsageCachePanelHandle>();
+    const panel = (key: string) => (
+      <ChatGptWebUsageCachePanel ref={ref} connectionGenerationKey={key} />
+    );
+    let resolve!: (value: ChatGptWebUsageSnapshot) => void;
+    api.getUsageCache.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      })
+    );
+    const view = render(panel('old'));
+    await act(async () => {});
+    const signal = api.getUsageCache.mock.calls[0][1];
+    view.rerender(panel('new'));
+    expect(signal?.aborted).toBe(true);
+    await screen.findByText(key('resource_pressure'));
+    await act(async () =>
+      resolve({
+        ...snapshot,
+        'usage-cache': { ...snapshot['usage-cache'], 'max-disk-size-mb': 999 },
+      })
+    );
+    api.getUsageCache.mockResolvedValueOnce({} as ChatGptWebUsageSnapshot);
+    await act(async () => ref.current?.reload());
+    expect(input('max-disk').value).toBe('128');
+    expect(input('max-disk').disabled).toBe(false);
+  });
   it('uses inclusive guard limits and updates the capacity indicator from the editable disk size', async () => {
     render(<ChatGptWebUsageCachePanel />);
     await screen.findByText(key('resource_pressure'));

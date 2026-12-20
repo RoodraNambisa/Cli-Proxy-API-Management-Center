@@ -1,9 +1,9 @@
+import { mockListPut } from './providerListFixture';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { AiProvidersClaudeEditLayout } from '@/pages/AiProvidersClaudeEditLayout';
 import { AiProvidersClaudeEditPage } from '@/pages/AiProvidersClaudeEditPage';
-import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { useClaudeEditDraftStore } from '@/stores/useClaudeEditDraftStore';
@@ -51,10 +51,7 @@ test('Claude request retry survives route layers, failed saves, zero and clear r
     async () => normalizeConfigResponse({ 'claude-api-key': saved }).claudeApiKeys
   );
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => {
-    saved = JSON.parse(JSON.stringify(body));
-    return {};
-  });
+  const put = mockListPut('claude-api-key', (rows) => { saved = rows; });
   const first = mount();
   let input = await screen.findByRole('spinbutton', { name: 'ai_providers.request_retry_label' });
   await waitFor(() => expect((input as HTMLInputElement).value).toBe('5'));

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { Fragment, useEffect, useRef, useId, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
@@ -80,26 +81,12 @@ export function LayerCredentials({
     bar?.scrollIntoView?.({ block: 'nearest' });
     onPage({ ...filter, page: next });
   };
-  const reasons = Object.entries(layer.reasons).sort((a, b) => b[1] - a[1]);
+  const { reasons, availableScopes } = layerScopes(t, layer, filter.state);
   const rows = page?.items ?? [];
+  const asOf = Date.parse(view.as_of);
   const editable = rows.filter((c) => !!c.revision);
   const selectedHere = editable.filter((c) => selected.has(c.auth_index)).length;
   const all = selectedHere > 0 && selectedHere === editable.length;
-  const availableScopes: { label: string; value: string }[] = [
-    { value: '', label: t('route_board.all') + '  ' + layer.total },
-    { value: 'available', label: t('route_board.available') + '  ' + layer.available },
-    { value: 'candidate', label: t('route_board.candidate') + '  ' + layer.candidates },
-    { value: 'blocked', label: t('route_board.blocked') + '  ' + (layer.total - layer.available) },
-    ...reasons.map(([reason, count]) => ({
-      value: reason,
-      label: t('route_board.reason.' + reason) + '  ' + count,
-    })),
-  ];
-  if (!availableScopes.some((o) => o.value === filter.state))
-    availableScopes.push({
-      value: filter.state,
-      label: t('route_board.reason.' + filter.state) + '  0',
-    });
   const setScope = (state: string) => onPage({ ...filter, state: state as Scope, page: 1 });
   useEffect(() => {
     if (page && page.page > 1 && page.total <= (page.page - 1) * page.page_size)
@@ -202,12 +189,10 @@ export function LayerCredentials({
               const name = credentialName(row, expandedIndexes);
               const titleText = credentialTitle(row);
               const suffix = credentialSuffix(row, expandedIndexes);
-              const tier = tierText(t, row.service_tier, row.tier_source, view.client_tier);
               const active = details === row;
               const checked = selected.has(key);
               const edited = draft.has(key);
               const canEdit = !!row.revision && !disabled;
-              const shortTime = relativeTime(t, row.retry_at_ms, Date.parse(view.as_of));
               const title = t('route_board.adjust_name', { name });
               return (
                 <Fragment key={displayId}>
@@ -267,35 +252,13 @@ export function LayerCredentials({
                         </small>
                       </button>
                     </div>
-                    <span className={styles.weight} data-head={t('route_board.weight')}>
-                      {row.weight}
-                    </span>
-                    <span className={styles.pair}>
-                      {tier.value}
-                      {tier.source && row.tier_source !== 'priority' && (
-                        <small>{tier.source}</small>
-                      )}
-                    </span>
-                    <span className={styles.metric} data-head={t('route_board.active')}>
-                      <Limits used={row.active} limit={row.concurrency_limit} />
-                    </span>
-                    <span className={styles.metric} data-head="RPM">
-                      {row.rpm_60s.toLocaleString(i18n.language)}
-                      {row.request_limit > 0 && (
-                        <small>
-                          {t('route_board.remaining', {
-                            count: Math.max(0, row.request_limit - row.window_used),
-                          })}
-                        </small>
-                      )}
-                    </span>
-                    <span
-                      className={styles.outcome}
-                      data-state={row.candidate ? 'first' : row.reason ? 'blocked' : 'idle'}
-                    >
-                      {rowState(t, row, view)}
-                      {shortTime && <small>{shortTime}</small>}
-                    </span>
+                    <CredentialMetrics
+                      row={row}
+                      view={view}
+                      now={asOf}
+                      language={i18n.language}
+                      t={t}
+                    />
                     <button
                       type="button"
                       title={canEdit ? title : t('route_board.read_only')}
@@ -325,4 +288,72 @@ export function LayerCredentials({
       )}
     </div>
   );
+}
+
+function CredentialMetrics({
+  row,
+  view,
+  now,
+  language,
+  t,
+}: {
+  row: Credential;
+  view: Preview;
+  now: number;
+  language: string;
+  t: TFunction;
+}) {
+  const tier = tierText(t, row.service_tier, row.tier_source, view.client_tier);
+  const shortTime = relativeTime(t, row.retry_at_ms, now);
+  return (
+    <>
+      <span className={styles.weight} data-head={t('route_board.weight')}>
+        {row.weight}
+      </span>
+      <span className={styles.pair}>
+        {tier.value}
+        {tier.source && row.tier_source !== 'priority' && <small>{tier.source}</small>}
+      </span>
+      <span className={styles.metric} data-head={t('route_board.active')}>
+        <Limits used={row.active} limit={row.concurrency_limit} />
+      </span>
+      <span className={styles.metric} data-head="RPM">
+        {row.rpm_60s.toLocaleString(language)}
+        {row.request_limit > 0 && (
+          <small>
+            {t('route_board.remaining', {
+              count: Math.max(0, row.request_limit - row.window_used),
+            })}
+          </small>
+        )}
+      </span>
+      <span
+        className={styles.outcome}
+        data-state={row.candidate ? 'first' : row.reason ? 'blocked' : 'idle'}
+      >
+        {rowState(t, row, view)}
+        {shortTime && <small>{shortTime}</small>}
+      </span>
+    </>
+  );
+}
+
+function layerScopes(t: TFunction, layer: RoutingLayer, state: Scope) {
+  const reasons = Object.entries(layer.reasons).sort((a, b) => b[1] - a[1]);
+  const availableScopes: { label: string; value: string }[] = [
+    { value: '', label: t('route_board.all') + '  ' + layer.total },
+    { value: 'available', label: t('route_board.available') + '  ' + layer.available },
+    { value: 'candidate', label: t('route_board.candidate') + '  ' + layer.candidates },
+    { value: 'blocked', label: t('route_board.blocked') + '  ' + (layer.total - layer.available) },
+    ...reasons.map(([reason, count]) => ({
+      value: reason,
+      label: t('route_board.reason.' + reason) + '  ' + count,
+    })),
+  ];
+  if (!availableScopes.some((o) => o.value === state))
+    availableScopes.push({
+      value: state,
+      label: t('route_board.reason.' + state) + '  0',
+    });
+  return { reasons, availableScopes };
 }
