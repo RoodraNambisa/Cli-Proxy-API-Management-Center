@@ -41,7 +41,7 @@ const params = () => api.getAtConnection.mock.lastCall?.[2].params;
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const open = (index?: string) => {
   render(<SessionBindings disabled={false} index={index} />);
-  click('会话绑定');
+  click(i18n.t('route_policy.bindings'));
 };
 const search = (value: string) => {
   fireEvent.change(screen.getByRole('textbox'), { target: { value } });
@@ -91,6 +91,7 @@ it('retains the exact account and search across refresh, pages and unbind, then 
     });
   click('确认');
   await screen.findByText('会话 #15');
+  expect(screen.getByRole('status').textContent).toBe('已解除 1 条绑定');
   expect(screen.queryByText('会话 #9007199254740993')).toBeNull();
   expect(api.postAtConnection.mock.calls).toEqual([
     [{ apiBase: 'fixture' }, '/routing/session-bindings/unbind', { session_id: first.session_id }],
@@ -128,6 +129,8 @@ it('disambiguates equal names and submits only the selected original history han
     fireEvent.click((await screen.findAllByText(action))[1]);
     const prompt = screen.getByRole('alert');
     expect(prompt.textContent).toContain('Studio · two@example.test');
+    expect(prompt.textContent).toContain('解绑不会中断当前请求');
+    expect(prompt.textContent).toContain('下次请求重新调度时，仍可能选回原凭证');
     expect(prompt.textContent).not.toContain('one@example.test');
     if ('session_id' in body) expect(prompt.textContent).toContain('历史匹配 #42');
     expect(document.body.innerHTML).not.toContain(second.session_id);
@@ -141,6 +144,28 @@ it('disambiguates equal names and submits only the selected original history han
   }
   expect(api.getAtConnection).toHaveBeenCalledTimes(3);
 });
+
+it.each(['zh-CN', 'zh-TW', 'en', 'ru'])(
+  'explains rerouting and refreshes after a zero-count unbind in %s',
+  async (language) => {
+    await i18n.changeLanguage(language);
+    const message = (key: string) => i18n.getResource(language, 'translation', 'route_policy.' + key);
+    api.postAtConnection.mockResolvedValueOnce({ removed: 0 });
+    api.getAtConnection.mockResolvedValueOnce(initial).mockResolvedValueOnce({
+      items: [],
+      names: {},
+      total: 0,
+    });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: message('unbind') }));
+    expect(screen.getByRole('alert').textContent).toContain(message('unbind_hint'));
+    click(i18n.t('common.confirm'));
+    await screen.findByText(message('empty'));
+    expect(screen.getByRole('status').textContent).toBe(message('none_removed'));
+    expect(screen.queryByText(i18n.t('route_policy.removed', { n: 0 }))).toBeNull();
+    expect(api.getAtConnection).toHaveBeenCalledTimes(2);
+  }
+);
 
 it('uses exact indexes on older servers and hides even a short opaque handle', async () => {
   const item = { ...first, session_id: 'opaque', auth_index: 'idx' };

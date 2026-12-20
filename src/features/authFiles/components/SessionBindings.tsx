@@ -81,7 +81,13 @@ function BindingManager({ index, close }: { index?: string; close: () => void })
           {t('common.error')}
         </div>
       )}
-      {removed !== undefined && <p role="status">{t('route_policy.removed', { n: removed })}</p>}
+      {removed !== undefined && (
+        <p role="status">
+          {removed === 0
+            ? t('route_policy.none_removed')
+            : t('route_policy.removed', { n: removed })}
+        </p>
+      )}
       <BindingList
         connection={connection}
         index={index}
@@ -95,26 +101,31 @@ function BindingManager({ index, close }: { index?: string; close: () => void })
             {content}
             {target?.item === item ? (
               <div className={styles.confirm} role="alert">
-                <strong title={item.auth_index}>
-                  {target.all
-                    ? t('route_policy.confirm_all', { target: name })
-                    : t('route_policy.confirm', {
-                        target: [name, bindingNumber(t, item.session_id, item.kind), item.model]
-                          .filter(Boolean)
-                          .join(' · '),
-                      })}
-                </strong>
-                <Button
-                  size="sm"
-                  disabled={saving}
-                  variant="secondary"
-                  onClick={() => setTarget(undefined)}
-                >
-                  {t('common.cancel')}
-                </Button>
-                <Button size="sm" loading={saving} variant="danger" onClick={() => void unbind()}>
-                  {t('common.confirm')}
-                </Button>
+                <div className={styles.confirmText}>
+                  <strong title={item.auth_index}>
+                    {target.all
+                      ? t('route_policy.confirm_all', { target: name })
+                      : t('route_policy.confirm', {
+                          target: [name, bindingNumber(t, item.session_id, item.kind), item.model]
+                            .filter(Boolean)
+                            .join(' · '),
+                        })}
+                  </strong>
+                  <div className="hint">{t('route_policy.unbind_hint')}</div>
+                </div>
+                <div className={styles.actions}>
+                  <Button
+                    size="sm"
+                    disabled={saving}
+                    variant="secondary"
+                    onClick={() => setTarget(undefined)}
+                  >
+                    {t('common.cancel')}
+                  </Button>
+                  <Button size="sm" loading={saving} variant="danger" onClick={() => void unbind()}>
+                    {t('common.confirm')}
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className={styles.actions}>
