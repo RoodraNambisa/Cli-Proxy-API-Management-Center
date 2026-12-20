@@ -1,7 +1,11 @@
 import { assertNotAborted } from '@/services/api/requestSignal';
 import { usageFilterError } from '@/services/api/usage';
-import { normalizeEvidence, normalizeExecution, normalizeModalities } from '@/utils/usage/execution';
-import { create } from 'zustand';
+import {
+  normalizeEvidence,
+  normalizeExecution,
+  normalizeModalities,
+} from '@/utils/usage/execution';
+import { create, type StoreApi } from 'zustand';
 import { usageApi } from '@/services/api';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type {
@@ -374,7 +378,9 @@ export const normalizeUsageDetail = (detail: unknown, _index: number): UsageDeta
     __sourceFilterValue: record.source_masked === true ? undefined : sourceFilterValue || undefined,
     __modelName: modelName || undefined,
     __timestampMs: Number.isNaN(timestampMs) ? 0 : timestampMs,
-    __endpoint: route.request_path ? [route.request_method, route.request_path].filter(Boolean).join(' ') : endpoint,
+    __endpoint: route.request_path
+      ? [route.request_method, route.request_path].filter(Boolean).join(' ')
+      : endpoint,
     __endpointMethod: route.request_method,
     __endpointPath: route.request_path,
   } as UsageDetail;
@@ -477,29 +483,13 @@ function buildDetailsPage(
   };
 }
 
-export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
-  usage: null,
-  usageMeta: null,
-  usageAuths: [],
-  keyStats: createEmptyKeyStats(),
-  usageDetails: [],
-  loading: false,
-  authsLoading: false,
-  detailsLoading: false,
-  error: null,
-  authsError: null,
-  detailsError: null,
-  lastRefreshedAt: null,
-  authsRefreshedAt: null,
-  detailsRefreshedAt: null,
-  detailsPage: null,
-  scopeKey: '',
-  usageRangeKey: '',
-  authsRangeKey: '',
-  authsIndexKey: '',
-  authsIncludeCost: false,
+type UsageStore = StoreApi<UsageStatsState>;
 
-  loadUsageStats: async (options = {}) => {
+function createUsageStatsLoader(
+  set: UsageStore['setState'],
+  get: UsageStore['getState']
+): UsageStatsState['loadUsageStats'] {
+  return async (options = {}) => {
     const force = options.force === true;
     const staleTimeMs = options.staleTimeMs ?? USAGE_STATS_STALE_TIME_MS;
     const range = options.range;
@@ -645,9 +635,14 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
 
     inFlightUsageRequest = { id: requestId, scopeKey, rangeKey, promise: requestPromise };
     await requestPromise;
-  },
+  };
+}
 
-  loadUsageDetails: async (options = {}) => {
+function createUsageDetailsLoader(
+  set: UsageStore['setState'],
+  get: UsageStore['getState']
+): UsageStatsState['loadUsageDetails'] {
+  return async (options = {}) => {
     assertNotAborted(options.signal);
     const query = { ...options.query };
     const filtered = hasUsageSearchFilter(query);
@@ -722,9 +717,14 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
       if (filtered || isNotFoundError(error) || query.snapshot) throw error;
       throw new Error(message);
     }
-  },
+  };
+}
 
-  loadUsageAuths: async (options = {}) => {
+function createCredentialStatsLoader(
+  set: UsageStore['setState'],
+  get: UsageStore['getState']
+): UsageStatsState['loadUsageAuths'] {
+  return async (options = {}) => {
     const force = options.force === true;
     const staleTimeMs = options.staleTimeMs ?? USAGE_STATS_STALE_TIME_MS;
     const range = options.range;
@@ -733,7 +733,10 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
     const hasAuthIndexFilter = options.authIndexes !== undefined;
     const normalizedAuthIndexes = normalizeAuthIndexes(options.authIndexes);
     const includeCost =
-      options.includeCost === true && normalizedAuthIndexes.length > 0 && !range?.from && !range?.to;
+      options.includeCost === true &&
+      normalizedAuthIndexes.length > 0 &&
+      !range?.from &&
+      !range?.to;
     const { apiBase = '', managementAccessPath = '', managementKey = '' } = useAuthStore.getState();
     const scopeKey = `${apiBase}::${managementAccessPath}::${managementKey}`;
     const state = get();
@@ -833,7 +836,36 @@ export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
       set({ authsLoading: false, authsError: message, scopeKey });
       throw new Error(message);
     }
-  },
+  };
+}
+
+export const useUsageStatsStore = create<UsageStatsState>((set, get) => ({
+  usage: null,
+  usageMeta: null,
+  usageAuths: [],
+  keyStats: createEmptyKeyStats(),
+  usageDetails: [],
+  loading: false,
+  authsLoading: false,
+  detailsLoading: false,
+  error: null,
+  authsError: null,
+  detailsError: null,
+  lastRefreshedAt: null,
+  authsRefreshedAt: null,
+  detailsRefreshedAt: null,
+  detailsPage: null,
+  scopeKey: '',
+  usageRangeKey: '',
+  authsRangeKey: '',
+  authsIndexKey: '',
+  authsIncludeCost: false,
+
+  loadUsageStats: createUsageStatsLoader(set, get),
+
+  loadUsageDetails: createUsageDetailsLoader(set, get),
+
+  loadUsageAuths: createCredentialStatsLoader(set, get),
 
   invalidateUsageAuths: () => {
     // A price change can revalue the same page without changing the usage version.

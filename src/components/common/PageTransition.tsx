@@ -59,6 +59,253 @@ export function PageTransition({
   getTransitionVariant,
   scrollContainerRef,
 }: PageTransitionProps) {
+  const {
+    isAnimating,
+    currentLayerRef,
+    exitingLayerRef,
+    transitionVariantRef,
+    resolveScrollContainer,
+    exitScrollOffsetRef,
+    enterScrollOffsetRef,
+    transitionDirectionRef,
+    nextLayersRef,
+    setLayers,
+    setIsAnimating,
+    layers,
+    location,
+  } = usePageLayers({ getRouteOrder, getTransitionVariant, scrollContainerRef });
+
+  // Run Motion animation when animating starts
+  useLayoutEffect(() => {
+    if (!isAnimating) return;
+
+    if (!currentLayerRef.current) return;
+
+    const currentLayerEl = currentLayerRef.current;
+    const exitingLayerEl = exitingLayerRef.current;
+    const transitionVariant = transitionVariantRef.current;
+
+    clearLayerStyles(currentLayerEl);
+    clearLayerStyles(exitingLayerEl);
+
+    const scrollContainer = resolveScrollContainer();
+    const exitScrollOffset = exitScrollOffsetRef.current;
+    const enterScrollOffset = enterScrollOffsetRef.current;
+    if (scrollContainer && exitScrollOffset !== enterScrollOffset) {
+      scrollContainer.scrollTo({ top: enterScrollOffset, left: 0, behavior: 'auto' });
+    }
+
+    const transitionDirection = transitionDirectionRef.current;
+    const isForward = transitionDirection === 'forward';
+    const enterFromY = isForward ? VERTICAL_TRAVEL_DISTANCE : -VERTICAL_TRAVEL_DISTANCE;
+    const exitToY = isForward ? -VERTICAL_TRAVEL_DISTANCE : VERTICAL_TRAVEL_DISTANCE;
+    const exitBaseY = enterScrollOffset - exitScrollOffset;
+    const activeAnimations: AnimationPlaybackControlsWithThen[] = [];
+    let cancelled = false;
+    let completed = false;
+    const completeTransition = () => {
+      if (completed) return;
+      completed = true;
+
+      const nextLayers = nextLayersRef.current;
+      nextLayersRef.current = null;
+      setLayers((prev) => nextLayers ?? prev.filter((layer) => layer.status !== 'exiting'));
+      setIsAnimating(false);
+
+      clearLayerStyles(currentLayerEl);
+      clearLayerStyles(exitingLayerEl);
+    };
+
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      // Commit asynchronously like a zero-duration Motion transition.
+      queueMicrotask(() => {
+        if (!cancelled) completeTransition();
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (transitionVariant === 'ios') {
+      const exitToXPercent = isForward
+        ? IOS_EXIT_TO_X_PERCENT_FORWARD
+        : IOS_EXIT_TO_X_PERCENT_BACKWARD;
+      const enterFromXPercent = isForward
+        ? IOS_ENTER_FROM_X_PERCENT
+        : IOS_ENTER_FROM_X_PERCENT_BACKWARD;
+
+      if (exitingLayerEl) {
+        exitingLayerEl.style.transform = buildIosTransform(0, exitBaseY);
+        exitingLayerEl.style.opacity = '1';
+      }
+
+      currentLayerEl.style.transform = buildIosTransform(enterFromXPercent, 0);
+      currentLayerEl.style.opacity = '1';
+
+      const topLayerEl = isForward ? currentLayerEl : exitingLayerEl;
+      if (topLayerEl) {
+        topLayerEl.style.boxShadow = IOS_SHADOW_VALUE;
+      }
+
+      if (exitingLayerEl) {
+        activeAnimations.push(
+          animate(
+            exitingLayerEl,
+            {
+              transform: [
+                buildIosTransform(0, exitBaseY),
+                buildIosTransform(exitToXPercent, exitBaseY),
+              ],
+              opacity: [1, isForward ? IOS_EXIT_DIM_OPACITY : 1],
+            },
+            {
+              duration: IOS_TRANSITION_DURATION,
+              ease: easePower2Out,
+            }
+          )
+        );
+      }
+
+      activeAnimations.push(
+        animate(
+          currentLayerEl,
+          {
+            transform: [buildIosTransform(enterFromXPercent, 0), buildIosTransform(0, 0)],
+            opacity: [1, 1],
+          },
+          {
+            duration: IOS_TRANSITION_DURATION,
+            ease: easePower2Out,
+          }
+        )
+      );
+    } else {
+      // Exit animation: fade out with slight movement (runs simultaneously)
+      if (exitingLayerEl) {
+        exitingLayerEl.style.transform = buildVerticalTransform(exitBaseY);
+        activeAnimations.push(
+          animate(
+            exitingLayerEl,
+            {
+              transform: [
+                buildVerticalTransform(exitBaseY),
+                buildVerticalTransform(exitBaseY + exitToY),
+              ],
+              opacity: [1, 0],
+            },
+            {
+              duration: VERTICAL_TRANSITION_DURATION,
+              ease: easeCircOut,
+            }
+          )
+        );
+      }
+
+      // Enter animation: fade in with slight movement (runs simultaneously)
+      currentLayerEl.style.transform = buildVerticalTransform(enterFromY);
+      currentLayerEl.style.opacity = '0';
+      activeAnimations.push(
+        animate(
+          currentLayerEl,
+          {
+            transform: [buildVerticalTransform(enterFromY), buildVerticalTransform(0)],
+            opacity: [0, 1],
+          },
+          {
+            duration: VERTICAL_TRANSITION_DURATION,
+            ease: easeCircOut,
+          }
+        )
+      );
+    }
+
+    if (!activeAnimations.length) {
+      completeTransition();
+    } else {
+      void Promise.all(
+        activeAnimations.map((animation) => animation.finished.catch(() => undefined))
+      ).then(() => {
+        if (cancelled) return;
+        completeTransition();
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      activeAnimations.forEach((animation) => animation.stop());
+    };
+  }, [
+    isAnimating,
+    resolveScrollContainer,
+    currentLayerRef,
+    exitingLayerRef,
+    transitionVariantRef,
+    exitScrollOffsetRef,
+    enterScrollOffsetRef,
+    transitionDirectionRef,
+    nextLayersRef,
+    setLayers,
+    setIsAnimating,
+  ]);
+
+  return (
+    <div className={`page-transition${isAnimating ? ' page-transition--animating' : ''}`}>
+      {(() => {
+        const currentIndex = layers.findIndex((layer) => layer.status === 'current');
+        const resolvedCurrentIndex = currentIndex === -1 ? layers.length - 1 : currentIndex;
+        const keepStackedIndex = layers
+          .slice(0, resolvedCurrentIndex)
+          .map((layer, index) => ({ layer, index }))
+          .reverse()
+          .find(({ layer }) => layer.status === 'stacked')?.index;
+
+        return layers.map((layer, index) => {
+          const shouldKeepStacked = layer.status === 'stacked' && index === keepStackedIndex;
+          return (
+            <div
+              key={layer.key}
+              className={[
+                'page-transition__layer',
+                layer.status === 'exiting' ? 'page-transition__layer--exit' : '',
+                layer.status === 'stacked' ? 'page-transition__layer--stacked' : '',
+                shouldKeepStacked ? 'page-transition__layer--stacked-keep' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-hidden={layer.status !== 'current'}
+              inert={layer.status !== 'current'}
+              ref={
+                layer.status === 'exiting'
+                  ? exitingLayerRef
+                  : layer.status === 'current'
+                    ? currentLayerRef
+                    : undefined
+              }
+            >
+              <PageTransitionLayerContext.Provider
+                value={{
+                  ...PAGE_TRANSITION_LAYER_CONTEXT_VALUES[layer.status],
+                  isAnimating,
+                }}
+              >
+                {render(
+                  layer.status === 'current' && pagePath(layer.location) === pagePath(location)
+                    ? location
+                    : layer.location
+                )}
+              </PageTransitionLayerContext.Provider>
+            </div>
+          );
+        });
+      })()}
+    </div>
+  );
+}
+
+function usePageLayers({
+  getRouteOrder,
+  getTransitionVariant,
+  scrollContainerRef,
+}: Omit<PageTransitionProps, 'render'>) {
   const location = useLocation();
   const currentLayerRef = useRef<HTMLDivElement>(null);
   const exitingLayerRef = useRef<HTMLDivElement>(null);
@@ -226,217 +473,19 @@ export function PageTransition({
     resolveScrollContainer,
     layers,
   ]);
-
-  // Run Motion animation when animating starts
-  useLayoutEffect(() => {
-    if (!isAnimating) return;
-
-    if (!currentLayerRef.current) return;
-
-    const currentLayerEl = currentLayerRef.current;
-    const exitingLayerEl = exitingLayerRef.current;
-    const transitionVariant = transitionVariantRef.current;
-
-    clearLayerStyles(currentLayerEl);
-    clearLayerStyles(exitingLayerEl);
-
-    const scrollContainer = resolveScrollContainer();
-    const exitScrollOffset = exitScrollOffsetRef.current;
-    const enterScrollOffset = enterScrollOffsetRef.current;
-    if (scrollContainer && exitScrollOffset !== enterScrollOffset) {
-      scrollContainer.scrollTo({ top: enterScrollOffset, left: 0, behavior: 'auto' });
-    }
-
-    const transitionDirection = transitionDirectionRef.current;
-    const isForward = transitionDirection === 'forward';
-    const enterFromY = isForward ? VERTICAL_TRAVEL_DISTANCE : -VERTICAL_TRAVEL_DISTANCE;
-    const exitToY = isForward ? -VERTICAL_TRAVEL_DISTANCE : VERTICAL_TRAVEL_DISTANCE;
-    const exitBaseY = enterScrollOffset - exitScrollOffset;
-    const activeAnimations: AnimationPlaybackControlsWithThen[] = [];
-    let cancelled = false;
-    let completed = false;
-    const completeTransition = () => {
-      if (completed) return;
-      completed = true;
-
-      const nextLayers = nextLayersRef.current;
-      nextLayersRef.current = null;
-      setLayers((prev) => nextLayers ?? prev.filter((layer) => layer.status !== 'exiting'));
-      setIsAnimating(false);
-
-      clearLayerStyles(currentLayerEl);
-      clearLayerStyles(exitingLayerEl);
-    };
-
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      // Commit asynchronously like a zero-duration Motion transition.
-      queueMicrotask(() => {
-        if (!cancelled) completeTransition();
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-    if (transitionVariant === 'ios') {
-      const exitToXPercent = isForward
-        ? IOS_EXIT_TO_X_PERCENT_FORWARD
-        : IOS_EXIT_TO_X_PERCENT_BACKWARD;
-      const enterFromXPercent = isForward
-        ? IOS_ENTER_FROM_X_PERCENT
-        : IOS_ENTER_FROM_X_PERCENT_BACKWARD;
-
-      if (exitingLayerEl) {
-        exitingLayerEl.style.transform = buildIosTransform(0, exitBaseY);
-        exitingLayerEl.style.opacity = '1';
-      }
-
-      currentLayerEl.style.transform = buildIosTransform(enterFromXPercent, 0);
-      currentLayerEl.style.opacity = '1';
-
-      const topLayerEl = isForward ? currentLayerEl : exitingLayerEl;
-      if (topLayerEl) {
-        topLayerEl.style.boxShadow = IOS_SHADOW_VALUE;
-      }
-
-      if (exitingLayerEl) {
-        activeAnimations.push(
-          animate(
-            exitingLayerEl,
-            {
-              transform: [
-                buildIosTransform(0, exitBaseY),
-                buildIosTransform(exitToXPercent, exitBaseY),
-              ],
-              opacity: [1, isForward ? IOS_EXIT_DIM_OPACITY : 1],
-            },
-            {
-              duration: IOS_TRANSITION_DURATION,
-              ease: easePower2Out,
-            }
-          )
-        );
-      }
-
-      activeAnimations.push(
-        animate(
-          currentLayerEl,
-          {
-            transform: [buildIosTransform(enterFromXPercent, 0), buildIosTransform(0, 0)],
-            opacity: [1, 1],
-          },
-          {
-            duration: IOS_TRANSITION_DURATION,
-            ease: easePower2Out,
-          }
-        )
-      );
-    } else {
-      // Exit animation: fade out with slight movement (runs simultaneously)
-      if (exitingLayerEl) {
-        exitingLayerEl.style.transform = buildVerticalTransform(exitBaseY);
-        activeAnimations.push(
-          animate(
-            exitingLayerEl,
-            {
-              transform: [
-                buildVerticalTransform(exitBaseY),
-                buildVerticalTransform(exitBaseY + exitToY),
-              ],
-              opacity: [1, 0],
-            },
-            {
-              duration: VERTICAL_TRANSITION_DURATION,
-              ease: easeCircOut,
-            }
-          )
-        );
-      }
-
-      // Enter animation: fade in with slight movement (runs simultaneously)
-      currentLayerEl.style.transform = buildVerticalTransform(enterFromY);
-      currentLayerEl.style.opacity = '0';
-      activeAnimations.push(
-        animate(
-          currentLayerEl,
-          {
-            transform: [buildVerticalTransform(enterFromY), buildVerticalTransform(0)],
-            opacity: [0, 1],
-          },
-          {
-            duration: VERTICAL_TRANSITION_DURATION,
-            ease: easeCircOut,
-          }
-        )
-      );
-    }
-
-    if (!activeAnimations.length) {
-      completeTransition();
-    } else {
-      void Promise.all(
-        activeAnimations.map((animation) => animation.finished.catch(() => undefined))
-      ).then(() => {
-        if (cancelled) return;
-        completeTransition();
-      });
-    }
-
-    return () => {
-      cancelled = true;
-      activeAnimations.forEach((animation) => animation.stop());
-    };
-  }, [isAnimating, resolveScrollContainer]);
-
-  return (
-    <div className={`page-transition${isAnimating ? ' page-transition--animating' : ''}`}>
-      {(() => {
-        const currentIndex = layers.findIndex((layer) => layer.status === 'current');
-        const resolvedCurrentIndex = currentIndex === -1 ? layers.length - 1 : currentIndex;
-        const keepStackedIndex = layers
-          .slice(0, resolvedCurrentIndex)
-          .map((layer, index) => ({ layer, index }))
-          .reverse()
-          .find(({ layer }) => layer.status === 'stacked')?.index;
-
-        return layers.map((layer, index) => {
-          const shouldKeepStacked = layer.status === 'stacked' && index === keepStackedIndex;
-          return (
-            <div
-              key={layer.key}
-              className={[
-                'page-transition__layer',
-                layer.status === 'exiting' ? 'page-transition__layer--exit' : '',
-                layer.status === 'stacked' ? 'page-transition__layer--stacked' : '',
-                shouldKeepStacked ? 'page-transition__layer--stacked-keep' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              aria-hidden={layer.status !== 'current'}
-              inert={layer.status !== 'current'}
-              ref={
-                layer.status === 'exiting'
-                  ? exitingLayerRef
-                  : layer.status === 'current'
-                    ? currentLayerRef
-                    : undefined
-              }
-            >
-              <PageTransitionLayerContext.Provider
-                value={{
-                  ...PAGE_TRANSITION_LAYER_CONTEXT_VALUES[layer.status],
-                  isAnimating,
-                }}
-              >
-                {render(
-                  layer.status === 'current' && pagePath(layer.location) === pagePath(location)
-                    ? location
-                    : layer.location
-                )}
-              </PageTransitionLayerContext.Provider>
-            </div>
-          );
-        });
-      })()}
-    </div>
-  );
+  return {
+    isAnimating,
+    currentLayerRef,
+    exitingLayerRef,
+    transitionVariantRef,
+    resolveScrollContainer,
+    exitScrollOffsetRef,
+    enterScrollOffsetRef,
+    transitionDirectionRef,
+    nextLayersRef,
+    setLayers,
+    setIsAnimating,
+    layers,
+    location,
+  };
 }
