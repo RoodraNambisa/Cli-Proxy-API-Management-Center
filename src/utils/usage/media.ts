@@ -1,3 +1,4 @@
+import { isRecord } from './records';
 import type { TFunction } from 'i18next';
 import type {
   UsageMediaCost,
@@ -27,8 +28,6 @@ const priceFields = [
   ...mediaMinuteRates,
   'minimum_seconds',
 ] as const;
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 const nonnegative = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const isMediaKind = (kind: unknown): kind is UsageMediaPrice['kind'] =>
