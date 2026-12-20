@@ -68,3 +68,55 @@ test('accepts compatible legacy lists without treating them as management respon
     expect.objectContaining({ headers: { Authorization: 'Bearer fixture' }, signal })
   );
 });
+
+test('Gemini pagination uses the original management connection and stops on a cyclic cursor', async () => {
+  const connection = apiClient.captureConnection();
+  const signal = new AbortController().signal;
+  const post = vi
+    .spyOn(apiClient, 'postAtConnection')
+    .mockResolvedValueOnce({
+      status_code: 200,
+      body: { models: [{ name: 'models/first' }], nextPageToken: 'loop' },
+    })
+    .mockResolvedValue({
+      status_code: 200,
+      body: {
+        models: [{ name: 'models/First' }, { name: 'models/second' }],
+        nextPageToken: 'loop',
+      },
+    });
+  const models = await modelsApi.fetchGeminiModelsViaApiCall(
+    base,
+    'unused',
+    { 'X-Goog-Api-Key': 'custom' },
+    { connection, signal }
+  );
+  expect(models.map((model) => model.name)).toEqual(['first', 'second']);
+  expect(post).toHaveBeenCalledTimes(2);
+  post.mock.calls.forEach(([owner, path, payload, options], i) => {
+    expect(owner).toBe(connection);
+    expect(path).toBe('/api-call');
+    expect(payload).toEqual({
+      method: 'GET',
+      url: base + '/v1beta/models' + (i ? '?pageToken=loop' : ''),
+      header: { 'X-Goog-Api-Key': 'custom' },
+    });
+    expect(options?.signal).toBe(signal);
+  });
+});
+
+test('cancelling a Gemini lookup drops the page and any next request', async () => {
+  const controller = new AbortController();
+  const options = { connection: apiClient.captureConnection(), signal: controller.signal };
+  const post = vi.spyOn(apiClient, 'postAtConnection').mockImplementation(async () => {
+    controller.abort();
+    return { status_code: 200, body: { models: [{ name: 'models/old' }], nextPageToken: 'next' } };
+  });
+  await expect(
+    modelsApi.fetchGeminiModelsViaApiCall(base, undefined, {}, options)
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  await expect(
+    modelsApi.fetchGeminiModelsViaApiCall(base, undefined, {}, options)
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(post).toHaveBeenCalledOnce();
+});

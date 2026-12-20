@@ -3,7 +3,7 @@
  */
 
 import type { AxiosRequestConfig } from 'axios';
-import { apiClient } from './client';
+import { apiClient, type ApiClientConnectionSnapshot } from './client';
 
 export interface ApiCallRequest {
   authIndex?: string;
@@ -81,9 +81,17 @@ export const getApiCallErrorMessage = (result: ApiCallResult): string => {
 export const apiCallApi = {
   request: async (
     payload: ApiCallRequest,
-    config?: AxiosRequestConfig
+    config?: AxiosRequestConfig,
+    connection?: ApiClientConnectionSnapshot
   ): Promise<ApiCallResult> => {
-    const response = await apiClient.post<Record<string, unknown>>('/api-call', payload, config);
+    const response = connection
+      ? await apiClient.postAtConnection<Record<string, unknown>>(
+          connection,
+          '/api-call',
+          payload,
+          config
+        )
+      : await apiClient.post<Record<string, unknown>>('/api-call', payload, config);
     const statusCode = Number(response?.status_code ?? response?.statusCode ?? 0);
     const header = (response?.header ?? response?.headers ?? {}) as Record<string, string[]>;
     const { bodyText, body } = normalizeBody(response?.body);
@@ -92,7 +100,7 @@ export const apiCallApi = {
       statusCode,
       header,
       bodyText,
-      body
+      body,
     };
-  }
+  },
 };

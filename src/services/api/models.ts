@@ -3,14 +3,17 @@ import { normalizeModelList } from '@/utils/models';
 import { normalizeApiBase } from '@/utils/connection';
 import { REQUEST_TIMEOUT_MS } from '@/utils/constants';
 import { apiCallApi, getApiCallErrorMessage } from './apiCall';
-import { apiClient } from './client';
+import { apiClient, type ApiClientConnectionSnapshot } from './client';
+import { hasHeader } from '@/utils/headers';
+
+export type ModelDiscoveryOptions = {
+  connection: ApiClientConnectionSnapshot;
+  signal: AbortSignal;
+};
 
 const DEFAULT_CLAUDE_BASE_URL = 'https://api.anthropic.com';
 const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
 const DEFAULT_ANTHROPIC_VERSION = '2023-06-01';
-const CLAUDE_MODELS_IN_FLIGHT = new Map<string, Promise<ReturnType<typeof normalizeModelList>>>();
-const GEMINI_MODELS_IN_FLIGHT = new Map<string, Promise<ReturnType<typeof normalizeModelList>>>();
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -43,14 +46,6 @@ function legacyModelList(response: unknown) {
   }
   return normalizeModelList(items, { dedupe: true });
 }
-
-const buildRequestSignature = (url: string, headers: Record<string, string>) => {
-  const headerSignature = Object.entries(headers)
-    .sort(([a], [b]) => a.toLowerCase().localeCompare(b.toLowerCase()))
-    .map(([key, value]) => `${key}:${value}`)
-    .join('|');
-  return `${url}||${headerSignature}`;
-};
 
 const buildModelsEndpoint = (baseUrl: string): string => {
   const normalized = normalizeApiBase(baseUrl);
@@ -93,11 +88,6 @@ const stripGeminiModelResourceName = (value: string): string => {
   return trimmed.replace(/^\/?models\//i, '');
 };
 
-const hasHeader = (headers: Record<string, string>, name: string) => {
-  const target = name.toLowerCase();
-  return Object.keys(headers).some((key) => key.toLowerCase() === target);
-};
-
 const resolveBearerTokenFromAuthorization = (headers: Record<string, string>): string => {
   const entry = Object.entries(headers).find(([key]) => key.toLowerCase() === 'authorization');
   if (!entry) return '';
@@ -107,7 +97,26 @@ const resolveBearerTokenFromAuthorization = (headers: Record<string, string>): s
   return match?.[1]?.trim() || '';
 };
 
+async function requestDiscoveryPage(
+  url: string,
+  headers: Record<string, string>,
+  scope?: ModelDiscoveryOptions
+) {
+  scope?.signal.throwIfAborted();
+  const result = await apiCallApi.request(
+    { method: 'GET', url, header: Object.keys(headers).length ? headers : undefined },
+    scope ? { signal: scope.signal } : undefined,
+    scope?.connection
+  );
+  scope?.signal.throwIfAborted();
+  if (result.statusCode < 200 || result.statusCode >= 300)
+    throw new Error(getApiCallErrorMessage(result));
+  return result.body ?? result.bodyText;
+}
+
 export const modelsApi = {
+  buildModelsEndpoint,
+
   async fetchAvailableModels(signal?: AbortSignal) {
     const response = await apiClient.get('/available-models', { signal });
     if (!isListEnvelope(response) || response.object !== 'list' || !Array.isArray(response.data)) {
@@ -143,7 +152,7 @@ export const modelsApi = {
     const response = await axios.get(endpoint, {
       signal,
       timeout: REQUEST_TIMEOUT_MS,
-      headers: Object.keys(resolvedHeaders).length ? resolvedHeaders : undefined
+      headers: Object.keys(resolvedHeaders).length ? resolvedHeaders : undefined,
     });
     return legacyModelList(response.data);
   },
@@ -155,7 +164,8 @@ export const modelsApi = {
   async fetchV1ModelsViaApiCall(
     baseUrl: string,
     apiKey?: string,
-    headers: Record<string, string> = {}
+    headers: Record<string, string> = {},
+    scope?: ModelDiscoveryOptions
   ) {
     const endpoint = buildV1ModelsEndpoint(baseUrl);
     if (!endpoint) {
@@ -167,17 +177,7 @@ export const modelsApi = {
       resolvedHeaders.Authorization = `Bearer ${apiKey}`;
     }
 
-    const result = await apiCallApi.request({
-      method: 'GET',
-      url: endpoint,
-      header: Object.keys(resolvedHeaders).length ? resolvedHeaders : undefined
-    });
-
-    if (result.statusCode < 200 || result.statusCode >= 300) {
-      throw new Error(getApiCallErrorMessage(result));
-    }
-
-    const payload = result.body ?? result.bodyText;
+    const payload = await requestDiscoveryPage(endpoint, resolvedHeaders, scope);
     return normalizeModelList(payload, { dedupe: true });
   },
 
@@ -187,7 +187,8 @@ export const modelsApi = {
   async fetchModelsViaApiCall(
     baseUrl: string,
     apiKey?: string,
-    headers: Record<string, string> = {}
+    headers: Record<string, string> = {},
+    scope?: ModelDiscoveryOptions
   ) {
     const endpoint = buildModelsEndpoint(baseUrl);
     if (!endpoint) {
@@ -199,17 +200,7 @@ export const modelsApi = {
       resolvedHeaders.Authorization = `Bearer ${apiKey}`;
     }
 
-    const result = await apiCallApi.request({
-      method: 'GET',
-      url: endpoint,
-      header: Object.keys(resolvedHeaders).length ? resolvedHeaders : undefined
-    });
-
-    if (result.statusCode < 200 || result.statusCode >= 300) {
-      throw new Error(getApiCallErrorMessage(result));
-    }
-
-    const payload = result.body ?? result.bodyText;
+    const payload = await requestDiscoveryPage(endpoint, resolvedHeaders, scope);
     return normalizeModelList(payload, { dedupe: true });
   },
 
@@ -232,7 +223,8 @@ export const modelsApi = {
   async fetchClaudeModelsViaApiCall(
     baseUrl: string,
     apiKey?: string,
-    headers: Record<string, string> = {}
+    headers: Record<string, string> = {},
+    scope?: ModelDiscoveryOptions
   ) {
     const endpoint = buildClaudeModelsEndpoint(baseUrl);
     if (!endpoint) {
@@ -252,31 +244,8 @@ export const modelsApi = {
       resolvedHeaders['anthropic-version'] = DEFAULT_ANTHROPIC_VERSION;
     }
 
-    const signature = buildRequestSignature(endpoint, resolvedHeaders);
-    const existing = CLAUDE_MODELS_IN_FLIGHT.get(signature);
-    if (existing) return existing;
-
-    const request = (async () => {
-      const result = await apiCallApi.request({
-        method: 'GET',
-        url: endpoint,
-        header: Object.keys(resolvedHeaders).length ? resolvedHeaders : undefined
-      });
-
-      if (result.statusCode < 200 || result.statusCode >= 300) {
-        throw new Error(getApiCallErrorMessage(result));
-      }
-
-      const payload = result.body ?? result.bodyText;
-      return normalizeModelList(payload, { dedupe: true });
-    })();
-
-    CLAUDE_MODELS_IN_FLIGHT.set(signature, request);
-    try {
-      return await request;
-    } finally {
-      CLAUDE_MODELS_IN_FLIGHT.delete(signature);
-    }
+    const payload = await requestDiscoveryPage(endpoint, resolvedHeaders, scope);
+    return normalizeModelList(payload, { dedupe: true });
   },
 
   /**
@@ -286,7 +255,8 @@ export const modelsApi = {
   async fetchGeminiModelsViaApiCall(
     baseUrl: string,
     apiKey?: string,
-    headers: Record<string, string> = {}
+    headers: Record<string, string> = {},
+    scope?: ModelDiscoveryOptions
   ) {
     const endpoint = buildGeminiModelsEndpoint(baseUrl);
     if (!endpoint) {
@@ -299,61 +269,44 @@ export const modelsApi = {
       resolvedHeaders['x-goog-api-key'] = resolvedApiKey;
     }
 
-    const signature = buildRequestSignature(endpoint, resolvedHeaders);
-    const existing = GEMINI_MODELS_IN_FLIGHT.get(signature);
-    if (existing) return existing;
+    const requestScope = scope ?? {
+      connection: apiClient.captureConnection(),
+      signal: new AbortController().signal,
+    };
+    const seen = new Set<string>();
+    const seenPages = new Set<string>();
+    const collected: ReturnType<typeof normalizeModelList> = [];
+    let pageToken = '';
 
-    const request = (async () => {
-      const seen = new Set<string>();
-      const collected: ReturnType<typeof normalizeModelList> = [];
-      let pageToken = '';
-
-      for (let page = 0; page < 20; page += 1) {
-        const url = new URL(endpoint);
-        if (pageToken) {
-          url.searchParams.set('pageToken', pageToken);
-        }
-
-        const result = await apiCallApi.request({
-          method: 'GET',
-          url: url.toString(),
-          header: Object.keys(resolvedHeaders).length ? resolvedHeaders : undefined
-        });
-
-        if (result.statusCode < 200 || result.statusCode >= 300) {
-          throw new Error(getApiCallErrorMessage(result));
-        }
-
-        const payload = result.body ?? result.bodyText;
-        const normalized = normalizeModelList(payload, { dedupe: false });
-        normalized.forEach((model) => {
-          const name = stripGeminiModelResourceName(model.name);
-          const key = (name || '').toLowerCase();
-          if (!key || seen.has(key)) return;
-          seen.add(key);
-          const resolved = { ...model, name };
-          if (resolved.alias && resolved.alias.trim() === name) {
-            resolved.alias = undefined;
-          }
-          collected.push(resolved);
-        });
-
-        const nextToken =
-          isRecord(payload) && typeof payload.nextPageToken === 'string' ? payload.nextPageToken : '';
-        if (!nextToken) {
-          break;
-        }
-        pageToken = nextToken;
+    for (let page = 0; page < 20; page += 1) {
+      const url = new URL(endpoint);
+      if (pageToken) {
+        url.searchParams.set('pageToken', pageToken);
       }
 
-      return collected;
-    })();
+      const payload = await requestDiscoveryPage(url.toString(), resolvedHeaders, requestScope);
+      const normalized = normalizeModelList(payload, { dedupe: false });
+      normalized.forEach((model) => {
+        const name = stripGeminiModelResourceName(model.name);
+        const key = (name || '').toLowerCase();
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        const resolved = { ...model, name };
+        if (resolved.alias && resolved.alias.trim() === name) {
+          resolved.alias = undefined;
+        }
+        collected.push(resolved);
+      });
 
-    GEMINI_MODELS_IN_FLIGHT.set(signature, request);
-    try {
-      return await request;
-    } finally {
-      GEMINI_MODELS_IN_FLIGHT.delete(signature);
+      const nextToken =
+        isRecord(payload) && typeof payload.nextPageToken === 'string' ? payload.nextPageToken : '';
+      if (!nextToken || seenPages.has(nextToken)) {
+        break;
+      }
+      seenPages.add(nextToken);
+      pageToken = nextToken;
     }
+
+    return collected;
   },
 };

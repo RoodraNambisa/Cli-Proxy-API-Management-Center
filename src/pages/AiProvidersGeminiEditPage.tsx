@@ -8,7 +8,8 @@ import { providersApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import type { GeminiKeyConfig } from '@/types';
 import type { ModelInfo } from '@/utils/models';
-import { GeminiModelDiscovery } from '@/features/providerEditors/gemini/GeminiModelDiscovery';
+import { ModelDiscoveryDialog } from '@/features/providers/ModelDiscoveryFields';
+import { useModelDiscovery } from '@/features/providers/useModelDiscovery';
 import {
   geminiBaseline,
   geminiEditForm,
@@ -16,7 +17,6 @@ import {
   persistGeminiSubmission,
   prepareGeminiSubmission,
   useGeminiDirty,
-  useGeminiCatalog,
   type GeminiProvider,
 } from '@/features/providerEditors/gemini/geminiEditForm';
 import {
@@ -205,7 +205,11 @@ export function AiProvidersGeminiEditPage({
   const draft = useGeminiDraft(translationPrefix, editIndex, invalidIndexParam, handleBack, t);
   const { form, setForm, disabled, error, invalidIndex } = draft;
   const fields = { form, setForm, disabled, t };
-  const picker = useGeminiCatalog(modelDiscoveryOpen, form, t);
+  const picker = useModelDiscovery(
+    'gemini',
+    form,
+    modelDiscoveryOpen && !disabled && !invalidIndex && !invalidIndexParam
+  );
   return (
     <ProviderEditScreen
       editor={draft}
@@ -249,12 +253,13 @@ export function AiProvidersGeminiEditPage({
             onDiscover={() => setModelDiscoveryOpen(true)}
           />
           <ProviderExcludedModels {...fields} />
-          <GeminiModelDiscovery
+          <ModelDiscoveryDialog
+            provider="gemini"
             open={modelDiscoveryOpen}
             onClose={() => setModelDiscoveryOpen(false)}
             onApply={draft.addDiscoveredModels}
             disabled={disabled}
-            picker={picker}
+            discovery={picker}
             t={t}
           />
         </>

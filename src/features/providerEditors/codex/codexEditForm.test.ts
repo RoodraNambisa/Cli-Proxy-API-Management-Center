@@ -134,3 +134,17 @@ it('keeps discovery manual when the endpoint is set without a key or custom auth
   expect(result.current.fetching).toBe(false);
   expect(result.current.models).toEqual([]);
 });
+
+it('clears closed dialog suggestions when the configured provider changes', async () => {
+  const list = vi
+    .spyOn(modelsApi, 'fetchV1ModelsViaApiCall')
+    .mockResolvedValue([{ name: 'old-model' }]);
+  const input = { ...codexEditForm('codex', original), apiKey: 'old' };
+  const { result, rerender } = renderHook(useCodexModelDiscovery, { initialProps: input });
+  await act(async () => result.current.show());
+  act(() => result.current.close());
+  expect(result.current.models).toEqual([{ name: 'old-model' }]);
+  rerender({ ...input, apiKey: 'other' });
+  expect(result.current.models).toEqual([]);
+  expect(list).toHaveBeenCalledOnce();
+});

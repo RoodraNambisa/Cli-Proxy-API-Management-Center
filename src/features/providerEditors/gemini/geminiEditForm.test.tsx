@@ -6,7 +6,8 @@ import i18n from '@/i18n';
 import { modelsApi, providersApi } from '@/services/api';
 import type { GeminiKeyConfig } from '@/types';
 import type { ModelInfo } from '@/utils/models';
-import { GeminiModelDiscovery } from './GeminiModelDiscovery';
+import { ModelDiscoveryDialog } from '@/features/providers/ModelDiscoveryFields';
+import { useModelDiscovery } from '@/features/providers/useModelDiscovery';
 import {
   geminiBaseline,
   geminiEditForm,
@@ -14,17 +15,19 @@ import {
   persistGeminiSubmission,
   prepareGeminiSubmission,
   useGeminiDirty,
-  useGeminiCatalog,
 } from './geminiEditForm';
 
-type TestDialogProps = Omit<ComponentProps<typeof GeminiModelDiscovery>, 'picker'> & {
-  form: Parameters<typeof useGeminiCatalog>[1];
+type TestDialogProps = Omit<
+  ComponentProps<typeof ModelDiscoveryDialog>,
+  'discovery' | 'provider'
+> & {
+  form: Parameters<typeof useModelDiscovery>[1];
   hidden?: boolean;
 };
 
 function DiscoveryHarness({ form, hidden, ...props }: TestDialogProps) {
-  const picker = useGeminiCatalog(props.open, form, props.t);
-  return hidden ? null : <GeminiModelDiscovery {...props} picker={picker} />;
+  const picker = useModelDiscovery('gemini', form, props.open);
+  return hidden ? null : <ModelDiscoveryDialog provider="gemini" {...props} discovery={picker} />;
 }
 
 it('restores an absent option and treats prefixed names and self aliases as the same draft', () => {
