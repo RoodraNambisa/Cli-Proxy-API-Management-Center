@@ -397,19 +397,18 @@ export function useAuthFilesBatchSettings(
       if (!result || !isCurrent()) return;
       const failedNames = result.failed.map((failure) => failure.name).filter(Boolean);
 
+      const keepForRetry = (retry: string[] = []) => {
+        const pending = Array.from(new Set([...retry, ...failedNames]));
+        const names = pending.length ? pending : targets.map((file) => file.name);
+        replaceSelection(names);
+        setBatchSettings((prev) => ({ ...prev, names, saving: false, failures: result.failed }));
+        if (result.updated > 0) void loadFiles().catch(() => {});
+      };
+
       if (shouldCreateWebCopies) {
         const conversionNames = targets.filter(isCodexAuthFile).map((file) => file.name);
         if (conversionNames.length === 0) {
-          const retainedNames =
-            failedNames.length > 0 ? failedNames : targets.map((file) => file.name);
-          replaceSelection(retainedNames);
-          setBatchSettings((prev) => ({
-            ...prev,
-            names: retainedNames,
-            saving: false,
-            failures: result.failed,
-          }));
-          if (result.updated > 0) void loadFiles().catch(() => {});
+          keepForRetry();
           showNotification(t('auth_files.chatgpt_web_conversion_no_sources'), 'warning');
           return;
         }
@@ -420,15 +419,7 @@ export function useAuthFilesBatchSettings(
           if (!isCurrent()) return;
         } catch (error) {
           if (!isCurrent()) return;
-          const retryNames = Array.from(new Set([...conversionNames, ...failedNames]));
-          replaceSelection(retryNames);
-          setBatchSettings((prev) => ({
-            ...prev,
-            names: retryNames,
-            saving: false,
-            failures: result.failed,
-          }));
-          if (result.updated > 0) void loadFiles().catch(() => {});
+          keepForRetry(conversionNames);
           const message = error instanceof Error ? error.message : '';
           showNotification(
             t('auth_files.chatgpt_web_conversion_start_failed', { message }),
@@ -477,18 +468,7 @@ export function useAuthFilesBatchSettings(
         return;
       }
 
-      const retainedNames = failedNames.length > 0 ? failedNames : targets.map((file) => file.name);
-      replaceSelection(retainedNames);
-      setBatchSettings((prev) => ({
-        ...prev,
-        names: retainedNames,
-        saving: false,
-        failures: result.failed,
-      }));
-      if (result.updated > 0) {
-        void loadFiles().catch(() => {});
-      }
-
+      keepForRetry();
       showNotification(
         result.updated > 0
           ? t('auth_files.batch_settings_partial', {
