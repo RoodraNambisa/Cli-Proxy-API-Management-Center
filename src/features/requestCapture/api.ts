@@ -69,7 +69,7 @@ type Owner = {
 type Lease = { owner?: Owner; revoke?: () => void; listeners: Set<() => void> };
 const leases = new WeakMap<AbortSignal, Lease>();
 
-export function createCaptureApi(connection: ApiClientConnectionSnapshot, lifetime?: AbortSignal) {
+function createCaptureAccess(lifetime?: AbortSignal) {
   let instance: string | undefined;
   const lease: Lease = (lifetime && leases.get(lifetime)) ?? { listeners: new Set() };
   if (lifetime) leases.set(lifetime, lease);
@@ -111,7 +111,9 @@ export function createCaptureApi(connection: ApiClientConnectionSnapshot, lifeti
     checkExpiry();
   }
 
-  function claim(start: Start) {
+  function claim(start: Start, signal: AbortSignal) {
+    assertNotAborted(signal);
+    assertNotAborted(lifetime);
     forget();
     const requestedAt = Date.now();
     lease.owner = { key: newKey(), start, requestedAt, deadline: Infinity };
@@ -147,6 +149,7 @@ export function createCaptureApi(connection: ApiClientConnectionSnapshot, lifeti
 
   function options(signal: AbortSignal) {
     assertNotAborted(signal);
+    assertNotAborted(lifetime);
     checkExpiry();
     return {
       signal,
@@ -154,8 +157,21 @@ export function createCaptureApi(connection: ApiClientConnectionSnapshot, lifeti
     };
   }
 
-  function accept(data: Current, signal: AbortSignal) {
-    assertNotAborted(signal);
+  // A second panel can take over while a read or a stop is in flight.
+  function scopedRequest(signal: AbortSignal) {
+    const config = options(signal);
+    const expected = lease.owner;
+    function validate() {
+      assertNotAborted(signal);
+      assertNotAborted(lifetime);
+      if (lease.owner !== expected) throw new DOMException('Capture changed', 'AbortError');
+      checkExpiry();
+    }
+    // A late 403 must not cause the panel to revoke a newer owner either.
+    return { config, validate };
+  }
+
+  function accept(data: Current) {
     if (
       typeof data?.allowed !== 'boolean' ||
       (data.allowed && (!data.limits || !data.instance_id))
@@ -196,6 +212,7 @@ export function createCaptureApi(connection: ApiClientConnectionSnapshot, lifeti
 
   function assertReadable(id: string, signal: AbortSignal) {
     assertNotAborted(signal);
+    assertNotAborted(lifetime);
     checkExpiry();
     // Losing ownership can race a resolved response before React runs cleanup.
     if (!lease.owner || lease.owner.id !== id) throw failure(403);
@@ -205,8 +222,7 @@ export function createCaptureApi(connection: ApiClientConnectionSnapshot, lifeti
     return `${sessionPath(session)}/records/${segment(record)}`;
   }
 
-  return {
-    connection,
+  const controls = {
     forget,
     onExpire(notify: () => void) {
       lease.listeners.add(notify);
@@ -226,55 +242,77 @@ export function createCaptureApi(connection: ApiClientConnectionSnapshot, lifeti
     },
     settings: () => lease.owner?.start,
     pendingStart: () => !!lease.owner && lease.owner.id === undefined,
+  };
+  return {
+    controls,
+    claim,
+    scopedRequest,
+    accept,
+    assertReadable,
+    recordPath,
+    sessionPath,
+    isOwnerKey: (value: string) => value === lease.owner?.key,
+  };
+}
+
+export function createCaptureApi(connection: ApiClientConnectionSnapshot, lifetime?: AbortSignal) {
+  const {
+    controls,
+    claim,
+    scopedRequest,
+    accept,
+    assertReadable,
+    recordPath,
+    sessionPath,
+    isOwnerKey,
+  } = createCaptureAccess(lifetime);
+  return {
+    connection,
+    ...controls,
     async current(signal: AbortSignal) {
-      const data = await apiClient.getAtConnection<Current>(
-        connection,
-        root + '/current',
-        options(signal)
-      );
-      return accept(data, signal);
+      const { config, validate } = scopedRequest(signal);
+      const data = await apiClient
+        .getAtConnection<Current>(connection, root + '/current', config)
+        .finally(validate);
+      return accept(data);
     },
     async start(start: Start, signal: AbortSignal) {
       // A lost POST response may still have created the session. Reconcile via /current.
-      claim(start);
-      const data = await apiClient.postAtConnection<Current>(
-        connection,
-        root,
-        start,
-        options(signal)
-      );
-      return accept(data, signal);
+      claim(start, signal);
+      const { config, validate } = scopedRequest(signal);
+      const data = await apiClient
+        .postAtConnection<Current>(connection, root, start, config)
+        .finally(validate);
+      return accept(data);
     },
     async change(session: Session, command: Command, signal: AbortSignal) {
-      const config = options(signal);
+      const { config, validate } = scopedRequest(signal);
       if (!session.owned && command === 'destroy') {
-        return apiClient.deleteAtConnection<Current>(connection, `${root}/${segment(session.id)}`, {
-          ...config,
-          params: { confirm: 'destroy' },
-        });
+        const result = await apiClient
+          .deleteAtConnection<Current>(connection, `${root}/${segment(session.id)}`, {
+            ...config,
+            params: { confirm: 'destroy' },
+          })
+          .finally(validate);
+        return result;
       }
       const path = sessionPath(session.id);
       if (command === 'stop') {
-        const data = await apiClient.postAtConnection<Current>(
-          connection,
-          path + '/stop',
-          undefined,
-          config
-        );
-        if (data) return accept(data, signal);
+        const data = await apiClient
+          .postAtConnection<Current>(connection, path + '/stop', undefined, config)
+          .finally(validate);
+        if (data) return accept(data);
         return;
       }
-      await apiClient.deleteAtConnection(
-        connection,
-        command === 'clear' ? path + '/records' : path,
-        config
-      );
-      if (!signal.aborted && command === 'destroy') forget();
+      await apiClient
+        .deleteAtConnection(connection, command === 'clear' ? path + '/records' : path, config)
+        .finally(validate);
+      if (command === 'destroy') controls.forget();
     },
     async list(session: string, query: Query, signal: AbortSignal) {
       if (
         query.requestId &&
-        (query.requestId === lease.owner?.key || query.requestId === connection.managementKey)
+        (isOwnerKey(query.requestId) || query.requestId === connection.managementKey)
       )
         throw failure(400);
       const params = {
@@ -283,24 +321,22 @@ export function createCaptureApi(connection: ApiClientConnectionSnapshot, lifeti
         ...(query.requestId ? { request_id: query.requestId } : {}),
         ...(query.failed ? { failed: true } : {}),
       };
-      const data = await apiClient.getAtConnection<RecordPage>(
-        connection,
-        sessionPath(session) + '/records',
-        {
-          ...options(signal),
+      const { config, validate } = scopedRequest(signal);
+      const data = await apiClient
+        .getAtConnection<RecordPage>(connection, sessionPath(session) + '/records', {
+          ...config,
           params,
-        }
-      );
+        })
+        .finally(validate);
       assertReadable(session, signal);
       if (!data || (data.items != null && !Array.isArray(data.items))) throw failure(502);
       return { ...data, items: data.items ?? [] };
     },
     async directory(session: string, id: string, signal: AbortSignal): Promise<Directory> {
-      const data = await apiClient.getAtConnection<Directory>(
-        connection,
-        recordPath(session, id),
-        options(signal)
-      );
+      const { config, validate } = scopedRequest(signal);
+      const data = await apiClient
+        .getAtConnection<Directory>(connection, recordPath(session, id), config)
+        .finally(validate);
       assertReadable(session, signal);
       if (data?.record?.id !== id) throw failure(410);
       return {
@@ -311,29 +347,27 @@ export function createCaptureApi(connection: ApiClientConnectionSnapshot, lifeti
       };
     },
     async part(session: string, id: string, part: string, offset: number, signal: AbortSignal) {
-      const data = await apiClient.getAtConnection<Chunk>(
-        connection,
-        `${recordPath(session, id)}/parts/${segment(part)}`,
-        {
-          ...options(signal),
+      const { config, validate } = scopedRequest(signal);
+      const data = await apiClient
+        .getAtConnection<Chunk>(connection, `${recordPath(session, id)}/parts/${segment(part)}`, {
+          ...config,
           params: { offset, limit: chunkSize },
-        }
-      );
+        })
+        .finally(validate);
       assertReadable(session, signal);
       if (typeof data?.text !== 'string' || data.text.length > chunkSize) throw failure(502);
       return data;
     },
     async export(session: string, id: string, signal: AbortSignal) {
-      const blob = await apiClient.getAtConnection<Blob>(
-        connection,
-        recordPath(session, id) + '/export',
-        {
-          ...options(signal),
+      const { config, validate } = scopedRequest(signal);
+      const blob = await apiClient
+        .getAtConnection<Blob>(connection, recordPath(session, id) + '/export', {
+          ...config,
           responseType: 'blob',
           // Large exports use the detail viewer's independent cancellation signal.
           timeout: 0,
-        }
-      );
+        })
+        .finally(validate);
       assertReadable(session, signal);
       if (!(await completeExport(blob))) throw failure(502);
       assertReadable(session, signal);

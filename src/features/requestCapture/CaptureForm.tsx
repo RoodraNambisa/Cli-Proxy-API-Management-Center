@@ -105,6 +105,82 @@ type Props = {
   start: (request: Start) => void;
 };
 
+function CaptureParts({
+  form,
+  update,
+  busy,
+  streamEvents,
+}: {
+  form: FormValues;
+  update: (patch: Partial<FormValues>) => void;
+  busy: boolean;
+  streamEvents: boolean;
+}) {
+  const t = useMessages();
+  const toggle = (kind: Kind) => {
+    const parts = form.parts.includes(kind)
+      ? form.parts.filter((part) => part !== kind)
+      : [...form.parts, kind];
+    update({
+      parts,
+      stream_events: hasResponse(parts) && (!hasResponse(form.parts) || form.stream_events),
+    });
+  };
+  return (
+    <fieldset disabled={busy} className={styles.block}>
+      <div className={styles.bar}>
+        <div className={styles.line}>
+          <h4>{t('parts')}</h4>
+          <div className={styles.pills}>
+            {(Object.keys(presets) as (keyof typeof presets)[]).map((name) => (
+              <button
+                type="button"
+                key={name}
+                aria-pressed={captureLabel(form.parts, t) === t(name)}
+                onClick={() => update({ parts: presets[name], stream_events: name === 'bodies' })}
+              >
+                {t(name)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={streamEvents}
+            disabled={!hasResponse(form.parts)}
+            onChange={(event) => update({ stream_events: event.target.checked })}
+          />
+          {t('stream')}
+        </label>
+      </div>
+      <div className={styles.matrix}>
+        {directions.map((direction) => (
+          <div key={direction} className={styles.direction}>
+            <strong>{t(direction)}</strong>
+            <div className={styles.line}>
+              {(['headers', 'body'] as const).map((section) => {
+                const kind = partKind(direction, section);
+                return (
+                  <label className={styles.check} key={kind}>
+                    <input
+                      type="checkbox"
+                      aria-label={t(direction) + ' ' + t(section)}
+                      checked={form.parts.includes(kind)}
+                      onChange={() => toggle(kind)}
+                    />
+                    {t(section)}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function CaptureForm({ api, options, limits, seed, busy, start, draft, setDraft }: Props) {
   const t = useMessages();
   const id = useId();
@@ -121,15 +197,6 @@ export function CaptureForm({ api, options, limits, seed, busy, start, draft, se
   };
   const request = startRequest(form);
   const error = invalidField(form, limits);
-  const toggle = (kind: Kind) => {
-    const parts = form.parts.includes(kind)
-      ? form.parts.filter((part) => part !== kind)
-      : [...form.parts, kind];
-    update({
-      parts,
-      stream_events: hasResponse(parts) && (!hasResponse(form.parts) || form.stream_events),
-    });
-  };
   const number = (field: NumberField) => (
     <Input
       key={field}
@@ -254,57 +321,7 @@ export function CaptureForm({ api, options, limits, seed, busy, start, draft, se
         <small>{t('keyHint')}</small>
       </details>
 
-      <fieldset disabled={busy} className={styles.block}>
-        <div className={styles.bar}>
-          <div className={styles.line}>
-            <h4>{t('parts')}</h4>
-            <div className={styles.pills}>
-              {(Object.keys(presets) as (keyof typeof presets)[]).map((name) => (
-                <button
-                  type="button"
-                  key={name}
-                  aria-pressed={captureLabel(form.parts, t) === t(name)}
-                  onClick={() => update({ parts: presets[name], stream_events: name === 'bodies' })}
-                >
-                  {t(name)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={request.stream_events}
-              disabled={!hasResponse(form.parts)}
-              onChange={(event) => update({ stream_events: event.target.checked })}
-            />
-            {t('stream')}
-          </label>
-        </div>
-        <div className={styles.matrix}>
-          {directions.map((direction) => (
-            <div key={direction} className={styles.direction}>
-              <strong>{t(direction)}</strong>
-              <div className={styles.line}>
-                {(['headers', 'body'] as const).map((section) => {
-                  const kind = partKind(direction, section);
-                  return (
-                    <label className={styles.check} key={kind}>
-                      <input
-                        type="checkbox"
-                        aria-label={t(direction) + ' ' + t(section)}
-                        checked={form.parts.includes(kind)}
-                        onChange={() => toggle(kind)}
-                      />
-                      {t(section)}
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      </fieldset>
+      <CaptureParts form={form} update={update} busy={busy} streamEvents={request.stream_events} />
 
       <details className={styles.block}>
         <summary>{t('budgets')}</summary>
