@@ -754,7 +754,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   images: {
     codexModel: 'gpt-5.4',
     codexRequestTimeoutSeconds: '0',
-    imageModel: 'gpt-image-2',
+    imageModel: '',
     imageModels: [],
     enableFreePlanImageModel: false,
     enableNAggregation: false,
@@ -769,26 +769,14 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
     native: {
       generations: {
         enabled: false,
-        models: [
-          'gpt-image-2',
-          'gpt-image-1.5',
-          'gpt-image-2.5',
-          'gpt-image-2.5-flare',
-          'gpt-image-2.5-sunburst',
-        ],
+        models: [],
         paramRules: [],
         unsupportedModelStatusCode: '400',
         unsupportedModelMessage: 'Native image generation is not enabled for model {model}',
       },
       edits: {
         enabled: false,
-        models: [
-          'gpt-image-2',
-          'gpt-image-1.5',
-          'gpt-image-2.5',
-          'gpt-image-2.5-flare',
-          'gpt-image-2.5-sunburst',
-        ],
+        models: [],
         paramRules: [],
         unsupportedModelStatusCode: '400',
         unsupportedModelMessage: 'Native image edit is not enabled for model {model}',

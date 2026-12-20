@@ -576,6 +576,19 @@
   flex-wrap: wrap;
 }
 
+.imageModelActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+
+  > button {
+    width: auto;
+    min-height: 28px;
+    padding: 4px 8px;
+  }
+}
+
 .compactStringList {
   display: flex;
   align-items: flex-start;

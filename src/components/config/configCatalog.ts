@@ -264,6 +264,8 @@ export const CONFIG_PAGE_IDS = new Set<ConfigPageId>(
   CONFIG_PAGE_DEFINITIONS.map((page) => page.id)
 );
 
+const imageSearchNames = ['gpt-image-2.5', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'];
+
 export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
   { id: 'config-response-model-rewrite', pageId: 'global-request', labelKey: 'response_model_rewrite.title', yamlKeys: ['response-model-rewrite', 'response-model-rewrite.enabled', 'response-model-rewrite.rules'], aliases: ['model name', '返回模型', '响应模型', '转换'] },
   {
@@ -961,7 +963,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'provider-codex',
     labelKey: 'config_management.visual.sections.codex_live.enabled',
     yamlKeys: ['codex.live-enabled'],
-    aliases: ['realtime', 'WebRTC', 'Live', '实时会话', '即時會話', 'реального времени'],
+    aliases: ['realtime', 'gpt-realtime-2.1-mini', 'gpt-realtime-mini', 'gpt-realtime-1.5', 'gpt-live-1.2-codex', 'gpt-live-1.1-codex', 'gpt-live-1-codex', 'Codex OAuth 实时语音', 'Codex OAuth voice', 'WebRTC', 'Live', '实时会话', '即時會話', 'реального времени'],
   },
   {
     id: 'config-live-sessions',
@@ -1154,6 +1156,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
   },
   {
     id: 'images-native-generations',
+    aliases: imageSearchNames,
     pageId: 'provider-codex',
     labelKey: 'config_management.visual.sections.images.native_generations_title',
     yamlKeys: [
@@ -1167,6 +1170,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
   },
   {
     id: 'images-native-edits',
+    aliases: imageSearchNames,
     pageId: 'provider-codex',
     labelKey: 'config_management.visual.sections.images.native_edits_title',
     yamlKeys: [
@@ -1196,7 +1200,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'provider-codex',
     labelKey: 'config_management.visual.sections.images.image_models',
     yamlKeys: ['images.image-models'],
-    aliases: ['gpt-image-2.5', 'flare', 'sunburst', 'tool models', '图片工具模型'],
+    aliases: [...imageSearchNames, 'tool models', '图片工具模型'],
   },
   {
     id: 'config-images-stream-flush',
@@ -1328,7 +1332,7 @@ export const CONFIG_SEARCH_DEFINITIONS: ConfigSearchDefinition[] = [
     pageId: 'provider-chatgpt-web',
     labelKey: 'config_management.settings_center.chatgpt_web.image_models',
     yamlKeys: ['images.chatgpt-web.image-models', 'images.chatgpt-web.model-output-formats'],
-    aliases: ['gpt-image-2.5', 'gpt-image-2.6', 'gif', 'png', 'jpeg', 'webp', 'output_format', 'flare', 'sunburst', 'image aliases', '图片别名', '输出格式'],
+    aliases: [...imageSearchNames, 'gif', 'png', 'jpeg', 'webp', 'output_format', 'flare', 'sunburst', 'image aliases', '图片别名', '输出格式'],
   },
   {
     id: 'config-chatgpt-web-sanitize-image-errors',
