@@ -1,20 +1,20 @@
+import {
+  targetChanged,
+  useEditorRoute,
+  type EditorRoute,
+} from '@/features/providers/useEditorSession';
+import { useKeyEditor } from '@/features/providers/useKeyEditor';
 import { isValidCredentialRequestRetry } from '@/utils/credentialRequestRetry';
 import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';
 import { isValidCredentialWeight } from '@/utils/credentialWeight';
 import { isValidModelContextLength } from '@/utils/modelContextLength';
 import { copyModelThinking, isValidModelThinking } from '@/utils/modelThinking';
 import type { Dispatch, SetStateAction } from 'react';
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
-import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
-import { providersApi } from '@/services/api';
-import {
-  useAuthStore,
-  useClaudeEditDraftStore,
-  useConfigStore,
-  useNotificationStore,
-} from '@/stores';
+import { useClaudeEditDraftStore, useNotificationStore } from '@/stores';
 import type { ProviderKeyConfig } from '@/types';
 import type { ModelInfo } from '@/utils/models';
 import type { ModelEntry, ProviderFormState } from '@/components/providers/types';
@@ -70,18 +70,6 @@ const buildEmptyForm = (): ProviderFormState => ({
   modelEntries: [{ name: '', alias: '' }],
   excludedText: '',
 });
-
-const parseIndexParam = (value: string | undefined) => {
-  if (!value) return null;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-const getErrorMessage = (err: unknown) => {
-  if (err instanceof Error) return err.message;
-  if (typeof err === 'string') return err;
-  return '';
-};
 
 const normalizeClaudeModelEntries = (entries: ModelEntry[]) =>
   (entries ?? []).reduce<ModelEntry[]>((acc, entry) => {
@@ -151,6 +139,11 @@ const areCloakConfigsEqual = (
 };
 
 export function AiProvidersClaudeEditLayout() {
+  const route = useEditorRoute('claude');
+  return <ClaudeEditor key={route.key} route={route} />;
+}
+
+function ClaudeEditor({ route }: { route: EditorRoute }) {
   const {
     resolvedLoading,
     availableModels,
@@ -166,13 +159,9 @@ export function AiProvidersClaudeEditLayout() {
     saving,
     invalidIndexParam,
     invalidIndex,
-    setSaving,
+    save,
     initialData,
     editIndex,
-    configs,
-    setConfigs,
-    updateConfigValue,
-    clearCache,
     allowNextNavigation,
     setDraftBaseline,
     draftKey,
@@ -180,7 +169,7 @@ export function AiProvidersClaudeEditLayout() {
     hasIndexParam,
     testStatus,
     testMessage,
-  } = useClaudeEditorDraft();
+  } = useClaudeEditorDraft(route);
 
   useEffect(() => {
     if (resolvedLoading) return;
@@ -266,62 +255,42 @@ export function AiProvidersClaudeEditLayout() {
       !disableControls && !saving && !resolvedLoading && !invalidIndexParam && !invalidIndex;
     if (!canSave) return;
 
-    setSaving(true);
-    try {
-      const payload: ProviderKeyConfig = {
-        ...initialData,
-        weight: form.weight,
-        requestRetry: form.requestRetry,
-        requestScopedErrors: form.requestScopedErrors,
-        apiKey: form.apiKey.trim(),
-        priority: form.priority !== undefined ? Math.trunc(form.priority) : undefined,
-        prefix: form.prefix?.trim() || undefined,
-        baseUrl: (form.baseUrl ?? '').trim() || undefined,
-        proxyUrl: form.proxyUrl?.trim() || undefined,
-        headers: buildHeaderObject(form.headers),
-        models: form.modelEntries
-          .map((entry) => {
-            const name = entry.name.trim();
-            if (!name) return null;
-            const alias = entry.alias.trim();
-            return { ...modelEntryForSave(entry), name, alias: alias || name };
-          })
-          .filter(Boolean) as ProviderKeyConfig['models'],
-        excludedModels: parseExcludedModels(form.excludedText),
-        cloak: form.cloak,
-      };
+    const payload: ProviderKeyConfig = {
+      ...initialData,
+      weight: form.weight,
+      requestRetry: form.requestRetry,
+      requestScopedErrors: form.requestScopedErrors,
+      apiKey: form.apiKey.trim(),
+      priority: form.priority !== undefined ? Math.trunc(form.priority) : undefined,
+      prefix: form.prefix?.trim() || undefined,
+      baseUrl: (form.baseUrl ?? '').trim() || undefined,
+      proxyUrl: form.proxyUrl?.trim() || undefined,
+      headers: buildHeaderObject(form.headers),
+      models: form.modelEntries
+        .map((entry) => {
+          const name = entry.name.trim();
+          if (!name) return null;
+          const alias = entry.alias.trim();
+          return { ...modelEntryForSave(entry), name, alias: alias || name };
+        })
+        .filter(Boolean) as ProviderKeyConfig['models'],
+      excludedModels: parseExcludedModels(form.excludedText),
+      cloak: form.cloak,
+    };
 
-      const nextList =
-        editIndex !== null
-          ? configs.map((item, idx) => (idx === editIndex ? payload : item))
-          : [...configs, payload];
-
-      if (initialData?.credentialId && editIndex !== null)
-        await providersApi.updateClaudeConfig(editIndex, payload);
-      else await providersApi.saveClaudeConfigs(nextList);
-      setConfigs(nextList);
-      updateConfigValue('claude-api-key', nextList);
-      clearCache('claude-api-key');
-      showNotification(
-        editIndex !== null
-          ? t('notification.claude_config_updated')
-          : t('notification.claude_config_added'),
-        'success'
-      );
-      allowNextNavigation();
-      setDraftBaseline(draftKey, buildClaudeBaseline(form));
-      handleBack();
-    } catch (err: unknown) {
-      showNotification(`${t('notification.update_failed')}: ${getErrorMessage(err)}`, 'error');
-    } finally {
-      setSaving(false);
-    }
+    if (!(await save(payload))) return;
+    showNotification(
+      editIndex !== null
+        ? t('notification.claude_config_updated')
+        : t('notification.claude_config_added'),
+      'success'
+    );
+    allowNextNavigation();
+    setDraftBaseline(draftKey, buildClaudeBaseline(form));
+    handleBack();
   }, [
-    setConfigs,
-    setSaving,
+    save,
     allowNextNavigation,
-    clearCache,
-    configs,
     draftKey,
     disableControls,
     editIndex,
@@ -335,7 +304,6 @@ export function AiProvidersClaudeEditLayout() {
     saving,
     showNotification,
     t,
-    updateConfigValue,
   ]);
 
   return (
@@ -367,43 +335,17 @@ export function AiProvidersClaudeEditLayout() {
   );
 }
 
-function useClaudeEditorDraft() {
+function useClaudeEditorDraft(route: EditorRoute) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const { showNotification } = useNotificationStore();
 
-  const params = useParams<{ index?: string }>();
-  const hasIndexParam = typeof params.index === 'string';
-  const editIndex = useMemo(() => parseIndexParam(params.index), [params.index]);
-  const invalidIndexParam = hasIndexParam && editIndex === null;
-
-  const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const disableControls = connectionStatus !== 'connected';
-
-  const config = useConfigStore((state) => state.config);
-  const fetchConfig = useConfigStore((state) => state.fetchConfig);
-  const isCacheValid = useConfigStore((state) => state.isCacheValid);
-  const updateConfigValue = useConfigStore((state) => state.updateConfigValue);
-  const clearCache = useConfigStore((state) => state.clearCache);
-
-  const [configs, setConfigs] = useState<ProviderKeyConfig[]>(() => config?.claudeApiKeys ?? []);
-  // Publishing the store cache can trigger a render before this editor receives
-  // its rows. Only the initial cache or our own completed load can seed a draft.
-  const [loading, setLoading] = useState(() => !isCacheValid('claude-api-key'));
-  const notifyLoadFailure = useEffectEvent((err: unknown) => {
-    const message = getErrorMessage(err) || t('notification.refresh_failed');
-    showNotification(`${t('notification.load_failed')}: ${message}`, 'error');
-  });
-  const [saving, setSaving] = useState(false);
-
-  const draftKey = useMemo(() => {
-    if (invalidIndexParam) return `claude:invalid:${params.index ?? 'unknown'}`;
-    if (editIndex === null) return 'claude:new';
-    return `claude:${editIndex}`;
-  }, [editIndex, invalidIndexParam, params.index]);
-
+  const { key: draftKey, index: editIndex, invalid: invalidIndexParam } = route;
+  const hasIndexParam = editIndex !== null || invalidIndexParam;
   const draft = useClaudeEditDraftStore((state) => state.drafts[draftKey]);
+  const { source, initialData, save, saving, loading, invalidIndex, disableControls } =
+    useKeyEditor('claude', route, draft?.source);
   const acquireDraft = useClaudeEditDraftStore((state) => state.acquireDraft);
   const releaseDraft = useClaudeEditDraftStore((state) => state.releaseDraft);
   const initDraft = useClaudeEditDraftStore((state) => state.initDraft);
@@ -446,13 +388,6 @@ function useClaudeEditorDraft() {
     [draftKey, setDraftTestMessage]
   );
 
-  const initialData = useMemo(() => {
-    if (editIndex === null) return undefined;
-    return configs[editIndex];
-  }, [configs, editIndex]);
-
-  const invalidIndex = editIndex !== null && !initialData;
-
   const availableModels = useMemo(
     () => form.modelEntries.map((entry) => entry.name.trim()).filter(Boolean),
     [form.modelEntries]
@@ -473,29 +408,7 @@ function useClaudeEditorDraft() {
   }, [location.state, navigate]);
 
   useEffect(() => {
-    let cancelled = false;
-    fetchConfig('claude-api-key')
-      .then((value) => {
-        if (cancelled) return;
-        setConfigs(Array.isArray(value) ? (value as ProviderKeyConfig[]) : []);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        notifyLoadFailure(err);
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchConfig]);
-
-  useEffect(() => {
-    if (loading) return;
-    if (draft?.initialized) return;
+    if (!source || draft?.initialized) return;
 
     if (initialData) {
       const seededForm: ProviderFormState = {
@@ -507,6 +420,7 @@ function useClaudeEditorDraft() {
       const available = seededForm.modelEntries.map((entry) => entry.name.trim()).filter(Boolean);
       const baseline = buildClaudeBaseline(seededForm);
       initDraft(draftKey, {
+        source,
         baseline,
         form: seededForm,
         testModel: available[0] || '',
@@ -518,15 +432,16 @@ function useClaudeEditorDraft() {
 
     const emptyForm = buildEmptyForm();
     initDraft(draftKey, {
+      source,
       baseline: buildClaudeBaseline(emptyForm),
       form: emptyForm,
       testModel: '',
       testStatus: 'idle',
       testMessage: '',
     });
-  }, [draft?.initialized, draftKey, initDraft, initialData, loading]);
+  }, [draft?.initialized, draftKey, initDraft, initialData, source]);
 
-  const resolvedLoading = !draft?.initialized;
+  const resolvedLoading = loading || (Boolean(source) && !draft?.initialized);
   const baseline = draft?.baseline ?? null;
   const normalizedHeaders = useMemo(() => normalizeHeaderEntries(form.headers), [form.headers]);
   const normalizedModels = useMemo(
@@ -576,10 +491,10 @@ function useClaudeEditorDraft() {
       isCloakDirty);
   const editorRootPath = useMemo(() => {
     if (hasIndexParam) {
-      return `/ai-providers/claude/${params.index ?? ''}`;
+      return `/ai-providers/claude/${editIndex ?? ''}`;
     }
     return '/ai-providers/claude/new';
-  }, [hasIndexParam, params.index]);
+  }, [hasIndexParam, editIndex]);
   const canGuard = !resolvedLoading && !saving && !invalidIndexParam && !invalidIndex;
 
   const { allowNextNavigation } = useUnsavedChangesGuard({
@@ -587,7 +502,7 @@ function useClaudeEditorDraft() {
     shouldBlock: ({ nextLocation }) => {
       const nextPath = nextLocation.pathname;
       const isWithinRoot = nextPath === editorRootPath || nextPath.startsWith(`${editorRootPath}/`);
-      return isDirty && !isWithinRoot;
+      return isDirty && (!isWithinRoot || targetChanged(route, nextLocation.state));
     },
     dialog: {
       title: t('common.unsaved_changes_title'),
@@ -612,13 +527,9 @@ function useClaudeEditorDraft() {
     saving,
     invalidIndexParam,
     invalidIndex,
-    setSaving,
+    save,
     initialData,
     editIndex,
-    configs,
-    setConfigs,
-    updateConfigValue,
-    clearCache,
     allowNextNavigation,
     setDraftBaseline,
     draftKey,

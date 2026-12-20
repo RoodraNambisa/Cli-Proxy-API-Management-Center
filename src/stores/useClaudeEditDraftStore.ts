@@ -5,9 +5,11 @@
  * - The app uses `PageTransition` with iOS-style stacked routes for `/ai-providers/*`.
  * - Entering `/ai-providers/claude/.../models` creates a new route layer, so component-local state
  *   inside the Claude edit layout is not shared between the edit screen and the model picker screen.
- * - This store makes the Claude edit draft shared across route layers keyed by provider index/new.
+ * - This store makes the Claude edit draft shared across route layers keyed by connection, route and credential ID.
  */
 
+import type {DraftSource} from '@/features/providers/editorDraft';
+import type {ProviderKeyConfig} from '@/types';
 import type { SetStateAction } from 'react';
 import { create } from 'zustand';
 import type { ProviderFormState } from '@/components/providers/types';
@@ -36,6 +38,7 @@ export type ClaudeEditBaseline = {
 };
 
 type ClaudeEditDraft = {
+  source?:DraftSource<ProviderKeyConfig>;
   initialized: boolean;
   baseline: ClaudeEditBaseline | null;
   form: ProviderFormState;

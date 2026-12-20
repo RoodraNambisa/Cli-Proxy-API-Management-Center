@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom';
@@ -8,7 +8,11 @@ import {
   type ClaudeEditOutletContext,
 } from '@/pages/AiProvidersClaudeEditLayout';
 import { AiProvidersVertexEditPage } from '@/pages/AiProvidersVertexEditPage';
+import { AiProvidersGeminiEditPage } from '@/pages/AiProvidersGeminiEditPage';
+import { nativeKeyChanges } from './editorChanges';
+import { providerCredentialsApi } from '@/features/providerCredentials/api';
 import { providersApi } from '@/services/api';
+import { apiClient } from '@/services/api/client';
 import { configApi } from '@/services/api/config';
 import {
   useAuthStore,
@@ -40,15 +44,20 @@ function ClaudeDraft() {
   );
 }
 
-function mount(kind: 'claude' | 'vertex') {
+function mount(kind: 'claude' | 'vertex' | 'gemini' | 'interactions', credentialId?: string) {
   return render(
     <I18nextProvider i18n={i18n}>
-      <MemoryRouter initialEntries={['/' + kind + '/0']}>
+      <MemoryRouter initialEntries={[{ pathname: '/' + kind + '/0', state: { credentialId } }]}>
         <Routes>
           <Route path="/ai-providers" element={<span>returned</span>} />
           <Route path="/claude/:index" element={<AiProvidersClaudeEditLayout />}>
             <Route index element={<ClaudeDraft />} />
           </Route>
+          <Route path="/gemini/:index" element={<AiProvidersGeminiEditPage />} />
+          <Route
+            path="/interactions/:index"
+            element={<AiProvidersGeminiEditPage providerType="interactions" />}
+          />
           <Route path="/vertex/:index" element={<AiProvidersVertexEditPage />} />
         </Routes>
       </MemoryRouter>
@@ -69,6 +78,11 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  apiClient.setConfig({
+    apiBase: auth.apiBase,
+    managementAccessPath: auth.managementAccessPath,
+    managementKey: auth.managementKey,
+  });
   useAuthStore.setState(auth);
   useConfigStore.setState(config);
   useClaudeEditDraftStore.setState(drafts);
@@ -106,4 +120,164 @@ test('a language switch leaves unsaved Vertex fields and the original baseline i
     0,
     expect.objectContaining({ apiKey: 'editing', credentialId: 'v-1', revision: 'rev-2' })
   );
+});
+
+test.each([
+  ['claude', 'getClaudeConfigs'],
+  ['vertex', 'getVertexConfigs'],
+  ['gemini', 'getGeminiKeys'],
+  ['interactions', 'getInteractionsKeys'],
+] as const)('%s retains the selected credential after a list reorder', async (kind, read) => {
+  const target = { credentialId: 'original', revision: 'rev', apiKey: 'picked' };
+  const rows = [{ credentialId: 'different', revision: 'v2', apiKey: 'other' }, target];
+  const rest = {
+    raw: { 'api-credential-management-supported': true },
+    claudeApiKeys: rows,
+    geminiApiKeys: rows,
+  };
+  useConfigStore.setState({ config: rest });
+  vi.spyOn(configApi, 'getConfig').mockResolvedValue(rest);
+  vi.spyOn(providersApi, read).mockResolvedValue(rows);
+  vi.spyOn(providerCredentialsApi, 'get').mockResolvedValue({
+    id: 'original',
+    revision: 'rev',
+    kind,
+    values: {},
+  });
+  const save = vi.spyOn(providerCredentialsApi, 'save').mockResolvedValue({});
+  mount(kind, 'original');
+  const key = await screen.findByDisplayValue('picked');
+  expect(screen.queryByDisplayValue('other')).toBeNull();
+  fireEvent.change(key, { target: { value: 'edited' } });
+  await act(() => i18n.changeLanguage('ru').then(() => undefined));
+  expect(screen.getByDisplayValue('edited')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+  await screen.findByText('returned');
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'original', revision: 'rev', kind }),
+    { 'api-key': 'edited' },
+    expect.any(Object),
+    expect.any(AbortSignal)
+  );
+});
+
+test.each(['claude', 'vertex', 'gemini', 'interactions'] as const)(
+  'rejects an ambiguous %s route instead of opening the row at that index',
+  async (kind) => {
+    const keys = [
+      { apiKey: 'first', credentialId: 'dup', revision: '1' },
+      { apiKey: 'second', credentialId: 'dup', revision: '2' },
+    ];
+    const get = vi.spyOn(providerCredentialsApi, 'get');
+    const read = {
+      claude: 'getClaudeConfigs',
+      vertex: 'getVertexConfigs',
+      gemini: 'getGeminiKeys',
+      interactions: 'getInteractionsKeys',
+    } as const;
+    vi.spyOn(providersApi, read[kind]).mockResolvedValue(keys);
+    mount(kind, 'dup');
+    await waitFor(() =>
+      expect(useNotificationStore.getState().showNotification).toHaveBeenCalledWith(
+        'provider_draft.conflict',
+        'error'
+      )
+    );
+    expect(get).not.toHaveBeenCalled();
+    expect(screen.queryByDisplayValue('first')).toBeNull();
+    expect(screen.queryByDisplayValue('second')).toBeNull();
+  }
+);
+
+test('a legacy save re-reads sibling rows, checks the old selection and submits once', async () => {
+  const target = { apiKey: 'first' };
+  const get = vi
+    .spyOn(configApi, 'getConfig')
+    .mockResolvedValueOnce({ claudeApiKeys: [target, { apiKey: 'other' }] })
+    .mockResolvedValue({ claudeApiKeys: [target, { apiKey: 'other', priority: 44 }] });
+  const replace = vi.spyOn(providersApi, 'saveClaudeConfigs').mockResolvedValue({});
+  mount('claude');
+  fireEvent.change(await screen.findByDisplayValue('first'), { target: { value: 'edited' } });
+  const button = screen.getByRole('button', { name: 'common.save' });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await screen.findByText('returned');
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(replace).toHaveBeenCalledOnce();
+  expect(replace.mock.calls[0][0]).toEqual([
+    expect.objectContaining({ apiKey: 'edited' }),
+    { apiKey: 'other', priority: 44 },
+  ]);
+});
+
+test('a changed legacy target aborts the write without losing the draft', async () => {
+  vi.spyOn(configApi, 'getConfig')
+    .mockResolvedValueOnce({ claudeApiKeys: [{ apiKey: 'first' }] })
+    .mockResolvedValue({ claudeApiKeys: [{ apiKey: 'another' }] });
+  const replace = vi.spyOn(providersApi, 'saveClaudeConfigs').mockResolvedValue({});
+  mount('claude');
+  fireEvent.change(await screen.findByDisplayValue('first'), { target: { value: 'edited' } });
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+  await waitFor(() =>
+    expect(useNotificationStore.getState().showNotification).toHaveBeenCalledWith(
+      'provider_draft.conflict',
+      'error'
+    )
+  );
+  expect(screen.getByDisplayValue('edited')).toBeTruthy();
+  expect(replace).not.toHaveBeenCalled();
+});
+
+test('after switching servers a stale save cannot modify the next draft or navigate away', async () => {
+  const get = vi
+    .spyOn(configApi, 'getConfig')
+    .mockResolvedValueOnce({ claudeApiKeys: [{ apiKey: 'old' }] })
+    .mockResolvedValue({ claudeApiKeys: [{ apiKey: 'new' }] });
+  let finish!: () => void;
+  get.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ claudeApiKeys: [{ apiKey: 'old' }] });
+      })
+  );
+  const replace = vi.spyOn(providersApi, 'saveClaudeConfigs').mockResolvedValue({});
+  mount('claude');
+  fireEvent.change(await screen.findByDisplayValue('old'), { target: { value: 'edit' } });
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    await useAuthStore
+      .getState()
+      .login({ apiBase: 'https://other.invalid', managementKey: 'fake', rememberPassword: false });
+  });
+  await screen.findByDisplayValue('new');
+  await act(async () => {
+    finish();
+  });
+  expect(screen.getByDisplayValue('new')).toBeTruthy();
+  expect(screen.queryByText('returned')).toBeNull();
+  expect(replace).not.toHaveBeenCalled();
+});
+
+test('a key edit preserves unrelated model settings and explicit clears use wire names', () => {
+  const before = {
+    apiKey: 'key',
+    baseUrl: 'https://local.invalid',
+    models: [{ name: 'a' }],
+    priority: 1,
+    cloak: { mode: 'auto', strictMode: false },
+  };
+  expect(
+    nativeKeyChanges(before, { ...before, apiKey: 'only', models: [{ name: 'a', alias: 'a' }] })
+      .values
+  ).toEqual({ 'api-key': 'only' });
+  expect(
+    nativeKeyChanges(before, {
+      ...before,
+      baseUrl: undefined,
+      cloak: undefined,
+      priority: undefined,
+    }).values
+  ).toEqual({ 'base-url': '', cloak: null, priority: 0 });
 });

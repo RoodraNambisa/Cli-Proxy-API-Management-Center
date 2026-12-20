@@ -1,3 +1,5 @@
+import { useEditorRoute, type EditorRoute } from '@/features/providers/useEditorSession';
+import { useKeyEditor } from '@/features/providers/useKeyEditor';
 import { CredentialRequestRetryInput } from '@/components/providers/CredentialRequestRetryInput';
 import { CredentialRequestScopedErrorsEditor } from '@/components/providers/RequestScopedErrorsEditor';
 import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';
@@ -6,8 +8,8 @@ import { CredentialWeightInput } from '@/components/providers/CredentialWeightIn
 import { isValidCredentialWeight } from '@/utils/credentialWeight';
 import { isValidModelContextLength } from '@/utils/modelContextLength';
 import { copyModelThinking, isValidModelThinking } from '@/utils/modelThinking';
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -24,8 +26,7 @@ import { useEditorEscape } from '@/features/providers/useEditorSession';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
-import { providersApi } from '@/services/api';
-import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
+import { useNotificationStore } from '@/stores';
 import type { ProviderKeyConfig } from '@/types';
 import { excludedModelsToText, parseExcludedModels } from '@/components/providers/utils';
 import { buildHeaderObject, headersToEntries, normalizeHeaderEntries } from '@/utils/headers';
@@ -50,12 +51,6 @@ const buildEmptyForm = (): VertexFormState => ({
   modelEntries: [{ name: '', alias: '' }],
   excludedText: '',
 });
-
-const parseIndexParam = (value: string | undefined) => {
-  if (!value) return null;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) ? parsed : null;
-};
 
 const normalizeModelEntries = (entries: ModelEntry[]) =>
   (entries ?? []).reduce<ModelEntry[]>((acc, entry) => {
@@ -105,18 +100,19 @@ const buildVertexBaseline = (form: VertexFormState): VertexFormBaseline => ({
 });
 
 export function AiProvidersVertexEditPage() {
+  const route = useEditorRoute('vertex');
+  return <VertexEditor key={route.key} route={route} />;
+}
+
+function VertexEditor({ route }: { route: EditorRoute }) {
   const {
     form,
     showNotification,
     t,
     canSave,
-    setSaving,
-    setError,
+    save,
     initialData,
     editIndex,
-    configs,
-    updateConfigValue,
-    clearCache,
     allowNextNavigation,
     setBaseline,
     handleBack,
@@ -129,7 +125,7 @@ export function AiProvidersVertexEditPage() {
     invalidIndex,
     setForm,
     disableControls,
-  } = useVertexEditorDraft();
+  } = useVertexEditorDraft(route);
 
   const handleSave = useCallback(async () => {
     if (form.modelEntries.some(missingModelName)) {
@@ -162,75 +158,52 @@ export function AiProvidersVertexEditPage() {
     const trimmedBaseUrl = (form.baseUrl ?? '').trim();
     const baseUrl = trimmedBaseUrl || undefined;
 
-    setSaving(true);
-    setError('');
-    try {
-      const payload: ProviderKeyConfig = {
-        ...initialData,
-        weight: form.weight,
-        requestRetry: form.requestRetry,
-        requestScopedErrors: form.requestScopedErrors,
-        apiKey: form.apiKey.trim(),
-        priority:
-          form.priority !== undefined && Number.isFinite(form.priority)
-            ? Math.trunc(form.priority)
-            : undefined,
-        prefix: form.prefix?.trim() || undefined,
-        baseUrl,
-        proxyUrl: form.proxyUrl?.trim() || undefined,
-        headers: buildHeaderObject(form.headers),
-        models: form.modelEntries
-          .map((entry) => {
-            const name = entry.name.trim();
-            const alias = entry.alias.trim();
-            if (!name || !alias) return null;
-            return { ...modelEntryForSave(entry), name, alias };
-          })
-          .filter(Boolean) as ProviderKeyConfig['models'],
-        excludedModels: parseExcludedModels(form.excludedText),
-      };
+    const payload: ProviderKeyConfig = {
+      ...initialData,
+      weight: form.weight,
+      requestRetry: form.requestRetry,
+      requestScopedErrors: form.requestScopedErrors,
+      apiKey: form.apiKey.trim(),
+      priority:
+        form.priority !== undefined && Number.isFinite(form.priority)
+          ? Math.trunc(form.priority)
+          : undefined,
+      prefix: form.prefix?.trim() || undefined,
+      baseUrl,
+      proxyUrl: form.proxyUrl?.trim() || undefined,
+      headers: buildHeaderObject(form.headers),
+      models: form.modelEntries
+        .map((entry) => {
+          const name = entry.name.trim();
+          const alias = entry.alias.trim();
+          if (!name || !alias) return null;
+          return { ...modelEntryForSave(entry), name, alias };
+        })
+        .filter(Boolean) as ProviderKeyConfig['models'],
+      excludedModels: parseExcludedModels(form.excludedText),
+    };
 
-      const nextList =
-        editIndex !== null
-          ? configs.map((item, idx) => (idx === editIndex ? payload : item))
-          : [...configs, payload];
-
-      if (initialData?.credentialId && editIndex !== null)
-        await providersApi.updateVertexConfig(editIndex, payload);
-      else await providersApi.saveVertexConfigs(nextList);
-      updateConfigValue('vertex-api-key', nextList);
-      clearCache('vertex-api-key');
-      showNotification(
-        editIndex !== null
-          ? t('notification.vertex_config_updated')
-          : t('notification.vertex_config_added'),
-        'success'
-      );
-      allowNextNavigation();
-      setBaseline(buildVertexBaseline(form));
-      handleBack();
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      setError(message);
-      showNotification(`${t('notification.update_failed')}: ${message}`, 'error');
-    } finally {
-      setSaving(false);
-    }
+    if (!(await save(payload))) return;
+    showNotification(
+      editIndex !== null
+        ? t('notification.vertex_config_updated')
+        : t('notification.vertex_config_added'),
+      'success'
+    );
+    allowNextNavigation();
+    setBaseline(buildVertexBaseline(form));
+    handleBack();
   }, [
-    setSaving,
-    setError,
+    save,
     setBaseline,
     allowNextNavigation,
     canSave,
-    clearCache,
-    configs,
     editIndex,
     form,
     handleBack,
     initialData,
     showNotification,
     t,
-    updateConfigValue,
   ]);
 
   return (
@@ -364,45 +337,17 @@ export function AiProvidersVertexEditPage() {
   );
 }
 
-function useVertexEditorDraft() {
+function useVertexEditorDraft(route: EditorRoute) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const params = useParams<{ index?: string }>();
-
   const { showNotification } = useNotificationStore();
-  const connectionStatus = useAuthStore((state) => state.connectionStatus);
-  const disableControls = connectionStatus !== 'connected';
 
-  const fetchConfig = useConfigStore((state) => state.fetchConfig);
-  const updateConfigValue = useConfigStore((state) => state.updateConfigValue);
-  const clearCache = useConfigStore((state) => state.clearCache);
-
-  const [configs, setConfigs] = useState<ProviderKeyConfig[]>([]);
-  const loader = useMemo(
-    () => ({ clearCache, fetchConfig, updateConfigValue }),
-    [clearCache, fetchConfig, updateConfigValue]
-  );
-  const describeLoadError = useEffectEvent((err: unknown) =>
-    (err instanceof Error && err.message) || t('notification.refresh_failed')
-  );
-  const [completed, setCompleted] = useState<typeof loader | null>(null);
-  const loading = completed !== loader;
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const { index: editIndex, invalid: invalidIndexParam } = route;
+  const { disableControls, source, initialData, save, saving, loading, error, invalidIndex } =
+    useKeyEditor('vertex', route);
   const [form, setForm] = useState<VertexFormState>(() => buildEmptyForm());
   const [baseline, setBaseline] = useState(() => buildVertexBaseline(buildEmptyForm()));
-
-  const hasIndexParam = typeof params.index === 'string';
-  const editIndex = useMemo(() => parseIndexParam(params.index), [params.index]);
-  const invalidIndexParam = hasIndexParam && editIndex === null;
-
-  const initialData = useMemo(() => {
-    if (editIndex === null) return undefined;
-    return configs[editIndex];
-  }, [configs, editIndex]);
-
-  const invalidIndex = editIndex !== null && !initialData;
 
   const title =
     editIndex !== null
@@ -422,44 +367,9 @@ function useVertexEditorDraft() {
 
   useEditorEscape(handleBack, saving);
 
-  useEffect(() => {
-    let cancelled = false;
-    const { clearCache, fetchConfig, updateConfigValue } = loader;
-
-    Promise.all([fetchConfig('vertex-api-key'), providersApi.getVertexConfigs()])
-      .then(([configResult, vertexResult]) => {
-        if (cancelled) return;
-
-        const list = Array.isArray(vertexResult)
-          ? (vertexResult as ProviderKeyConfig[])
-          : Array.isArray(configResult)
-            ? (configResult as ProviderKeyConfig[])
-            : [];
-        setError('');
-        setConfigs(list);
-        updateConfigValue('vertex-api-key', list);
-        clearCache('vertex-api-key');
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setError(describeLoadError(err));
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setCompleted(loader);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [loader]);
-
-  const [seed, setSeed] = useState({ source: initialData, completed, editIndex });
-  if (
-    !loading &&
-    (initialData !== seed.source || seed.completed !== completed || editIndex !== seed.editIndex)
-  ) {
-    setSeed({ source: initialData, completed, editIndex });
+  const [seed, setSeed] = useState<typeof source>();
+  if (source && seed !== source) {
+    setSeed(source);
     if (initialData) {
       const nextForm: VertexFormState = {
         ...initialData,
@@ -535,13 +445,9 @@ function useVertexEditorDraft() {
     showNotification,
     t,
     canSave,
-    setSaving,
-    setError,
+    save,
     initialData,
     editIndex,
-    configs,
-    updateConfigValue,
-    clearCache,
     allowNextNavigation,
     setBaseline,
     handleBack,

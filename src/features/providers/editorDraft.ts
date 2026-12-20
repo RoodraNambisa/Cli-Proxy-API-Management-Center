@@ -1,3 +1,5 @@
+import type { Family } from './workspace';
+import { sources } from './providerSources';
 import { providerCredentialsApi } from '@/features/providerCredentials/api';
 import { providersApi } from '@/services/api';
 import { useAuthStore, useConfigStore } from '@/stores';
@@ -6,7 +8,7 @@ import type { DraftChanges } from './editorChanges';
 import type { EditorRequest, EditorRoute } from './useEditorSession';
 
 type Config = ProviderKeyConfig | OpenAIProviderConfig;
-type Kind = 'codex' | 'openai' | 'xai';
+type Kind = Family | 'xai';
 export type DraftSource<T extends Config> = {
   original?: T;
   managed: boolean;
@@ -48,14 +50,16 @@ async function readTarget(
   return detail;
 }
 
-const sectionFor = (kind: Kind) =>
-  kind === 'openai' ? 'openai-compatibility' : kind === 'codex' ? 'codex-api-key' : 'xai-api-key';
+const sectionFor = (kind: Kind) => (kind === 'xai' ? 'xai-api-key' : sources[kind].section);
 
 async function currentList(kind: Kind, request: EditorRequest) {
   checkRequest(request);
-  if (kind === 'openai') return providersApi.getOpenAIProviders(request.signal, request.connection);
-  if (kind === 'codex') return providersApi.getCodexConfigs(request.signal, request.connection);
-  return providersApi.getXaiConfigs();
+  if (kind === 'xai') return providersApi.getXaiConfigs();
+  return providersApi[sources[kind].read](request.signal, request.connection);
+}
+
+function usesDedicatedList(kind: Kind) {
+  return kind === 'vertex' || kind === 'interactions';
 }
 
 export async function readDraft<T extends Config>(
@@ -71,9 +75,11 @@ export async function readDraft<T extends Config>(
 
   // The dedicated endpoints include revisions and child IDs. /config on older
   // servers only supplies a list, which is also needed for legacy whole-list PUT.
-  const dedicated = managed || Boolean(credentialId);
+  checkRequest(request);
+  const dedicated = managed || Boolean(credentialId) || usesDedicatedList(kind);
   const items = dedicated ? await currentList(kind, request) : await fetchConfig(sectionFor(kind));
   checkRequest(request);
+  if (items != null && !Array.isArray(items)) throw new DraftConflict();
   const list = (Array.isArray(items) ? items : []) as T[];
   if (index === null) {
     const create =
@@ -91,6 +97,18 @@ export async function readDraft<T extends Config>(
   if (kind === 'xai') return { original, list, managed: false };
   if (!original.credentialId) {
     if (managed || credentialId || original.revision) throw new DraftConflict();
+    return { original, list, managed: false };
+  }
+  // Older key editors may have a versioned row but no detail endpoint.
+  // They can still submit the original revision without a positional fallback.
+  if (
+    kind !== 'codex' &&
+    kind !== 'openai' &&
+    !managed &&
+    !credentialId &&
+    original.revision &&
+    useConfigStore.getState().config?.raw?.['api-credential-management-supported'] !== true
+  ) {
     return { original, list, managed: false };
   }
   const id = original.credentialId;
@@ -127,7 +145,10 @@ export async function prepareLegacyList<T extends Config>(
 ): Promise<T[]> {
   let list = source.list;
   if (kind !== 'xai') {
-    const rows = await useConfigStore.getState().fetchConfig(sectionFor(kind), true);
+    checkRequest(request);
+    const rows = usesDedicatedList(kind)
+      ? await currentList(kind, request)
+      : await useConfigStore.getState().fetchConfig(sectionFor(kind), true);
     checkRequest(request);
     if (rows != null && !Array.isArray(rows)) throw new DraftConflict();
     list = (rows ?? []) as T[];
@@ -144,7 +165,7 @@ export async function prepareLegacyList<T extends Config>(
 }
 
 export async function saveManagedDraft(
-  kind: 'codex' | 'openai',
+  kind: Family,
   original: Config | undefined,
   { values, child }: DraftChanges,
   request: EditorRequest

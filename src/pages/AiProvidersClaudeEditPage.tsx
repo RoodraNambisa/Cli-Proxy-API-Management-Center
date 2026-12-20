@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { buildClaudeMessagesEndpoint, parseTextList } from '@/components/providers/utils';
 import { Input } from '@/components/ui/Input';
@@ -215,6 +215,7 @@ function ClaudeCloakFields({ settings: { cloak, toggle, update }, t, disabled }:
 export function AiProvidersClaudeEditPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const editor = useOutletContext<ClaudeEditOutletContext>();
   const {
     form,
@@ -263,7 +264,11 @@ export function AiProvidersClaudeEditPage() {
               disabled={disabled}
             />
           </ProviderRequestFields>
-          <ProviderModelFields {...fields} provider="claude" onDiscover={() => navigate('models')}>
+          <ProviderModelFields
+            {...fields}
+            provider="claude"
+            onDiscover={() => navigate('models', { state })}
+          >
             <ProviderModelTest
               t={t}
               state={editor}

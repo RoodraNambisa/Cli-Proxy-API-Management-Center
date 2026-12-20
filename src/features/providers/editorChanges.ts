@@ -61,7 +61,7 @@ function commonChanges(
   headersChanged: boolean
 ): CredentialValues {
   const patch: CredentialValues = tierChanges(before?.serviceTiers, after.serviceTiers);
-  if (before?.baseUrl !== after.baseUrl) patch['base-url'] = after.baseUrl;
+  if ((before?.baseUrl ?? '') !== (after.baseUrl ?? '')) patch['base-url'] = after.baseUrl ?? '';
   if ((before?.prefix ?? '') !== (after.prefix ?? '')) patch.prefix = after.prefix ?? '';
   if (before?.priority !== after.priority) patch.priority = after.priority ?? 0;
   if (before?.requestRetry !== after.requestRetry)
@@ -78,7 +78,7 @@ function commonChanges(
   return patch;
 }
 
-export function codexChanges(
+function keyChanges(
   before: ProviderKeyConfig | undefined,
   after: ProviderKeyConfig,
   modelsChanged: boolean,
@@ -87,17 +87,53 @@ export function codexChanges(
   const patch = commonChanges(before, after, modelsChanged, headersChanged);
   if (before?.apiKey !== after.apiKey) patch['api-key'] = after.apiKey;
   if (before?.weight !== after.weight) patch.weight = after.weight ?? null;
+  if ((before?.proxyUrl ?? '') !== (after.proxyUrl ?? ''))
+    patch['proxy-url'] = after.proxyUrl ?? '';
+  if (!same(before?.excludedModels ?? [], after.excludedModels ?? []))
+    patch['excluded-models'] = after.excludedModels ?? [];
+  return { values: patch };
+}
+
+export function codexChanges(
+  before: ProviderKeyConfig | undefined,
+  after: ProviderKeyConfig,
+  modelsChanged: boolean,
+  headersChanged: boolean
+) {
+  const { values: patch } = keyChanges(before, after, modelsChanged, headersChanged);
   if (Boolean(before?.websockets) !== after.websockets) patch.websockets = after.websockets;
   if (Boolean(before?.alphaSearch) !== after.alphaSearch) patch['alpha-search'] = after.alphaSearch;
   if ((before?.disableImageGeneration ?? null) !== (after.disableImageGeneration ?? null))
     patch[CODEX_IMAGE_FIELD] = after.disableImageGeneration ?? null;
-  if ((before?.proxyUrl ?? '') !== (after.proxyUrl ?? ''))
-    patch['proxy-url'] = after.proxyUrl ?? '';
   if (!same(before?.proxyRegion, after.proxyRegion))
     patch['proxy-region'] = after.proxyRegion ?? null;
-  if (!same(before?.excludedModels ?? [], after.excludedModels ?? []))
-    patch['excluded-models'] = after.excludedModels ?? [];
   return { values: patch };
+}
+
+// Treat an implicit alias as its model name so untouched rows keep future fields.
+export function nativeKeyChanges(
+  before: ProviderKeyConfig | undefined,
+  after: ProviderKeyConfig
+): DraftChanges {
+  const normalized = (rows: ModelAlias[] = []) =>
+    modelValues(rows).map((model) => ({ ...model, alias: model.alias || model.name }));
+  const { values } = keyChanges(
+    before,
+    after,
+    !same(normalized(before?.models), normalized(after.models)),
+    !same(before?.headers ?? {}, after.headers ?? {})
+  );
+  if (!same(before?.cloak, after.cloak)) {
+    const cloak = after.cloak;
+    values.cloak = cloak
+      ? {
+          mode: cloak.mode,
+          'strict-mode': cloak.strictMode,
+          'sensitive-words': cloak.sensitiveWords,
+        }
+      : null;
+  }
+  return { values };
 }
 
 export function emptyKeyRow(entry: ApiKeyEntry) {
