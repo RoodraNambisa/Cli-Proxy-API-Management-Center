@@ -83,149 +83,33 @@ const stableConfigString = (draft: RequestBodyReleaseDraft): string =>
 export const RequestBodyReleaseCard = forwardRef<
   RequestBodyReleaseCardHandle,
   RequestBodyReleaseCardProps
->(function RequestBodyReleaseCard(
-  {
-    active = true,
-    disabled = false,
-    externalSaving = false,
-    onDirtyChange,
-    onErrorCountChange,
-    embedded = false,
-    focusTarget,
-  },
-  ref
-) {
-  const { t } = useTranslation();
-  const showNotification = useNotificationStore((state) => state.showNotification);
-  const clearConfigCache = useConfigStore((state) => state.clearCache);
-  const fetchConfig = useConfigStore((state) => state.fetchConfig);
-
-  const [draft, setDraft] = useState<RequestBodyReleaseDraft>(() => defaultDraft());
-  const [baseline, setBaseline] = useState<RequestBodyReleaseDraft>(() => defaultDraft());
-  const [saving, setSaving] = useState(false);
-  const [errors, setErrors] = useState<DraftErrors>({});
-  const [expanded, setExpanded] = useState(
-    () => localStorage.getItem(DISCLOSURE_STORAGE_KEY) === 'true'
-  );
-
-  const { loading, loadError, reload: loadReleaseConfig } = useRequestBodyLoad({
-    active,
+>(function RequestBodyReleaseCard(props, ref) {
+  const {
+    loadError,
     disabled,
+    t,
+    draft,
+    controlsDisabled,
+    setDraft,
+    errors,
     embedded,
-    prefix: 'request_body_release',
-    read: configApi.getRequestBodyRelease,
-    apply: (config) => {
-      const nextDraft = toDraft(config);
-      setDraft(nextDraft);
-      setBaseline(nextDraft);
-      setErrors({});
-    },
-  });
-
-  const isBusy = loading || saving;
-  const controlsDisabled = disabled || isBusy || externalSaving || Boolean(loadError);
-  const dirty = useMemo(
-    () => stableConfigString(draft) !== stableConfigString(baseline),
-    [baseline, draft]
-  );
-
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-    return () => onDirtyChange?.(false);
-  }, [dirty, onDirtyChange]);
-
-  useEffect(() => {
-    onErrorCountChange?.(dirty ? Object.keys(errors).length : 0);
-  }, [dirty, errors, onErrorCountChange]);
-
-  useEffect(() => {
-    if (!focusTarget?.startsWith('request-body-release')) return;
-    setExpanded(true);
-    const timer = window.setTimeout(() => {
-      const target =
-        document.getElementById(focusTarget) ?? document.getElementById('request-body-release');
-      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [focusTarget]);
-
-  const handleExpandedChange = useCallback((nextExpanded: boolean) => {
-    setExpanded(nextExpanded);
-    localStorage.setItem(DISCLOSURE_STORAGE_KEY, String(nextExpanded));
-  }, []);
-
-  const validateDraft = useCallback((): DraftErrors => {
-    const nextErrors: DraftErrors = {};
-    const invalidMessage = t('config_management.request_body_release.error_non_negative');
-    if (parseNonNegativeInteger(draft.afterSeconds) === null) {
-      nextErrors.afterSeconds = invalidMessage;
-    }
-    if (parseNonNegativeInteger(draft.minBodyBytes) === null) {
-      nextErrors.minBodyBytes = invalidMessage;
-    }
-    return nextErrors;
-  }, [draft.afterSeconds, draft.minBodyBytes, t]);
-
-  const runValidation = useCallback((): boolean => {
-    const nextErrors = validateDraft();
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) setExpanded(true);
-    return Object.keys(nextErrors).length === 0;
-  }, [validateDraft]);
-
-  const handleSave = useCallback(async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
-    if (!runValidation()) return false;
-
-    setSaving(true);
-    try {
-      const updated = await configApi.updateRequestBodyRelease(toConfig(draft), ...version);
-      const nextDraft = toDraft(updated);
-      setDraft(nextDraft);
-      setBaseline(nextDraft);
-      setErrors({});
-      clearConfigCache('request-body-release');
-      try {
-        await fetchConfig(undefined, true);
-      } catch {
-        // The local card has already saved and reloaded its own endpoint.
-      }
-      showNotification(t('config_management.request_body_release.save_success'), 'success');
-      return true;
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-      showNotification(
-        `${t('config_management.request_body_release.save_failed')}${
-          message ? `: ${message}` : ''
-        }`,
-        'error'
-      );
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [clearConfigCache, draft, fetchConfig, runValidation, showNotification, t]);
-
-  const handleReset = useCallback(() => {
-    setDraft(baseline);
-    setErrors({});
-  }, [baseline]);
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      save: handleSave,
-      reload: () => loadReleaseConfig(),
-      reset: handleReset,
-      validate: runValidation,
-    }),
-    [handleSave, handleReset, loadReleaseConfig, runValidation]
-  );
-
+    dirty,
+    expanded,
+    handleExpandedChange,
+    handleReset,
+    loading,
+    saving,
+    externalSaving,
+    loadReleaseConfig,
+    handleSave,
+  } = useRequestBodyReleaseDraft(props, ref);
   const editorContent = (
     <>
-      {loadError && <div className="error-box" role="alert">{loadError}</div>}
+      {loadError && (
+        <div className="error-box" role="alert">
+          {loadError}
+        </div>
+      )}
       {disabled && <div className="hint">{t('notification.connection_required')}</div>}
 
       <div className={styles.section}>
@@ -385,3 +269,171 @@ export const RequestBodyReleaseCard = forwardRef<
     </Card>
   );
 });
+
+function useRequestBodyReleaseDraft(
+  {
+    active = true,
+    disabled = false,
+    externalSaving = false,
+    onDirtyChange,
+    onErrorCountChange,
+    embedded = false,
+    focusTarget,
+  }: RequestBodyReleaseCardProps,
+  ref: React.ForwardedRef<RequestBodyReleaseCardHandle>
+) {
+  const { t } = useTranslation();
+  const showNotification = useNotificationStore((state) => state.showNotification);
+  const clearConfigCache = useConfigStore((state) => state.clearCache);
+  const fetchConfig = useConfigStore((state) => state.fetchConfig);
+
+  const [draft, setDraft] = useState<RequestBodyReleaseDraft>(() => defaultDraft());
+  const [baseline, setBaseline] = useState<RequestBodyReleaseDraft>(() => defaultDraft());
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<DraftErrors>({});
+  const [expanded, setExpanded] = useState(
+    () => localStorage.getItem(DISCLOSURE_STORAGE_KEY) === 'true'
+  );
+
+  const {
+    loading,
+    loadError,
+    reload: loadReleaseConfig,
+  } = useRequestBodyLoad({
+    active,
+    disabled,
+    embedded,
+    prefix: 'request_body_release',
+    read: configApi.getRequestBodyRelease,
+    apply: (config) => {
+      const nextDraft = toDraft(config);
+      setDraft(nextDraft);
+      setBaseline(nextDraft);
+      setErrors({});
+    },
+  });
+
+  const isBusy = loading || saving;
+  const controlsDisabled = disabled || isBusy || externalSaving || Boolean(loadError);
+  const dirty = useMemo(
+    () => stableConfigString(draft) !== stableConfigString(baseline),
+    [baseline, draft]
+  );
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    onErrorCountChange?.(dirty ? Object.keys(errors).length : 0);
+  }, [dirty, errors, onErrorCountChange]);
+
+  useEffect(() => {
+    if (!focusTarget?.startsWith('request-body-release')) return;
+    setExpanded(true);
+    const timer = window.setTimeout(() => {
+      const target =
+        document.getElementById(focusTarget) ?? document.getElementById('request-body-release');
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focusTarget]);
+
+  const handleExpandedChange = useCallback((nextExpanded: boolean) => {
+    setExpanded(nextExpanded);
+    localStorage.setItem(DISCLOSURE_STORAGE_KEY, String(nextExpanded));
+  }, []);
+
+  const validateDraft = useCallback((): DraftErrors => {
+    const nextErrors: DraftErrors = {};
+    const invalidMessage = t('config_management.request_body_release.error_non_negative');
+    if (parseNonNegativeInteger(draft.afterSeconds) === null) {
+      nextErrors.afterSeconds = invalidMessage;
+    }
+    if (parseNonNegativeInteger(draft.minBodyBytes) === null) {
+      nextErrors.minBodyBytes = invalidMessage;
+    }
+    return nextErrors;
+  }, [draft.afterSeconds, draft.minBodyBytes, t]);
+
+  const runValidation = useCallback((): boolean => {
+    const nextErrors = validateDraft();
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) setExpanded(true);
+    return Object.keys(nextErrors).length === 0;
+  }, [validateDraft]);
+
+  const handleSave = useCallback(
+    async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
+      if (!runValidation()) return false;
+
+      setSaving(true);
+      try {
+        const updated = await configApi.updateRequestBodyRelease(toConfig(draft), ...version);
+        const nextDraft = toDraft(updated);
+        setDraft(nextDraft);
+        setBaseline(nextDraft);
+        setErrors({});
+        clearConfigCache('request-body-release');
+        try {
+          await fetchConfig(undefined, true);
+        } catch {
+          // The local card has already saved and reloaded its own endpoint.
+        }
+        showNotification(t('config_management.request_body_release.save_success'), 'success');
+        return true;
+      } catch (error: unknown) {
+        const message =
+          error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+        showNotification(
+          `${t('config_management.request_body_release.save_failed')}${
+            message ? `: ${message}` : ''
+          }`,
+          'error'
+        );
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [clearConfigCache, draft, fetchConfig, runValidation, showNotification, t]
+  );
+
+  const handleReset = useCallback(() => {
+    setDraft(baseline);
+    setErrors({});
+  }, [baseline]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      save: handleSave,
+      reload: () => loadReleaseConfig(),
+      reset: handleReset,
+      validate: runValidation,
+    }),
+    [handleSave, handleReset, loadReleaseConfig, runValidation]
+  );
+
+  return {
+    loadError,
+    disabled,
+    t,
+    draft,
+    controlsDisabled,
+    setDraft,
+    errors,
+    embedded,
+    dirty,
+    expanded,
+    handleExpandedChange,
+    handleReset,
+    loading,
+    saving,
+    externalSaving,
+    loadReleaseConfig,
+    handleSave,
+  };
+}

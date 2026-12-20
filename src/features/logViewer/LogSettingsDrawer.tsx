@@ -58,7 +58,153 @@ function DraftGuard({ skip }: { skip: RefObject<boolean> }) {
   return null;
 }
 
-export default function LogSettingsDrawer({ tab, status, onSaved, onClose }: Props) {
+export default function LogSettingsDrawer(props: Props) {
+  const {
+    busy,
+    readback,
+    t,
+    issue,
+    text,
+    conflict,
+    readOnly,
+    invalid,
+    router,
+    dirty,
+    skipGuard,
+    review,
+    snapshot,
+    visualDirty,
+    storageDefaults,
+    save,
+    setReview,
+    discard,
+    setDiscard,
+    exit,
+    m,
+    blocked,
+    prepare,
+    visualValues,
+    baselineValues,
+    setVisualValues,
+    visualValidationErrors,
+    supported,
+    commercialActive,
+    status,
+  } = useLogSettingsReview(props);
+
+  function warningMessage() {
+    if (busy) return '';
+    if (readback) return t('yaml_documents.unconfirmed');
+    if (issue === 'draft') return text('draft');
+    if (conflict) return t('config_management.version_conflict');
+    if (issue === 'load') return t('config_management.status_load_failed');
+    if (issue === 'save') return t('config_management.status_save_failed');
+    if (readOnly) return t('config_management.startup_read_only');
+    if (invalid) return t('config_management.visual.validation.validation_blocked');
+    return '';
+  }
+  const warning = warningMessage();
+
+  return (
+    <>
+      {router && dirty && <DraftGuard skip={skipGuard} />}
+      {review && snapshot && !readOnly && !invalid && visualDirty ? (
+        <DiffModal
+          open
+          original={snapshot.yaml}
+          modified={review.yaml}
+          storagePolicy={storageDefaults}
+          loading={busy}
+          onConfirm={() => void save()}
+          onCancel={() => setReview(undefined)}
+        />
+      ) : discard ? (
+        <Modal
+          open
+          title={t('common.unsaved_changes_title')}
+          onClose={() => setDiscard(undefined)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setDiscard(undefined)}>
+                {t('common.stay')}
+              </Button>
+              <Button variant="danger" onClick={() => exit(discard, true)}>
+                {t('channel_unsaved.discard')}
+              </Button>
+            </>
+          }
+        >
+          {t('common.unsaved_changes_message')}
+        </Modal>
+      ) : (
+        <Modal
+          open
+          width={728}
+          className={styles.drawer}
+          title={m('settings')}
+          closeDisabled={busy}
+          onClose={() => exit('close')}
+          footer={
+            <>
+              <Button
+                className={styles.full}
+                variant="ghost"
+                disabled={busy}
+                onClick={() => exit('full')}
+              >
+                {text('full')}
+              </Button>
+              <Button variant="secondary" disabled={busy} onClick={() => exit('close')}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                loading={busy}
+                disabled={!snapshot || !visualDirty || blocked || invalid}
+                onClick={prepare}
+              >
+                {t('config_management.save')}
+              </Button>
+            </>
+          }
+        >
+          {warning && (
+            <div role="alert" className={styles.message}>
+              {warning}
+              {readback ? (
+                <Button variant="secondary" size="sm" disabled={busy} onClick={() => void save()}>
+                  {t('yaml_documents.recheck')}
+                </Button>
+              ) : (
+                (conflict || issue === 'load' || issue === 'draft') && (
+                  <Button variant="secondary" size="sm" onClick={() => exit('reload')}>
+                    {t('config_management.reload')}
+                  </Button>
+                )
+              )}
+            </div>
+          )}
+          {snapshot ? (
+            <LoggingSettings
+              values={visualValues}
+              baselineValues={baselineValues}
+              disabled={busy || blocked}
+              onChange={setVisualValues}
+              validationErrors={visualValidationErrors}
+              logManagementV2Supported={supported}
+              commercialActive={commercialActive}
+              storageActive={false}
+              drawer={{ status }}
+            />
+          ) : (
+            !issue && <span role="status">{t('config_management.status_loading')}</span>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function useLogSettingsReview({ tab, status, onSaved, onClose }: Props) {
   const { t } = useTranslation();
   const text = useLoggingSettingsText();
   const m = useLogMessages();
@@ -321,114 +467,36 @@ export default function LogSettingsDrawer({ tab, status, onSaved, onClose }: Pro
     }
   }
 
-  function warningMessage() {
-    if (busy) return '';
-    if (readback) return t('yaml_documents.unconfirmed');
-    if (issue === 'draft') return text('draft');
-    if (conflict) return t('config_management.version_conflict');
-    if (issue === 'load') return t('config_management.status_load_failed');
-    if (issue === 'save') return t('config_management.status_save_failed');
-    if (readOnly) return t('config_management.startup_read_only');
-    if (invalid) return t('config_management.visual.validation.validation_blocked');
-    return '';
-  }
-  const warning = warningMessage();
-
-  return (
-    <>
-      {router && dirty && <DraftGuard skip={skipGuard} />}
-      {review && snapshot && !readOnly && !invalid && visualDirty ? (
-        <DiffModal
-          open
-          original={snapshot.yaml}
-          modified={review.yaml}
-          storagePolicy={storageDefaults}
-          loading={busy}
-          onConfirm={() => void save()}
-          onCancel={() => setReview(undefined)}
-        />
-      ) : discard ? (
-        <Modal
-          open
-          title={t('common.unsaved_changes_title')}
-          onClose={() => setDiscard(undefined)}
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setDiscard(undefined)}>
-                {t('common.stay')}
-              </Button>
-              <Button variant="danger" onClick={() => exit(discard, true)}>
-                {t('channel_unsaved.discard')}
-              </Button>
-            </>
-          }
-        >
-          {t('common.unsaved_changes_message')}
-        </Modal>
-      ) : (
-        <Modal
-          open
-          width={728}
-          className={styles.drawer}
-          title={m('settings')}
-          closeDisabled={busy}
-          onClose={() => exit('close')}
-          footer={
-            <>
-              <Button
-                className={styles.full}
-                variant="ghost"
-                disabled={busy}
-                onClick={() => exit('full')}
-              >
-                {text('full')}
-              </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => exit('close')}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                loading={busy}
-                disabled={!snapshot || !visualDirty || blocked || invalid}
-                onClick={prepare}
-              >
-                {t('config_management.save')}
-              </Button>
-            </>
-          }
-        >
-          {warning && (
-            <div role="alert" className={styles.message}>
-              {warning}
-              {readback ? (
-                <Button variant="secondary" size="sm" disabled={busy} onClick={() => void save()}>
-                  {t('yaml_documents.recheck')}
-                </Button>
-              ) : (
-                (conflict || issue === 'load' || issue === 'draft') && (
-                  <Button variant="secondary" size="sm" onClick={() => exit('reload')}>
-                    {t('config_management.reload')}
-                  </Button>
-                )
-              )}
-            </div>
-          )}
-          {snapshot ? (
-            <LoggingSettings
-              values={visualValues}
-              baselineValues={baselineValues}
-              disabled={busy || blocked}
-              onChange={setVisualValues}
-              validationErrors={visualValidationErrors}
-              logManagementV2Supported={supported}
-              commercialActive={commercialActive}
-              storageActive={false}
-              drawer={{ status }}
-            />
-          ) : (
-            !issue && <span role="status">{t('config_management.status_loading')}</span>
-          )}
-        </Modal>
-      )}
-    </>
-  );
+  return {
+    busy,
+    readback,
+    t,
+    issue,
+    text,
+    conflict,
+    readOnly,
+    invalid,
+    router,
+    dirty,
+    skipGuard,
+    review,
+    snapshot,
+    visualDirty,
+    storageDefaults,
+    save,
+    setReview,
+    discard,
+    setDiscard,
+    exit,
+    m,
+    blocked,
+    prepare,
+    visualValues,
+    baselineValues,
+    setVisualValues,
+    visualValidationErrors,
+    supported,
+    commercialActive,
+    status,
+  };
 }

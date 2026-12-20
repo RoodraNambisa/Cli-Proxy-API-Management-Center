@@ -68,103 +68,41 @@ function RoutedRequestFiles(props: FileProps) {
   return <RequestFiles key={authIndex} {...props} authIndex={authIndex} />;
 }
 
-function RequestFiles({
-  active,
-  requestId,
-  authIndex = '',
-  status,
-  revision,
-  refreshStatus,
-  onPrune,
-  onCapture,
-  onRevoked,
-}: FileProps & { authIndex?: string }) {
-  const { t } = useTranslation();
-  const m = useLogMessages();
-  const [filters, setFilters] = useState({
-    ...emptyFilters,
-    request_id: requestId,
-    auth_index: authIndex,
-  });
-  const [query, setQuery] = useState(() => requestQuery(filters, 'all'));
-  const [pagination, setPagination] = useState({ revision, cursors: [] as PagePosition[] });
-  const cursors = pagination.revision === revision ? pagination.cursors : [];
-  const setCursors = (values: PagePosition[]) => setPagination({ revision, cursors: values });
-  const { cursor, start = 0 } = cursors[cursors.length - 1] ?? {};
-  const [selected, setSelected] = useState<RequestLogItem>();
-  const list = useRef<HTMLUListElement>(null);
-  const read = useCallback(
-    async (signal: AbortSignal) => {
-      const page = await logsApi.requests(cursor ? { ...query, cursor } : query, signal);
-      if (!Array.isArray(page?.items) && !(page?.total === 0 && page.items == null)) {
-        throw new Error('Invalid file list');
-      }
-      return { ...page, items: (page.items ?? []).slice(0, pageSize) };
-    },
-    [cursor, query]
-  );
-  const { data, loading, error, refresh } = useLogResource(
-    active && status.available,
-    read,
-    revision
-  );
-  const indexes = useMemo(
-    () =>
-      active && status.available && data
-        ? data.items.map((item) => logCredentialIndex(item.auth_index))
-        : [],
-    [active, status.available, data]
-  );
-  const credentials = useLogCredentials(indexes);
-  const reload = () => {
-    setSelected(undefined);
-    refreshStatus();
-    if (cursors.length) setCursors([]);
-    else refresh();
-  };
-  useHeaderRefresh(reload, active);
-  if (selected && (!active || !status.available)) setSelected(undefined);
-  useEffect(() => {
-    list.current?.scrollTo({ top: 0 });
-  }, [cursor, query]);
-
-  const invalidRange = Boolean(
-    (filters.from && !Number.isFinite(Date.parse(filters.from))) ||
-    (filters.to && !Number.isFinite(Date.parse(filters.to))) ||
-    (filters.from && filters.to && filters.from > filters.to)
-  );
-  const invalidStatus = Boolean(filters.status && !/^[1-5]\d{2}$/.test(filters.status));
-  const apply = (values: Filters, kind: Kind) => {
-    setQuery(requestQuery(values, kind));
-    setCursors([]);
-    setSelected(undefined);
-  };
-  const field = (name: keyof Filters, label: string, type = 'text') => (
-    <Input
-      type={type}
-      label={label}
-      value={filters[name]}
-      autoComplete="off"
-      spellCheck={false}
-      maxLength={name === 'status' ? 3 : 256}
-      inputMode={name === 'status' ? 'numeric' : undefined}
-      error={name === 'status' && invalidStatus ? t('console_overview.invalid_status') : undefined}
-      onChange={(event) => setFilters({ ...filters, [name]: event.target.value })}
-    />
-  );
-  const next = data?.next_cursor;
-  const validatedId =
-    query.request_id && localRequestId.test(query.request_id) ? query.request_id : undefined;
-  const noBody =
-    validatedId &&
-    query.kind === 'all' &&
-    Object.keys(query).every((key) => ['kind', 'limit', 'request_id'].includes(key)) &&
-    !cursor &&
-    !next &&
-    data?.total === 0 &&
-    !data.partial &&
-    data.indexing === false &&
-    status.indexing === false;
+function RequestFiles(props: FileProps & { authIndex?: string }) {
+  const {
+    status,
+    m,
+    reload,
+    t,
+    onCapture,
+    validatedId,
+    query,
+    setCursors,
+    setQuery,
+    loading,
+    onPrune,
+    invalidRange,
+    invalidStatus,
+    apply,
+    filters,
+    field,
+    setFilters,
+    authIndex,
+    active,
+    data,
+    error,
+    noBody,
+    list,
+    setSelected,
+    credentials,
+    indexes,
+    start,
+    cursor,
+    cursors,
+    next,
+    selected,
+    onRevoked,
+  } = useRequestFileSearch(props);
   return (
     <>
       <LogStorage status={status} />
@@ -374,6 +312,140 @@ function RequestFiles({
       )}
     </>
   );
+}
+
+function useRequestFileSearch({
+  active,
+  requestId,
+  authIndex = '',
+  status,
+  revision,
+  refreshStatus,
+  onPrune,
+  onCapture,
+  onRevoked,
+}: FileProps & { authIndex?: string }) {
+  const { t } = useTranslation();
+  const m = useLogMessages();
+  const [filters, setFilters] = useState({
+    ...emptyFilters,
+    request_id: requestId,
+    auth_index: authIndex,
+  });
+  const [query, setQuery] = useState(() => requestQuery(filters, 'all'));
+  const [pagination, setPagination] = useState({ revision, cursors: [] as PagePosition[] });
+  const cursors = pagination.revision === revision ? pagination.cursors : [];
+  const setCursors = (values: PagePosition[]) => setPagination({ revision, cursors: values });
+  const { cursor, start = 0 } = cursors[cursors.length - 1] ?? {};
+  const [selected, setSelected] = useState<RequestLogItem>();
+  const list = useRef<HTMLUListElement>(null);
+  const read = useCallback(
+    async (signal: AbortSignal) => {
+      const page = await logsApi.requests(cursor ? { ...query, cursor } : query, signal);
+      if (!Array.isArray(page?.items) && !(page?.total === 0 && page.items == null)) {
+        throw new Error('Invalid file list');
+      }
+      return { ...page, items: (page.items ?? []).slice(0, pageSize) };
+    },
+    [cursor, query]
+  );
+  const { data, loading, error, refresh } = useLogResource(
+    active && status.available,
+    read,
+    revision
+  );
+  const indexes = useMemo(
+    () =>
+      active && status.available && data
+        ? data.items.map((item) => logCredentialIndex(item.auth_index))
+        : [],
+    [active, status.available, data]
+  );
+  const credentials = useLogCredentials(indexes);
+  const reload = () => {
+    setSelected(undefined);
+    refreshStatus();
+    if (cursors.length) setCursors([]);
+    else refresh();
+  };
+  useHeaderRefresh(reload, active);
+  if (selected && (!active || !status.available)) setSelected(undefined);
+  useEffect(() => {
+    list.current?.scrollTo({ top: 0 });
+  }, [cursor, query]);
+
+  const invalidRange = Boolean(
+    (filters.from && !Number.isFinite(Date.parse(filters.from))) ||
+    (filters.to && !Number.isFinite(Date.parse(filters.to))) ||
+    (filters.from && filters.to && filters.from > filters.to)
+  );
+  const invalidStatus = Boolean(filters.status && !/^[1-5]\d{2}$/.test(filters.status));
+  const apply = (values: Filters, kind: Kind) => {
+    setQuery(requestQuery(values, kind));
+    setCursors([]);
+    setSelected(undefined);
+  };
+  const field = (name: keyof Filters, label: string, type = 'text') => (
+    <Input
+      type={type}
+      label={label}
+      value={filters[name]}
+      autoComplete="off"
+      spellCheck={false}
+      maxLength={name === 'status' ? 3 : 256}
+      inputMode={name === 'status' ? 'numeric' : undefined}
+      error={name === 'status' && invalidStatus ? t('console_overview.invalid_status') : undefined}
+      onChange={(event) => setFilters({ ...filters, [name]: event.target.value })}
+    />
+  );
+  const next = data?.next_cursor;
+  const validatedId =
+    query.request_id && localRequestId.test(query.request_id) ? query.request_id : undefined;
+  const noBody =
+    validatedId &&
+    query.kind === 'all' &&
+    Object.keys(query).every((key) => ['kind', 'limit', 'request_id'].includes(key)) &&
+    !cursor &&
+    !next &&
+    data?.total === 0 &&
+    !data.partial &&
+    data.indexing === false &&
+    status.indexing === false;
+
+  return {
+    status,
+    m,
+    reload,
+    t,
+    onCapture,
+    validatedId,
+    query,
+    setCursors,
+    setQuery,
+    loading,
+    onPrune,
+    invalidRange,
+    invalidStatus,
+    apply,
+    filters,
+    field,
+    setFilters,
+    authIndex,
+    active,
+    data,
+    error,
+    noBody,
+    list,
+    setSelected,
+    credentials,
+    indexes,
+    start,
+    cursor,
+    cursors,
+    next,
+    selected,
+    onRevoked,
+  };
 }
 
 function FilePagination({
