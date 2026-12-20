@@ -40,6 +40,14 @@ export const sources = {
     remove: 'deleteVertexConfig',
     deleted: 'vertex_config_deleted',
   },
+  xai: {
+    field: 'xaiApiKeys',
+    section: 'xai-api-key',
+    read: 'getXaiConfigs',
+    save: 'saveXaiConfigs',
+    remove: 'deleteXaiConfig',
+    deleted: 'xai_config_deleted',
+  },
   openai: {
     field: 'openaiCompatibility',
     section: 'openai-compatibility',
@@ -47,3 +55,7 @@ export const sources = {
     deleted: 'openai_provider_deleted',
   },
 } as const;
+
+// The xAI list has a dedicated page and shares the same edit and write safeguards.
+export type ListFamily = keyof typeof sources;
+export type KeyFamily = Exclude<ListFamily, 'openai'>;

@@ -1,5 +1,4 @@
-import type { Family } from './workspace';
-import { sources } from './providerSources';
+import { sources, type ListFamily as Kind } from './providerSources';
 import { providerCredentialsApi } from '@/features/providerCredentials/api';
 import { providersApi } from '@/services/api';
 import { useAuthStore, useConfigStore } from '@/stores';
@@ -8,7 +7,6 @@ import type { DraftChanges } from './editorChanges';
 import type { EditorRequest, EditorRoute } from './useEditorSession';
 
 type Config = ProviderKeyConfig | OpenAIProviderConfig;
-type Kind = Family | 'xai';
 export type DraftSource<T extends Config> = {
   original?: T;
   managed: boolean;
@@ -50,11 +48,8 @@ async function readTarget(
   return detail;
 }
 
-const sectionFor = (kind: Kind) => (kind === 'xai' ? 'xai-api-key' : sources[kind].section);
-
 async function currentList(kind: Kind, request: EditorRequest) {
   checkRequest(request);
-  if (kind === 'xai') return providersApi.getXaiConfigs(request.signal, request.connection);
   return providersApi[sources[kind].read](request.signal, request.connection);
 }
 
@@ -77,7 +72,9 @@ export async function readDraft<T extends Config>(
   // servers only supplies a list, which is also needed for legacy whole-list PUT.
   checkRequest(request);
   const dedicated = managed || Boolean(credentialId) || usesDedicatedList(kind);
-  const items = dedicated ? await currentList(kind, request) : await fetchConfig(sectionFor(kind));
+  const items = dedicated
+    ? await currentList(kind, request)
+    : await fetchConfig(sources[kind].section);
   checkRequest(request);
   if (items != null && !Array.isArray(items)) throw new DraftConflict();
   const list = (Array.isArray(items) ? items : []) as T[];
@@ -145,7 +142,7 @@ export async function prepareLegacyList<T extends Config>(
   checkRequest(request);
   const rows = usesDedicatedList(kind)
     ? await currentList(kind, request)
-    : await useConfigStore.getState().fetchConfig(sectionFor(kind), true);
+    : await useConfigStore.getState().fetchConfig(sources[kind].section, true);
   checkRequest(request);
   if (rows != null && !Array.isArray(rows)) throw new DraftConflict();
   const list = (rows ?? []) as T[];
@@ -183,7 +180,7 @@ export async function saveManagedDraft(
   }
 
   checkRequest(request);
-  const section = sectionFor(kind);
+  const section = sources[kind].section;
   const { clearCache, updateConfigValue } = useConfigStore.getState();
   clearCache(section);
   // A successful save must not turn into a second create on a failed refresh.

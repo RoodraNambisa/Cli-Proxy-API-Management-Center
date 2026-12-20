@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocation, useParams } from 'react-router-dom';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
-import type { Family } from './workspace';
+import type { ListFamily } from './providerSources';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 type EditorLocation = { fromAiProviders?: boolean; credentialId?: string };
@@ -17,7 +17,7 @@ const connectionKey = (state: ReturnType<typeof useAuthStore.getState>) =>
       ])
     : '';
 
-export function useEditorRoute(kind: Family | 'xai') {
+export function useEditorRoute(kind: ListFamily) {
   const { index: raw } = useParams<{ index?: string }>();
   const { state } = useLocation() as { state: EditorLocation | null };
   const scope = useAuthStore(connectionKey);

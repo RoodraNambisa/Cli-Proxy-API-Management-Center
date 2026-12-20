@@ -1,103 +1,54 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CodexSection, useProviderStats } from '@/components/providers';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
 import { Button } from '@/components/ui/Button';
-import { providersApi } from '@/services/api';
-import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
+import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
+import { refreshXaiList } from '@/features/providers/providerLists';
+import { providerSessionKey, useProviderLists } from '@/features/providers/useProviderLists';
+import { useAuthStore } from '@/stores';
 import { indexUsageDetailsByAuthIndex, indexUsageDetailsBySource } from '@/utils/usageIndex';
-import {
-  withDisableAllModelsRule,
-  withoutDisableAllModelsRule,
-} from '@/components/providers/utils';
-import type { ProviderKeyConfig } from '@/types';
 import { AiProvidersCodexEditPage } from './AiProvidersCodexEditPage';
 
-function useConnectionKey() {
-  return useAuthStore((state) =>
-    JSON.stringify([
-      state.apiBase,
-      state.managementAccessPath,
-      state.connectionStatus,
-      state.connectionGeneration ?? 0,
-    ])
-  );
+export function AiProvidersXaiPage() {
+  const identity = useAuthStore(providerSessionKey);
+  return <XaiKeys key={identity} identity={identity} />;
 }
 
-export function AiProvidersXaiPage() {
-  const key = useConnectionKey();
-  return <XaiKeys key={key} />;
-}
 export function AiProvidersXaiEditPage() {
-  const key = useConnectionKey();
+  const key = useAuthStore(providerSessionKey);
   return <AiProvidersCodexEditPage key={key} provider="xai" />;
 }
 
-function XaiKeys() {
+function XaiKeys({ identity }: { identity: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [configs, setConfigs] = useState<ProviderKeyConfig[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const mounted = useRef(true);
-  const revision = useRef(0);
+  const active = usePageTransitionLayer()?.isCurrentLayer ?? true;
   const connected = useAuthStore((state) => state.connectionStatus === 'connected');
-  const { showConfirmation } = useNotificationStore();
-  const clearCache = useConfigStore((state) => state.clearCache);
-  const updateConfigValue = useConfigStore((state) => state.updateConfigValue);
+  const enabled = active && connected;
+  const {
+    groups,
+    loading,
+    error,
+    staleLists,
+    isSwitching,
+    refresh,
+    confirmDelete,
+    setConfigEnabled,
+  } = useProviderLists(identity, enabled, t, refreshXaiList);
+  const configs = groups.xai;
+  const stale = staleLists.has('xai');
   const { keyStats, usageDetails, loadKeyStats, refreshKeyStats } = useProviderStats({
-    enabled: connected,
+    enabled,
   });
   const bySource = useMemo(() => indexUsageDetailsBySource(usageDetails), [usageDetails]);
   const byIndex = useMemo(() => indexUsageDetailsByAuthIndex(usageDetails), [usageDetails]);
-  const load = useCallback(async () => {
-    const current = ++revision.current;
-    setLoading(true);
-    setError('');
-    try {
-      const next = await providersApi.getXaiConfigs();
-      if (mounted.current && revision.current === current) {
-        setConfigs(next);
-        updateConfigValue('xai-api-key', next);
-      }
-    } catch (err) {
-      if (mounted.current && revision.current === current)
-        setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (mounted.current && revision.current === current) setLoading(false);
-    }
-  }, [updateConfigValue]);
   useEffect(() => {
-    if (connected) void loadKeyStats().catch(() => {});
-  }, [connected, loadKeyStats]);
-  useEffect(() => {
-    mounted.current = true;
-    void load();
-    return () => {
-      mounted.current = false;
-      revision.current += 1;
-    };
-  }, [load]);
+    if (enabled) void loadKeyStats().catch(() => {});
+  }, [enabled, loadKeyStats]);
   const edit = (path: string, credentialId?: string) =>
     navigate(path, { state: { fromAiProviders: true, credentialId } });
-  const update = async (action: () => Promise<unknown>) => {
-    if (!mounted.current) return;
-    setSaving(true);
-    setError('');
-    try {
-      await action();
-      if (mounted.current) {
-        clearCache('xai-api-key');
-        await load();
-      }
-    } catch (err) {
-      if (mounted.current) setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (mounted.current) setSaving(false);
-    }
-  };
   return (
     <SecondaryScreenShell
       title={t('ai_providers.xai_title')}
@@ -106,9 +57,9 @@ function XaiKeys() {
       rightAction={
         <Button
           variant="secondary"
-          disabled={loading || saving}
+          disabled={loading || isSwitching || !enabled}
           onClick={() => {
-            void load();
+            void refresh();
             void refreshKeyStats().catch(() => {});
           }}
         >
@@ -116,9 +67,9 @@ function XaiKeys() {
         </Button>
       }
     >
-      {error && (
+      {(error || stale) && (
         <div role="alert" className="error-box">
-          {error}
+          {error || t('provider_workspace.updated_refresh_failed')}
         </div>
       )}
       <CodexSection
@@ -128,32 +79,12 @@ function XaiKeys() {
         usageDetailsBySource={bySource}
         usageDetailsByAuthIndex={byIndex}
         loading={loading}
-        disableControls={!connected}
-        isSwitching={saving}
+        disableControls={!enabled || stale}
+        isSwitching={isSwitching}
         onAdd={() => edit('/ai-providers/xai/new')}
         onEdit={(index) => edit(`/ai-providers/xai/${index}`, configs[index]?.credentialId)}
-        onToggle={(index, enabled) =>
-          void update(() =>
-            providersApi.updateXaiConfig(index, {
-              ...configs[index],
-              disabled: configs[index].credentialId ? !enabled : configs[index].disabled,
-              excludedModels: enabled
-                ? withoutDisableAllModelsRule(configs[index].excludedModels)
-                : withDisableAllModelsRule(configs[index].excludedModels),
-            })
-          )
-        }
-        onDelete={(index) =>
-          showConfirmation({
-            title: t('common.delete'),
-            message: t('ai_providers.xai_delete_confirm'),
-            variant: 'danger',
-            onConfirm: () =>
-              update(() =>
-                providersApi.deleteXaiConfig(configs[index].apiKey, configs[index].baseUrl)
-              ),
-          })
-        }
+        onToggle={(index, value) => void setConfigEnabled('xai', index, value)}
+        onDelete={(index) => void confirmDelete('xai', index)}
       />
     </SecondaryScreenShell>
   );

@@ -19,7 +19,7 @@ import {
   type ListRequest,
   type ProviderToggle,
 } from './providerLists';
-import type { Family, NativeFamily } from './workspace';
+import type { KeyFamily, ListFamily } from './providerSources';
 
 export const providerSessionKey = (state: ReturnType<typeof useAuthStore.getState>) =>
   JSON.stringify([
@@ -131,14 +131,19 @@ function useListRequests(
   return { loading, isSwitching, refresh, activeSignal, prepareWrite };
 }
 
-export function useProviderLists(identity: string, enabled: boolean, t: TFunction) {
+export function useProviderLists(
+  identity: string,
+  enabled: boolean,
+  t: TFunction,
+  refreshLists = refreshProviderLists
+) {
   const showNotification = useNotificationStore((state) => state.showNotification);
   const showConfirmation = useNotificationStore((state) => state.showConfirmation);
   const config = useConfigStore((state) => state.config);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [toggle, setToggle] = useState<ProviderToggle | null>(null);
-  const [staleLists, setStaleLists] = useState<ReadonlySet<Family>>(() => new Set());
+  const [staleLists, setStaleLists] = useState<ReadonlySet<ListFamily>>(() => new Set());
 
   // Do not display the previous session's cache while the new lists are loading.
   const groups = useMemo(
@@ -150,7 +155,7 @@ export function useProviderLists(identity: string, enabled: boolean, t: TFunctio
       setToggle(null);
       setError('');
       try {
-        await refreshProviderLists(request);
+        await refreshLists(request);
         if (request.current()) {
           setStaleLists(new Set());
           setLoaded(true);
@@ -159,7 +164,7 @@ export function useProviderLists(identity: string, enabled: boolean, t: TFunctio
         if (request.current()) setError(getErrorMessage(err) || t('notification.refresh_failed'));
       }
     },
-    [t]
+    [t, refreshLists]
   );
 
   const { loading, isSwitching, refresh, activeSignal, prepareWrite } = useListRequests(
@@ -175,7 +180,7 @@ export function useProviderLists(identity: string, enabled: boolean, t: TFunctio
     showNotification([t(key), getErrorMessage(err)].filter(Boolean).join(' · '), 'error');
   };
 
-  const confirmDelete = async (family: Family, index: number) => {
+  const confirmDelete = async (family: ListFamily, index: number) => {
     const entry = groups[family][index];
     const request = prepareWrite();
     if (!request || !entry) return;
@@ -197,7 +202,7 @@ export function useProviderLists(identity: string, enabled: boolean, t: TFunctio
     if (!request.current() || request.refreshing() || !deletion.matches()) return;
     let confirmed = false;
     showConfirmation({
-      title: t(`ai_providers.${family}_delete_title`),
+      title: family === 'xai' ? t('common.delete') : t(`ai_providers.${family}_delete_title`),
       message: t(`ai_providers.${family}_delete_confirm`),
       variant: 'danger',
       confirmText: t('common.confirm'),
@@ -223,7 +228,7 @@ export function useProviderLists(identity: string, enabled: boolean, t: TFunctio
     });
   };
 
-  const setConfigEnabled = async (family: NativeFamily, index: number, value: boolean) => {
+  const setConfigEnabled = async (family: KeyFamily, index: number, value: boolean) => {
     const source = groups[family];
     const request = prepareWrite();
     if (!source[index] || !request?.begin()) return;
