@@ -6,7 +6,7 @@ import { CredentialWeightInput } from '@/components/providers/CredentialWeightIn
 import { isValidCredentialWeight } from '@/utils/credentialWeight';
 import { isValidModelContextLength } from '@/utils/modelContextLength';
 import { copyModelThinking, isValidModelThinking } from '@/utils/modelThinking';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
@@ -380,8 +380,11 @@ function useVertexEditorDraft() {
 
   const [configs, setConfigs] = useState<ProviderKeyConfig[]>([]);
   const loader = useMemo(
-    () => ({ clearCache, fetchConfig, t, updateConfigValue }),
-    [clearCache, fetchConfig, t, updateConfigValue]
+    () => ({ clearCache, fetchConfig, updateConfigValue }),
+    [clearCache, fetchConfig, updateConfigValue]
+  );
+  const describeLoadError = useEffectEvent((err: unknown) =>
+    (err instanceof Error && err.message) || t('notification.refresh_failed')
   );
   const [completed, setCompleted] = useState<typeof loader | null>(null);
   const loading = completed !== loader;
@@ -421,7 +424,7 @@ function useVertexEditorDraft() {
 
   useEffect(() => {
     let cancelled = false;
-    const { clearCache, fetchConfig, t, updateConfigValue } = loader;
+    const { clearCache, fetchConfig, updateConfigValue } = loader;
 
     Promise.all([fetchConfig('vertex-api-key'), providersApi.getVertexConfigs()])
       .then(([configResult, vertexResult]) => {
@@ -439,8 +442,7 @@ function useVertexEditorDraft() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const message = err instanceof Error ? err.message : '';
-        setError(message || t('notification.refresh_failed'));
+        setError(describeLoadError(err));
       })
       .finally(() => {
         if (cancelled) return;

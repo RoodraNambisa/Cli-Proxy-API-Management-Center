@@ -4,7 +4,7 @@ import { isValidCredentialWeight } from '@/utils/credentialWeight';
 import { isValidModelContextLength } from '@/utils/modelContextLength';
 import { copyModelThinking, isValidModelThinking } from '@/utils/modelThinking';
 import type { Dispatch, SetStateAction } from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
@@ -388,12 +388,13 @@ function useClaudeEditorDraft() {
   const clearCache = useConfigStore((state) => state.clearCache);
 
   const [configs, setConfigs] = useState<ProviderKeyConfig[]>(() => config?.claudeApiKeys ?? []);
-  const loader = useMemo(
-    () => ({ fetchConfig, t, showNotification }),
-    [fetchConfig, t, showNotification]
-  );
-  const [completed, setCompleted] = useState<typeof loader | null>(null);
-  const loading = completed !== loader && !isCacheValid('claude-api-key');
+  // Publishing the store cache can trigger a render before this editor receives
+  // its rows. Only the initial cache or our own completed load can seed a draft.
+  const [loading, setLoading] = useState(() => !isCacheValid('claude-api-key'));
+  const notifyLoadFailure = useEffectEvent((err: unknown) => {
+    const message = getErrorMessage(err) || t('notification.refresh_failed');
+    showNotification(`${t('notification.load_failed')}: ${message}`, 'error');
+  });
   const [saving, setSaving] = useState(false);
 
   const draftKey = useMemo(() => {
@@ -473,7 +474,6 @@ function useClaudeEditorDraft() {
 
   useEffect(() => {
     let cancelled = false;
-    const { fetchConfig, t, showNotification } = loader;
     fetchConfig('claude-api-key')
       .then((value) => {
         if (cancelled) return;
@@ -481,18 +481,17 @@ function useClaudeEditorDraft() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const message = getErrorMessage(err) || t('notification.refresh_failed');
-        showNotification(`${t('notification.load_failed')}: ${message}`, 'error');
+        notifyLoadFailure(err);
       })
       .finally(() => {
         if (cancelled) return;
-        setCompleted(loader);
+        setLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [loader]);
+  }, [fetchConfig]);
 
   useEffect(() => {
     if (loading) return;
