@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type PropsWithChildren,
@@ -138,7 +139,6 @@ export function Modal({
   const onCloseRef = useRef(onClose);
   const modalRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
@@ -211,19 +211,30 @@ export function Modal({
 
   const shouldLockScroll = open || isVisible;
 
-  useEffect(() => {
+  // Keep the original opener across a cancelled exit. Releasing the lock and
+  // returning focus in one layout cleanup also covers conditional unmounts.
+  useLayoutEffect(() => {
     if (!shouldLockScroll) return;
+    const opener = document.activeElement;
+    const dialog = modalRef.current;
     lockScroll();
-    return () => unlockScroll();
+    return () => {
+      unlockScroll();
+      if (!(opener instanceof HTMLElement) || !opener.isConnected || opener === document.body)
+        return;
+      const active = document.activeElement;
+      // A newly focused control or a different dialog owns focus now.
+      if (!active || active === document.body || dialog?.contains(active)) {
+        opener.focus({ preventScroll: true });
+      }
+    };
   }, [shouldLockScroll]);
 
   useEffect(() => {
     if (!open) return;
 
-    previouslyFocusedRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
     const focusTimer = window.setTimeout(() => {
+      if (!modalRef.current || modalRef.current.hasAttribute('inert')) return;
       const firstFocusable = getFocusableElements()[0];
       (firstFocusable ?? closeButtonRef.current ?? modalRef.current)?.focus();
     }, 0);
@@ -232,12 +243,6 @@ export function Modal({
       window.clearTimeout(focusTimer);
     };
   }, [getFocusableElements, open]);
-
-  useEffect(() => {
-    if (open || isVisible) return;
-    previouslyFocusedRef.current?.focus();
-    previouslyFocusedRef.current = null;
-  }, [isVisible, open]);
 
   useEffect(() => {
     if (!open) return;

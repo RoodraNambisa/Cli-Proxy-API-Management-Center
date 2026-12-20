@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { ConfigHelp } from '@/components/config/ConfigHelp';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
@@ -35,13 +35,23 @@ test('click opens readable help without toggling the setting and Escape restores
   const change = vi.fn();
   render(<div><ConfigHelp title="Affinity" text={explanation} /><ToggleSwitch checked={false} onChange={change} ariaLabel="Affinity" /></div>);
   const help = screen.getByRole('button');
-  help.focus();
-  fireEvent.click(help);
-  const modal = await screen.findByRole('dialog');
-  expect(within(modal).getByText(explanation.trim())).toBeTruthy();
-  expect(change).not.toHaveBeenCalled();
-  expect(screen.queryByRole('tooltip')).toBeNull();
-  fireEvent.keyDown(document, { key: 'Escape' });
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(document.activeElement).toBe(help);
+  vi.useFakeTimers();
+  try {
+    act(() => help.focus());
+    fireEvent.click(help);
+    await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+    const modal = screen.getByRole('dialog');
+    expect(within(modal).getByText(explanation.trim())).toBeTruthy();
+    expect(modal.contains(document.activeElement)).toBe(true);
+    expect(change).not.toHaveBeenCalled();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.body.classList.contains('modal-open')).toBe(true);
+    await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.classList.contains('modal-open')).toBe(false);
+    expect(document.activeElement).toBe(help);
+  } finally {
+    vi.useRealTimers();
+  }
 });
