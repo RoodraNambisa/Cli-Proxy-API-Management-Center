@@ -233,6 +233,8 @@ test('a single request excludes batch and credit refreshes and preserves credits
   await waitForSuccess();
   const single = await one('same.json');
   const batch = screen.getByRole('button', { name: /Refresh quotas \(1\)/i });
+  // Each row updates its cache before the batch releases the refresh controls.
+  await waitFor(() => expect(single.hasAttribute('disabled')).toBe(false));
   fireEvent.click(single);
   fireEvent.click(batch);
   refreshCredits();
@@ -245,6 +247,8 @@ test('a single request excludes batch and credit refreshes and preserves credits
   vi.mocked(CODEX_CONFIG.fetchQuota).mockRejectedValueOnce(new Error('stale'));
   fireEvent.click(batch);
   await screen.findByText(/stale/);
+  await waitFor(() => expect(batch.hasAttribute('disabled')).toBe(false));
+  expect(getCached()).toMatchObject({ status: 'error', resetCredits: creditData.credits });
   fireEvent.click(batch);
   await waitForSuccess();
   expect(getCached()).toMatchObject({
