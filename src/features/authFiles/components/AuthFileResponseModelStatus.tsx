@@ -14,15 +14,8 @@ import type { ResponseModelRewriteSummary } from '@/utils/responseModelRewrite';
 import { formatDateTime } from '@/utils/format';
 import styles from './AuthFileResponseModelStatus.module.scss';
 
-export function AuthFileResponseModelStatus({
-  file,
-  disabled,
-}: {
-  file: AuthFileItem;
-  disabled: boolean;
-}) {
-  const { t } = useTranslation();
-  const text = (key: string) => t(`response_model_rewrite.${key}`);
+type StatusProps = { file: AuthFileItem; disabled: boolean };
+export function AuthFileResponseModelStatus({ file, disabled }: StatusProps) {
   const connectionKey = useAuthStore((state) =>
     JSON.stringify([
       state.apiBase,
@@ -31,20 +24,29 @@ export function AuthFileResponseModelStatus({
       state.connectionStatus,
     ])
   );
-  const scope = `${connectionKey}:${file.name}:${file.auth_index ?? file.authIndex ?? ''}`;
-  const [openScope, setOpenScope] = useState<string>();
+
+  const identity = JSON.stringify([
+    connectionKey,
+    file.name,
+    file.auth_index ?? file.authIndex,
+    file.response_model_rewrite?.since,
+  ]);
+  return file.response_model_rewrite ? (
+    <CredentialRewriteStatus key={identity} file={file} disabled={disabled} />
+  ) : null;
+}
+
+function useRewriteHistory(file: AuthFileItem) {
+  const [open, setOpen] = useState(false);
+  const [detail, setSelectedDetail] = useState<GuardRecord>();
   const [revision, setRevision] = useState(0);
-  const [selectedDetail, setSelectedDetail] = useState<{ scope: string; record: GuardRecord }>();
   const [result, setResult] = useState<{
-    scope: string;
     revision: number;
     data?: ResponseModelRewriteSummary;
     error?: string;
   }>();
-  const open = openScope === scope;
-  const detail = open && selectedDetail?.scope === scope ? selectedDetail.record : undefined;
   const close = () => {
-    setOpenScope(undefined);
+    setOpen(false);
     setSelectedDetail(undefined);
   };
   useEffect(() => {
@@ -53,23 +55,46 @@ export function AuthFileResponseModelStatus({
     void authFilesApi
       .responseModelRewrite(file.name, apiClient.captureConnection(), controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setResult({ scope, revision, data });
+        if (!controller.signal.aborted) setResult({ revision, data });
       })
       .catch((error) => {
         if (!controller.signal.aborted)
           setResult({
-            scope,
             revision,
             error: error instanceof Error ? error.message : String(error),
           });
       });
     return () => controller.abort();
-  }, [file.name, open, revision, scope]);
-  const current = result?.scope === scope && result.revision === revision ? result : undefined;
+  }, [file.name, open, revision]);
+  const current = result?.revision === revision ? result : undefined;
+
+  const refresh = () => {
+    setSelectedDetail(undefined);
+    setRevision((n) => n + 1);
+  };
+  return {
+    open,
+    detail,
+    close,
+    refresh,
+    current,
+    recentData: result?.data,
+    setSelectedDetail,
+    show: () => {
+      refresh();
+      setOpen(true);
+    },
+  };
+}
+
+function CredentialRewriteStatus({ file, disabled }: StatusProps) {
+  const { open, detail, close, refresh, current, recentData, setSelectedDetail, show } =
+    useRewriteHistory(file);
+  const { t } = useTranslation();
+  const text = (key: string) => t(`response_model_rewrite.${key}`);
   const busy = open && !current;
   const data = open ? (current?.data ?? file.response_model_rewrite) : file.response_model_rewrite;
   if (!data) return null;
-  const recentData = result?.scope === scope ? result.data : undefined;
   const visibleTotal =
     recentData?.since === data.since ? Math.max(data.total, recentData.total) : data.total;
   const rewriteLabel = data.enabled
@@ -96,11 +121,7 @@ export function AuthFileResponseModelStatus({
           title={text('details')}
           aria-label={`${text('details')}: ${file.name}`}
           disabled={disabled}
-          onClick={() => {
-            setRevision((value) => value + 1);
-            setSelectedDetail(undefined);
-            setOpenScope(scope);
-          }}
+          onClick={show}
         >
           <IconEye size={15} />
         </Button>
@@ -139,7 +160,7 @@ export function AuthFileResponseModelStatus({
                 aria-label={t('common.refresh')}
                 title={t('common.refresh')}
                 disabled={busy}
-                onClick={() => setRevision((value) => value + 1)}
+                onClick={refresh}
               >
                 <IconRefreshCw size={16} />
               </Button>
@@ -247,9 +268,7 @@ export function AuthFileResponseModelStatus({
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  onClick={() =>
-                                    setSelectedDetail({ scope, record: row.validation! })
-                                  }
+                                  onClick={() => setSelectedDetail(row.validation)}
                                 >
                                   {t(`response_guard.outcome_${row.validation.outcome}`)} ·{' '}
                                   {t('response_guard.view_details')}

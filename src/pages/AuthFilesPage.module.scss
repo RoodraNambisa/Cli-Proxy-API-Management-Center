@@ -3667,6 +3667,11 @@
 }
 
 .modelId {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: start;
   font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
   font-size: 13px;
   font-weight: 600;

@@ -50,6 +50,22 @@ describe('credential response model status', () => {
     expect(screen.getAllByText('gpt-6-astra')).toHaveLength(2);
     expect(mocks.load).toHaveBeenCalledTimes(1);
   });
+
+  it('closes the old details permanently when the same name changes owner and returns', async () => {
+    mocks.load.mockResolvedValue(summary);
+    const account = (index: string) => (
+      <AuthFileResponseModelStatus file={{ ...file, auth_index: index }} disabled={false} />
+    );
+    const view = render(account('first'));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'response_model_rewrite.details: fixture.json' })
+    );
+    await screen.findByRole('dialog');
+    view.rerender(account('replacement'));
+    view.rerender(account('first'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+  });
   it('aborts details when the connection changes', async () => {
     mocks.load.mockImplementation(() => new Promise(() => {}));
     const view = render(<AuthFileResponseModelStatus file={file} disabled={false} />);

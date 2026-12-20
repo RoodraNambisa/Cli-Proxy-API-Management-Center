@@ -45,18 +45,19 @@ export type AuthFileModelsModalProps = {
 export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
   const { t } = useTranslation();
   const canCapture = useLogLinksEnabled();
-  const scope = `${props.open}:${props.fileName}:${props.connectionGenerationKey ?? ''}`;
+
+  const scope = JSON.stringify([
+    props.open,
+    props.fileName,
+    props.fileType,
+    props.file?.auth_index ?? props.file?.authIndex,
+    props.connectionGenerationKey,
+  ]);
   const [view, setView] = useState({ scope, probing: false });
   if (view.scope !== scope) setView({ scope, probing: false });
   const probing = view.scope === scope && view.probing;
   const setProbing = (value: boolean) => setView({ scope, probing: value });
-  const { open, fileName, fileType, loading, error, models, file, excluded, onClose, onCopyText } =
-    props;
-  const nodeLabel = (url: string) => {
-    const base = url.replace(/\/models$/, '').replace(/\/$/, '');
-    const mode = GROK_UPSTREAM_MODES.find((key) => GROK_UPSTREAM_URLS[key] === base);
-    return mode ? t(`grok_upstream.modes.${mode}`) : base;
-  };
+  const { open, fileName, fileType, loading, error, models, file, onClose } = props;
   const normalizedFileType = (file?.provider || fileType).trim().toLowerCase();
   const canProbe =
     normalizedFileType !== '' &&
@@ -100,7 +101,7 @@ export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
       )}
       {probing && open ? (
         <AuthFileModelProbe
-          key={`${fileName}:${props.connectionGenerationKey ?? ''}`}
+          key={scope}
           fileName={fileName}
           provider={normalizedFileType}
           models={models}
@@ -178,150 +179,16 @@ export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
                 </div>
               ) : null}
               <div className={styles.modelsList}>
-                {models.map((model) => {
-                  const excludedModel = isModelExcluded(model.id, fileType, excluded);
-                  const capture = canCapture && modelCapturePath(model.id);
-                  const capability = getAuthFileModelCapability(model, fileType);
-                  const {
-                    imageQuotaExhausted,
-                    imageQuotaRecoveryAt,
-                    imageQuotaModel,
-                    imageQuotaRemaining,
-                    imageQuotaStale,
-                    cooldownActive,
-                    explicitImageQuotaCooldown,
-                    cooldownScope,
-                    cooldownUntilMs,
-                  } = modelQuotaAndCooldown(model, normalizedFileType, props);
-                  return (
-                    <div
-                      key={model.id}
-                      className={`${styles.modelItem} ${excludedModel ? styles.modelItemExcluded : ''}`}
-                      onClick={() => {
-                        onCopyText(model.id);
-                      }}
-                      title={
-                        excludedModel
-                          ? t('auth_files.models_excluded_hint', {
-                              defaultValue: '此 OAuth 模型已被禁用',
-                            })
-                          : t('common.copy', { defaultValue: '点击复制' })
-                      }
-                    >
-                      <span className={styles.modelId}>{model.id}</span>
-                      {normalizedFileType === 'xai' && model.upstream_url && (
-                        <div className={routingStyles.modelRoute}>
-                          <span title={model.upstream_url}>
-                            {t('grok_routing.effective_node')}: {nodeLabel(model.upstream_url)} ·{' '}
-                            {t(`grok_routing.origin_${model.upstream_source ?? 'global'}`)}
-                          </span>
-                          <span title={model.catalog_sources?.join(' · ')}>
-                            {t('grok_routing.catalog_origin')}:{' '}
-                            {model.catalog_sources?.length
-                              ? model.catalog_sources.map(nodeLabel).join(' · ')
-                              : t('grok_routing.builtin_or_manual')}
-                          </span>
-                          {model.websocket_upstream_url &&
-                            model.websocket_upstream_url !== model.upstream_url && (
-                              <span title={model.websocket_upstream_url}>
-                                WS / Compact: {nodeLabel(model.websocket_upstream_url)}
-                              </span>
-                            )}
-                        </div>
-                      )}
-                      {normalizedFileType === 'xai' && model.routing_error && (
-                        <span className={routingStyles.error}>{model.routing_error}</span>
-                      )}
-                      {normalizedFileType === 'xai' &&
-                        model.upstream_id &&
-                        model.upstream_id !== model.id && (
-                          <span className={styles.hint}>→ {model.upstream_id}</span>
-                        )}
-                      {model.display_name && model.display_name !== model.id && (
-                        <span className={styles.modelDisplayName}>{model.display_name}</span>
-                      )}
-                      {capability && (
-                        <span
-                          className={`${styles.modelCapability} ${styles[`modelCapability${capability.charAt(0).toUpperCase()}${capability.slice(1)}`]}`}
-                        >
-                          {t(`auth_files.model_capability_${capability}`)}
-                        </span>
-                      )}
-                      {excludedModel && (
-                        <span className={styles.modelExcludedBadge}>
-                          {t('auth_files.models_excluded_badge', { defaultValue: '已禁用' })}
-                        </span>
-                      )}
-                      {imageQuotaExhausted ? (
-                        <>
-                          <span
-                            className={`${styles.modelCooldownBadge} ${styles.modelCooldownBadgeModel}`}
-                          >
-                            {t('auth_files.chatgpt_web_image_quota_model_badge')}
-                          </span>
-                          {Number.isFinite(imageQuotaRecoveryAt) ? (
-                            <span className={styles.modelCooldownUntil}>
-                              {t('auth_files.chatgpt_web_image_quota_recheck_at', {
-                                until: formatDateTime(new Date(imageQuotaRecoveryAt)),
-                              })}
-                            </span>
-                          ) : null}
-                        </>
-                      ) : null}
-                      {normalizedFileType === 'chatgpt-web' &&
-                      imageQuotaModel &&
-                      imageQuotaRemaining !== null ? (
-                        <span className={styles.modelCooldownUntil}>
-                          {t('auth_files.chatgpt_web_image_quota_remaining')}: {imageQuotaRemaining}
-                        </span>
-                      ) : null}
-                      {normalizedFileType === 'chatgpt-web' &&
-                      imageQuotaModel &&
-                      imageQuotaStale ? (
-                        <span className={styles.modelCooldownUntil}>
-                          {t('auth_files.chatgpt_web_image_quota_stale')}
-                        </span>
-                      ) : null}
-                      {cooldownActive && !explicitImageQuotaCooldown ? (
-                        <>
-                          <span
-                            className={`${styles.modelCooldownBadge} ${
-                              cooldownScope === 'auth'
-                                ? styles.modelCooldownBadgeAuth
-                                : styles.modelCooldownBadgeModel
-                            }`}
-                          >
-                            {cooldownScope === 'auth'
-                              ? t('auth_files.models_cooldown_auth_badge')
-                              : t('auth_files.models_cooldown_model_badge')}
-                          </span>
-                          <span className={styles.modelCooldownUntil}>
-                            {t('auth_files.models_cooldown_until', {
-                              until: formatDateTime(new Date(cooldownUntilMs)),
-                            })}
-                          </span>
-                        </>
-                      ) : null}
-                      {model.supports_decisions === true && (
-                        <span className={styles.modelType} title="/v1/decisions">
-                          {t('auth_files.decisions_only')}
-                        </span>
-                      )}
-                      {model.type && <span className={styles.modelType}>{model.type}</span>}
-                      {capture && (
-                        <Link
-                          className={styles.credentialTargetLink}
-                          to={capture}
-                          title={t('request_log_links.model', { model: model.id })}
-                          aria-label={t('request_log_links.model', { model: model.id })}
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          {t('request_log_links.capture')}
-                        </Link>
-                      )}
-                    </div>
-                  );
-                })}
+                {models.map((model) => (
+                  <RegisteredModelRow
+                    key={model.id}
+                    model={model}
+                    context={props}
+                    normalizedFileType={normalizedFileType}
+                    canCapture={canCapture}
+                    t={t}
+                  />
+                ))}
               </div>
             </>
           )}
@@ -331,6 +198,170 @@ export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
   );
 }
 
+type ModelRowProps = {
+  model: AuthFileModelItem;
+  context: AuthFileModelsModalProps;
+  normalizedFileType: string;
+  canCapture: boolean;
+  t: ReturnType<typeof useTranslation>['t'];
+};
+
+function RegisteredModelRow({
+  model,
+  context: props,
+  normalizedFileType,
+  canCapture,
+  t,
+}: ModelRowProps) {
+  const { fileType, excluded, onCopyText } = props;
+  const nodeLabel = (url: string) => {
+    const base = url.replace(/\/models$/, '').replace(/\/$/, '');
+    const mode = GROK_UPSTREAM_MODES.find((key) => GROK_UPSTREAM_URLS[key] === base);
+    return mode ? t(`grok_upstream.modes.${mode}`) : base;
+  };
+  const excludedModel = isModelExcluded(model.id, fileType, excluded);
+  const capture = canCapture && modelCapturePath(model.id);
+  const capability = getAuthFileModelCapability(model, fileType);
+  const {
+    imageQuotaExhausted,
+    imageQuotaRecoveryAt,
+    imageQuotaModel,
+    imageQuotaRemaining,
+    imageQuotaStale,
+    cooldownActive,
+    explicitImageQuotaCooldown,
+    cooldownScope,
+    cooldownUntilMs,
+  } = modelQuotaAndCooldown(model, normalizedFileType, props);
+  return (
+    <div
+      className={`${styles.modelItem} ${excludedModel ? styles.modelItemExcluded : ''}`}
+      onClick={() => {
+        onCopyText(model.id);
+      }}
+      title={
+        excludedModel
+          ? t('auth_files.models_excluded_hint', {
+              defaultValue: '此 OAuth 模型已被禁用',
+            })
+          : t('common.copy', { defaultValue: '点击复制' })
+      }
+    >
+      <button
+        type="button"
+        className={styles.modelId}
+        aria-label={t('common.copy') + ' ' + model.id}
+        onClick={(event) => {
+          event.stopPropagation();
+          onCopyText(model.id);
+        }}
+      >
+        {model.id}
+      </button>
+      {normalizedFileType === 'xai' && model.upstream_url && (
+        <div className={routingStyles.modelRoute}>
+          <span title={model.upstream_url}>
+            {t('grok_routing.effective_node')}: {nodeLabel(model.upstream_url)} ·{' '}
+            {t(`grok_routing.origin_${model.upstream_source ?? 'global'}`)}
+          </span>
+          <span title={model.catalog_sources?.join(' · ')}>
+            {t('grok_routing.catalog_origin')}:{' '}
+            {model.catalog_sources?.length
+              ? model.catalog_sources.map(nodeLabel).join(' · ')
+              : t('grok_routing.builtin_or_manual')}
+          </span>
+          {model.websocket_upstream_url && model.websocket_upstream_url !== model.upstream_url && (
+            <span title={model.websocket_upstream_url}>
+              WS / Compact: {nodeLabel(model.websocket_upstream_url)}
+            </span>
+          )}
+        </div>
+      )}
+      {normalizedFileType === 'xai' && model.routing_error && (
+        <span className={routingStyles.error}>{model.routing_error}</span>
+      )}
+      {normalizedFileType === 'xai' && model.upstream_id && model.upstream_id !== model.id && (
+        <span className={styles.hint}>→ {model.upstream_id}</span>
+      )}
+      {model.display_name && model.display_name !== model.id && (
+        <span className={styles.modelDisplayName}>{model.display_name}</span>
+      )}
+      {capability && (
+        <span
+          className={`${styles.modelCapability} ${styles[`modelCapability${capability.charAt(0).toUpperCase()}${capability.slice(1)}`]}`}
+        >
+          {t(`auth_files.model_capability_${capability}`)}
+        </span>
+      )}
+      {excludedModel && (
+        <span className={styles.modelExcludedBadge}>
+          {t('auth_files.models_excluded_badge', { defaultValue: '已禁用' })}
+        </span>
+      )}
+      {imageQuotaExhausted ? (
+        <>
+          <span className={`${styles.modelCooldownBadge} ${styles.modelCooldownBadgeModel}`}>
+            {t('auth_files.chatgpt_web_image_quota_model_badge')}
+          </span>
+          {Number.isFinite(imageQuotaRecoveryAt) ? (
+            <span className={styles.modelCooldownUntil}>
+              {t('auth_files.chatgpt_web_image_quota_recheck_at', {
+                until: formatDateTime(new Date(imageQuotaRecoveryAt)),
+              })}
+            </span>
+          ) : null}
+        </>
+      ) : null}
+      {normalizedFileType === 'chatgpt-web' && imageQuotaModel && imageQuotaRemaining !== null ? (
+        <span className={styles.modelCooldownUntil}>
+          {t('auth_files.chatgpt_web_image_quota_remaining')}: {imageQuotaRemaining}
+        </span>
+      ) : null}
+      {normalizedFileType === 'chatgpt-web' && imageQuotaModel && imageQuotaStale ? (
+        <span className={styles.modelCooldownUntil}>
+          {t('auth_files.chatgpt_web_image_quota_stale')}
+        </span>
+      ) : null}
+      {cooldownActive && !explicitImageQuotaCooldown ? (
+        <>
+          <span
+            className={`${styles.modelCooldownBadge} ${
+              cooldownScope === 'auth'
+                ? styles.modelCooldownBadgeAuth
+                : styles.modelCooldownBadgeModel
+            }`}
+          >
+            {cooldownScope === 'auth'
+              ? t('auth_files.models_cooldown_auth_badge')
+              : t('auth_files.models_cooldown_model_badge')}
+          </span>
+          <span className={styles.modelCooldownUntil}>
+            {t('auth_files.models_cooldown_until', {
+              until: formatDateTime(new Date(cooldownUntilMs)),
+            })}
+          </span>
+        </>
+      ) : null}
+      {model.supports_decisions === true && (
+        <span className={styles.modelType} title="/v1/decisions">
+          {t('auth_files.decisions_only')}
+        </span>
+      )}
+      {model.type && <span className={styles.modelType}>{model.type}</span>}
+      {capture && (
+        <Link
+          className={styles.credentialTargetLink}
+          to={capture}
+          title={t('request_log_links.model', { model: model.id })}
+          aria-label={t('request_log_links.model', { model: model.id })}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {t('request_log_links.capture')}
+        </Link>
+      )}
+    </div>
+  );
+}
 function imageQuotaSource(
   model: AuthFileModelItem,
   normalizedFileType: string,
