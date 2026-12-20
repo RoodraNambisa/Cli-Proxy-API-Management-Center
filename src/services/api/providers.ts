@@ -406,17 +406,21 @@ export const providersApi = {
   deleteCodexConfig: (apiKey: string, baseUrl?: string, request?: ProviderWrite) =>
     removeEntry(`/codex-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`, request),
 
-  async getXaiConfigs(): Promise<ProviderKeyConfig[]> {
-    const data = await apiClient.getAtConnection(apiClient.captureConnection(), '/xai-api-key');
+  async getXaiConfigs(
+    signal?: AbortSignal,
+    connection = apiClient.captureConnection()
+  ): Promise<ProviderKeyConfig[]> {
+    const data = await readList('/xai-api-key', signal, connection);
     const list = extractArrayPayload(data, 'xai-api-key');
     return list.map((item) => normalizeCodexKeyConfig(item, false)).filter(Boolean) as ProviderKeyConfig[];
   },
 
-  saveXaiConfigs: (configs: ProviderKeyConfig[]) =>
+  saveXaiConfigs: (configs: ProviderKeyConfig[], request?: ProviderWrite) =>
     apiClient.putAtConnection(
-      apiClient.captureConnection(),
+      request?.connection ?? apiClient.captureConnection(),
       '/xai-api-key',
-      configs.map((item) => serializeCodexKey({ ...item, alphaSearch: false, disableImageGeneration: undefined }))
+      configs.map((item) => serializeCodexKey({ ...item, alphaSearch: false, disableImageGeneration: undefined })),
+      { signal: request?.signal }
     ),
 
   updateXaiConfig: (index: number, value: ProviderKeyConfig) =>

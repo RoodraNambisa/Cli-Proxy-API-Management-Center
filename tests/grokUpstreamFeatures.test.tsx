@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { parseDocument } from 'yaml';
 import { AiProvidersCodexEditPage } from '@/pages/AiProvidersCodexEditPage';
 import { AiProvidersXaiPage } from '@/pages/AiProvidersXaiPage';
+import { providerCredentialsApi } from '@/features/providerCredentials/api';
 import { providersApi } from '@/services/api/providers';
 import { configApi } from '@/services/api/config';
 import { apiClient } from '@/services/api/client';
@@ -20,6 +21,15 @@ vi.mock('react-i18next', async (original) => ({
   useTranslation: () => ({ t: mocks.t }),
 }));
 vi.mock('@/hooks/useUnsavedChangesGuard', () => ({ useUnsavedChangesGuard: mocks.guard }));
+const initialConfig = useConfigStore.getState();
+const initialAuth = useAuthStore.getState();
+const initialUsage = useUsageStatsStore.getState();
+afterEach(() => {
+  vi.restoreAllMocks();
+  useConfigStore.setState(initialConfig, true);
+  useAuthStore.setState(initialAuth, true);
+  useUsageStatsStore.setState(initialUsage, true);
+});
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -132,8 +142,8 @@ test('native Grok key editor uses its own endpoint and retains models and zero-v
       },
     ],
   };
-  vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockResolvedValue(
-    normalizeConfigResponse(raw).xaiApiKeys
+  vi.spyOn(providersApi, 'getXaiConfigs').mockResolvedValue(
+    normalizeConfigResponse(raw).xaiApiKeys!
   );
   const put = vi.spyOn(apiClient, 'putAtConnection').mockResolvedValue({});
   mount();
@@ -159,8 +169,73 @@ test('native Grok key editor uses its own endpoint and retains models and zero-v
   ]);
 });
 
+test('legacy xAI refuses to replace a row that changed after the editor opened', async () => {
+  const old = [{ apiKey: 'original', baseUrl: 'https://api.x.ai/v1' }];
+  const updated = [{ ...old[0], apiKey: 'replacement' }];
+  vi.spyOn(providersApi, 'getXaiConfigs').mockResolvedValueOnce(old).mockResolvedValue(updated);
+  const put = vi.spyOn(providersApi, 'saveXaiConfigs').mockResolvedValue({});
+  mount();
+  fireEvent.change(await screen.findByDisplayValue('original'), { target: { value: 'changed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+  await screen.findByText('provider_draft.conflict');
+  expect(put).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue('changed')).toBeTruthy();
+});
+
+test('xAI preserves the selected credential across reordering and patches only changed fields', async () => {
+  const target = {
+    credentialId: 'xai-1',
+    revision: 'rev',
+    apiKey: 'chosen-fixture',
+    baseUrl: 'https://api.x.ai/v1',
+    models: [{ name: 'grok-4.6', alias: 'fixture-model' }],
+  };
+  const other = { ...target, credentialId: 'xai-2', apiKey: 'other-fixture' };
+  const snapshot = {
+    raw: { 'api-credential-management-supported': true },
+    xaiApiKeys: [other, target],
+  };
+  useConfigStore.setState({ config: snapshot });
+  vi.spyOn(providersApi, 'getXaiConfigs')
+    .mockResolvedValueOnce([target])
+    .mockResolvedValue([other, target]);
+  vi.spyOn(useUsageStatsStore.getState(), 'loadUsageAuths').mockResolvedValue(undefined);
+  vi.spyOn(providerCredentialsApi, 'get').mockResolvedValue({
+    id: 'xai-1',
+    revision: 'rev',
+    kind: 'xai',
+    values: {},
+  });
+  const patch = vi.spyOn(providerCredentialsApi, 'save').mockResolvedValue({});
+  const put = vi.spyOn(providersApi, 'saveXaiConfigs').mockResolvedValue({});
+  render(
+    <MemoryRouter initialEntries={['/ai-providers/xai']}>
+      <Routes>
+        <Route path="/ai-providers/xai" element={<AiProvidersXaiPage />} />
+        <Route
+          path="/ai-providers/xai/:index"
+          element={<AiProvidersCodexEditPage provider="xai" />}
+        />
+      </Routes>
+    </MemoryRouter>
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'common.edit' }));
+  fireEvent.change(await screen.findByDisplayValue('chosen-fixture'), {
+    target: { value: 'changed' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+  expect(patch).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'xai-1', revision: 'rev', kind: 'xai' }),
+    { 'api-key': 'changed' },
+    expect.any(Object),
+    expect.any(AbortSignal)
+  );
+  expect(put).not.toHaveBeenCalled();
+});
+
 test('late save completion cannot replace another connection configuration', async () => {
-  vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockResolvedValue([
+  vi.spyOn(providersApi, 'getXaiConfigs').mockResolvedValue([
     { apiKey: 'fixture', baseUrl: 'https://api.x.ai/v1' },
   ]);
   const update = vi.spyOn(useConfigStore.getState(), 'updateConfigValue');

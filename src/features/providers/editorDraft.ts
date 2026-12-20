@@ -54,12 +54,12 @@ const sectionFor = (kind: Kind) => (kind === 'xai' ? 'xai-api-key' : sources[kin
 
 async function currentList(kind: Kind, request: EditorRequest) {
   checkRequest(request);
-  if (kind === 'xai') return providersApi.getXaiConfigs();
+  if (kind === 'xai') return providersApi.getXaiConfigs(request.signal, request.connection);
   return providersApi[sources[kind].read](request.signal, request.connection);
 }
 
 function usesDedicatedList(kind: Kind) {
-  return kind === 'vertex' || kind === 'interactions';
+  return kind === 'vertex' || kind === 'interactions' || kind === 'xai';
 }
 
 export async function readDraft<T extends Config>(
@@ -69,7 +69,7 @@ export async function readDraft<T extends Config>(
 ): Promise<DraftSource<T>> {
   const { index, credentialId } = route;
   const { config, fetchConfig } = useConfigStore.getState();
-  const managed = kind !== 'xai' && config?.raw?.['api-credential-management-supported'] === true;
+  const managed = config?.raw?.['api-credential-management-supported'] === true;
   if (route.invalid) throw new DraftConflict();
   if (index === null && managed) return { managed: true, list: [] };
 
@@ -83,9 +83,8 @@ export async function readDraft<T extends Config>(
   const list = (Array.isArray(items) ? items : []) as T[];
   if (index === null) {
     const create =
-      kind !== 'xai' &&
-      (list.some((item) => !!item.credentialId) ||
-        useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true);
+      list.some((item) => !!item.credentialId) ||
+      useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true;
     return { managed: create, list: create ? [] : list };
   }
 
@@ -94,7 +93,6 @@ export async function readDraft<T extends Config>(
     : [list[index]];
   let original = matches[0];
   if (matches.length !== 1 || !original) throw new DraftConflict();
-  if (kind === 'xai') return { original, list, managed: false };
   if (!original.credentialId) {
     if (managed || credentialId || original.revision) throw new DraftConflict();
     return { original, list, managed: false };
@@ -104,6 +102,7 @@ export async function readDraft<T extends Config>(
   if (
     kind !== 'codex' &&
     kind !== 'openai' &&
+    kind !== 'xai' &&
     !managed &&
     !credentialId &&
     original.revision &&
@@ -143,29 +142,26 @@ export async function prepareLegacyList<T extends Config>(
   payload: T,
   request: EditorRequest
 ): Promise<T[]> {
-  let list = source.list;
-  if (kind !== 'xai') {
-    checkRequest(request);
-    const rows = usesDedicatedList(kind)
-      ? await currentList(kind, request)
-      : await useConfigStore.getState().fetchConfig(sectionFor(kind), true);
-    checkRequest(request);
-    if (rows != null && !Array.isArray(rows)) throw new DraftConflict();
-    list = (rows ?? []) as T[];
-    if (
-      useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true ||
-      list.some((row) => row.credentialId || row.revision) ||
-      (index !== null && JSON.stringify(list[index]) !== JSON.stringify(source.original))
-    )
-      throw new DraftConflict();
-  }
+  checkRequest(request);
+  const rows = usesDedicatedList(kind)
+    ? await currentList(kind, request)
+    : await useConfigStore.getState().fetchConfig(sectionFor(kind), true);
+  checkRequest(request);
+  if (rows != null && !Array.isArray(rows)) throw new DraftConflict();
+  const list = (rows ?? []) as T[];
+  if (
+    useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true ||
+    list.some((row) => row.credentialId || row.revision) ||
+    (index !== null && JSON.stringify(list[index]) !== JSON.stringify(source.original))
+  )
+    throw new DraftConflict();
   return index === null
     ? [...list, payload]
     : list.map((item, position) => (position === index ? payload : item));
 }
 
 export async function saveManagedDraft(
-  kind: Family,
+  kind: Kind,
   original: Config | undefined,
   { values, child }: DraftChanges,
   request: EditorRequest

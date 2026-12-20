@@ -94,18 +94,16 @@ async function commitDraft(
   { isModelsDirty, isHeadersDirty }: ReturnType<typeof useCodexFormChanges>,
   request: EditorRequest
 ) {
-  if (source.managed && provider === 'codex') {
+  if (source.managed) {
     const changes = codexChanges(source.original, payload, isModelsDirty, isHeadersDirty);
-    await saveManagedDraft('codex', source.original, changes, request);
+    await saveManagedDraft(provider, source.original, changes, request);
     return;
   }
 
   const nextList = await prepareLegacyList(provider, source, editIndex, payload, request);
   if (!request.current()) return;
-  if (provider === 'xai' && source.original?.credentialId && editIndex !== null) {
-    await providersApi.updateXaiConfig(editIndex, payload);
-  } else if (provider === 'xai') {
-    await providersApi.saveXaiConfigs(nextList);
+  if (provider === 'xai') {
+    await providersApi.saveXaiConfigs(nextList, request);
   } else {
     await providersApi.saveCodexConfigs(nextList);
   }

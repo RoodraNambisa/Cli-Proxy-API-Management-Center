@@ -80,7 +80,8 @@ function XaiKeys() {
       revision.current += 1;
     };
   }, [load]);
-  const edit = (path: string) => navigate(path, { state: { fromAiProviders: true } });
+  const edit = (path: string, credentialId?: string) =>
+    navigate(path, { state: { fromAiProviders: true, credentialId } });
   const update = async (action: () => Promise<unknown>) => {
     if (!mounted.current) return;
     setSaving(true);
@@ -130,7 +131,7 @@ function XaiKeys() {
         disableControls={!connected}
         isSwitching={saving}
         onAdd={() => edit('/ai-providers/xai/new')}
-        onEdit={(index) => edit(`/ai-providers/xai/${index}`)}
+        onEdit={(index) => edit(`/ai-providers/xai/${index}`, configs[index]?.credentialId)}
         onToggle={(index, enabled) =>
           void update(() =>
             providersApi.updateXaiConfig(index, {
