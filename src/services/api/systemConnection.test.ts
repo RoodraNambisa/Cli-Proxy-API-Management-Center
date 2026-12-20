@@ -46,6 +46,34 @@ describe('system task and log connections', () => {
     apiClient.setConfig({ apiBase: '', managementAccessPath: '', managementKey: '' });
   });
 
+  it.each([{ id: 'different', status: 'canceling' }, { id, status: 'running' }, {}])(
+    'rejects a misleading image cancellation result %o',
+    async (data) => {
+      adapter.mockImplementationOnce(async (config) => ({
+        config,
+        data,
+        status: 202,
+        statusText: 'Accepted',
+        headers: {},
+      }));
+      await expect(chatGptWebApi.cancelImageTask(id)).rejects.toMatchObject({
+        code: 'invalid_task_response',
+      });
+    }
+  );
+
+  it('accepts the acknowledgement for a task already canceled', async () => {
+    const data = { id, status: 'already_canceled' };
+    adapter.mockImplementationOnce(async (config) => ({
+      config,
+      data,
+      status: 202,
+      statusText: 'Accepted',
+      headers: {},
+    }));
+    await expect(chatGptWebApi.cancelImageTask(id)).resolves.toEqual(data);
+  });
+
   it.each(['explicit snapshot', 'legacy call'])(
     'sends requests to the original server with %s',
     async (mode) => {

@@ -204,10 +204,12 @@ export const chatGptWebApi = {
       `/chatgpt-web/image-tasks/${encodeURIComponent(id)}`
     );
     const source = asRecord(response);
-    return {
-      id: stringValue(source.id) || id,
-      status: stringValue(source.status),
-    };
+    const taskId = stringValue(source.id) || id;
+    const status = stringValue(source.status);
+    if (taskId !== id || (status !== 'canceling' && status !== 'already_canceled')) {
+      throw new ManagementTaskError('invalid_task_response');
+    }
+    return { id: taskId, status };
   },
 
   getAutoDeleteDeadStats(signal?: AbortSignal): Promise<ChatGptWebAutoDeleteDeadStats> {

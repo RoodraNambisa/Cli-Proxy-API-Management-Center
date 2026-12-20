@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shouldShowLogsNavigation } from '@/components/layout/navigation';
 import { historyStorageApi } from '@/services/api';
-import { apiClient } from '@/services/api/client';
+import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
 import { supportsLogManagementV2 } from '@/services/api/configLogging';
 import { normalizeUsagePruneTask } from '@/services/api/historyStorage';
 import {
@@ -49,6 +49,64 @@ function conflictPolicy(error: ApiError, id: string) {
   const task = body.task;
   if (!task || typeof task !== 'object' || !('task_id' in task) || task.task_id !== id) return;
   if ('policy' in task) return normalizeUsagePruneTask({ policy: task.policy }).policy;
+}
+
+// Storage reads and task polls can complete in either order.
+function newerProgress(previous: PruneTask | null, next: PruneTask | null) {
+  if (
+    previous &&
+    next &&
+    previous.id === next.id &&
+    !next.terminal &&
+    (previous.terminal ||
+      previous.progress.processed > next.progress.processed ||
+      (previous.status === 'running' && next.status === 'queued'))
+  )
+    return previous;
+  return next;
+}
+
+function usePrunePolling(
+  activeId: string,
+  connection: ApiClientConnectionSnapshot,
+  done: () => boolean,
+  report: (task: PruneTask) => void,
+  failed: (message: string, stop: boolean) => void
+) {
+  const current = useSystemSession();
+  const isDone = useEffectEvent(done);
+  const update = useEffectEvent(report);
+  const onError = useEffectEvent(failed);
+  useEffect(() => {
+    if (!activeId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer = 0;
+    const obsolete = () => signal.aborted || !current() || isDone();
+    const poll = async () => {
+      if (obsolete()) return;
+      try {
+        const snapshot = await historyStorageApi.getUsagePruneTask(activeId, signal, connection);
+        if (obsolete()) return;
+        const next = pruneTask(snapshot);
+        if (next.id !== activeId) throw new ManagementTaskError('invalid_task_response');
+        update(next);
+        if (next.terminal) return;
+      } catch (err) {
+        if (obsolete()) return;
+        const failure = managementTaskError(usageTarget, err);
+        const stop = failure.status === 404 || failure.code === 'invalid_task_response';
+        onError(failure.message, stop);
+        if (stop) return;
+      }
+      if (!signal.aborted) timer = window.setTimeout(() => void poll(), 1500);
+    };
+    timer = window.setTimeout(() => void poll(), 1000);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [activeId, connection, current]);
 }
 
 export function useStorageHistory(connectionKey: string) {
@@ -113,17 +171,9 @@ export function useStorageHistory(connectionKey: string) {
         // Keep polling the known ID even if a concurrent storage read lists another task.
         if (previous && !previous.terminal && !pollStopped && previous.id !== head?.id)
           return previous;
-        // A storage snapshot can lag behind the final poll. Never restart a finished task.
-        if (
-          previous &&
-          previous.id === head?.id &&
-          !head.terminal &&
-          (previous.terminal || previous.progress.processed > head.progress.processed)
-        )
-          return previous;
         if (reason === 'cleanup' && previous?.terminal && !active && head?.id !== previous.id)
           return previous;
-        return head;
+        return newerProgress(previous, head);
       });
     } catch (err) {
       if (!current() || request !== sequence.current) return;
@@ -146,7 +196,13 @@ export function useStorageHistory(connectionKey: string) {
 
   function notifyResult(next: PruneTask) {
     if (next.id && completed.current.has(next.id)) return;
-    if (next.id) completed.current.add(next.id);
+    if (next.id) {
+      // Match the management API's window of 16 recent jobs.
+      const recent = completed.current;
+      recent.add(next.id);
+      const oldest = recent.values().next();
+      if (recent.size > 16 && !oldest.done) recent.delete(oldest.value);
+    }
     const submitted = acceptedId.current === next.id;
     if (submitted) acceptedId.current = null;
     if (next.status === 'completed') {
@@ -170,48 +226,23 @@ export function useStorageHistory(connectionKey: string) {
     }
   }
 
-  const finish = useEffectEvent(async (next: PruneTask) => {
-    notifyResult(next);
-    await load('cleanup');
-  });
-
-  useEffect(() => {
-    if (!activeId || pollStopped) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    let timer = 0;
-    const obsolete = () => signal.aborted || !current() || completed.current.has(activeId);
-    const poll = async () => {
-      if (obsolete()) return;
-      try {
-        const snapshot = await historyStorageApi.getUsagePruneTask(activeId, signal, connection);
-        if (obsolete()) return;
-        const next = pruneTask(snapshot);
-        if (next.id !== activeId) throw new ManagementTaskError('invalid_task_response');
-        setTask(next);
-        setTaskError('');
-        setPollStopped(false);
-        if (next.terminal) {
-          await finish(next);
-          return;
-        }
-      } catch (err) {
-        if (obsolete()) return;
-        const failure = managementTaskError(usageTarget, err);
-        setTaskError(failure.message);
-        if (failure.status === 404 || failure.code === 'invalid_task_response') {
-          setPollStopped(true);
-          return;
-        }
+  usePrunePolling(
+    pollStopped ? '' : activeId,
+    connection,
+    () => completed.current.has(activeId),
+    (next) => {
+      setTask((previous) => (previous?.id === next.id ? newerProgress(previous, next) : previous));
+      setTaskError('');
+      if (next.terminal) {
+        notifyResult(next);
+        void load('cleanup');
       }
-      if (!signal.aborted) timer = window.setTimeout(() => void poll(), 1500);
-    };
-    timer = window.setTimeout(() => void poll(), 1000);
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [activeId, connection, current, pollStopped]);
+    },
+    (message, stop) => {
+      setTaskError(message);
+      if (stop) setPollStopped(true);
+    }
+  );
 
   const canClean = (target: 'usage' | 'preview' | 'legacy') => {
     if (!current() || writesBlocked() || busy.current) return false;
