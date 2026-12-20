@@ -103,7 +103,8 @@ export function settingsSearch(
   pages: SearchPage[],
   caps: SettingsCapabilities,
   draft: RoutingDraft,
-  t: TFunction
+  t: TFunction,
+  realtimeModels: readonly { id: string }[] = []
 ): SettingsHit[] {
   const query = normalizeConfigSearchQuery(raw);
   if (!query) return [];
@@ -129,7 +130,19 @@ export function settingsSearch(
   const labelOf = (item: ConfigSearchDefinition) => t(item.labelKey);
   const network = pageMap.get('global-network');
 
-  for (const item of CONFIG_SEARCH_DEFINITIONS) {
+  for (const definition of CONFIG_SEARCH_DEFINITIONS) {
+    const item =
+      definition.id === 'config-codex-live' && realtimeModels.length
+        ? {
+            ...definition,
+            aliasPrefixes: undefined,
+            aliases: [
+              ...(definition.aliases ?? []),
+              t('config_management.visual.sections.codex_live.models_title'),
+              ...realtimeModels.map(({ id }) => id),
+            ],
+          }
+        : definition;
     const page = pageMap.get(item.pageId);
     if (!page || (item.capability && !caps[item.capability])) continue;
     if (
@@ -140,7 +153,22 @@ export function settingsSearch(
     )
       continue;
     let label = labelOf(item);
-    let match = matchConfigSearch(item, query, [label, page.title, page.description]);
+    const terms = [label, page.title, page.description];
+    const apiChannels =
+      item.id === 'config-live-sessions' && caps.codexApiLiveSessionsSupported
+        ? t('config_management.visual.sections.codex_live.sessions_api_channels')
+        : undefined;
+    if (apiChannels) {
+      terms.push(
+        apiChannels,
+        'Codex API 渠道',
+        'Codex API Live',
+        'Codex API Key Live',
+        'Codex API WebRTC',
+        'codex-api-key live'
+      );
+    }
+    let match = matchConfigSearch(item, query, terms);
     if (item.id === tierSection && (matchingPolicy.length || isTierTerm))
       match ??= { yamlKey: item.yamlKeys[0], rank: 4 };
     if (item.id === 'config-codex-service-tier-rules' && isTierTerm)
@@ -215,6 +243,7 @@ export function settingsSearch(
       yamlKey: match.yamlKey,
       path: page.title,
     };
+    if (apiChannels) result.context = apiChannels;
     if (item.id === tierSection)
       result.context =
         policyNames.get(draft.routingServiceTierPolicy) ?? t('tier_policy.inherit_legacy');

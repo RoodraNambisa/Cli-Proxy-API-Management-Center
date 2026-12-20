@@ -40,6 +40,7 @@ export function matchConfigSearch(
   if (best) return best;
 
   if (
+    definition.aliasPrefixes?.some((prefix) => query.startsWith(prefix.toLowerCase())) ||
     [...translatedText, ...(definition.aliases ?? [])].some((text) =>
       text.toLowerCase().includes(query)
     )

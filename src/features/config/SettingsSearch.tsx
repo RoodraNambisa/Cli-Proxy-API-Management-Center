@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { IconSearch } from '@/components/ui/icons';
 import { useNavigate } from 'react-router-dom';
 import { commonSettings, SearchHost } from './searchNavigation';
+import { useCodexRealtimeModels } from './useCodexRealtimeModels';
 import {
   settingsSearch,
   type SearchPage,
@@ -22,6 +23,7 @@ export function SettingsSearch({ pages, capabilities, values, onJump }: Props) {
   const { t } = useTranslation();
   const id = useId();
   const shell = useContext(SearchHost);
+  const realtimeModels = useCodexRealtimeModels();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -50,12 +52,12 @@ export function SettingsSearch({ pages, capabilities, values, onJump }: Props) {
     const settings = !open
       ? []
       : term
-        ? settingsSearch(term, pages, capabilities, values, t)
+        ? settingsSearch(term, pages, capabilities, values, t, realtimeModels)
         : shell
           ? commonSettings(pages, capabilities, t)
           : [];
     return [...pageHits, ...settings].slice(0, 12);
-  }, [term, open, capabilities, values, pages, t, shell]);
+  }, [term, open, capabilities, values, pages, t, shell, realtimeModels]);
   const cursor = Math.min(index, Math.max(0, results.length - 1));
   const rowId = (i: number) => id + '-hit-' + i;
   const visible = open && (!!term || !!shell);
