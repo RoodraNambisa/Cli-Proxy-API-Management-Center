@@ -1,42 +1,75 @@
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import { ManagementTaskError } from './taskAdapter';
-import { assertTaskConnection } from './taskOrigin';
+import {
+  assertTaskConnection,
+  captureTaskOrigin,
+  resolveTaskOrigin,
+  matchesTaskOrigin,
+  type TaskOrigin,
+} from './taskOrigin';
 import { assertNotAborted, withRequestSignal } from './requestSignal';
 import { staleConnectionError } from './serverIdentity';
 
+const MAX_REFRESH_BINDINGS = 128;
+
 class TaskSession {
   readonly reads = new Map<string, Set<PendingRead>>();
-  private readonly refreshTasks = new Map<string, Set<ApiClientConnectionSnapshot>>();
+  // Mirror the service refresh-task limit. This index is only a
+  // convenience for callers that do not retain an explicit connection.
+  private readonly refreshTasks = new Map<string, Set<TaskOrigin>>();
+  private bindingCount = 0;
+  private legacyOwnerEvicted = false;
+
   clear() {
     this.reads.clear();
     this.refreshTasks.clear();
+    this.bindingCount = 0;
+    this.legacyOwnerEvicted = false;
   }
 
   remember(id: string, connection: ApiClientConnectionSnapshot) {
-    assertTaskConnection(connection);
-    const bindings = this.refreshTasks.get(id) ?? new Set<ApiClientConnectionSnapshot>();
+    const origin = captureTaskOrigin(connection);
+    const bindings = this.refreshTasks.get(id) ?? new Set<TaskOrigin>();
     for (const previous of bindings) {
-      if (sameTaskConnection(previous, connection)) bindings.delete(previous);
+      if (matchesTaskOrigin(previous, connection)) {
+        bindings.delete(previous);
+        this.bindingCount--;
+      }
     }
-    bindings.add(connection);
+    // Allocate a distinct binding even when the connection is reused. A
+    // terminal read for the previous task can release only its own object.
+    bindings.add(origin);
+    this.bindingCount++;
+    this.refreshTasks.delete(id);
     this.refreshTasks.set(id, bindings);
+    while (this.bindingCount > MAX_REFRESH_BINDINGS) {
+      // A shared ID must never silently become unambiguous after eviction.
+      const oldest = this.refreshTasks.entries().next().value;
+      if (!oldest) break;
+      const [key, retired] = oldest;
+      for (const entry of retired) {
+        if ('external' in entry) this.legacyOwnerEvicted = true;
+      }
+      this.refreshTasks.delete(key);
+      this.bindingCount -= retired.size;
+    }
   }
 
-  // Page calls always carry an owner. Preserve unambiguous ID-only lookups
-  // within the current login and legacy clients with independent snapshots.
   resolve(id: string, connection?: ApiClientConnectionSnapshot) {
     const bindings = this.refreshTasks.get(id);
     const sole = bindings?.size === 1 ? bindings.values().next().value : undefined;
-    const scope = connection ?? sole ?? apiClient.captureConnection();
+    const scope = connection ?? (sole ? resolveTaskOrigin(sole) : apiClient.captureConnection());
     assertTaskConnection(scope);
-    const saved = bindings && [...bindings].find((item) => sameTaskConnection(item, scope));
+    const saved = bindings && [...bindings].find((item) => matchesTaskOrigin(item, scope));
     if (!connection && !saved) {
       if (bindings?.size) throw new ManagementTaskError('invalid_task_response');
-      if (scope.generation !== undefined) throw staleConnectionError();
+      if (scope.generation !== undefined || this.legacyOwnerEvicted) throw staleConnectionError();
     }
     const release = () => {
-      if (!bindings || !saved || !bindings.delete(saved)) return;
-      if (!bindings.size && this.refreshTasks.get(id) === bindings) this.refreshTasks.delete(id);
+      if (!bindings || !saved || this.refreshTasks.get(id) !== bindings || !bindings.delete(saved))
+        return;
+      this.bindingCount--;
+      if (!bindings.size) this.refreshTasks.delete(id);
     };
     return { scope, release };
   }

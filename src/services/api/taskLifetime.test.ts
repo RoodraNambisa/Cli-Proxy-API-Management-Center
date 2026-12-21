@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { readTaskSnapshot } from './taskRequests';
+import { readTaskSnapshot, taskSession } from './taskRequests';
 import { apiClient } from './client';
+import { captureTaskOrigin } from './taskOrigin';
 import { chatGptWebApi } from './chatgptWeb';
 import { managementTasksApi } from './managementTasks';
 
@@ -84,4 +85,57 @@ it('cancels obsolete task reads, releases deduplication, and ignores a late comp
   finish('old');
   await expect(read).rejects.toMatchObject({ name: 'AbortError' });
   expect(get).toHaveBeenCalledTimes(2);
+});
+
+it('bounds abandoned ID-only handles and still accepts an explicit current owner', async () => {
+  const connection = connect();
+  const owner = taskSession();
+  for (let i = 0; i < 129; i++) owner.remember('id-' + i, connection);
+  const get = vi
+    .spyOn(apiClient, 'getAtConnection')
+    .mockResolvedValue({ id: 'id-0', state: 'completed' });
+  await expect(chatGptWebApi.getAccountInfoRefreshTask('id-0')).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  expect(get).not.toHaveBeenCalled();
+  expect(owner.resolve('id-128').scope).toEqual(connection);
+  await expect(
+    chatGptWebApi.getAccountInfoRefreshTask('id-0', undefined, connection)
+  ).resolves.toMatchObject({ id: 'id-0' });
+});
+
+it('evicts a repeated legacy identifier as a unit rather than choosing a different server', () => {
+  connect();
+  const owner = taskSession();
+  const connection = {
+    apiBase: 'https://fixture.invalid',
+    managementKey: 'fixture',
+    timeout: 2000,
+  };
+  const other = { ...connection, apiBase: 'https://reader.invalid' };
+  owner.remember('overlap', connection);
+  owner.remember('overlap', other);
+  for (let i = 0; i < 127; i++) owner.remember('id-' + i, connection);
+  vi.spyOn(apiClient, 'captureConnection').mockReturnValue(other);
+  expect(() => owner.resolve('overlap')).toThrow();
+  expect(owner.resolve('overlap', other).scope).toEqual(other);
+});
+
+it('late terminal cleanup cannot delete the next binding for the same task object', () => {
+  const connection = connect();
+  const owner = taskSession();
+  owner.remember('same', connection);
+  const pending = owner.resolve('same');
+  owner.remember('same', connection);
+  pending.release();
+  expect(owner.resolve('same').scope).toEqual(connection);
+});
+
+it('keeps only the version and public settings of managed task origins', () => {
+  const conn = connect();
+  expect(captureTaskOrigin(conn)).toStrictEqual({
+    generation: conn.generation,
+    timeout: conn.timeout,
+    serverId: conn.serverId,
+  });
 });
