@@ -10,7 +10,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/Button';
 import { IconChevronDown } from '@/components/ui/icons';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 export function CredentialAction(props: ComponentProps<typeof Button>) {
   return (

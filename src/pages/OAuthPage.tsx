@@ -18,7 +18,7 @@ import { oauthApi, type OAuthProvider } from '@/services/api/oauth';
 import { authFilesApi } from '@/services/api/authFiles';
 import { vertexApi, type VertexImportResponse } from '@/services/api/vertex';
 import { copyToClipboard } from '@/utils/clipboard';
-import styles from './OAuthPage.module.scss';
+import styles from '@/styles/views/OAuthPage.module.scss';
 
 type Feedback = {
   t: TFunction;

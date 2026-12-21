@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { IconFileText, IconKey, IconSettings, IconTrash2, IconUpload } from '@/components/ui/icons';
 import { formatFileSize } from '@/utils/format';
-import styles from '@/pages/ChatGptWebPage.module.scss';
+import styles from '@/styles/views/ChatGptWebPage.module.scss';
 
 export type ChatGptWebPageMode = 'login' | 'import';
 

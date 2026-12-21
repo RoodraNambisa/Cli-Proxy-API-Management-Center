@@ -17,7 +17,7 @@ import {
   type OverrideScope,
 } from '@/utils/usage/billing';
 import styles from './BillingRules.module.scss';
-import pageStyles from '@/pages/UsagePage.module.scss';
+import pageStyles from '@/styles/views/UsagePage.module.scss';
 
 const pageSize = 10;
 const labels = {

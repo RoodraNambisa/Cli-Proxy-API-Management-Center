@@ -16,7 +16,7 @@ import type { EditorActions } from './useCredentialEditors';
 import type { DeskAccountRefresh, DeskBatch } from './useDeskBatch';
 import type { VisibleMetrics } from './useDeskRefresh';
 import type { DeskSession } from './useDeskSession';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type RowData = Pick<
   UseAuthFilesDataResult,

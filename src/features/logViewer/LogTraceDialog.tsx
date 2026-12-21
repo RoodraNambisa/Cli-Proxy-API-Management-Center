@@ -8,7 +8,7 @@ import type { ParsedLogLine } from '@/features/logViewer/runtime/logTypes';
 import { logCredentialIndex, useLogCredentials } from './logCredentials';
 import { useLogMessages } from './logMessages';
 import { LogTps } from './LogTps';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 interface Props {
   line: ParsedLogLine;

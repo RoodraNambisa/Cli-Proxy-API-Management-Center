@@ -15,7 +15,7 @@ import {
   readableName,
   unnamedCredential,
 } from '@/features/usageDetails/credentialLabels';
-import shared from '@/pages/UsagePage.module.scss';
+import shared from '@/styles/views/UsagePage.module.scss';
 import styles from './CredentialUsageTable.module.scss';
 
 function readCount(value: unknown) {

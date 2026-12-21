@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
-import layoutStyles from '@/pages/AiProvidersEditLayout.module.scss';
+import layoutStyles from '@/styles/views/AiProvidersEditLayout.module.scss';
 
 type PageProps = {
   provider: 'openai' | 'claude';

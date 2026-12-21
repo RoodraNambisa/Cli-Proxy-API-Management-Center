@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { IconSearch, IconX } from '@/components/ui/icons';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 interface LogSearchProps {
   value: string;

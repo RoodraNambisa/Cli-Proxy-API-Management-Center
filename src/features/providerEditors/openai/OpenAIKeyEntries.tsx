@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/Button';
 import type { KeyTestStatus } from '@/features/providers/drafts/useOpenAIEditDraftStore';
 import type { ApiKeyEntry } from '@/types';
 import type { OpenAIEditOutletContext } from '@/features/providers/drafts/editorContext';
-import styles from '@/pages/AiProvidersPage.module.scss';
-import layoutStyles from '@/pages/AiProvidersEditLayout.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
+import layoutStyles from '@/styles/views/AiProvidersEditLayout.module.scss';
 
 function StatusLoadingIcon() {
   return (

@@ -5,7 +5,7 @@ import { Select } from '@/components/ui/Select';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { IconChevronDown, IconChevronUp, IconSearch, IconX } from '@/components/ui/icons';
 import type { Filters } from './workspace';
-import styles from '@/pages/AiProvidersPage.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
 
 type ToolbarProps = {
   filters: Filters;

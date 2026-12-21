@@ -7,7 +7,7 @@ import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import type { ModelInfo } from '@/utils/models';
 import type { DiscoveryProvider } from './modelDiscovery';
 import type { ModelDiscovery } from './useModelDiscovery';
-import styles from '@/pages/AiProvidersPage.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
 
 type FieldProps = {
   provider: DiscoveryProvider | 'xai';

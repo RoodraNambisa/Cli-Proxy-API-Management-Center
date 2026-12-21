@@ -5,7 +5,7 @@ import { bucketTimeline } from '@/utils/usage/trend';
 import { parseTimestampMs } from '@/utils/timestamp';
 import type { UsageResource } from './hooks/useUsageData';
 import { UsageChart } from './UsageChart';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 export interface TokenBreakdownChartProps {
   resource: UsageResource<UsageTokensResponse>;

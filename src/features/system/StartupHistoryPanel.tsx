@@ -7,7 +7,7 @@ import type { StartupStageSnapshot } from '@/types';
 import { formatDate } from './format';
 import { StoragePanel } from './StoragePanel';
 import { useStorageHistory } from './useStorageHistory';
-import page from '@/pages/SystemPage.module.scss';
+import page from '@/styles/views/SystemPage.module.scss';
 import styles from './StartupHistoryPanel.module.scss';
 
 interface StartupHistoryPanelProps {

@@ -27,7 +27,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { useNotificationStore, useAuthStore } from '@/stores';
 import { startupMutationsBlocked, useStartupStatusStore } from '@/stores/useStartupStatusStore';
-import styles from './ConfigPage.module.scss';
+import styles from '@/styles/views/ConfigPage.module.scss';
 
 export function ConfigPage() {
   // Display metadata can change on any response. Only an actual change of

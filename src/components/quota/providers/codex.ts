@@ -21,7 +21,7 @@ import {
   fetchCodexResetCreditsForFile,
   resetCodexQuota,
 } from './codexRequests';
-import styles from '@/pages/QuotaPage.module.scss';
+import styles from '@/styles/views/QuotaPage.module.scss';
 
 const PREMIUM_CODEX_PLAN_TYPES = new Set(['pro', 'prolite', 'pro-lite', 'pro_lite']);
 

@@ -21,7 +21,7 @@ import { usePoolHealth } from '@/features/proxyPools/usePoolHealth';
 import { usePoolRules } from '@/features/proxyPools/usePoolRules';
 import { usePoolSession } from '@/features/proxyPools/usePoolSession';
 import { useAuthStore } from '@/stores';
-import styles from './ProxyPoolsPage.module.scss';
+import styles from '@/styles/views/ProxyPoolsPage.module.scss';
 
 export function ProxyPoolsPage() {
   const generation = useAuthStore((state) => state.connectionGeneration);

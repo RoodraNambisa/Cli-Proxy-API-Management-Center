@@ -22,7 +22,7 @@ import {
   type QuotaProviderType,
 } from '@/features/authFiles/constants';
 import { QuotaProgressBar } from '@/features/authFiles/components/QuotaProgressBar';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type QuotaState = QuotaStatusState & { resetCredits?: CodexRateLimitResetCredit[] };
 export type AuthFileQuotaSectionProps = {

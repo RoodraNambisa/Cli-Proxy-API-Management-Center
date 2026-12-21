@@ -10,7 +10,7 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { formatUnixTimestamp } from '@/utils/format';
 import { logCredentialIndex } from './logCredentials';
 import { useLogMessages } from './logMessages';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 interface Props {
   line: ParsedLogLine;

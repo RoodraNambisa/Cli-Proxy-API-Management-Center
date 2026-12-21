@@ -10,7 +10,7 @@ import {
   type ModelStatsSummary,
 } from '@/utils/usage';
 import { formatDetailCost, type CostStatus } from '@/utils/usage/costs';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 import tableStyles from './ModelStatsCard.module.scss';
 
 export type ModelStat = Omit<ModelStatsSummary, 'cost'> & {

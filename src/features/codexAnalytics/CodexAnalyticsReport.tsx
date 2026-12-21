@@ -17,7 +17,7 @@ import type { CodexAnalyticsSeriesDataset, CodexAnalyticsViewModel } from '@/typ
 import { formatNumber } from './analyticsCharts';
 import { SegmentedControl } from './SegmentedControl';
 import type { AnalyticsChart, useAnalyticsCharts } from './useAnalyticsCharts';
-import styles from '@/pages/CodexAnalyticsPage.module.scss';
+import styles from '@/styles/views/CodexAnalyticsPage.module.scss';
 
 ChartJS.register(
   CategoryScale,

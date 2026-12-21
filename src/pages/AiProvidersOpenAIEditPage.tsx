@@ -24,7 +24,7 @@ import {
   connectivityError,
   useProviderConnectivity,
 } from '@/features/providerEditors/shared/useProviderConnectivity';
-import styles from './AiProvidersPage.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
 
 function useOpenAIKeyTests(editor: OpenAIEditOutletContext, t: TFunction) {
   const { form, setTestStatus, setTestMessage, setDraftKeyTestStatus, resetDraftKeyTestStatuses } =

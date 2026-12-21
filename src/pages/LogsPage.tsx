@@ -15,7 +15,7 @@ import { RequestCapturePanel } from '@/features/requestCapture/RequestCapturePan
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import type { LogPruneKind } from '@/services/api/logs';
 import { useAuthStore, useConfigStore } from '@/stores';
-import styles from './LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 const LogSettingsDrawer = lazy(() => import('@/features/logViewer/LogSettingsDrawer'));
 

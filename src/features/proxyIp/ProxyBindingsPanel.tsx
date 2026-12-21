@@ -11,7 +11,7 @@ import type { RegionPagination } from '@/types/proxyRegion';
 import type { ProxyBindingStatus } from '@/types';
 import { ProxyRegionFieldStatus, ProxyRegionApplicationDetails } from './ProxyRegionApplication';
 import { proxyCredentialLabels } from './credentialOptions';
-import styles from '@/pages/ProxyPoolsPage.module.scss';
+import styles from '@/styles/views/ProxyPoolsPage.module.scss';
 import regionStyles from './ProxyRegionStatus.module.scss';
 
 type PanelProps = { revision: number; onRebound: () => void };

@@ -38,7 +38,7 @@ import {
   type UseUsageDataReturn,
 } from '@/components/usage';
 import { getModelNamesFromUsage, type UsageTimeRange } from '@/utils/usage';
-import styles from './UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 // Register Chart.js components
 ChartJS.register(

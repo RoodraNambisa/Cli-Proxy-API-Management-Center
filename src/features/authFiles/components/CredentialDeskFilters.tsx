@@ -13,7 +13,7 @@ import {
 } from '../constants';
 import type { CredentialDesk, CredentialSource } from '../hooks/useCredentialDesk';
 import type { CredentialResults } from '../hooks/useCredentialResults';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type Props = {
   desk: CredentialDesk;

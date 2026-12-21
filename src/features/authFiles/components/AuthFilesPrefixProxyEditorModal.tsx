@@ -12,7 +12,7 @@ import layout from '@/features/credentialEditor/CredentialEditorSection.module.s
 import { useProxyRegionCapability } from '@/features/proxyIp/useRegionCapability';
 import { readProxyRegion, validProxyRegion } from '@/domain/proxy/settings';
 import { useOAuthModelProviders } from '@/hooks/useOAuthModelProviders';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { grokModelRoutingError } from '@/utils/grokModelRouting';
 import { normalizeGrokBaseUrl } from '@/utils/grokUpstream';

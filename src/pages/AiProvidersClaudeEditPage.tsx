@@ -20,7 +20,7 @@ import {
   connectivityError,
   useProviderConnectivity,
 } from '@/features/providerEditors/shared/useProviderConnectivity';
-import styles from './AiProvidersPage.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
 
 const DEFAULT_ANTHROPIC_VERSION = '2023-06-01';
 

@@ -10,7 +10,7 @@ import {
   mediaPriceId,
   mediaTokenRates,
 } from '@/utils/usage/media';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 interface Props {
   prices: Record<string, UsageMediaPrice>;

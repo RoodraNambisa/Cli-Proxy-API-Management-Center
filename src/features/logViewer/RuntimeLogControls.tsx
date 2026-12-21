@@ -10,7 +10,7 @@ import { useNotificationStore } from '@/stores';
 import { downloadBlob } from '@/utils/download';
 import type { RuntimeSourceMode, useRuntimeLogCleanup } from './useRuntimeLogSource';
 import { useLogMessages } from './logMessages';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 type ActionsProps = {
   cached: BufferedLine[];

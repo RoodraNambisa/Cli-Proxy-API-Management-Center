@@ -13,7 +13,7 @@ import {
   type PriceCatalog,
   type PriceSource,
 } from './useModelPriceEditor';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 function PriceTable({
   title,

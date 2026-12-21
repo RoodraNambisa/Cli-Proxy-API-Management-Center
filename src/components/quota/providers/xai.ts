@@ -25,7 +25,7 @@ import { normalizeAuthIndex } from '@/utils/usage';
 import type { QuotaRenderHelpers } from '../QuotaCard';
 import React from 'react';
 import type { ReactNode } from 'react';
-import styles from '@/pages/QuotaPage.module.scss';
+import styles from '@/styles/views/QuotaPage.module.scss';
 
 const toXaiRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value)

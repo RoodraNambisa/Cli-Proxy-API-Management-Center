@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import type { UsageResource } from './hooks/useUsageData';
 import { CostScopeNotice } from './CostScopeNotice';
 import { UsageChart } from './UsageChart';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 export interface CostTrendChartProps {
   resource: UsageResource<UsageCostsResponse>;

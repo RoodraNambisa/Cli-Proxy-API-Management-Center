@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { CredentialUsageTable } from './CredentialUsageTable';
 import type { UsageAuthSummary, UsageRangeQuery } from '@/types';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 import type { UsageAuthPagination, UsageAuthQueryState } from './hooks/useUsageData';
 
 export interface CredentialStatsCardProps {

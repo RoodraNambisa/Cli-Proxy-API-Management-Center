@@ -26,7 +26,7 @@ import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
 import type { CredentialQuotaSource, TrafficSnapshot } from '@/domain/traffic/types';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 import cardStyles from './ProviderCredentialCard.module.scss';
 
 type CardProps = {

@@ -1,5 +1,5 @@
-@use '../styles/mixins' as *;
-@use '../styles/variables' as *;
+@use '../mixins' as *;
+@use '../variables' as *;
 .container {
   display: flex;
   flex-direction: column;

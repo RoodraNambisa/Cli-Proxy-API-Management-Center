@@ -3,7 +3,7 @@ import { QuotaSection, type QuotaSectionProps } from '@/components/quota/QuotaSe
 import type { QuotaRenderHelpers } from '@/components/quota/QuotaCard';
 import type { QuotaConfig } from '@/components/quota/quotaConfigs';
 import type { GoogleUltraQuotaState } from '@/types';
-import styles from '@/pages/QuotaPage.module.scss';
+import styles from '@/styles/views/QuotaPage.module.scss';
 import { GOOGLE_ULTRA_CONFIG } from './data';
 
 function GoogleUltraQuotaBody({

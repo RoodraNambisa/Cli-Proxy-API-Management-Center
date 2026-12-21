@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import type { AuthFileDependencyAction } from '@/services/api';
 import type { AuthFileDependencyDeleteState } from '@/features/authFiles/hooks/useAuthFilesData';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 export type AuthFilesDependencyDeleteModalProps = {
   state: AuthFileDependencyDeleteState;

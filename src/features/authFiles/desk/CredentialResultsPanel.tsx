@@ -8,7 +8,7 @@ import { normalizeProviderKey, type ResolvedTheme } from '../constants';
 import type { CredentialDesk } from '../hooks/useCredentialDesk';
 import type { useCredentialQuery } from './useCredentialQuery';
 import type { DeskSession } from './useDeskSession';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type Props = {
   t: TFunction;

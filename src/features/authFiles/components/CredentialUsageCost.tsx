@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UsageAuthCost } from '@/types';
 import { formatCost } from '@/utils/usage/trend';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 export const CredentialUsageCost = memo(function CredentialUsageCost({
   cost,

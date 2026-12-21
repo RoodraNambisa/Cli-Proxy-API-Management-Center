@@ -7,7 +7,7 @@ import { Select } from '@/components/ui/Select';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { GoogleUltraClientEditor } from '@/features/googleUltra/GoogleUltraClientEditor';
 import type { OAuthProvider } from '@/services/api/oauth';
-import styles from '@/pages/OAuthPage.module.scss';
+import styles from '@/styles/views/OAuthPage.module.scss';
 import { OAuthRow } from './OAuthRow';
 import { formatCountdown, getAuthKey, getIcon, type ProviderLabel } from './oauthProviderLabels';
 

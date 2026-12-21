@@ -22,7 +22,7 @@ import {
   type PriceCatalog,
 } from './useModelPriceEditor';
 import { usePriceSettingsActions } from './usePriceSettingsActions';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 export interface PriceSettingsCardProps {
   active?: boolean;

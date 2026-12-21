@@ -40,7 +40,7 @@ import {
   areStringArraysEqual,
 } from '@/utils/compare';
 import type { VertexFormState } from '@/components/providers';
-import layoutStyles from './AiProvidersEditLayout.module.scss';
+import layoutStyles from '@/styles/views/AiProvidersEditLayout.module.scss';
 
 type LocationState = { fromAiProviders?: boolean } | null;
 

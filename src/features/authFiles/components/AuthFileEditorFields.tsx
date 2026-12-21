@@ -16,7 +16,7 @@ import layout from '@/features/credentialEditor/CredentialEditorSection.module.s
 import { ProxyRegionFields } from '@/features/proxyIp/ProxyRegionFields';
 import { CredentialRegionEditor } from '@/features/proxyIp/CredentialRegionEditor';
 import type { ProxyRegion } from '@/domain/proxy/settings';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 import { DEFAULT_CODEX_BASE_URL } from '@/utils/codexUpstream';
 import { emptyGrokModelRouting } from '@/utils/grokModelRouting';
 import { GROK_UPSTREAM_MODES } from '@/utils/grokUpstream';

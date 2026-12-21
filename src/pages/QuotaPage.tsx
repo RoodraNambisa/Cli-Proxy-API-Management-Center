@@ -24,7 +24,7 @@ import { GOOGLE_ULTRA_CONFIG } from '@/features/quota/providers/googleUltra/data
 import { GoogleUltraQuotaSection } from '@/features/quota/providers/googleUltra/GoogleUltraQuotaSection';
 import { matchesQuotaSearch } from '@/features/quota/quotaSearch';
 import type { AuthFileItem } from '@/types';
-import styles from './QuotaPage.module.scss';
+import styles from '@/styles/views/QuotaPage.module.scss';
 
 function quotaProvider<State extends QuotaStatusState, Data, Reset>(
   config: QuotaConfig<State, Data, Reset>

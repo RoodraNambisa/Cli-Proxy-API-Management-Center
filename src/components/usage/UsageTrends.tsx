@@ -9,7 +9,7 @@ import { ChartLineSelector } from './ChartLineSelector';
 import { TokenBreakdownChart } from './TokenBreakdownChart';
 import { CostTrendChart } from './CostTrendChart';
 import { UsageChart } from './UsageChart';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 type Props = Pick<
   UseUsageDataReturn,

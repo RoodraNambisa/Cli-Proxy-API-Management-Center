@@ -4,7 +4,7 @@ import { IconChevronDown } from '@/components/ui/icons';
 import { parseTimestampMs } from '@/utils/timestamp';
 import type { UsageHealthResponse } from '@/types';
 import type { UsageResource } from './hooks/useUsageData';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 export interface ServiceHealthCardProps {
   resource: UsageResource<UsageHealthResponse>;

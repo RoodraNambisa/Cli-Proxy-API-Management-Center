@@ -20,7 +20,7 @@ import {
 } from '@/features/authFiles/constants';
 import { formatDateTime } from '@/utils/format';
 import { parseTimestampMs } from '@/utils/timestamp';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 export type AuthFileModelsModalProps = {
   connectionGenerationKey?: string;

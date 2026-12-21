@@ -24,7 +24,7 @@ import {
 } from './RuntimeLogControls';
 import { useRuntimeLogQuery, useRuntimeLogRows, useRuntimeNames } from './useRuntimeLogRows';
 import { useRuntimeLogCleanup, useRuntimeLogSource } from './useRuntimeLogSource';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 interface Props {
   active: boolean;

@@ -11,7 +11,7 @@ import { versionApi } from '@/services/api';
 import { INLINE_LOGO_JPEG } from '@/assets/logoInline';
 import { errorText, formatDate } from './format';
 import { useSystemSession } from './useSystemSession';
-import styles from '@/pages/SystemPage.module.scss';
+import styles from '@/styles/views/SystemPage.module.scss';
 
 const parseVersionSegments = (version?: string | null) => {
   if (!version) return null;

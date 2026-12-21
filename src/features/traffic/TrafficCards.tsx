@@ -7,7 +7,7 @@ import { formatPerMinuteValue } from '@/utils/usage';
 import { sameLocalDay } from '@/utils/usage/trend';
 import { compactTrafficSeries } from './series';
 import { useTraffic, useTrafficOverview } from './useTraffic';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 const validMinutes = (value: string) => Math.max(1, Math.min(1440, Math.trunc(Number(value)) || 1));
 

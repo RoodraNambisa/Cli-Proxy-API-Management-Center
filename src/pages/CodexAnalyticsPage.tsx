@@ -8,7 +8,7 @@ import { CodexAnalyticsReport } from '@/features/codexAnalytics/CodexAnalyticsRe
 import { useAnalyticsCharts } from '@/features/codexAnalytics/useAnalyticsCharts';
 import { useCodexAnalytics } from '@/features/codexAnalytics/useCodexAnalytics';
 import { useAuthStore } from '@/stores';
-import styles from './CodexAnalyticsPage.module.scss';
+import styles from '@/styles/views/CodexAnalyticsPage.module.scss';
 
 export function CodexAnalyticsPage() {
   const generation = useAuthStore((state) => state.connectionGeneration);

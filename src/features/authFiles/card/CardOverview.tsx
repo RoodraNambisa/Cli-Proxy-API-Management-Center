@@ -20,7 +20,7 @@ import { CodexQuotaObservationPanel } from '../components/CodexQuotaObservationP
 import { AuthFileUsageStatsPanel } from '../components/AuthFileUsageStatsPanel';
 import type { CardHealth, CardProvider } from './cardState';
 import type { AuthFileCardProps } from './types';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 const badgeClasses = {
   warning: styles.stateBadgeWarning,

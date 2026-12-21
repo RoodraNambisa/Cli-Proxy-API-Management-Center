@@ -17,7 +17,7 @@ import { describeCredentials } from '../credentialPresentation';
 import { credentialHints, credentialLabel, readableName } from '@/domain/credentials/labels';
 import type { CodexRenewalActions } from './CodexRenewal';
 import renewalStyles from './CodexRenewal.module.scss';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 import summaryStyles from './CredentialSummary.module.scss';
 import { CredentialUsageCost } from './CredentialUsageCost';
 import { CredentialQuota } from './CredentialQuota';

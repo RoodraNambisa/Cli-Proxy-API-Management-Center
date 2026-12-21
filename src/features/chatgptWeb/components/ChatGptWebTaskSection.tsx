@@ -5,7 +5,7 @@ import { IconRefreshCw } from '@/components/ui/icons';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import type { ChatGptWebLoginTask } from '@/types';
 import { formatDateTime } from '@/utils/format';
-import styles from '@/pages/ChatGptWebPage.module.scss';
+import styles from '@/styles/views/ChatGptWebPage.module.scss';
 
 const metrics = ['total', 'processed', 'succeeded', 'failed', 'canceled'] as const;
 type TaskAction = { onClick: () => void; loading: boolean };

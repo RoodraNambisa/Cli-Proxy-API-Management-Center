@@ -7,7 +7,7 @@ import { HTTP_METHODS, STATUS_GROUPS } from '@/features/logViewer/runtime/logTyp
 import { emptyLiveFilters, liveFields, type useLogFilters } from '@/features/logViewer/runtime/useLogFilters';
 import { MANAGEMENT_API_PREFIX } from '@/utils/constants';
 import { liveFilterErrors } from './liveFilters';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 interface LogFilterPanelProps {
   filters: ReturnType<typeof useLogFilters>;

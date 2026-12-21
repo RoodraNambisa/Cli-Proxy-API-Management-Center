@@ -9,7 +9,7 @@ import { CodexReauthorizationDialog } from '../components/CodexReauthorizationDi
 import type { CodexRenewalActions } from '../components/CodexRenewal';
 import type { UseAuthFilesDataResult } from '../hooks/useAuthFilesData';
 import type { DeskSession } from './useDeskSession';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type RenewalCheck = {
   scope: string;

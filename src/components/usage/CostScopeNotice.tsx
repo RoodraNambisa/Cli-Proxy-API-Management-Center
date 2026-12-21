@@ -3,7 +3,7 @@ import type { UsageCostsResponse } from '@/types';
 import { parseTimestamp } from '@/utils/timestamp';
 import { hasMediaCostGap } from '@/utils/usage/costs';
 import type { UsageResource } from './hooks/useUsageData';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 export function CostScopeNotice({ resource }: { resource: UsageResource<UsageCostsResponse> }) {
   const { t, i18n } = useTranslation();
