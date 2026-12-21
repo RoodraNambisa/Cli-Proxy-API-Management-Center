@@ -50,6 +50,14 @@ const data = /^src\/(?:contracts|types|domain|utils|configuration|services)\//;
 const framework = /^(?:react(?:-dom|-router|-router-dom|-i18next)?|zustand)(?:\/|$)/;
 
 const boundaries = [
+  [
+    'Session policy and task data',
+    /^src\/services\/api\/(?:managementSession|serverIdentity|requestSignal|taskAdapter)\.ts$/,
+    (path) =>
+      /^src\/services\/api\/(?:client|connection|managementTasks|taskRequests|taskOrigin)\.ts$/.test(
+        path
+      ) || /^axios(?:\/|$)/.test(path),
+  ],
   ['Data and services', data, (path) => screen.test(path) || path.startsWith('src/stores/')],
   [
     'Domain and types',

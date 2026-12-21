@@ -42,6 +42,31 @@ test('reads type queries, lazy imports and re-exports without treating strings a
   ]).toEqual(['./schema', './model', './loader', './other']);
 });
 
+test('session and task policy cannot reach transport through a barrel or type import', () => {
+  const result = inspect({
+    'services/api/managementSession.ts': "import type {Wire} from './shared';",
+    'services/api/shared.ts': "export type {Wire} from './client';",
+    'services/api/client.ts': 'export type Wire = unknown;',
+    'services/api/taskAdapter.ts': "import './taskRequests';",
+    'services/api/taskRequests.ts': 'export {};',
+  });
+  expect(result.issues.join('\n')).toContain(
+    'src/services/api/managementSession.ts -> src/services/api/shared.ts -> src/services/api/client.ts'
+  );
+  expect(result.issues.join('\n')).toContain(
+    'src/services/api/taskAdapter.ts -> src/services/api/taskRequests.ts'
+  );
+  expect(violations(new Map([['src/services/api/requestSignal.ts', ['axios']]]))).toHaveLength(1);
+  expect(
+    violations(
+      new Map([
+        ['src/services/api/taskRequests.ts', ['src/services/api/taskAdapter.ts']],
+        ['src/services/api/client.ts', ['src/services/api/managementSession.ts']],
+      ])
+    )
+  ).toEqual([]);
+});
+
 test('reports a feature cycle across different files, a barrel, types and a lazy import', () => {
   const result = inspect({
     'features/a/read.ts': "import type { T } from '@/shared';",
