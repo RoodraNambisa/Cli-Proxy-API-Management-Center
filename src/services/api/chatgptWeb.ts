@@ -447,8 +447,10 @@ export const chatGptWebApi = {
     return apiClient.get('/chatgpt-web/sentinel');
   },
 
-  getSentinelSolver(): Promise<import('@/types/sentinelCompute').SentinelSolverSnapshot> {
-    return apiClient.get('/sentinel-solver');
+  getSentinelSolver(
+    signal?: AbortSignal
+  ): Promise<import('@/types/sentinelCompute').SentinelSolverSnapshot> {
+    return apiClient.get('/sentinel-solver', { signal });
   },
   patchSentinelSolver(
     config: Partial<import('@/types/sentinelCompute').SentinelSolverConfig>

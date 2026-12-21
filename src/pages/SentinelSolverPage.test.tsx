@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SentinelSolverPage } from './SentinelSolverPage';
 import type { SentinelSolverSnapshot, SentinelSolverConfig } from '@/types/sentinelCompute';
@@ -9,7 +9,10 @@ vi.mock('@/stores', () => ({
   useAuthStore: (select: (state: { apiBase: string }) => unknown) =>
     select({ apiBase: 'https://proxy.example.com' }),
 }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', async (original) => ({
+  ...(await original<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 vi.mock('@/features/chatgptWeb/components/SentinelCompatibilityEditor', () => ({
   SentinelCompatibilityEditor: () => null,
 }));
@@ -71,4 +74,99 @@ describe('solver endpoint settings', () => {
     });
     expect(save().disabled).toBe(false);
   });
+});
+
+it('keeps the initial draft when a status refresh occurs during the first read', async () => {
+  let finish!: (v: SentinelSolverSnapshot) => void;
+  const first = new Promise<SentinelSolverSnapshot>((r) => {
+    finish = r;
+  });
+  api.getSentinelSolver
+    .mockReset()
+    .mockReturnValueOnce(first)
+    .mockResolvedValue({ config: { enabled: false, 'sdk-fallback-enabled': false }, status: null });
+  render(<SentinelSolverPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'sentinel_compute.refresh' }));
+  await act(async () => {
+    finish({
+      config: { enabled: false, 'sdk-fallback-enabled': false, 'access-path': '/original' },
+      status: null,
+    });
+    await first;
+  });
+  expect((screen.getByLabelText('sentinel_compute.access_path') as HTMLInputElement).value).toBe(
+    '/original'
+  );
+});
+it('cannot refresh another page after saving an abandoned form', async () => {
+  api.getSentinelSolver
+    .mockReset()
+    .mockResolvedValue({ config: { enabled: false, 'sdk-fallback-enabled': false }, status: null });
+  let finish!: () => void;
+  const pending = new Promise<void>((r) => {
+    finish = r;
+  });
+  api.patchSentinelSolver.mockReset().mockReturnValueOnce(pending);
+  const view = render(<SentinelSolverPage />);
+  const input = await screen.findByLabelText('sentinel_compute.access_path');
+  fireEvent.change(input, { target: { value: '/temporary' } });
+  fireEvent.click(save());
+  expect(api.patchSentinelSolver).toHaveBeenCalledTimes(1);
+  view.unmount();
+  await act(async () => {
+    finish();
+    await pending;
+  });
+  expect(api.getSentinelSolver).toHaveBeenCalledTimes(1);
+});
+
+it('retries a failed initial read and keeps the saved baseline when refreshing fails', async () => {
+  api.getSentinelSolver
+    .mockReset()
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce({
+      config: { enabled: false, 'sdk-fallback-enabled': false },
+      status: null,
+    })
+    .mockRejectedValueOnce(new Error());
+  api.patchSentinelSolver.mockReset().mockResolvedValue(undefined);
+  render(<SentinelSolverPage />);
+  await screen.findByText('sentinel_compute.load_failed');
+  fireEvent.click(screen.getByRole('button', { name: 'sentinel_compute.refresh' }));
+  const input = await screen.findByLabelText('sentinel_compute.access_path');
+  fireEvent.change(input, { target: { value: '/saved' } });
+  fireEvent.click(save());
+  await screen.findByText('sentinel_compute.saved_refresh_failed');
+  expect(save().disabled).toBe(true);
+  expect((input as HTMLInputElement).value).toBe('/saved');
+});
+
+it('lets a save supersede a status read, then ignores the stale failure', async () => {
+  let reject!: (e: Error) => void;
+  const wait = new Promise<never>((_, r) => {
+    reject = r;
+  });
+  const settings = { config: { enabled: false, 'sdk-fallback-enabled': false }, status: null };
+  api.getSentinelSolver
+    .mockReset()
+    .mockResolvedValueOnce(settings)
+    .mockReturnValueOnce(wait)
+    .mockResolvedValueOnce({
+      ...settings,
+      config: { enabled: false, 'sdk-fallback-enabled': false, 'access-path': '/saved' },
+    });
+  api.patchSentinelSolver.mockReset().mockResolvedValue(undefined);
+  render(<SentinelSolverPage />);
+  const input = await screen.findByLabelText('sentinel_compute.access_path');
+  fireEvent.change(input, { target: { value: '/saved' } });
+  fireEvent.click(screen.getByRole('button', { name: 'sentinel_compute.refresh' }));
+  fireEvent.click(save());
+  await screen.findByText('sentinel_compute.saved');
+  expect(api.getSentinelSolver.mock.calls[1][0]?.aborted).toBe(true);
+  await act(async () => {
+    reject(new Error('late'));
+    await wait.catch(() => {});
+  });
+  expect(screen.queryByText('sentinel_compute.load_failed')).toBeNull();
+  expect(save().disabled).toBe(true);
 });
