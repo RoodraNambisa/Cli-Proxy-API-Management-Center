@@ -1,4 +1,5 @@
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
+import { matchesConnection } from './managementSession';
 import { staleConnectionError } from './serverIdentity';
 
 // Verify the owner before dispatching the next operation of a multi-step edit.
@@ -6,9 +7,8 @@ import { staleConnectionError } from './serverIdentity';
 export function isCurrentManagementConnection(connection: ApiClientConnectionSnapshot) {
   const active = apiClient.captureConnection();
   return (
-    active.apiBase === connection.apiBase &&
-    active.managementKey === connection.managementKey &&
-    (connection.generation === undefined || connection.generation === active.generation) &&
+    !apiClient.sessionSignal?.aborted &&
+    matchesConnection(active, connection) &&
     (!connection.serverId || connection.serverId === active.serverId)
   );
 }

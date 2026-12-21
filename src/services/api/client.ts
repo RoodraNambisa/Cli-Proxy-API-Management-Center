@@ -1,8 +1,3 @@
-/**
- * Axios API 客户端
- * 替代原项目 src/core/api-client.js
- */
-
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import type { ApiClientConfig, ApiError } from '@/types';
 import {
@@ -12,24 +7,14 @@ import {
   VERSION_HEADER_KEYS,
 } from '@/utils/constants';
 import { MANAGEMENT_IP_BANNED, managementBanMessage } from './managementAccess';
-import { computeApiUrl } from '@/utils/connection';
+import { ManagementSession, type ApiClientConnectionSnapshot } from './managementSession';
+export type { ApiClientConnectionSnapshot } from './managementSession';
 import {
   EXPECTED_SERVER_ID_HEADER,
   SERVER_ID_HEADER,
-  ServerIdentityBinding,
-  instanceMismatchError,
-  normalizeServerId,
   readConflictBlob,
   staleConnectionError,
 } from './serverIdentity';
-
-export type ApiClientConnectionSnapshot = Readonly<{
-  apiBase: string;
-  managementKey: string;
-  timeout: number;
-  generation?: number;
-  serverId?: string;
-}>;
 
 type ScopedAxiosRequestConfig = AxiosRequestConfig & {
   __apiClientConnection?: ApiClientConnectionSnapshot;
@@ -37,11 +22,7 @@ type ScopedAxiosRequestConfig = AxiosRequestConfig & {
 
 class ApiClient {
   private instance: AxiosInstance;
-  private apiBase: string = '';
-  private managementKey: string = '';
-  private generation = 0;
-  private identity = new ServerIdentityBinding();
-  private disconnected = false;
+  private readonly session = new ManagementSession();
 
   constructor() {
     this.instance = axios.create({
@@ -58,15 +39,7 @@ class ApiClient {
    * 设置 API 配置
    */
   setConfig(config: ApiClientConfig, session?: { expectedServerId?: string | null }): void {
-    const base = computeApiUrl(config.apiBase, config.managementAccessPath);
-    if (session || base !== this.apiBase || config.managementKey !== this.managementKey) {
-      this.identity.streams.abort();
-      this.generation += 1;
-      this.identity = new ServerIdentityBinding(session?.expectedServerId);
-    }
-    this.apiBase = base;
-    this.managementKey = config.managementKey;
-    this.disconnected = false;
+    this.session.configure(config, session);
 
     if (config.timeout) {
       this.instance.defaults.timeout = config.timeout;
@@ -114,50 +87,24 @@ class ApiClient {
   }
 
   disconnect(): void {
-    this.setConfig({ apiBase: '', managementKey: '' }, {});
-    this.disconnected = true;
+    this.session.configure({ apiBase: '', managementKey: '' }, {}, true);
+    this.instance.defaults.timeout = REQUEST_TIMEOUT_MS;
   }
 
   serverIdentity() {
-    return this.identity.snapshot();
+    return this.session.serverIdentity();
   }
 
-  private connectionIsCurrent(connection: ApiClientConnectionSnapshot): boolean {
-    return (
-      connection.apiBase === this.apiBase &&
-      connection.managementKey === this.managementKey &&
-      (connection.generation === undefined || connection.generation === this.generation)
-    );
-  }
-
-  // A retired credential cannot authorize a queued request, even across an
-  // A -> B -> A switch. Preserve independent, legacy unbound task handles.
-  private checkConnection(connection: ApiClientConnectionSnapshot) {
-    if (this.disconnected) throw staleConnectionError();
-    if (!this.connectionIsCurrent(connection)) {
-      if (
-        connection.apiBase === this.apiBase ||
-        (connection.generation !== undefined && (connection.managementKey || connection.serverId))
-      ) {
-        throw staleConnectionError();
-      }
-      return false;
-    }
-    this.identity.assertUsable();
-    if (connection.serverId && this.serverIdentity().serverId !== connection.serverId) {
-      throw staleConnectionError();
-    }
-    return true;
+  get sessionSignal() {
+    return this.session.signal;
   }
 
   expectedServerId(connection: ApiClientConnectionSnapshot) {
-    return this.checkConnection(connection)
-      ? this.serverIdentity().serverId
-      : normalizeServerId(connection.serverId);
+    return this.session.expectedServerId(connection);
   }
 
-  streamSignal(connection: ApiClientConnectionSnapshot): AbortSignal | undefined {
-    return this.checkConnection(connection) ? this.identity.streams.signal : undefined;
+  streamSignal(connection: ApiClientConnectionSnapshot) {
+    return this.session.streamSignal(connection);
   }
 
   // Axios and the live log stream share the same response checks. Do this
@@ -170,14 +117,7 @@ class ApiClient {
     url?: string
   ): boolean {
     const header = this.readHeader(headers as Record<string, unknown>, [SERVER_ID_HEADER]);
-    if (!this.checkConnection(connection)) {
-      const id = normalizeServerId(header);
-      if (id && connection.serverId && id !== connection.serverId) throw instanceMismatchError();
-      return false;
-    }
-    const identityEndpoint = url?.split(/[?#]/, 1)[0] === '/server/server-id';
-    this.identity.observe(header, status, data, identityEndpoint);
-    return true;
+    return this.session.verifyResponse(connection, header, status, data, url);
   }
 
   /**
@@ -273,13 +213,9 @@ class ApiClient {
 
   captureConnection(): ApiClientConnectionSnapshot {
     const timeout = Number(this.instance.defaults.timeout);
-    return {
-      apiBase: this.apiBase,
-      managementKey: this.managementKey,
-      generation: this.generation,
-      serverId: this.serverIdentity().serverId ?? undefined,
-      timeout: Number.isFinite(timeout) && timeout > 0 ? timeout : REQUEST_TIMEOUT_MS,
-    };
+    return this.session.capture(
+      Number.isFinite(timeout) && timeout > 0 ? timeout : REQUEST_TIMEOUT_MS
+    );
   }
 
   private scopedConfig(
@@ -293,7 +229,7 @@ class ApiClient {
         timeout: config?.timeout ?? connection.timeout,
         generation:
           connection.generation ??
-          (this.connectionIsCurrent(connection) ? this.generation : undefined),
+          (this.session.matches(connection) ? this.session.generation : undefined),
       },
     };
   }
