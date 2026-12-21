@@ -6,8 +6,8 @@ import { useNotificationStore } from '@/stores';
 export function ConfirmationModal() {
   const { t } = useTranslation();
   const confirmation = useNotificationStore((state) => state.confirmation);
-  const hideConfirmation = useNotificationStore((state) => state.hideConfirmation);
-  const setConfirmationLoading = useNotificationStore((state) => state.setConfirmationLoading);
+  const confirm = useNotificationStore((state) => state.confirm);
+  const cancel = useNotificationStore((state) => state.cancel);
 
   const { isOpen, isLoading, options } = confirmation;
 
@@ -15,31 +15,10 @@ export function ConfirmationModal() {
     return null;
   }
 
-  const { title, message, onConfirm, onCancel, confirmText, cancelText, variant = 'primary' } = options;
+  const { title, message, confirmText, cancelText, variant = 'primary' } = options;
 
-  const handleConfirm = async () => {
-    try {
-      setConfirmationLoading(true);
-      await onConfirm();
-      hideConfirmation();
-    } catch (error) {
-      console.error('Confirmation action failed:', error);
-      // Optional: show error notification here if needed, 
-      // but usually the calling component handles specific errors.
-    } finally {
-      setConfirmationLoading(false);
-    }
-  };
-
-  const handleCancel = () => {
-    if (isLoading) {
-      return;
-    }
-    if (onCancel) {
-      onCancel();
-    }
-    hideConfirmation();
-  };
+  const handleConfirm = () => confirm(confirmation);
+  const handleCancel = () => cancel(confirmation);
 
   return (
     <Modal open={isOpen} onClose={handleCancel} title={title} closeDisabled={isLoading}>
@@ -52,11 +31,7 @@ export function ConfirmationModal() {
         <Button variant="ghost" onClick={handleCancel} disabled={isLoading}>
           {cancelText || t('common.cancel')}
         </Button>
-        <Button 
-          variant={variant} 
-          onClick={handleConfirm} 
-          loading={isLoading}
-        >
+        <Button variant={variant} onClick={handleConfirm} loading={isLoading}>
           {confirmText || t('common.confirm')}
         </Button>
       </div>

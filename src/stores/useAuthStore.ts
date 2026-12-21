@@ -58,7 +58,8 @@ function cancelRestore() {
   restoreSessionPromise = null;
 }
 
-function invalidatePendingConfig() {
+function retireManagementState() {
+  useNotificationStore.getState().retireSession();
   // Invalidate any in-flight /config as well as cached values. Otherwise a
   // concurrent login could join a request authorized by the previous key.
   useConfigStore.getState().clearCache();
@@ -119,7 +120,7 @@ async function connect(
   const current = () =>
     revision === loginRevision && generation === apiClient.captureConnection().generation;
   dismissMismatch();
-  invalidatePendingConfig();
+  retireManagementState();
   useAuthStore.setState({
     connectionStatus: 'connecting',
     restoreRestriction: undefined,
@@ -252,7 +253,8 @@ export const useAuthStore = create<AuthStoreState>()(
               return !controller.signal.aborted;
             } catch (error) {
               const restriction = managementRestriction(error);
-              if (restriction && !controller.signal.aborted) set({ restoreRestriction: restriction });
+              if (restriction && !controller.signal.aborted)
+                set({ restoreRestriction: restriction });
               return false;
             }
           }
@@ -275,7 +277,7 @@ export const useAuthStore = create<AuthStoreState>()(
         dismissMismatch();
         apiClient.disconnect();
         obfuscatedStorage.removeItem('managementKey');
-        invalidatePendingConfig();
+        retireManagementState();
         set((state) => ({
           isAuthenticated: false,
           apiBase: '',
@@ -398,6 +400,7 @@ if (typeof window !== 'undefined') {
     // remount editors. Keep the original session visible and freeze transport.
     cancelRestore();
     const message = instanceMismatchError().message;
+    useNotificationStore.getState().hideConfirmation();
     useAuthStore.setState({ serverIdMismatch: true, connectionError: message });
     localStorage.removeItem('isLoggedIn');
     showMismatchFallback();
