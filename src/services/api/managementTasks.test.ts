@@ -115,7 +115,8 @@ describe('management task contract', () => {
     expect(get).toHaveBeenCalledTimes(2);
     expect(get).toHaveBeenCalledWith(
       expect.anything(),
-      '/proxy-pools/pool%20A/check-tasks/existing%2F1'
+      '/proxy-pools/pool%20A/check-tasks/existing%2F1',
+      { signal: apiClient.sessionSignal }
     );
   });
 

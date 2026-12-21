@@ -14,7 +14,8 @@ import type {
 } from '@/types';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import type { RegionPagination } from '@/types/proxyRegion';
-import { readTaskSnapshot, type TaskSnapshot } from './taskAdapter';
+import type { TaskSnapshot } from './taskAdapter';
+import { readTaskSnapshot } from './taskRequests';
 
 type CheckTaskResponse = TaskSnapshot<{ task: ProxyCheckTask }>;
 

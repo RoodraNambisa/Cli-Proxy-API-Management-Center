@@ -12,7 +12,8 @@ import type {
   UsageStorageFileSnapshot,
 } from '@/types';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
-import { normalizeManagementTask, readTaskSnapshot, type TaskSnapshot } from './taskAdapter';
+import { normalizeManagementTask, type TaskSnapshot } from './taskAdapter';
+import { readTaskSnapshot } from './taskRequests';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);

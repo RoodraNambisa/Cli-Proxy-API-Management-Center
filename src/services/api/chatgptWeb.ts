@@ -27,19 +27,11 @@ import type {
 } from '@/types';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import { AUTH_FILE_UPLOAD_TIMEOUT_MS } from '@/utils/constants';
-import {
-  invalidateTaskReads,
-  ManagementTaskError,
-  normalizeManagementTask,
-  readTaskSnapshot,
-  sameTaskConnection,
-  type TaskSnapshot,
-} from './taskAdapter';
+import { ManagementTaskError, normalizeManagementTask, type TaskSnapshot } from './taskAdapter';
+import { invalidateTaskReads, readTaskSnapshot, taskSession } from './taskRequests';
+import { assertTaskConnection } from './taskOrigin';
 
 const CHATGPT_WEB_RELOGIN_TIMEOUT_MS = 2 * 60 * 1000;
-
-// Legacy callers can still provide only an ID. Different servers can own that ID.
-const accountInfoTaskConnections = new Map<string, Set<ApiClientConnectionSnapshot>>();
 
 type RefreshSnapshot = TaskSnapshot<ChatGptWebAccountInfoRefreshTask>;
 
@@ -57,23 +49,12 @@ async function accountInfoTaskRequest(
   options: { signal?: AbortSignal; cancel?: boolean; followCanceling?: boolean }
 ): Promise<RefreshSnapshot> {
   const path = `/chatgpt-web/account-info/refresh-tasks/${encodeURIComponent(id)}`;
-  const bindings = accountInfoTaskConnections.get(id);
-  const sole = bindings?.size === 1 ? bindings.values().next().value : undefined;
-  const scope = connection ?? sole ?? apiClient.captureConnection();
-  const saved = bindings && [...bindings].find((item) => sameTaskConnection(item, scope));
-  if (!connection && bindings?.size && !saved) {
-    throw new ManagementTaskError('invalid_task_response');
-  }
-  const release = () => {
-    if (!bindings || !saved || !bindings.delete(saved)) return;
-    if (!bindings.size && accountInfoTaskConnections.get(id) === bindings) {
-      accountInfoTaskConnections.delete(id);
-    }
-  };
+  const { scope, release } = taskSession().resolve(id, connection);
   try {
     const task = options.cancel
       ? await apiClient.deleteAtConnection<RefreshSnapshot>(scope, path)
       : await readTaskSnapshot<RefreshSnapshot>(path, options.signal, scope);
+    assertTaskConnection(scope);
     const summary = accountInfoRefreshSummary(task, id);
     if (
       summary.terminal ||
@@ -247,7 +228,8 @@ export const chatGptWebApi = {
     connection?: ApiClientConnectionSnapshot,
     signal?: AbortSignal
   ): Promise<ChatGptWebLoginProxyConfig> {
-    if (connection) return apiClient.getAtConnection(connection, '/chatgpt-web/login-proxy', { signal });
+    if (connection)
+      return apiClient.getAtConnection(connection, '/chatgpt-web/login-proxy', { signal });
     return apiClient.get('/chatgpt-web/login-proxy');
   },
 
@@ -255,8 +237,13 @@ export const chatGptWebApi = {
     return apiClient.put('/chatgpt-web/login-proxy', config);
   },
 
-  patchLoginProxy(config: ChatGptWebLoginProxyConfigPatch, version?: ConfigWriteVersion): Promise<unknown> {
-    return version ? version.write('PATCH', '/chatgpt-web/login-proxy', config) : apiClient.patch('/chatgpt-web/login-proxy', config);
+  patchLoginProxy(
+    config: ChatGptWebLoginProxyConfigPatch,
+    version?: ConfigWriteVersion
+  ): Promise<unknown> {
+    return version
+      ? version.write('PATCH', '/chatgpt-web/login-proxy', config)
+      : apiClient.patch('/chatgpt-web/login-proxy', config);
   },
 
   startImportTask(files: File[], targetNames?: string[]): Promise<ChatGptWebMutationTask> {
@@ -308,7 +295,9 @@ export const chatGptWebApi = {
   },
 
   patchImport(config: ChatGptWebImportConfigPatch, version?: ConfigWriteVersion): Promise<unknown> {
-    return version ? version.write('PATCH', '/chatgpt-web/import', config) : apiClient.patch('/chatgpt-web/import', config);
+    return version
+      ? version.write('PATCH', '/chatgpt-web/import', config)
+      : apiClient.patch('/chatgpt-web/import', config);
   },
 
   relogin(name: string): Promise<ChatGptWebReloginResponse> {
@@ -419,23 +408,16 @@ export const chatGptWebApi = {
     force: boolean,
     connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
   ): Promise<RefreshSnapshot> {
+    const owner = taskSession();
     return apiClient
-      .postAtConnection<RefreshSnapshot>(
-        connection,
-        '/chatgpt-web/account-info/refresh-tasks',
-        { names, force }
-      )
+      .postAtConnection<RefreshSnapshot>(connection, '/chatgpt-web/account-info/refresh-tasks', {
+        names,
+        force,
+      })
       .then((task) => {
+        assertTaskConnection(connection);
         const { id, terminal } = accountInfoRefreshSummary(task);
-        if (!terminal) {
-          const bindings =
-            accountInfoTaskConnections.get(id) ?? new Set<ApiClientConnectionSnapshot>();
-          for (const previous of bindings) {
-            if (sameTaskConnection(previous, connection)) bindings.delete(previous);
-          }
-          bindings.add(connection);
-          accountInfoTaskConnections.set(id, bindings);
-        }
+        if (!terminal) owner.remember(id, connection);
         return task;
       });
   },
@@ -466,7 +448,9 @@ export const chatGptWebApi = {
   getSentinelSolver(): Promise<import('@/types/sentinelCompute').SentinelSolverSnapshot> {
     return apiClient.get('/sentinel-solver');
   },
-  patchSentinelSolver(config: Partial<import('@/types/sentinelCompute').SentinelSolverConfig>): Promise<unknown> {
+  patchSentinelSolver(
+    config: Partial<import('@/types/sentinelCompute').SentinelSolverConfig>
+  ): Promise<unknown> {
     return apiClient.patch('/sentinel-solver', config);
   },
   testSentinelNode(node: import('@/types/sentinelCompute').SentinelNode): Promise<unknown> {
@@ -477,15 +461,21 @@ export const chatGptWebApi = {
     return apiClient.put('/chatgpt-web/sentinel', config);
   },
 
-  patchSentinel(config: ChatGptWebSentinelConfigPatch, version?: ConfigWriteVersion): Promise<unknown> {
-    return version ? version.write('PATCH', '/chatgpt-web/sentinel', config) : apiClient.patch('/chatgpt-web/sentinel', config);
+  patchSentinel(
+    config: ChatGptWebSentinelConfigPatch,
+    version?: ConfigWriteVersion
+  ): Promise<unknown> {
+    return version
+      ? version.write('PATCH', '/chatgpt-web/sentinel', config)
+      : apiClient.patch('/chatgpt-web/sentinel', config);
   },
 
   getUsageCache(
     connection?: ApiClientConnectionSnapshot,
     signal?: AbortSignal
   ): Promise<ChatGptWebUsageSnapshot> {
-    if (connection) return apiClient.getAtConnection(connection, '/chatgpt-web/usage-cache', { signal });
+    if (connection)
+      return apiClient.getAtConnection(connection, '/chatgpt-web/usage-cache', { signal });
     return apiClient.get('/chatgpt-web/usage-cache');
   },
 
@@ -494,6 +484,8 @@ export const chatGptWebApi = {
   },
 
   patchUsageCache(config: ChatGptWebUsageConfig, version?: ConfigWriteVersion): Promise<unknown> {
-    return version ? version.write('PATCH', '/chatgpt-web/usage-cache', config) : apiClient.patch('/chatgpt-web/usage-cache', config);
+    return version
+      ? version.write('PATCH', '/chatgpt-web/usage-cache', config)
+      : apiClient.patch('/chatgpt-web/usage-cache', config);
   },
 };

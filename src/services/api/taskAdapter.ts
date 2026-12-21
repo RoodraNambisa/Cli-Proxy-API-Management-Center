@@ -1,6 +1,5 @@
 import i18n from '@/i18n';
 import type { HistoryPruneRequest } from '@/types';
-import { apiClient, type ApiClientConnectionSnapshot } from './client';
 
 export type ManagementTaskTarget =
   | { kind: 'account_info_refresh' }
@@ -235,59 +234,3 @@ export function managementTaskError(
 }
 
 export type TaskSnapshot<T> = T & { task_summary?: ManagementTaskSummary };
-
-type PendingRead = {
-  connection: ApiClientConnectionSnapshot;
-  signal?: AbortSignal;
-  request: Promise<unknown>;
-};
-
-const pendingReads = new Map<string, Set<PendingRead>>();
-
-export const sameTaskConnection = (
-  a: ApiClientConnectionSnapshot,
-  b: ApiClientConnectionSnapshot
-) =>
-  a.apiBase === b.apiBase &&
-  a.managementKey === b.managementKey &&
-  a.timeout === b.timeout &&
-  a.generation === b.generation &&
-  (a.serverId === b.serverId || (a.generation !== undefined && (!a.serverId || !b.serverId)));
-
-// A GET started before a cancellation can still return a running snapshot.
-export function invalidateTaskReads(path: string, connection: ApiClientConnectionSnapshot) {
-  const reads = pendingReads.get(path);
-  if (!reads) return;
-  for (const pending of reads) {
-    if (sameTaskConnection(pending.connection, connection)) reads.delete(pending);
-  }
-  if (!reads.size) pendingReads.delete(path);
-}
-
-// Share only simultaneous reads. A caller's abort must never cancel another signal's request.
-export function readTaskSnapshot<T>(
-  path: string,
-  signal?: AbortSignal,
-  connection?: ApiClientConnectionSnapshot
-): Promise<T> {
-  const scope = connection ?? apiClient.captureConnection();
-  const reads = pendingReads.get(path) ?? new Set<PendingRead>();
-  for (const pending of reads) {
-    if (pending.signal === signal && sameTaskConnection(pending.connection, scope)) {
-      return pending.request as Promise<T>;
-    }
-  }
-
-  // The Axios interceptor runs later. Send the exact snapshot used for deduplication.
-  const read = signal
-    ? apiClient.getAtConnection<T>(scope, path, { signal })
-    : apiClient.getAtConnection<T>(scope, path);
-  const request = read.finally(() => {
-    reads.delete(pending);
-    if (!reads.size && pendingReads.get(path) === reads) pendingReads.delete(path);
-  });
-  const pending = { connection: scope, signal, request };
-  reads.add(pending);
-  pendingReads.set(path, reads);
-  return request;
-}

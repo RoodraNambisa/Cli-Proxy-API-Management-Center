@@ -9,7 +9,7 @@ import i18n from '@/i18n';
 import { apiClient } from './client';
 import { ConfigWriteVersion } from './configVersion';
 import { streamLiveLogs } from './liveLogs';
-import { sameTaskConnection } from './taskAdapter';
+import { sameTaskConnection } from './taskRequests';
 import { EXPECTED_SERVER_ID_HEADER, SERVER_ID_HEADER, SERVER_ID_MISMATCH } from './serverIdentity';
 
 const adapter = vi.hoisted(() => vi.fn<AxiosAdapter>());

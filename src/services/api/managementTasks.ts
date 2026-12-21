@@ -1,3 +1,4 @@
+import { bindTaskOrigin, taskOrigin } from './taskOrigin';
 import { chatGptWebApi } from './chatgptWeb';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import { historyStorageApi } from './historyStorage';
@@ -24,16 +25,6 @@ export {
   type ManagementTaskTarget,
 } from './taskAdapter';
 
-// Keep the connection outside the public task shape. Two servers may return
-// the same ID, and a discarded handle must not retain its connection.
-const origins = new WeakMap<ManagementTaskRef, ApiClientConnectionSnapshot>();
-
-function origin(task: ManagementTaskRef, connection?: ApiClientConnectionSnapshot) {
-  const scope = connection ?? origins.get(task) ?? apiClient.captureConnection();
-  if (!origins.has(task)) origins.set(task, scope);
-  return scope;
-}
-
 async function snapshot(
   target: ManagementTaskTarget,
   connection: ApiClientConnectionSnapshot,
@@ -44,7 +35,7 @@ async function snapshot(
     if ('id' in target && target.id !== result.id) {
       throw new ManagementTaskError('invalid_task_response');
     }
-    if (result.id) origins.set(result, connection);
+    if (result.id) bindTaskOrigin(result, connection);
     return result;
   } catch (error) {
     if (
@@ -53,7 +44,7 @@ async function snapshot(
     )
       throw error;
     const failure = managementTaskError(target, error);
-    if (failure.activeTask) origins.set(failure.activeTask, connection);
+    if (failure.activeTask) bindTaskOrigin(failure.activeTask, connection);
     throw failure;
   }
 }
@@ -102,7 +93,7 @@ export const managementTasksApi = {
     connection?: ApiClientConnectionSnapshot
   ): Promise<ManagementTask> {
     if (!task.id) throw new ManagementTaskError('invalid_task_response');
-    const scope = origin(task, connection);
+    const scope = taskOrigin(task, connection);
     switch (task.kind) {
       case 'account_info_refresh':
         return snapshot(
@@ -124,7 +115,7 @@ export const managementTasksApi = {
     if (!task.id || task.kind !== 'account_info_refresh' || task.cancelable === false) {
       throw new ManagementTaskError('task_not_cancelable');
     }
-    const scope = origin(task, connection);
+    const scope = taskOrigin(task, connection);
     return snapshot(
       task,
       scope,

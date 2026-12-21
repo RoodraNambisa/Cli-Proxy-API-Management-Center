@@ -134,7 +134,7 @@ const forwarders = {
   'providers.ts:replaceList': 'PUT',
   'providers.ts:removeEntry': 'DELETE',
   'logs.ts:download': 'GET',
-  'taskAdapter.ts:readTaskSnapshot': 'GET',
+  'taskRequests.ts:readTaskSnapshot': 'GET',
   'useTraffic.ts:useTraffic': 'batch',
   'configVersion.ts:write': 'version',
   'configFields.ts:write': 'field',
