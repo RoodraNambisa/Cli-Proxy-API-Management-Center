@@ -24,6 +24,8 @@ export function useOperationSlot(session: AbortSignal, resource?: string) {
 
   return useMemo(
     () => ({
+      // Results can retain this identity without keeping the session or resource alive.
+      identity: Symbol(),
       begin(mode: 'replace' | 'exclusive' = 'replace') {
         const owner = mounted.current;
         if (

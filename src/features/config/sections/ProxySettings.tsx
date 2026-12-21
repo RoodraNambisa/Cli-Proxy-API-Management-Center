@@ -1,6 +1,7 @@
 import { NetworkSettingsEditor } from '@/features/network/NetworkSettingsEditor';
 import { GlobalProxyRegionEditor } from '@/features/proxyIp/ProxyRegionFields';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useManagementRequest } from '@/hooks/useManagementRequest';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -12,6 +13,60 @@ import { hasDirtyConfigField } from '@/features/config/settingsFields';
 import { SectionGrid } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
 
+type ProxySettingsProps = Pick<
+  SettingsSectionProps,
+  | 'values'
+  | 'baselineValues'
+  | 'disabled'
+  | 'dirtyFields'
+  | 'onChange'
+  | 'navigate'
+  | 'focusTarget'
+  | 'networkSupported'
+>;
+
+type CheckState =
+  | { loading: true }
+  | { loading: false; result?: ProxyUrlCheckResult; error?: string };
+
+function useProxyCheck(url: string, saved: boolean, disabled: boolean) {
+  const { t } = useTranslation();
+  // Switching between a draft and a saved value changes the endpoint, even
+  // when the displayed URL happens to be identical.
+  const scope = useManagementRequest((saved ? 'saved:' : 'draft:') + url);
+  const { identity } = scope;
+  const [last, setState] = useState<CheckState & { identity: symbol }>();
+  const state = last?.identity === identity ? last : undefined;
+  const handleProxyCheck = async () => {
+    if (disabled) return;
+    const op = scope.begin('exclusive');
+    if (!op) return;
+    setState({ identity, loading: true });
+    try {
+      const result = saved
+        ? await configApi.checkSavedProxyUrl(op.signal)
+        : await configApi.checkProxyUrl(url, op.signal);
+      if (op.finish()) setState({ identity, loading: false, result });
+    } catch (error) {
+      if (op.finish())
+        setState({
+          identity,
+          loading: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : t('config_management.visual.sections.network.proxy_check_failed'),
+        });
+    }
+  };
+  return {
+    handleProxyCheck,
+    proxyCheckLoading: state?.loading ?? false,
+    proxyCheckError: state?.loading ? undefined : state?.error,
+    proxyCheckResult: state?.loading ? undefined : state?.result,
+  };
+}
+
 export function ProxySettings({
   values,
   baselineValues,
@@ -21,44 +76,15 @@ export function ProxySettings({
   navigate,
   focusTarget,
   networkSupported,
-}: SettingsSectionProps) {
+}: ProxySettingsProps) {
   const { t } = useTranslation();
 
-  const [proxyCheckLoading, setProxyCheckLoading] = useState(false);
-
-  const [proxyCheckResult, setProxyCheckResult] = useState<ProxyUrlCheckResult | null>(null);
-
-  const [proxyCheckError, setProxyCheckError] = useState('');
-
-  const proxyUrlDirty = values.proxyUrl !== baselineValues.proxyUrl;
-
   const proxySettingsDirty = hasDirtyConfigField(dirtyFields, ['proxyUrl']);
-
-  const handleProxyCheck = useCallback(async () => {
-    if (disabled || proxyCheckLoading) return;
-    setProxyCheckLoading(true);
-    setProxyCheckError('');
-    try {
-      const result = proxyUrlDirty
-        ? await configApi.checkProxyUrl(values.proxyUrl)
-        : await configApi.checkSavedProxyUrl();
-      setProxyCheckResult(result);
-    } catch (error: unknown) {
-      setProxyCheckResult(null);
-      setProxyCheckError(
-        error instanceof Error
-          ? error.message
-          : t('config_management.visual.sections.network.proxy_check_failed')
-      );
-    } finally {
-      setProxyCheckLoading(false);
-    }
-  }, [disabled, proxyCheckLoading, proxyUrlDirty, t, values.proxyUrl]);
-
-  useEffect(() => {
-    setProxyCheckResult(null);
-    setProxyCheckError('');
-  }, [values.proxyUrl]);
+  const { handleProxyCheck, proxyCheckLoading, proxyCheckResult, proxyCheckError } = useProxyCheck(
+    values.proxyUrl,
+    values.proxyUrl === baselineValues.proxyUrl,
+    disabled
+  );
   return (
     <>
       {networkSupported && (

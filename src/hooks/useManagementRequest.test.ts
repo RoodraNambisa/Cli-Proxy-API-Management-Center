@@ -67,3 +67,13 @@ it('rejects held callbacks from an earlier resource even after selecting it agai
   expect(current?.current()).toBe(true);
   page.unmount();
 });
+
+it('does not revive a prior result when selecting the same resource again', () => {
+  const view = renderHook((key: string) => useManagementRequest(key), { initialProps: 'one' });
+  const first = view.result.current.identity;
+  view.rerender('one');
+  expect(view.result.current.identity).toBe(first);
+  view.rerender('two');
+  view.rerender('one');
+  expect(view.result.current.identity).not.toBe(first);
+});

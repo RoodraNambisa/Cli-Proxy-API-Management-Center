@@ -546,16 +546,16 @@ export const configApi = {
   /**
    * 检测当前已保存的全局代理
    */
-  async checkSavedProxyUrl(): Promise<ProxyUrlCheckResult> {
-    const data = await apiClient.get('/proxy-url/check');
+  async checkSavedProxyUrl(signal?: AbortSignal): Promise<ProxyUrlCheckResult> {
+    const data = await apiClient.get('/proxy-url/check', { signal });
     return normalizeProxyUrlCheckResult(data);
   },
 
   /**
    * 检测输入框内尚未保存的代理
    */
-  async checkProxyUrl(proxyUrl: string): Promise<ProxyUrlCheckResult> {
-    const data = await apiClient.post('/proxy-url/check', { 'proxy-url': proxyUrl });
+  async checkProxyUrl(proxyUrl: string, signal?: AbortSignal): Promise<ProxyUrlCheckResult> {
+    const data = await apiClient.post('/proxy-url/check', { 'proxy-url': proxyUrl }, { signal });
     return normalizeProxyUrlCheckResult(data);
   },
 
