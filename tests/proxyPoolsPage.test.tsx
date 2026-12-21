@@ -152,7 +152,7 @@ describe('structured proxy health management page', () => {
     renderPage();
 
     expect(await screen.findByText('proxy_pools.task_status.completed')).toBeTruthy();
-    expect(getTask).toHaveBeenCalledWith(pool.name, runningTask.task_id);
+    expect(getTask).toHaveBeenCalledWith(pool.name, runningTask.task_id, expect.any(AbortSignal));
   });
 
   test('reuses the active task returned after a duplicate submission conflict', async () => {

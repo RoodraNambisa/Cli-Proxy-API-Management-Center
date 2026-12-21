@@ -111,11 +111,12 @@ export const proxyPoolsApi = {
 
   async getCheckTasks(
     name: string,
-    connection?: ApiClientConnectionSnapshot
+    connection?: ApiClientConnectionSnapshot,
+    signal?: AbortSignal
   ): Promise<TaskSnapshot<ProxyCheckTask>[]> {
     const response = await readTaskSnapshot<{ tasks?: TaskSnapshot<ProxyCheckTask>[] }>(
       `/proxy-pools/${encodeURIComponent(name)}/check-tasks`,
-      undefined,
+      signal,
       connection
     );
     return Array.isArray(response.tasks) ? response.tasks : [];

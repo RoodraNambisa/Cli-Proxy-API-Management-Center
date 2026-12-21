@@ -133,7 +133,11 @@ test('shows all returned tasks, keeps active progress first and opens saved fail
   expect(screen.queryByText('ok-entry')).toBeNull();
   expect(screen.getByText('bad-entry')).toBeTruthy();
   expect(proxyPoolsApi.getCheckTasks).toHaveBeenCalledOnce();
-  expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledWith(pool.name, liveTask.task_id);
+  expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledWith(
+    pool.name,
+    liveTask.task_id,
+    expect.any(AbortSignal)
+  );
   expect(proxyPoolsApi.createCheckTask).not.toHaveBeenCalled();
   expect(proxyPoolsApi.checkPool).not.toHaveBeenCalled();
 });
@@ -329,7 +333,11 @@ test('409 follows only the conflicting ID when a different task starts in the sa
   await screen.findByText(pool.name);
   fireEvent.click(button('proxy_pools.check_pool'));
   await waitFor(() =>
-    expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledWith(pool.name, liveTask.task_id)
+    expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledWith(
+      pool.name,
+      liveTask.task_id,
+      expect.any(AbortSignal)
+    )
   );
   expect(proxyPoolsApi.getCheckTasks).toHaveBeenCalledTimes(1);
   expect(proxyPoolsApi.checkPool).not.toHaveBeenCalled();
@@ -353,7 +361,11 @@ test('legacy ID-only conflict never switches to the first running task when its 
   await screen.findByText(pool.name);
   fireEvent.click(button('proxy_pools.check_pool'));
   await screen.findByText(i18n.t('proxy_workspace.completed_with_errors'));
-  expect(proxyPoolsApi.getCheckTask).not.toHaveBeenCalledWith(pool.name, liveTask.task_id);
+  expect(proxyPoolsApi.getCheckTask).not.toHaveBeenCalledWith(
+    pool.name,
+    liveTask.task_id,
+    expect.any(AbortSignal)
+  );
   expect(notify()).not.toHaveBeenCalledWith(i18n.t('proxy_pools.check_task_reused'), 'warning');
   expect(proxyPoolsApi.checkPool).not.toHaveBeenCalled();
 });
@@ -533,7 +545,11 @@ test('history is lazy per visible row and shared with task filters and the histo
   expect(observed.has(row)).toBe(true);
   expect(proxyPoolsApi.getCheckTasks).not.toHaveBeenCalled();
   await act(async () => intersect(row));
-  expect(proxyPoolsApi.getCheckTasks).toHaveBeenCalledExactlyOnceWith(pool.name);
+  expect(proxyPoolsApi.getCheckTasks).toHaveBeenCalledExactlyOnceWith(
+    pool.name,
+    undefined,
+    expect.any(AbortSignal)
+  );
   fireEvent.click(tab('proxy_workspace.tasks'));
   await waitFor(() => expect(proxyPoolsApi.getCheckTasks).toHaveBeenCalledTimes(2));
   fireEvent.click(tab('proxy_pools.tabs.pools'));
@@ -553,7 +569,11 @@ test('a typed ID-only 409 reads just that ID and defers polling until the next i
   await advanceTime(0);
   fireEvent.click(button('proxy_pools.check_pool'));
   await advanceTime(0);
-  expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledExactlyOnceWith(pool.name, liveTask.task_id);
+  expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledExactlyOnceWith(
+    pool.name,
+    liveTask.task_id,
+    expect.any(AbortSignal)
+  );
   expect(proxyPoolsApi.getCheckTasks).toHaveBeenCalledTimes(1);
   await advanceTime(1000);
   expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledTimes(2);
@@ -577,7 +597,11 @@ test('a failed conflict lookup retains its ID and never falls through to synchro
       'warning'
     )
   );
-  expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledExactlyOnceWith(pool.name, 'conflicting-id');
+  expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledExactlyOnceWith(
+    pool.name,
+    'conflicting-id',
+    expect.any(AbortSignal)
+  );
   expect(proxyPoolsApi.checkPool).not.toHaveBeenCalled();
 });
 
@@ -726,4 +750,43 @@ test('the per-pool stop and backoff schedules are independent', async () => {
   await advanceTime(12000);
   expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledTimes(6);
   expect(proxyPoolsApi.getHealthCheck).toHaveBeenCalledOnce();
+});
+
+test('leaving a pool workspace aborts the pending status read without canceling the job', async () => {
+  vi.mocked(proxyPoolsApi.getCheckTasks).mockResolvedValue([liveTask]);
+  vi.mocked(proxyPoolsApi.getCheckTask).mockReturnValue(new Promise(() => {}));
+  const page = render(<ProxyPoolsPage />);
+  await waitFor(() => expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledOnce());
+  const signal = vi.mocked(proxyPoolsApi.getCheckTask).mock.calls[0][2];
+  expect(signal?.aborted).toBe(false);
+  page.unmount();
+  expect(signal?.aborted).toBe(true);
+});
+
+test('refreshing the same pool retires a pending conflict lookup with no duplicate submission', async () => {
+  vi.useFakeTimers();
+  vi.mocked(proxyPoolsApi.createCheckTask).mockRejectedValue({
+    status: 409,
+    data: { code: 'proxy_check_task_active', task_id: liveTask.task_id },
+  });
+  let resolve!: (value: ProxyCheckTask) => void;
+  vi.mocked(proxyPoolsApi.getCheckTask).mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done;
+    })
+  );
+  render(<ProxyPoolsPage />);
+  await advanceTime(0);
+  fireEvent.click(button('proxy_pools.check_pool'));
+  await advanceTime(0);
+  const read = vi.mocked(proxyPoolsApi.getCheckTask).mock.calls[0][2];
+  expect(read?.aborted).toBe(false);
+  fireEvent.click(button('common.refresh'));
+  await advanceTime(0);
+  expect(read?.aborted).toBe(true);
+  await act(async () => resolve(liveTask));
+  await advanceTime(3000);
+  expect(proxyPoolsApi.getCheckTask).toHaveBeenCalledOnce();
+  expect(proxyPoolsApi.createCheckTask).toHaveBeenCalledOnce();
+  expect(proxyPoolsApi.checkPool).not.toHaveBeenCalled();
 });

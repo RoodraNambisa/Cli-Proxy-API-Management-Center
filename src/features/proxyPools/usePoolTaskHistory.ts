@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   poolRequestFailure,
   poolTask,
@@ -12,6 +12,7 @@ import type { ProxyCheckResult } from '@/types';
 type ReadIssue = 'missing' | 'stale' | 'lost';
 type HistoryRequest = { changed: boolean; lost?: Set<string> };
 type HistoryRead = {
+  controller: AbortController;
   names: ReadonlySet<string>;
   requested: Map<string, HistoryRequest | null>;
   unsupported: Set<string>;
@@ -40,8 +41,16 @@ export function usePoolTaskHistory(isCurrentConnection: () => boolean) {
   const asyncCapability = useRef<boolean | null>(null);
   const catalog = useRef<HistoryRead | null>(null);
 
+  useEffect(() => () => catalog.current?.controller.abort(), []);
+
   const resetChecks = useCallback((names: ReadonlySet<string>) => {
-    catalog.current = { names, requested: new Map(), unsupported: new Set() };
+    catalog.current?.controller.abort();
+    catalog.current = {
+      controller: new AbortController(),
+      names,
+      requested: new Map(),
+      unsupported: new Set(),
+    };
     setTaskReads(0);
     setTaskHistory((current) => retainPools(current, names));
     setTaskIssues((current) => retainPools(current, names));
@@ -111,10 +120,11 @@ export function usePoolTaskHistory(isCurrentConnection: () => boolean) {
       if (!read || !isCurrentPool(name) || read.requested.has(name)) return;
       const request: HistoryRequest = { changed: false };
       read.requested.set(name, request);
-      const current = () => read === catalog.current && isCurrentConnection();
+      const { signal } = read.controller;
+      const current = () => !signal.aborted && read === catalog.current && isCurrentConnection();
       setTaskReads((count) => count + 1);
       try {
-        const items = await proxyPoolsApi.getCheckTasks(name);
+        const items = await proxyPoolsApi.getCheckTasks(name, undefined, signal);
         if (!current()) return;
         const snapshots = items.map((item) => poolTask(name, item));
         const tasks = request.lost
@@ -138,7 +148,7 @@ export function usePoolTaskHistory(isCurrentConnection: () => boolean) {
         reportRead(name, failure === 'missing' ? 'missing' : 'stale');
       } finally {
         read.requested.set(name, null);
-        if (read === catalog.current) setTaskReads((count) => count - 1);
+        if (current()) setTaskReads((count) => count - 1);
       }
     },
     [isCurrentConnection, isCurrentPool, markAsync, reportRead]
@@ -156,6 +166,7 @@ export function usePoolTaskHistory(isCurrentConnection: () => boolean) {
     unsupported: asyncTasksSupported === false,
     resetChecks,
     ensureHistory,
+    readSignal: () => catalog.current?.controller.signal,
     isCurrentPool,
     markMissing,
     markAsync,

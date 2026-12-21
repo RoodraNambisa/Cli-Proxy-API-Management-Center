@@ -63,6 +63,7 @@ export function usePoolChecks(
     unsupported,
     resetChecks,
     ensureHistory,
+    readSignal,
     supportsAsync,
     markAsync,
     reportRead,
@@ -105,7 +106,8 @@ export function usePoolChecks(
     return false;
   };
 
-  const followConflict = async (pool: string, error: unknown) => {
+  const followConflict = async (pool: string, error: unknown, signal: AbortSignal) => {
+    const current = () => !signal.aborted && isCurrentPool(pool);
     const conflict = checkConflict(pool, error);
     if (!conflict) {
       showNotification(t('proxy_workspace.conflict_unresolved'), 'warning');
@@ -117,17 +119,19 @@ export function usePoolChecks(
       let task = conflict.snapshot;
       if (!task && conflict.legacy) {
         // Older ID-only responses can be reconciled against history, never by position.
-        const match = (await proxyPoolsApi.getCheckTasks(pool)).find((item) => item.task_id === id);
-        if (!isCurrentPool(pool)) return;
+        const match = (await proxyPoolsApi.getCheckTasks(pool, undefined, signal)).find(
+          (item) => item.task_id === id
+        );
+        if (!current()) return;
         if (match) task = poolTask(pool, match, id);
       }
       if (!task) {
         task = {
-          ...poolTask(pool, await proxyPoolsApi.getCheckTask(pool, id), id),
+          ...poolTask(pool, await proxyPoolsApi.getCheckTask(pool, id, signal), id),
           deferPoll: true,
         };
       }
-      if (!isCurrentPool(pool)) return;
+      if (!current()) return;
       if (!task.terminal) follow(pool, id);
       rememberTask(task);
       showNotification(
@@ -137,7 +141,7 @@ export function usePoolChecks(
         'warning'
       );
     } catch {
-      if (!isCurrentPool(pool)) return;
+      if (!current()) return;
       // Preserve the submission conflict even if the exact task can no longer be read.
       showNotification(t('proxy_workspace.conflict_unavailable', { id }), 'warning');
     }
@@ -145,6 +149,9 @@ export function usePoolChecks(
 
   const checkPool = async (pool: ProxyPool) => {
     const name = pool.name;
+    const signal = readSignal();
+    if (!signal || signal.aborted) return;
+    const current = () => !signal.aborted && isCurrentPool(name);
     if (
       !isCurrentPool(name) ||
       submissions.current.has(name) ||
@@ -158,16 +165,16 @@ export function usePoolChecks(
       if (supportsAsync() !== false) {
         try {
           const snapshot = await proxyPoolsApi.createCheckTask(name, sample);
-          if (!isCurrentPool(name)) return;
+          if (!current()) return;
           const task = poolTask(name, snapshot);
           rememberTask(task);
           if (!task.terminal) showNotification(t('proxy_pools.check_task_started'), 'success');
           else notifyCompletion(task);
           return;
         } catch (taskError) {
-          if (!isCurrentPool(name)) return;
+          if (!current()) return;
           if (errorStatus(taskError) === 409) {
-            await followConflict(name, taskError);
+            await followConflict(name, taskError, signal);
             return;
           }
           const failure = poolRequestFailure(taskError);
@@ -181,16 +188,16 @@ export function usePoolChecks(
         }
       }
       const results = await proxyPoolsApi.checkPool(name, sample);
-      if (!isCurrentPool(name)) return;
+      if (!current()) return;
       rememberResults(name, results);
       await refreshStatus(name);
-      if (!isCurrentPool(name)) return;
+      if (!current()) return;
       showNotification(
         t('proxy_pools.check_complete'),
         results.some((result) => !result.ok) ? 'warning' : 'success'
       );
     } catch (checkError) {
-      if (!isCurrentPool(name)) return;
+      if (!current()) return;
       showNotification(
         [t('proxy_pools.check_failed'), getErrorMessage(checkError)].filter(Boolean).join(' '),
         'error'

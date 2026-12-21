@@ -22,22 +22,23 @@ export function PoolTaskWatcher({ pool, id, onSnapshot, onFailure, delayFirstRea
   const accept = useEffectEvent(onSnapshot);
   const retry = useEffectEvent(onFailure);
   useEffect(() => {
-    let stopped = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     let timer: number | undefined;
     let failures = 0;
     const read = async () => {
       try {
-        const raw = await proxyPoolsApi.getCheckTask(pool, id);
-        if (stopped) return;
+        const raw = await proxyPoolsApi.getCheckTask(pool, id, signal);
+        if (signal.aborted) return;
         const task = poolTask(pool, raw, id);
         accept(task);
         if (task.terminal) return;
         failures = 0;
       } catch (error) {
-        if (stopped || !retry(pool, id, error)) return;
+        if (signal.aborted || !retry(pool, id, error)) return;
         failures++;
       }
-      if (!stopped)
+      if (!signal.aborted)
         timer = window.setTimeout(
           () => void read(),
           Math.min(30_000, 1000 * 2 ** Math.min(failures, 5))
@@ -46,7 +47,7 @@ export function PoolTaskWatcher({ pool, id, onSnapshot, onFailure, delayFirstRea
     if (delay) timer = window.setTimeout(() => void read(), 1000);
     else void read();
     return () => {
-      stopped = true;
+      controller.abort();
       if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [pool, id, delay]);

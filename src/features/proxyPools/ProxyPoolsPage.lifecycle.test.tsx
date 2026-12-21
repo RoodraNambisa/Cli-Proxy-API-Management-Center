@@ -85,7 +85,11 @@ it('loads once in StrictMode and shares row reads across tab changes and visibil
   expect(proxyPoolsApi.getPools).toHaveBeenCalledOnce();
   expect(proxyPoolsApi.getRulesConfig).toHaveBeenCalledOnce();
   expect(proxyPoolsApi.getHealthCheck).toHaveBeenCalledOnce();
-  expect(proxyPoolsApi.getCheckTasks).toHaveBeenCalledExactlyOnceWith(pool.name);
+  expect(proxyPoolsApi.getCheckTasks).toHaveBeenCalledExactlyOnceWith(
+    pool.name,
+    undefined,
+    expect.any(AbortSignal)
+  );
   expect(proxyPoolsApi.getPoolStatus).toHaveBeenCalledExactlyOnceWith(pool.name);
 });
 
@@ -97,6 +101,9 @@ it('discards late history after a refresh of the same pool without starting an o
   await waitFor(() => expect(proxyPoolsApi.getCheckTasks).toHaveBeenCalledOnce());
   fireEvent.click(button('common.refresh'));
   await waitFor(() => expect(proxyPoolsApi.getCheckTasks).toHaveBeenCalledTimes(2));
+  const reads = vi.mocked(proxyPoolsApi.getCheckTasks).mock.calls;
+  expect(reads[0][2]?.aborted).toBe(true);
+  expect(reads[1][2]?.aborted).toBe(false);
   await act(async () => {
     old.resolve([running]);
   });
