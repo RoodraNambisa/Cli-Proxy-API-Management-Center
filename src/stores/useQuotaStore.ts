@@ -2,6 +2,7 @@
  * Quota cache that survives route switches.
  */
 
+import { CredentialQuotaQueue } from '@/domain/credentials/quotaQueue';
 import { create } from 'zustand';
 import { credentialIdentity as quotaIdentity } from '@/utils/credentialIdentity';
 import { onConnectionChange } from './connectionLifecycle';
@@ -20,6 +21,7 @@ type QuotaUpdater<T> = T | ((prev: T) => T);
 export { quotaIdentity };
 
 interface QuotaStoreState {
+  requests: Pick<CredentialQuotaQueue, 'reserve'>;
   generation: number;
   identities: ReadonlyMap<string, string>;
   reconcileFiles: (files: readonly AuthFileItem[]) => void;
@@ -49,11 +51,13 @@ const resolveUpdater = <T>(updater: QuotaUpdater<T>, prev: T): T => {
 export const useQuotaStore = create<QuotaStoreState>((set, get) => {
   // A setter retained by an old request must never populate the next connection.
   const session = (generation: number): QuotaStoreState => {
+    const requests = new CredentialQuotaQueue();
     const update = (apply: (state: QuotaStoreState) => Partial<QuotaStoreState>) =>
       set((state) => (state.generation === generation ? apply(state) : state));
 
     // Only the complete quota catalog may evict credentials absent from a page.
-    const reconcile = (files: readonly AuthFileItem[], partial: boolean) =>
+    const reconcile = (files: readonly AuthFileItem[], partial: boolean) => {
+      const previous = get().identities;
       update((state) => {
         const incoming = new Map(files.map((file) => [file.name, quotaIdentity(file)]));
         const unchanged = (name: string) =>
@@ -71,8 +75,12 @@ export const useQuotaStore = create<QuotaStoreState>((set, get) => {
           xaiQuota: keep(state.xaiQuota),
         };
       });
+      const next = get().identities;
+      if (next !== previous) requests.reconcile(next);
+    };
 
     return {
+      requests,
       generation,
       identities: new Map(),
       antigravityQuota: {},
@@ -104,7 +112,11 @@ export const useQuotaStore = create<QuotaStoreState>((set, get) => {
           );
         };
       },
-      clearQuotaCache: () => set((state) => session(state.generation + 1)),
+      clearQuotaCache: () => {
+        if (get().generation !== generation) return;
+        set(session(generation + 1));
+        requests.close();
+      },
     };
   };
   return session(0);

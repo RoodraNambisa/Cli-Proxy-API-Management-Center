@@ -6,78 +6,11 @@ import { quotaIdentity, useQuotaStore } from '@/stores/useQuotaStore';
 import type { AuthFileItem } from '@/types';
 import { mapWithConcurrency } from '@/utils/concurrency';
 import { getStatusFromError } from '@/utils/quota';
+import { QUOTA_CONCURRENCY } from '@/domain/credentials/quotaQueue';
 
-const CONCURRENCY = 4;
 export type QuotaAction = 'usage' | 'credits' | { creditId: string };
 type Result = { success: boolean; message?: string; warning?: boolean };
 type QuotaSetter<T> = (updater: (prev: Record<string, T>) => Record<string, T>) => void;
-
-// Reserve every target at click time, including those waiting for a worker.
-const pending = {
-  usage: new Map<string, AbortController>(),
-  credits: new Map<string, AbortController>(),
-  reset: new Map<string, AbortController>(),
-};
-
-useQuotaStore.subscribe((state, previous) => {
-  if (state.identities === previous.identities) return;
-  for (const requests of Object.values(pending)) {
-    for (const [name, request] of requests) {
-      if (state.identities.get(name) !== previous.identities.get(name)) request.abort();
-    }
-  }
-});
-
-// Different batches and single-card reads share the same four slots.
-let running = 0;
-const waiting: (() => void)[] = [];
-async function withSlot<T>(signal: AbortSignal, run: () => Promise<T>) {
-  if (signal.aborted) return;
-  if (running === CONCURRENCY) await new Promise<void>((resolve) => waiting.push(resolve));
-  else running++;
-  try {
-    if (!signal.aborted) return await run();
-  } finally {
-    const next = waiting.shift();
-    if (next) next();
-    else running--;
-  }
-}
-
-function reserve(requests: Set<AbortController>, name: string, action: QuotaAction) {
-  if (pending.reset.has(name)) return;
-  const kind = typeof action === 'string' ? action : 'reset';
-  if (kind === 'reset') {
-    pending.usage.get(name)?.abort();
-    pending.credits.get(name)?.abort();
-  }
-  const group = pending[kind];
-  group.get(name)?.abort();
-  const controller = new AbortController();
-  group.set(name, controller);
-  requests.add(controller);
-  const finish = () => {
-    requests.delete(controller);
-    if (group.get(name) === controller) group.delete(name);
-  };
-  const { signal } = controller;
-  const cancelled = new Promise<undefined>((resolve) => {
-    signal.addEventListener(
-      'abort',
-      () => {
-        finish();
-        resolve(undefined);
-      },
-      { once: true }
-    );
-  });
-  return {
-    signal,
-    // Release the UI on abort, but keep counting a transport until it settles.
-    run: (work: () => Promise<Result | undefined>) =>
-      Promise.race([withSlot(signal, work), cancelled]).finally(finish),
-  };
-}
 
 export function useCredentialQuotaRequest<T extends QuotaStatusState, Data, Credits>(
   config: QuotaConfig<T, Data, Credits>,
@@ -116,7 +49,12 @@ export function useCredentialQuotaRequest<T extends QuotaStatusState, Data, Cred
       if (bound === undefined && source === 'card') store.bindQuotaFiles([file]);
       else if (bound !== quotaIdentity(file)) return;
 
-      const job = reserve(requests, name, action);
+      const job = store.requests.reserve(
+        requests,
+        name,
+        quotaIdentity(file),
+        typeof action === 'string' ? action : 'reset'
+      );
       if (!job) return;
       const { signal } = job;
       const signals = bound === undefined ? [] : [signal];
@@ -206,7 +144,7 @@ export function useCredentialQuotaRefresh(
   const refresh = useCallback(
     async (action: 'usage' | 'credits') => {
       const jobs = targets.map((file) => prepare(file, action, 'page'));
-      const results = await mapWithConcurrency(jobs, CONCURRENCY, async (job) => job?.());
+      const results = await mapWithConcurrency(jobs, QUOTA_CONCURRENCY, async (job) => job?.());
       if (!isCurrent()) return { success: 0, failed: 0, cancelled: true };
       const success = results.filter((r) => r.status === 'fulfilled' && r.value?.success).length;
       const failed = results.filter(

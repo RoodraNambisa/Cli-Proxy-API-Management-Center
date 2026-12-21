@@ -442,3 +442,40 @@ test('a superseded transport that ignores cancellation still occupies a slot unt
   expect(started).toBe(4);
   expect(fetch).toHaveBeenCalledTimes(6);
 });
+
+test('a fresh login does not wait for four stalled transports from the previous login', async () => {
+  const hold = gate();
+  const fetch = vi.mocked(CODEX_CONFIG.fetchQuota).mockImplementation(async (file) => {
+    const old = file.name !== first.name;
+    if (old) await hold.wait;
+    return usage(old ? 10 : 50);
+  });
+  const initial = page([2, 3, 4, 5].map(account));
+  const old = initial.result.current.refreshCurrentPageCodexUsage();
+  await act(async () => {});
+  expect(fetch).toHaveBeenCalledTimes(4);
+  act(() =>
+    useAuthStore.setState((prev) => ({ connectionGeneration: prev.connectionGeneration + 1 }))
+  );
+  const fresh = page([first]);
+  const next = fresh.result.current.refreshCurrentPageCodexUsage();
+  try {
+    await act(async () => {});
+    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(cached()?.windows[0].usedPercent).toBe(50);
+  } finally {
+    hold.release();
+    await act(async () => {
+      await Promise.all([old, next]);
+    });
+  }
+  expect(Object.keys(store().codexQuota)).toEqual([first.name]);
+});
+
+test('a cleanup saved from an old generation cannot evict the current quota', () => {
+  const stale = store().clearQuotaCache;
+  stale();
+  seed();
+  stale();
+  expect(cached()?.windows[0].usedPercent).toBe(55);
+});
