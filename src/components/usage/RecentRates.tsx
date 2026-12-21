@@ -6,7 +6,7 @@ import type { UsageRatesResponse } from '@/types';
 import { useSparklines } from './hooks/useSparklines';
 import type { UsageResource } from './hooks/useUsageData';
 import { UsageChart } from './UsageChart';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 export function RecentRates({ resource }: { resource: UsageResource<UsageRatesResponse> }) {
   const { t, i18n } = useTranslation();

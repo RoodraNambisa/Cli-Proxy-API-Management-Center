@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { IconSearch, IconX } from '@/components/ui/icons';
 import type { PoolFilter } from './poolView';
-import styles from '@/pages/ProxyPoolsPage.module.scss';
+import styles from '@/styles/views/ProxyPoolsPage.module.scss';
 
 type SearchProps = {
   value: string;

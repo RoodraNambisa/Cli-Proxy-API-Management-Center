@@ -3,13 +3,13 @@ import type { TFunction } from 'i18next';
 import { Button } from '@/components/ui/Button';
 import type { AuthFileItem } from '@/types';
 import { credentialIdentity } from '@/utils/credentialIdentity';
-import { codexTarget } from '../codexRenewal';
+import { codexTarget } from '@/domain/credentials/codexRenewal';
 import { captureAuthFileSnapshotOrder } from '../snapshotOrder';
 import { CodexReauthorizationDialog } from '../components/CodexReauthorizationDialog';
 import type { CodexRenewalActions } from '../components/CodexRenewal';
 import type { UseAuthFilesDataResult } from '../hooks/useAuthFilesData';
 import type { DeskSession } from './useDeskSession';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type RenewalCheck = {
   scope: string;

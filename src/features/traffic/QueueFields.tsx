@@ -1,10 +1,10 @@
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { emptyQueue, type QueueSettings } from './types';
+import { emptyQueue, type QueueSettings } from '@/domain/traffic/types';
 import styles from './Traffic.module.scss';
 export function QueueFields({
   id,

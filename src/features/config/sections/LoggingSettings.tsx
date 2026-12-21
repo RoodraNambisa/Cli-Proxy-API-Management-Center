@@ -1,4 +1,4 @@
-import { storageDefaultsFor, type StorageDefaults } from '@/features/config/observabilityDefaults';
+import { storageDefaultsFor, type StorageDefaults } from '@/domain/config/observabilityDefaults';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -7,10 +7,10 @@ import editorStyles from '@/components/config/VisualConfigEditor.module.scss';
 import { IconScrollText } from '@/components/ui/icons';
 import { Select } from '@/components/ui/Select';
 import { FieldShell, SettingInput, ToggleRow } from '@/features/config/SettingsLayout';
-import { supportsRequestCapture } from '@/features/config/document/requestCapture';
+import { supportsRequestCapture } from '@/domain/config/requestCapture';
 import { getValidationMessage } from '@/features/config/settingsFields';
 import type { SettingsSectionProps } from '@/features/config/settingsTypes';
-import { formatBytes } from '@/features/system/format';
+import { formatBytes } from '@/utils/format';
 import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import { historyStorageApi } from '@/services/api/historyStorage';
 import type { LogStatus } from '@/services/api/logs';

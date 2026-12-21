@@ -12,7 +12,7 @@ import { normalizeAuthIndex } from '@/utils/usage';
 import { isRuntimeOnlyAuthFile } from '@/features/authFiles/constants';
 import { useNotificationStore } from '@/stores';
 import type { AuthFileItem } from '@/types';
-import { credentialLabel } from './credentialLabels';
+import { credentialLabel } from '@/domain/credentials/labels';
 
 export function CredentialTargetModal({
   file,

@@ -6,7 +6,7 @@ import { AiProvidersClaudeEditLayout } from '@/pages/AiProvidersClaudeEditLayout
 import { AiProvidersClaudeEditPage } from '@/pages/AiProvidersClaudeEditPage';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
-import { useClaudeEditDraftStore } from '@/stores/useClaudeEditDraftStore';
+import { useClaudeEditDraftStore } from '@/features/providers/drafts/useClaudeEditDraftStore';
 import type { ProviderFormState } from '@/components/providers/types';
 
 const mocks = vi.hoisted(() => ({ t: (key: string) => key, guard: vi.fn(() => ({ allowNextNavigation: vi.fn() })) }));

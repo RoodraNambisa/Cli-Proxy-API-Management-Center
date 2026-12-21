@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import type { ModelInfo } from '@/utils/models';
-import styles from './ProviderCredentialEditor.module.scss';
+import styles from '@/features/credentialEditor/ProviderCredentialEditor.module.scss';
 
 interface CatalogProps {
   catalog: ModelInfo[];

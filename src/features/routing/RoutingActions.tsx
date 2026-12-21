@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNotificationStore } from '@/stores';
 import { Button } from '@/components/ui/Button';
 import { IconX } from '@/components/ui/icons';
-import { type RoutingLayer } from './types';
+import { type RoutingLayer } from '@/domain/routing/types';
 import styles from './RoutingPage.module.scss';
 
 type Props = {

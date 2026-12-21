@@ -1,4 +1,4 @@
-import styles from '@/pages/CodexAnalyticsPage.module.scss';
+import styles from '@/styles/views/CodexAnalyticsPage.module.scss';
 
 export function SegmentedControl<T extends string>({
   value,

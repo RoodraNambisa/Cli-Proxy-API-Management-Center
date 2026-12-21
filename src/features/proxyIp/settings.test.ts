@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { proxyIPDefaults, readTimeContext, validTimeContext, validProxyIP } from './settings';
+import { proxyIPDefaults, readTimeContext, validTimeContext, validProxyIP } from '@/domain/proxy/settings';
 import { buildAuthFileFieldsPatch } from '@/features/authFiles/hooks/useAuthFilesPrefixProxyEditor';
 describe('shared IP configuration', () => {
   it('keeps only one exit detector and a large shared IP cache', () => {

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type { CredentialQuotaSource } from '@/features/traffic/types';
+import type { CredentialQuotaSource } from '@/domain/traffic/types';
 import { quotaIdentity, useQuotaStore } from '@/stores/useQuotaStore';
 import type { AuthFileItem, CodexQuotaObservation } from '@/types';
 import {

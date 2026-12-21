@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
-import { providerCredentialsApi, type CredentialValues } from './api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
+import { type CredentialValues } from '@/types/providerCredential';
 import { channelPatch, type ChannelCapabilities } from './channelSubmission';
 import { useChannelEditorDraft } from './useChannelEditorDraft';
 import { applyCatalog, useChannelOperations } from './useChannelOperations';

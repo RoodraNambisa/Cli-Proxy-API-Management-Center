@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { BindingList } from '@/features/routing/BindingList';
 import { bindingNumber, bindingsEndpoint } from '@/features/routing/bindings';
-import type { Binding } from '@/features/routing/types';
+import type { Binding } from '@/domain/routing/types';
 import { apiClient } from '@/services/api/client';
 import styles from './SessionBindings.module.scss';
 

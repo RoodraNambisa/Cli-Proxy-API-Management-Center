@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { apiClient } from '@/services/api/client';
-import { supportsImageRefill } from '../imageRefill';
+import { supportsImageRefill } from '@/services/api/chatgptWebCapabilities';
 
 type Status = 'supported' | 'unsupported' | 'error';
 export function ChatGptWebImageRefill({

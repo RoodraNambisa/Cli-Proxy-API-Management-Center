@@ -1,4 +1,4 @@
-import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
+import { storageDefaultsFor } from '@/domain/config/observabilityDefaults';
 import { useTranslation } from 'react-i18next';
 import { ConfigSection } from '@/components/config/ConfigSection';
 import { Select } from '@/components/ui/Select';
@@ -6,7 +6,7 @@ import { IconChartLine, IconTimer } from '@/components/ui/icons';
 import { FieldShell, SettingInput, ToggleRow } from '@/features/config/SettingsLayout';
 import { getValidationMessage } from '@/features/config/settingsFields';
 import type { SettingsSectionProps } from '@/features/config/settingsTypes';
-import { usageMemoryFields } from '@/features/config/usageMemory';
+import { usageMemoryFields } from '@/domain/config/usageMemory';
 import { useConfigStore } from '@/stores/useConfigStore';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { readLogManagementConfig } from '@/services/api/configLogging';

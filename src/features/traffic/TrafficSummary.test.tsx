@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TrafficSummary } from './TrafficSummary';
-import type { TrafficSnapshot } from './types';
+import type { TrafficSnapshot } from '@/domain/traffic/types';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 

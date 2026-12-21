@@ -7403,6 +7403,12 @@
     "unknown_hint": "上次續期可能已使用原授權。請從成功續期的執行個體還原最新憑證，或以原帳號及工作區重新授權。",
     "stale": "請重新讀取憑證清單以確認授權結果。更新前已暫停此憑證的重新授權。"
   },
+  "pagination": {
+    "previous": "上一頁",
+    "next": "下一頁",
+    "page_of": "第 {{page}} 頁，共 {{total}} 頁",
+    "jump_page": "跳至頁碼"
+  },
   "route_board": {
     "language": "zh-TW",
     "title": "路由編排",
@@ -7543,8 +7549,6 @@
     "overrides": "優先順序覆寫",
     "limit_settings": "並行和排隊",
     "waiting": "{{count}} 個等候中",
-    "next": "下一頁",
-    "previous": "上一頁",
     "loading": "正在讀取路由狀態…",
     "refresh_page": "請重新整理路由狀態",
     "no_results": "沒有符合的憑證。",
@@ -7620,8 +7624,6 @@
     "no_weight": "所選管道包含未設定金鑰的管道，僅能調整優先順序。",
     "outside": "本次儲存也包含篩選範圍外的 {{count}} 項調整。",
     "restart": "已儲存，重新啟動服務後生效。",
-    "page_of": "第 {{page}} 頁，共 {{total}} 頁",
-    "jump_page": "跳至頁碼",
     "criteria_count": "請求條件 · {{count}}",
     "scope_name": "優先順序 {{priority}} 的憑證",
     "candidate_count": "候選憑證 {{count}} 個",

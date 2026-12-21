@@ -1,6 +1,6 @@
 // Compare the management client's statically resolvable calls against the
 // server's route inventory. This check never contacts a running server.
-import { isDeepStrictEqual } from 'node:util';
+import { serverRevision, verifyServerFixtures } from './server-contract.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -222,30 +222,8 @@ function verify(root, server) {
     new URL('./contracts/management-routes.txt', import.meta.url),
     'utf8'
   );
-  if (
-    server &&
-    snapshot.replaceAll('\r', '') !==
-      readFileSync(
-        resolve(server, 'internal/api/testdata/management-routes.txt'),
-        'utf8'
-      ).replaceAll('\r', '')
-  ) {
-    throw new Error(
-      'Server and panel inventories differ. Review the API diff and update the panel fixture.'
-    );
-  }
-  if (server) {
-    const bundled = JSON.parse(
-      readFileSync(resolve(root, 'src/contracts/server-defaults.json'), 'utf8')
-    );
-    const current = JSON.parse(
-      readFileSync(resolve(server, 'internal/api/testdata/server-defaults.json'), 'utf8')
-    );
-    if (!isDeepStrictEqual(bundled, current))
-      throw new Error(
-        'Server defaults changed. Review model and storage defaults before updating the panel fixture.'
-      );
-  }
+  serverRevision(root);
+  if (server) verifyServerFixtures(root, server);
   const routes = readRoutes(snapshot);
   const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile);
   if (config.error) throw new Error(config.error.messageText);

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconX } from '@/components/ui/icons';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
-import { shortCredentialId } from '@/features/authFiles/components/credentialLabels';
+import { shortCredentialId } from '@/domain/credentials/labels';
 import {
   bindingNames,
   bindingNumber,
@@ -11,8 +11,8 @@ import {
   type BindingPage,
   type BindingQuery,
 } from './bindings';
-import { Pager } from './Pager';
-import type { Binding } from './types';
+import { Pager } from '@/components/ui/Pager';
+import type { Binding } from '@/domain/routing/types';
 import styles from './BindingList.module.scss';
 
 type Props = {

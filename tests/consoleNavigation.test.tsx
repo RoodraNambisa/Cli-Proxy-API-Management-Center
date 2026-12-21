@@ -12,7 +12,7 @@ import { SearchHost, queryForSetting, searchRouting } from '@/features/config/se
 import { useConfigStore, useNotificationStore, useAuthStore } from '@/stores';
 import { apiClient } from '@/services/api/client';
 import { hasPendingEdits } from '@/hooks/useUnsavedChangesGuard';
-import { installManualNavigation } from '@/router/manualHash';
+import { installManualNavigation } from '@/hooks/manualHash';
 import { useSettingsCapabilities } from '@/features/config/useSettingsCapabilities';
 
 const i18n = createInstance();

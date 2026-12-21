@@ -107,7 +107,7 @@ export type ModelProbeResult = {
     source: string;
     reason?: string;
     changed: string[];
-    region: import('../proxyIp').RegionSnapshot;
+    region: import('@/types/proxyRegion').RegionSnapshot;
   }[];
   xai_diagnostics?: import('@/types/grokDiagnostics').GrokTransmission[];
   codex_response_guard?: import('@/utils/codexResponseGuard').GuardRecord;
@@ -179,7 +179,7 @@ export type AuthFileFieldsPatch = {
   stream_function_call_arguments?: boolean;
   websockets?: boolean;
   excluded_models?: string[];
-  model_aliases?: import('@/features/authFiles/credentialAliases').CredentialAlias[];
+  model_aliases?: import('@/domain/credentials/aliases').CredentialAlias[];
   disable_cooling?: boolean;
   login_method?: 'auto' | 'passkey' | 'password_totp' | 'api798';
   api798_url?: string;

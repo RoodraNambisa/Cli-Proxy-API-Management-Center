@@ -1,6 +1,6 @@
 import { readClientTools } from '@/utils/codexClientTools';
 import { readCodexServiceTiers } from '@/utils/codexServiceTiers';
-import { readTimeContext } from '@/features/proxyIp/settings';
+import { readTimeContext } from '@/domain/proxy/settings';
 import { readCodexBaseUrl } from '@/utils/codexUpstream';
 import { readResponseGuard } from '@/utils/codexResponseGuard';
 import { readCodexState } from '@/utils/codexStateOverride';

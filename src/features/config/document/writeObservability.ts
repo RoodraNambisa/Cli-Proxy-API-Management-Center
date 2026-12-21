@@ -1,7 +1,7 @@
 import i18n from 'i18next';
 import { isAlias, isMap, isNode, isScalar } from 'yaml';
-import { historyKeys } from '../observabilityDefaults';
-import { parseUsageMemoryInput, usageMemoryFields } from '../usageMemory';
+import { historyKeys } from '@/domain/config/observabilityDefaults';
+import { parseUsageMemoryInput, usageMemoryFields } from '@/domain/config/usageMemory';
 import {
   deleteIfMapEmpty,
   ensureMapInDoc,
@@ -12,7 +12,7 @@ import {
 } from '@/features/config/document/yaml';
 import { type WriteContext } from '@/features/config/document/writeContext';
 import type { VisualDocumentValues } from './read';
-import { captureFields, captureLimits, requireValidCaptureValues } from './requestCapture';
+import { captureFields, captureLimits, requireValidCaptureValues } from '@/domain/config/requestCapture';
 
 function copyComments(source: unknown, target: unknown) {
   if (!isNode(source) || !isNode(target)) return;

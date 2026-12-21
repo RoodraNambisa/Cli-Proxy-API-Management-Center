@@ -8,7 +8,7 @@ import type { useCodexAgentIdentityConversion } from '../hooks/useCodexAgentIden
 import type { useChatGptWebAccountInfoRefresh } from '../hooks/useChatGptWebAccountInfoRefresh';
 import { CredentialRecovery } from './CredentialRecovery';
 import { CredentialAction, CredentialMenu } from './CredentialMenu';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type Props = {
   data: UseAuthFilesDataResult;

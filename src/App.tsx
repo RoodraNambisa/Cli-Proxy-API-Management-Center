@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Outlet, RouterProvider, createHashRouter } from 'react-router-dom';
-import {installManualNavigation} from '@/router/manualHash';
+import {installManualNavigation} from '@/hooks/manualHash';
 import { LoginPage } from '@/pages/LoginPage';
 import { NotificationContainer } from '@/components/common/NotificationContainer';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';

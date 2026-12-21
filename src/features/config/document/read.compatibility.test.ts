@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultStorage, legacyStorage } from '../observabilityDefaults';
+import { defaultStorage, legacyStorage } from '@/domain/config/observabilityDefaults';
 import { getNextDirtyFields } from './dirty';
 import { readVisualDocument, readVisualDraft } from './read';
 import { createInitialVisualConfigState, visualConfigReducer } from './state';

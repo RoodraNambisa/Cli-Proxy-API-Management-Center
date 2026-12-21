@@ -1,5 +1,5 @@
 import { shouldShowLogsNavigation } from '@/components/layout/navigation';
-import { validCredential, validRequestId } from '@/features/requestCapture/settings';
+import { validCredential, validRequestId } from '@/domain/requestCapture/settings';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { normalizeAuthIndex, type UsageDetail } from '@/utils/usage';

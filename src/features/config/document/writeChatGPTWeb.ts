@@ -1,5 +1,5 @@
 import { isAlias, isMap, isScalar } from 'yaml';
-import { aliasKey } from '@/features/chatgptWeb/imageOutputFormats';
+import { aliasKey } from '@/domain/chatgptWeb/imageOutputFormats';
 import {
   deleteIfMapEmpty,
   ensureMapInDoc,

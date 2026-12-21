@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { ReactNode, Ref } from 'react';
 import { IconChevronDown } from '@/components/ui/icons';
 import { codexPlanLabel, type CredentialRow } from '../credentialPresentation';
-import type { CredentialQuotaSource, TrafficSnapshot } from '@/features/traffic/types';
+import type { CredentialQuotaSource, TrafficSnapshot } from '@/domain/traffic/types';
 import { formatCompactNumber } from '@/utils/usage';
 import { resolveCodexPlanType } from '@/utils/quota';
 import {

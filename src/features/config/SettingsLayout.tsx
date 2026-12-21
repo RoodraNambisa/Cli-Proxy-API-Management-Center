@@ -1,7 +1,7 @@
 import { useId, type ComponentProps, type ReactNode } from 'react';
 import { Input } from '@/components/ui/Input';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 
 type ToggleRowProps = {

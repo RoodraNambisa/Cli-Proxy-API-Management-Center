@@ -21,7 +21,7 @@ import {
 import { parseProxyBindingText } from '@/utils/proxyBinding';
 import { normalizeRequestScopedErrors } from '@/utils/requestScopedErrors';
 import { readTierFields, type TierFields } from '@/utils/serviceTierPolicy';
-import { readCredentialAliases, type CredentialAlias } from '../credentialAliases';
+import { readCredentialAliases, type CredentialAlias } from '@/domain/credentials/aliases';
 import {
   normalizeCodexFingerprintMode,
   normalizeExcludedModels,

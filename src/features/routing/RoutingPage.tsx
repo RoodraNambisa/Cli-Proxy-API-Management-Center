@@ -18,7 +18,7 @@ import {
   type Preview,
   type PageFilter,
   type RoutingLayer,
-} from './types';
+} from '@/domain/routing/types';
 import { useRoutingBoard } from './useRoutingBoard';
 import type { useRoutingInteractions } from './useRoutingInteractions';
 import styles from './RoutingPage.module.scss';

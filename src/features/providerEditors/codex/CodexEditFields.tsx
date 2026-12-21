@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/Input';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { ProxyRegionFields } from '@/features/proxyIp/ProxyRegionFields';
 import type { CodexEditorProvider } from './codexEditForm';
-import styles from '@/pages/AiProvidersPage.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
 
 type Fields = {
   form: ProviderFormState;

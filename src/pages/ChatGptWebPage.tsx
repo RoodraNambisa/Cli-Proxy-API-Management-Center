@@ -23,7 +23,7 @@ import {
   getChatGptWebErrorMessage,
   isChatGptWebSentinelBusyError,
 } from '@/utils/chatgptWeb';
-import styles from './ChatGptWebPage.module.scss';
+import styles from '@/styles/views/ChatGptWebPage.module.scss';
 
 const POLL_INTERVAL_MS = 1500;
 

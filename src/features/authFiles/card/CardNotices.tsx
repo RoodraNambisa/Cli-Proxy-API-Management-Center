@@ -6,7 +6,7 @@ import { parseTimestampMs } from '@/utils/timestamp';
 import { parseDisableCoolingValue } from '../constants';
 import type { CardHealth, CardProvider, Lifecycle } from './cardState';
 import type { AuthFileCardProps } from './types';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type CooldownProps = Pick<
   AuthFileCardProps,

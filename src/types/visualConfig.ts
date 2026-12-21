@@ -1,19 +1,19 @@
 import { readCodexPolicyValues } from '@/utils/codexPolicy';
 import type { CodexPolicyValues } from './codexBooleanPolicies';
-import { defaultStorage, storageFields } from '@/features/config/observabilityDefaults';
+import { defaultStorage, storageFields } from '@/domain/config/observabilityDefaults';
 import {
   readCaptureValues,
   type CaptureField,
   type CaptureValues,
-} from '@/features/config/document/requestCapture';
-import { usageMemoryMaxDetails, usageMemoryRetentionDays } from '@/features/config/usageMemory';
+} from '@/domain/config/requestCapture';
+import { usageMemoryMaxDetails, usageMemoryRetentionDays } from '@/domain/config/usageMemory';
 import type { ReplacementRule } from '@/utils/payloadReplace';
 import { defaultClientTools, type CodexClientTools } from '@/utils/codexClientTools';
-import { defaultNetwork, type NetworkSettings } from '@/features/network/settings';
+import { defaultNetwork, type NetworkSettings } from '@/domain/network/settings';
 import type { CodexIdentityOverride } from './codexIdentity';
-import type { RoutingAdmission, QueueSettings } from '@/features/traffic/types';
+import type { RoutingAdmission, QueueSettings } from '@/domain/traffic/types';
 import type { CodexServiceTierRule } from '@/utils/codexServiceTiers';
-import {timeContextDefaults, type TimeContext} from '@/features/proxyIp/settings';
+import {timeContextDefaults, type TimeContext} from '@/domain/proxy/settings';
 import { readResponseGuard, type CodexResponseGuard } from '@/utils/codexResponseGuard';
 import { DEFAULT_CODEX_STATE, type CodexStateOverride } from '@/utils/codexStateOverride';
 import { DEFAULT_CODEX_QUOTA_AUTO_DISABLE, type CodexQuotaAutoDisableConfig } from '@/utils/codexQuotaAutoDisable';
@@ -479,8 +479,8 @@ export type VisualConfigValues = CaptureValues & CodexPolicyValues & {
   chatgptWebImageReasoningMode: string;
   chatgptWebImageModels: string[];
   chatgptWebModelOutputFormats: Record<string, ('png' | 'jpeg' | 'webp' | 'gif')[]>;
-  chatgptWebImageUsageProfile: import('@/features/chatgptWeb/imageUsageProfiles').ImageUsageMode;
-  chatgptWebImageUsageModelProfiles: import('@/features/chatgptWeb/imageUsageProfiles').ImageUsageModelProfiles;
+  chatgptWebImageUsageProfile: import('@/domain/chatgptWeb/imageUsageProfiles').ImageUsageMode;
+  chatgptWebImageUsageModelProfiles: import('@/domain/chatgptWeb/imageUsageProfiles').ImageUsageModelProfiles;
   chatgptWebIgnoreUnsupportedImageParams: boolean;
   chatgptWebSanitizeErrorResponses: boolean;
   chatgptWebAutoCleanupLibraryOnFull: boolean;
@@ -541,7 +541,7 @@ export type VisualConfigValues = CaptureValues & CodexPolicyValues & {
   routingFillFirstRange: string;
   routingFillFirstPerAuthRpm: string;
   routingAdmission?: RoutingAdmission;
-  trafficVisibility?: import('@/features/traffic/visibility').TrafficVisibility;
+  trafficVisibility?: import('@/domain/traffic/visibility').TrafficVisibility;
   credentialUsageCost: boolean;
   routingPerAuthRequestLimit: string;
   routingPerAuthRequestWindowMinutes: string;

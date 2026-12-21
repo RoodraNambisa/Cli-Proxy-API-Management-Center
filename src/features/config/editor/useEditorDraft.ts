@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { ChangeSet } from '@codemirror/state';
 import type { useVisualConfig } from '@/hooks/useVisualConfig';
 import { applySourceEdit, sourceEditorText } from '../document/sourceText';
-import { splitConfigStream, yamlParserView } from '../document/stream';
+import { splitConfigStream, yamlParserView } from '@/configuration/yaml/stream';
 import { ConfigChanged } from './documentChecks';
 import type { EditorFeedback } from './feedback';
 

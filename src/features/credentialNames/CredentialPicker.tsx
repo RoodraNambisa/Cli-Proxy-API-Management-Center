@@ -4,7 +4,7 @@ import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/clie
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { IconSearch, IconX, IconCheck } from '@/components/ui/icons';
-import { Pager } from '@/features/routing/Pager';
+import { Pager } from '@/components/ui/Pager';
 import {
   credentialText,
   displayNames,

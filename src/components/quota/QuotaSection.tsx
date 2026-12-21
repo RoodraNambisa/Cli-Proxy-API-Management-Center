@@ -15,7 +15,7 @@ import { useQuotaLoader } from './useQuotaLoader';
 import type { QuotaConfig } from './quotaConfigs';
 import { useGridColumns } from './useGridColumns';
 import { IconRefreshCw } from '@/components/ui/icons';
-import styles from '@/pages/QuotaPage.module.scss';
+import styles from '@/styles/views/QuotaPage.module.scss';
 
 type ViewMode = 'paged' | 'all';
 

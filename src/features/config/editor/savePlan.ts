@@ -1,5 +1,5 @@
 import { overlapsVisualEdits } from '../document/snapshot';
-import { parseConfigHead, parseConfigStream, requirePersistedConfig } from '../document/stream';
+import { parseConfigHead, parseConfigStream, requirePersistedConfig } from '@/configuration/yaml/stream';
 import { ConfigChanged, type DocumentSnapshot, type LoadedRevision } from './documentChecks';
 import type { EditorDraft, EditorForm } from './useEditorDraft';
 

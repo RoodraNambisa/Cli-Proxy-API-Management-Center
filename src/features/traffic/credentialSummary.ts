@@ -1,5 +1,5 @@
 import type { AuthFileItem } from '@/types/authFile';
-import type { TrafficSnapshot } from './types';
+import type { TrafficSnapshot } from '@/domain/traffic/types';
 
 const validLimit = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;

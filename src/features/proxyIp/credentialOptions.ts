@@ -2,7 +2,7 @@ import {
   credentialHints,
   readableName,
   shortCredentialId,
-} from '@/features/authFiles/components/credentialLabels';
+} from '@/domain/credentials/labels';
 import type { ProxyBindingStatus } from '@/types';
 
 type Credential = Pick<

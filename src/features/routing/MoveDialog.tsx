@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { readInteger } from './draft';
 import { credentialName, strategyName } from './labels';
-import { type Preview, type Credential, type Edit } from './types';
+import { type Preview, type Credential, type Edit } from '@/domain/routing/types';
 import styles from './RoutingPage.module.scss';
 
 type Close = { close: () => void };

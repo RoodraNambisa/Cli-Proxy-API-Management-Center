@@ -20,8 +20,8 @@ import {
   mergeGeminiModels,
   prepareGeminiSubmission,
   useGeminiDirty,
-  type GeminiProvider,
 } from '@/features/providerEditors/gemini/geminiEditForm';
+import { type GeminiProvider } from '@/features/providers/geminiSubmission';
 import {
   ProviderEditScreen,
   ProviderRequestFields,

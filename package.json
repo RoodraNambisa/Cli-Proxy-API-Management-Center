@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "npm run type-check && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives",
@@ -13,9 +13,10 @@
     "structure": "node scripts/structure.mjs",
     "check:imports": "node scripts/imports.mjs",
     "check:api": "node scripts/management-contract.mjs",
+    "check:pair": "node scripts/server-contract.mjs",
     "check:lock": "node scripts/check-lock.mjs",
     "check": "npm run check:lock && npm run type-check && npm run lint && npm run structure -- --check && npm run check:imports && npm run check:api && npm test -- --maxWorkers=2",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit && tsc --project tsconfig.node.json --noEmit"
   },
   "dependencies": {
     "@codemirror/lang-yaml": "^6.1.2",
@@ -37,6 +38,7 @@
     "@eslint/js": "^9.39.1",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@typescript-eslint/eslint-plugin": "^8.76.0",

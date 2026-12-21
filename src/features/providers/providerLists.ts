@@ -2,7 +2,7 @@ import {
   withDisableAllModelsRule,
   withoutDisableAllModelsRule,
 } from '@/components/providers/utils';
-import { providerCredentialsApi } from '@/features/providerCredentials/api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { providersApi } from '@/services/api';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';

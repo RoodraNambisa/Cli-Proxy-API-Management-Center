@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { credentialHints } from '@/features/authFiles/components/credentialLabels';
-import { routingError, type BoardApi } from './api';
+import { credentialHints } from '@/domain/credentials/labels';
+import { routingError, type BoardApi } from '@/services/api/routing';
 import { credentialSuffix } from './labels';
-import type { Draft, PageFilter, Preview, Query } from './types';
+import type { Draft, PageFilter, Preview, Query } from '@/domain/routing/types';
 
 type Request = { scope: object; filter: PageFilter | null };
 type Snapshot = { view: Preview; identity: object };

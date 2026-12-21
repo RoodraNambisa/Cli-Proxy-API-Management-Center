@@ -13,7 +13,7 @@ import {
   poolTargetValue,
   type ProxyRuleDraft,
 } from './proxyRuleDraft';
-import styles from '@/pages/ProxyPoolsPage.module.scss';
+import styles from '@/styles/views/ProxyPoolsPage.module.scss';
 
 function PriorityEditor({
   values,

@@ -1,7 +1,7 @@
-import { legacyStorage, type StorageDefaults } from '../observabilityDefaults';
+import { legacyStorage, type StorageDefaults } from '@/domain/config/observabilityDefaults';
 import { isScalar } from 'yaml';
-import { logPolicyNode, readLogInteger } from './logPolicyYaml';
-import { parseConfigHead } from './stream';
+import { logPolicyNode, readLogInteger } from '@/configuration/yaml/logPolicy';
+import { parseConfigHead } from '@/configuration/yaml/stream';
 import { parseBooleanValue } from './yaml';
 
 function requestLogPolicy(source: string, supported: boolean, defaults: StorageDefaults) {

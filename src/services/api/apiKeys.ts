@@ -5,7 +5,7 @@ import i18n from 'i18next';
 
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import type { ConfigWriteVersion } from './configVersion';
-import type { QueueSettings } from '@/features/traffic/types';
+import type { QueueSettings } from '@/domain/traffic/types';
 import type { ClientApiKeyGroup } from '@/types/config';
 import { normalizeApiKeyPriorities, normalizeClientApiKeyGroups } from '@/utils/apiKeyGroups';
 

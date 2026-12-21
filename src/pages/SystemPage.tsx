@@ -13,7 +13,7 @@ import { ModelsPanel } from '@/features/system/ModelsPanel';
 import { ModelCaptureMenu } from '@/features/models/ModelCaptureMenu';
 import { LocalMaintenance, PanelUpdate } from '@/features/system/Maintenance';
 import { managementConnectionKey } from '@/utils/managementConnectionKey';
-import styles from './SystemPage.module.scss';
+import styles from '@/styles/views/SystemPage.module.scss';
 
 export function SystemPage({ showModels = false }: { showModels?: boolean }) {
   const { t } = useTranslation();

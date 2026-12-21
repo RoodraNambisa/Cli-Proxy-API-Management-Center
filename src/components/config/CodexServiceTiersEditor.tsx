@@ -10,7 +10,7 @@ import {
   type CodexServiceTierRule,
 } from '@/utils/codexServiceTiers';
 import { SettingsDisclosure } from './SettingsDisclosure';
-import { TagListEditor } from './VisualConfigEditorBlocks';
+import { TagListEditor } from './ConfigListEditors';
 import styles from './CodexServiceTiersEditor.module.scss';
 
 export function CodexServiceTiersEditor({

@@ -2,15 +2,15 @@ import { memo, useEffect, useRef, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconCopy } from '@/components/ui/icons';
 import { credentialText } from '@/features/credentialNames';
-import { isTraceableRequestPath } from '@/pages/hooks/useTraceResolver';
-import type { ParsedLogLine } from '@/pages/hooks/logTypes';
-import { isIssue } from '@/pages/hooks/logTypes';
+import { isTraceableRequestPath } from '@/features/logViewer/runtime/useTraceResolver';
+import type { ParsedLogLine } from '@/features/logViewer/runtime/logTypes';
+import { isIssue } from '@/features/logViewer/runtime/logTypes';
 import { useNotificationStore } from '@/stores';
 import { copyToClipboard } from '@/utils/clipboard';
 import { formatUnixTimestamp } from '@/utils/format';
 import { logCredentialIndex } from './logCredentials';
 import { useLogMessages } from './logMessages';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 interface Props {
   line: ParsedLogLine;

@@ -15,7 +15,7 @@ import {
   resolveCodexFingerprintMode,
 } from '../constants';
 import type { AuthFileCardProps } from './types';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 const PREMIUM_CODEX_PLAN_TYPES = new Set(['plus', 'team', 'pro', 'prolite']);
 

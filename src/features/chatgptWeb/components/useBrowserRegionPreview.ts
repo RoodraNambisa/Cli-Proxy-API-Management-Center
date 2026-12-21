@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import { browserRegionApi } from '@/services/api/browserRegion';
-import type { BrowserRegionConfig, BrowserRegionPreview } from '../browserRegion';
+import type { BrowserRegionConfig, BrowserRegionPreview } from '@/domain/chatgptWeb/browserRegion';
 
 type Params = {
   connection: ApiClientConnectionSnapshot;

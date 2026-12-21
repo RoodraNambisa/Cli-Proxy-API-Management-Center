@@ -1,3 +1,6 @@
+import type { OpenAIEditOutletContext } from '@/features/providers/drafts/editorContext';
+import { useEditorDraft } from '@/features/providers/drafts/useEditorDraft';
+import { useEditorBack } from '@/features/providers/drafts/useEditorBack';
 import { useModelSelection } from '@/features/providerEditors/shared/modelSelection';
 import {
   targetChanged,
@@ -12,8 +15,6 @@ import {
   saveManagedDraft,
 } from '@/features/providers/editorDraft';
 import { emptyKeyRow, openAIChanges } from '@/features/providers/editorChanges';
-import type { ApiClientConnectionSnapshot } from '@/services/api/client';
-import type { Dispatch, SetStateAction } from 'react';
 import { isValidCredentialRequestRetry } from '@/utils/credentialRequestRetry';
 import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';
 import { isValidCredentialWeight } from '@/utils/credentialWeight';
@@ -21,16 +22,15 @@ import { tierDraftKey } from '@/utils/serviceTierPolicy';
 import { isValidModelContextLength } from '@/utils/modelContextLength';
 import { copyModelThinking, isValidModelThinking } from '@/utils/modelThinking';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Outlet, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { providersApi } from '@/services/api';
+import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import {
-  useAuthStore,
-  useConfigStore,
-  useNotificationStore,
+  buildEmptyForm,
   useOpenAIEditDraftStore,
-} from '@/stores';
+} from '@/features/providers/drafts/useOpenAIEditDraftStore';
 import {
   entriesToModels,
   missingModelName,
@@ -38,55 +38,13 @@ import {
 } from '@/components/ui/modelInputListUtils';
 import { normalizeModelInputModalities } from '@/utils/modelInputModalities';
 import type { ApiKeyEntry, OpenAIProviderConfig } from '@/types';
-import type { ModelInfo } from '@/utils/models';
 import { buildHeaderObject, headersToEntries, normalizeHeaderEntries } from '@/utils/headers';
 import { areKeyValueEntriesEqual, areModelEntriesEqual } from '@/utils/compare';
-import { buildApiKeyEntry } from '@/components/providers/utils';
 import type { ModelEntry, OpenAIFormState } from '@/components/providers/types';
-import type { KeyTestStatus, OpenAIEditBaseline } from '@/stores/useOpenAIEditDraftStore';
-
-type LocationState = { fromAiProviders?: boolean } | null;
-
-export type OpenAIEditOutletContext = {
-  standaloneId?: string;
-  connection: ApiClientConnectionSnapshot;
-  loadFailure: string;
-  retryLoad: () => void;
-  saveError: string;
-  hasIndexParam: boolean;
-  editIndex: number | null;
-  invalidIndexParam: boolean;
-  invalidIndex: boolean;
-  disableControls: boolean;
-  loading: boolean;
-  saving: boolean;
-  form: OpenAIFormState;
-  setForm: Dispatch<SetStateAction<OpenAIFormState>>;
-  testModel: string;
-  setTestModel: Dispatch<SetStateAction<string>>;
-  testStatus: 'idle' | 'loading' | 'success' | 'error';
-  setTestStatus: Dispatch<SetStateAction<'idle' | 'loading' | 'success' | 'error'>>;
-  testMessage: string;
-  setTestMessage: Dispatch<SetStateAction<string>>;
-  keyTestStatuses: KeyTestStatus[];
-  setDraftKeyTestStatus: (keyIndex: number, status: KeyTestStatus) => void;
-  resetDraftKeyTestStatuses: (count: number) => void;
-  availableModels: string[];
-  handleBack: () => void;
-  handleSave: () => Promise<void>;
-  mergeDiscoveredModels: (selectedModels: ModelInfo[]) => void;
-};
-
-const buildEmptyForm = (): OpenAIFormState => ({
-  name: '',
-  priority: undefined,
-  prefix: '',
-  baseUrl: '',
-  headers: [],
-  apiKeyEntries: [buildApiKeyEntry()],
-  modelEntries: [{ name: '', alias: '' }],
-  testModel: undefined,
-});
+import type {
+  KeyTestStatus,
+  OpenAIEditBaseline,
+} from '@/features/providers/drafts/useOpenAIEditDraftStore';
 
 const getErrorMessage = (err: unknown) => {
   if (err instanceof Error) return err.message;
@@ -273,7 +231,6 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
     initialData,
     editIndex,
     setDraftBaseline,
-    draftKey,
     handleBack,
     connection,
     standaloneId,
@@ -422,7 +379,7 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
         'success'
       );
       allowNextNavigation();
-      setDraftBaseline(draftKey, buildOpenAIBaseline(form, testModel));
+      setDraftBaseline(buildOpenAIBaseline(form, testModel));
       handleBack();
     } catch (err: unknown) {
       if (!request.current()) return;
@@ -437,7 +394,6 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
     setSaving,
     setSaveError,
     allowNextNavigation,
-    draftKey,
     editIndex,
     form,
     handleBack,
@@ -500,8 +456,7 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
 function useOpenAIEditorDraft(route: EditorRoute) {
   const { active, begin, connection } = useEditorSession(route.scope);
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const handleBack = useEditorBack();
   const { showNotification } = useNotificationStore();
 
   const params = useParams<{ index?: string }>();
@@ -518,67 +473,41 @@ function useOpenAIEditorDraft(route: EditorRoute) {
     setAttempt((n) => n + 1);
   }, []);
 
-  const draft = useOpenAIEditDraftStore((state) => state.drafts[draftKey]);
-  const acquireDraft = useOpenAIEditDraftStore((state) => state.acquireDraft);
-  const releaseDraft = useOpenAIEditDraftStore((state) => state.releaseDraft);
-  const initDraft = useOpenAIEditDraftStore((state) => state.initDraft);
-  const setDraftBaseline = useOpenAIEditDraftStore((state) => state.setDraftBaseline);
-  const setDraftForm = useOpenAIEditDraftStore((state) => state.setDraftForm);
-  const setDraftTestModel = useOpenAIEditDraftStore((state) => state.setDraftTestModel);
-  const setDraftTestStatus = useOpenAIEditDraftStore((state) => state.setDraftTestStatus);
-  const setDraftTestMessage = useOpenAIEditDraftStore((state) => state.setDraftTestMessage);
+  const {
+    draft,
+    initDraft,
+    setDraftBaseline,
+    form,
+    setForm,
+    testModel,
+    setTestModel,
+    testStatus,
+    setTestStatus,
+    testMessage,
+    setTestMessage,
+    availableModels,
+    active: ownsDraft,
+  } = useEditorDraft(useOpenAIEditDraftStore, draftKey, buildEmptyForm);
+
   const setDraftKeyTestStatus = useOpenAIEditDraftStore((state) => state.setDraftKeyTestStatus);
   const resetDraftKeyTestStatuses = useOpenAIEditDraftStore(
     (state) => state.resetDraftKeyTestStatuses
   );
 
-  const form = draft?.form ?? buildEmptyForm();
-  const testModel = draft?.testModel ?? '';
-  const testStatus = draft?.testStatus ?? 'idle';
-  const testMessage = draft?.testMessage ?? '';
   const keyTestStatuses = draft?.keyTestStatuses ?? [];
-
-  const setForm: Dispatch<SetStateAction<OpenAIFormState>> = useCallback(
-    (action) => {
-      setDraftForm(draftKey, action);
-    },
-    [draftKey, setDraftForm]
-  );
-
-  const setTestModel: Dispatch<SetStateAction<string>> = useCallback(
-    (action) => {
-      setDraftTestModel(draftKey, action);
-    },
-    [draftKey, setDraftTestModel]
-  );
-
-  const setTestStatus: Dispatch<SetStateAction<'idle' | 'loading' | 'success' | 'error'>> =
-    useCallback(
-      (action) => {
-        setDraftTestStatus(draftKey, action);
-      },
-      [draftKey, setDraftTestStatus]
-    );
-
-  const setTestMessage: Dispatch<SetStateAction<string>> = useCallback(
-    (action) => {
-      setDraftTestMessage(draftKey, action);
-    },
-    [draftKey, setDraftTestMessage]
-  );
 
   const handleSetDraftKeyTestStatus = useCallback(
     (keyIndex: number, status: KeyTestStatus) => {
-      setDraftKeyTestStatus(draftKey, keyIndex, status);
+      if (ownsDraft()) setDraftKeyTestStatus(draftKey, keyIndex, status);
     },
-    [draftKey, setDraftKeyTestStatus]
+    [draftKey, setDraftKeyTestStatus, ownsDraft]
   );
 
   const handleResetDraftKeyTestStatuses = useCallback(
     (count: number) => {
-      resetDraftKeyTestStatuses(draftKey, count);
+      if (ownsDraft()) resetDraftKeyTestStatuses(draftKey, count);
     },
-    [draftKey, resetDraftKeyTestStatuses]
+    [draftKey, resetDraftKeyTestStatuses, ownsDraft]
   );
 
   const source = draft?.source;
@@ -587,25 +516,6 @@ function useOpenAIEditorDraft(route: EditorRoute) {
     initialData && !initialData.apiKeyEntries.length ? initialData.credentialId : undefined;
   const invalidIndex = Boolean(loadFailure);
   const loading = !source && !loadFailure && !invalidIndexParam;
-
-  const availableModels = useMemo(
-    () => form.modelEntries.map((entry) => entry.name.trim()).filter(Boolean),
-    [form.modelEntries]
-  );
-
-  useEffect(() => {
-    acquireDraft(draftKey);
-    return () => releaseDraft(draftKey);
-  }, [acquireDraft, draftKey, releaseDraft]);
-
-  const handleBack = useCallback(() => {
-    const state = location.state as LocationState;
-    if (state?.fromAiProviders) {
-      navigate(-1);
-      return;
-    }
-    navigate('/ai-providers', { replace: true });
-  }, [location.state, navigate]);
 
   useEffect(() => {
     // Model selection opens a second route layer. Both layers use the same
@@ -639,7 +549,7 @@ function useOpenAIEditorDraft(route: EditorRoute) {
           entry?.testModel && available.includes(entry.testModel)
             ? entry.testModel
             : (available[0] ?? '');
-        initDraft(draftKey, {
+        initDraft({
           source: loaded,
           baseline: buildOpenAIBaseline(seededForm, initialTest),
           form: seededForm,
@@ -658,7 +568,7 @@ function useOpenAIEditorDraft(route: EditorRoute) {
     return () => {
       cancelled = true;
     };
-  }, [active, attempt, begin, draftKey, initDraft, invalidIndexParam, route, source]);
+  }, [active, attempt, begin, initDraft, invalidIndexParam, route, source]);
 
   const mergeDiscoveredModels = useModelSelection({
     form,
@@ -694,7 +604,6 @@ function useOpenAIEditorDraft(route: EditorRoute) {
     initialData,
     editIndex,
     setDraftBaseline,
-    draftKey,
     handleBack,
     connection,
     standaloneId,

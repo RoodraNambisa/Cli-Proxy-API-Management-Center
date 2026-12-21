@@ -5,7 +5,7 @@ import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer'
 import {
   readCredentialUsageCost,
   supportsCredentialUsageCost,
-} from '@/features/traffic/visibility';
+} from '@/domain/traffic/visibility';
 import { useAuthStore, useFrontendFeatureStore } from '@/stores';
 import { useInlineServerMismatch } from '@/stores/useAuthStore';
 import { useConfigStore } from '@/stores/useConfigStore';

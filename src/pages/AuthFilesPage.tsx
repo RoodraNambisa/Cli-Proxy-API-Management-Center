@@ -20,7 +20,7 @@ import { usePageQuotaActions } from '@/features/authFiles/desk/usePageQuotaActio
 import { useAuthFilesOauth } from '@/features/authFiles/hooks/useAuthFilesOauth';
 import { useAuthFilesStats } from '@/features/authFiles/hooks/useAuthFilesStats';
 import { useCredentialDesk } from '@/features/authFiles/hooks/useCredentialDesk';
-import styles from './AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 export { CodexPlanRefreshActions } from '@/features/authFiles/desk/CodexPlanRefreshPanel';
 

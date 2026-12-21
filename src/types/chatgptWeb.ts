@@ -495,8 +495,8 @@ export interface ChatGptWebUsageConfig {
   'usage-cache': ChatGptWebUsageCacheSettings;
   'image-usage': {
     'auto-output-quality': ChatGptWebImageUsageQuality;
-    'estimation-profile'?: import('@/features/chatgptWeb/imageUsageProfiles').ImageUsageMode;
-    'model-profiles'?: import('@/features/chatgptWeb/imageUsageProfiles').ImageUsageModelProfiles;
+    'estimation-profile'?: import('@/domain/chatgptWeb/imageUsageProfiles').ImageUsageMode;
+    'model-profiles'?: import('@/domain/chatgptWeb/imageUsageProfiles').ImageUsageModelProfiles;
 
     'fallback-usage'?: ChatGptWebImageUsageFallback;
   };
@@ -529,7 +529,7 @@ export interface ChatGptWebUsageCacheStats {
 
 export interface ChatGptWebUsageSnapshot extends ChatGptWebUsageConfig {
   'image-usage': ChatGptWebUsageConfig['image-usage'] & {
-    'effective-model-profiles'?: Record<string, import('@/features/chatgptWeb/imageUsageProfiles').ImageUsageProfile>;
+    'effective-model-profiles'?: Record<string, import('@/domain/chatgptWeb/imageUsageProfiles').ImageUsageProfile>;
   };
   'image-output-estimator'?: string;
   stats: ChatGptWebUsageCacheStats;

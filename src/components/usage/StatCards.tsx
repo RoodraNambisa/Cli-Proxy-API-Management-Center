@@ -4,7 +4,7 @@ import { formatCompactNumber } from '@/utils/usage';
 import { totalCost } from '@/utils/usage/costs';
 import { formatCost, formatCoverage } from '@/utils/usage/trend';
 import type { UsagePayload, UsageResource } from './hooks/useUsageData';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 export type TrendMetric = 'requests' | 'tokens' | 'cost';
 

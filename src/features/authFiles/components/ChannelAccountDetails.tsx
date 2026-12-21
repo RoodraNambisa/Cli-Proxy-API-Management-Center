@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { AuthFileItem } from '@/types';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const percentage = (value: unknown) => (/^(?:100|[1-9]?\d)%$/.test(text(value)) ? text(value) : '');

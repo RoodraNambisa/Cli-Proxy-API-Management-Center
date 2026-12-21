@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Input } from '@/components/ui/Input';
 import { useMessages } from './messages';
 import { selectedKeyLabels, type CaptureOptions } from './options';
-import { validKeyRef } from './settings';
+import { validKeyRef } from '@/domain/requestCapture/settings';
 import styles from './Capture.module.scss';
 
 type Props = {

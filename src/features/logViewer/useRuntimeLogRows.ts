@@ -2,9 +2,9 @@ import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { authFilesApi } from '@/services/api/authFiles';
 import { normalizeAuthIndex } from '@/utils/usage';
 import { MANAGEMENT_API_PREFIX } from '@/utils/constants';
-import { isIssue, resolveStatusGroup } from '@/pages/hooks/logTypes';
-import { useLogFilters, emptyLiveFilters, liveFields } from '@/pages/hooks/useLogFilters';
-import type { BufferedLine } from '@/pages/hooks/useLogBuffer';
+import { isIssue, resolveStatusGroup } from '@/features/logViewer/runtime/logTypes';
+import { useLogFilters, emptyLiveFilters, liveFields } from '@/features/logViewer/runtime/useLogFilters';
+import type { BufferedLine } from '@/features/logViewer/runtime/useLogBuffer';
 import { matchesLiveFilters, useLiveQuery } from './liveFilters';
 
 const NAME_PAGE_SIZE = 100;

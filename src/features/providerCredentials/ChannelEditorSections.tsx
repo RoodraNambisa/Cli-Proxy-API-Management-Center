@@ -13,15 +13,15 @@ import {
 } from '@/features/credentialEditor/CredentialEditorSection';
 import layout from '@/features/credentialEditor/CredentialEditorSection.module.scss';
 import { PoolEditor } from '@/features/network/PoolEditor';
-import { validPool } from '@/features/network/settings';
+import { validPool } from '@/domain/network/settings';
 import { CODEX_IMAGE_FIELD } from '@/utils/codexImageGeneration';
 import { isValidModelThinking } from '@/utils/modelThinking';
-import type { CredentialDetail, ProviderKind } from './api';
+import type { CredentialDetail, ProviderKind } from '@/types/providerCredential';
 import type { ChannelCapabilities } from './channelSubmission';
 import type { ChannelEditorDraft } from './useChannelEditorDraft';
 import type { ChannelOperations } from './useChannelOperations';
 import { ProviderCredentialEditorCatalog } from './ProviderCredentialEditorCatalog';
-import styles from './ProviderCredentialEditor.module.scss';
+import styles from '@/features/credentialEditor/ProviderCredentialEditor.module.scss';
 
 type Controls = {
   t: TFunction;

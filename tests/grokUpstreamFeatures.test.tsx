@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { parseDocument } from 'yaml';
 import { AiProvidersCodexEditPage } from '@/pages/AiProvidersCodexEditPage';
 import { AiProvidersXaiPage } from '@/pages/AiProvidersXaiPage';
-import { providerCredentialsApi } from '@/features/providerCredentials/api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { providersApi } from '@/services/api/providers';
 import { configApi } from '@/services/api/config';
 import { apiClient } from '@/services/api/client';

@@ -6,9 +6,9 @@ import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useConfigStore, useNotificationStore } from '@/stores';
 import { logsApi, type LogStatus } from '@/services/api/logs';
 import type { LiveLogQuery } from '@/services/api/liveLogs';
-import { useLiveLogs } from '@/pages/hooks/useLiveLogs';
-import { useFileLogs } from '@/pages/hooks/useFileLogs';
-import { useLogBuffer } from '@/pages/hooks/useLogBuffer';
+import { useLiveLogs } from '@/features/logViewer/runtime/useLiveLogs';
+import { useFileLogs } from '@/features/logViewer/runtime/useFileLogs';
+import { useLogBuffer } from '@/features/logViewer/runtime/useLogBuffer';
 import { useLogMessages } from './logMessages';
 
 type RuntimeSourceOptions = {

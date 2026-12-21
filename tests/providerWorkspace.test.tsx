@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { AiProvidersPage } from '@/pages/AiProvidersPage';
 import { providersApi } from '@/services/api';
 import { apiClient } from '@/services/api/client';
-import { providerCredentialsApi } from '@/features/providerCredentials/api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { normalizeOpenAIProvider } from '@/services/api/transformers';
 import { triggerHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { useAuthStore, useConfigStore, useNotificationStore, useUsageStatsStore } from '@/stores';

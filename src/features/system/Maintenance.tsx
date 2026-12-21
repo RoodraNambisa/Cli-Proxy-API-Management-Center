@@ -9,7 +9,7 @@ import type { ControlPanelUpdateStatus } from '@/services/api/config';
 import { STORAGE_KEY_AUTH } from '@/utils/constants';
 import { useSystemSession, writesBlocked } from './useSystemSession';
 import { errorText, formatDate } from './format';
-import styles from '@/pages/SystemPage.module.scss';
+import styles from '@/styles/views/SystemPage.module.scss';
 
 export function PanelUpdate({ connected, canWrite }: { connected: boolean; canWrite: boolean }) {
   const { t, i18n } = useTranslation();

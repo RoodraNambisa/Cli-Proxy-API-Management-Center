@@ -22,7 +22,7 @@ import { useConfigFieldFocus } from '@/hooks/useConfigFieldFocus';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { useAuthStore, useThemeStore } from '@/stores';
 import { indexUsageDetailsByAuthIndex, indexUsageDetailsBySource } from '@/utils/usageIndex';
-import styles from './AiProvidersPage.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
 
 function useWorkspaceStats(enabled: boolean, loadConfigs: () => Promise<void>) {
   const { keyStats, usageDetails, loadKeyStats, refreshKeyStats } = useProviderStats({

@@ -2,7 +2,7 @@ import { GrokModelRoutingEditor } from './GrokModelRoutingEditor';
 import { GrokHeadersPreview } from './GrokHeadersPreview';
 import { useTranslation } from 'react-i18next';
 import { SettingsDisclosure } from './SettingsDisclosure';
-import { ConfigHelp } from './ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';

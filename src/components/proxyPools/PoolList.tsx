@@ -20,7 +20,7 @@ import {
 } from './poolView';
 import { NoMatches, PoolToolbar, type ListFilter } from './PoolSearch';
 import { CheckResults, TaskProgress } from './PoolTasks';
-import styles from '@/pages/ProxyPoolsPage.module.scss';
+import styles from '@/styles/views/ProxyPoolsPage.module.scss';
 
 type PoolActions = {
   disabled: boolean;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '@/services/api/client';
-import { fetchImageFormatsCapability, type ImageFormatsCapability } from './imageOutputFormats';
+import { fetchImageFormatsCapability } from '@/services/api/chatgptWebCapabilities';
+import { type ImageFormatsCapability } from '@/domain/chatgptWeb/imageOutputFormats';
 type Status = 'loading' | 'supported' | 'unsupported' | 'error';
 export function useChatGptWebImageFormats(connectionKey: string, active: boolean) {
   const scope = useMemo(() => ({ connectionKey, active }), [connectionKey, active]);

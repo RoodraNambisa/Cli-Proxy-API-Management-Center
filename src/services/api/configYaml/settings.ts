@@ -4,19 +4,19 @@ import {
   logPolicyNode,
   readLogInteger,
   validateLogPolicyYaml,
-} from '@/features/config/document/logPolicyYaml';
+} from '@/configuration/yaml/logPolicy';
 import { COOLDOWN_STATUS_PATH, validCooldownStatusCode } from '@/types/config';
 import { readCooldownMap } from '@/utils/routingYaml';
 import { validVideoKbps } from '@/utils/codexLiveMedia';
-import { supportsRequestCapture } from '@/features/config/document/requestCapture';
+import { supportsRequestCapture } from '@/domain/config/requestCapture';
 import { supportsLogManagementV2 } from '../configLogging';
 import {
   readUsageMemoryYaml,
   supportsUsageMemoryRetention,
   usageMemoryFields,
   validUsageMemoryValue,
-} from '@/features/config/usageMemory';
-import { supportsCredentialUsageCost } from '@/features/traffic/visibility';
+} from '@/domain/config/usageMemory';
+import { supportsCredentialUsageCost } from '@/domain/traffic/visibility';
 import { hasTierSettings, tierCapability } from '@/utils/serviceTierPolicy';
 
 import {

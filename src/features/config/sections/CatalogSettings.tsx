@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconExternalLink } from '@/components/ui/icons';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { CodexCustomModelsEditor } from '@/components/config/VisualConfigEditorBlocks';
 import styles from '@/components/config/VisualConfigEditor.module.scss';

@@ -9,7 +9,7 @@ import type { AuthFileItem, AuthFilesResponse } from '@/types';
 import { buildCredentialOptions, codexQuery, getAuthFileKey } from './codexCredentials';
 import { SegmentedControl } from './SegmentedControl';
 import type { AnalyticsRange, RangePreset } from './useCodexAnalytics';
-import styles from '@/pages/CodexAnalyticsPage.module.scss';
+import styles from '@/styles/views/CodexAnalyticsPage.module.scss';
 
 type CredentialSelection = {
   initial: AuthFilesResponse;

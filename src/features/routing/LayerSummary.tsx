@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { IconChevronDown, IconChevronRight } from '@/components/ui/icons';
 import { layerState, strategyName, effectiveTiers } from './labels';
-import { type Preview, type RoutingLayer } from './types';
+import { type Preview, type RoutingLayer } from '@/domain/routing/types';
 import { focusLayer, summaryId } from './layerFocus';
 import styles from './RoutingPage.module.scss';
 

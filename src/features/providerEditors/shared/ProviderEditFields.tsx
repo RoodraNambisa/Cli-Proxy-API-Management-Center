@@ -15,8 +15,8 @@ import { Select } from '@/components/ui/Select';
 import { useEditorEscape } from '@/features/providers/useEditorSession';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import type { ModelTestState } from './useProviderConnectivity';
-import layoutStyles from '@/pages/AiProvidersEditLayout.module.scss';
-import styles from '@/pages/AiProvidersPage.module.scss';
+import layoutStyles from '@/styles/views/AiProvidersEditLayout.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
 
 type ScreenProps = {
   editor: {

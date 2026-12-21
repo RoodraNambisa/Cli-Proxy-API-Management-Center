@@ -6,7 +6,7 @@ import type { ProxyCheckResult } from '@/types';
 import { proxyPoolsApi } from '@/services/api';
 import { formatTime, hasIssues, taskIsActive, poolTask, type PoolTask } from './poolView';
 import { NoMatches, PoolToolbar, type ListFilter } from './PoolSearch';
-import styles from '@/pages/ProxyPoolsPage.module.scss';
+import styles from '@/styles/views/ProxyPoolsPage.module.scss';
 
 type WatcherProps = {
   pool: string;

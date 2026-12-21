@@ -1,11 +1,11 @@
-import { KeyGroupSession, KeyUpdateInterrupted } from '@/features/config/keyGroupSession';
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { KeyGroupSession, KeyUpdateInterrupted } from '@/components/config/KeyGroupSession';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import type { ClientApiKeyGroup } from '@/types/config';
-import { emptyQueue } from './types';
+import { emptyQueue } from '@/domain/traffic/types';
 import { QueueFields } from './QueueFields';
 import styles from './Traffic.module.scss';
 export function KeyAdmissionEditor({

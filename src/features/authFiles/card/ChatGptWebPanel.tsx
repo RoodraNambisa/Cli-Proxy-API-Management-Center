@@ -4,10 +4,10 @@ import { Button } from '@/components/ui/Button';
 import { IconInfo, IconRefreshCw } from '@/components/ui/icons';
 import { formatDateTime } from '@/utils/format';
 import { parseTimestampMs } from '@/utils/timestamp';
-import { shortCredentialId } from '../components/credentialLabels';
+import { shortCredentialId } from '@/domain/credentials/labels';
 import type { WebLifecycle } from './cardState';
 import type { AuthFileCardProps } from './types';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type WebProps = Pick<
   AuthFileCardProps,

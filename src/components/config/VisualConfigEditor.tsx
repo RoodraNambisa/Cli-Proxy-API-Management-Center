@@ -18,7 +18,7 @@ import { ConfigSection } from '@/components/config/ConfigSection';
 import { ConfigFocusContext } from '@/components/config/configFocus';
 import { createPortal } from 'react-dom';
 import { SearchHost, queryForSetting } from '@/features/config/searchNavigation';
-import { KeyGroupSession } from '@/features/config/keyGroupSession';
+import { KeyGroupSession } from '@/components/config/KeyGroupSession';
 import { SettingsSearch } from '@/features/config/SettingsSearch';
 import {
   priorityFieldFromParam,

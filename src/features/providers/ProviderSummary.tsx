@@ -18,7 +18,7 @@ import {
   type Filters,
   type Provider,
 } from './workspace';
-import styles from '@/pages/AiProvidersPage.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
 
 function TierSummary({ fields }: { fields?: TierFields }) {
   const { t } = useTranslation();

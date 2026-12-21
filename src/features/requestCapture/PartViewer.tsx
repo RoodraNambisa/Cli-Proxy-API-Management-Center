@@ -5,7 +5,7 @@ import type { CompareInput, Comparison, Delta } from './compare';
 import CompareWorker from './compare.worker?worker&inline';
 import { bytes, reason, useMessages, type Message } from './messages';
 import { useRead, type Invalidate } from './useRead';
-import type { Direction, Part } from './types';
+import type { Direction, Part } from '@/domain/requestCapture/types';
 import styles from './Capture.module.scss';
 
 type Source = { api: CaptureApi; session: string; record: string; invalidate: Invalidate };

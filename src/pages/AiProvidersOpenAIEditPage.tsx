@@ -11,7 +11,7 @@ import { useTierSupport } from '@/hooks/useTierSupport';
 import { useTierModelRows } from '@/hooks/useTierModelRows';
 import { buildHeaderObject, hasHeader } from '@/utils/headers';
 import type { TierFields } from '@/utils/serviceTierPolicy';
-import type { OpenAIEditOutletContext } from './AiProvidersOpenAIEditLayout';
+import type { OpenAIEditOutletContext } from '@/features/providers/drafts/editorContext';
 import { OpenAIKeyEntries } from '@/features/providerEditors/openai/OpenAIKeyEntries';
 import {
   ProviderEditScreen,
@@ -24,7 +24,7 @@ import {
   connectivityError,
   useProviderConnectivity,
 } from '@/features/providerEditors/shared/useProviderConnectivity';
-import styles from './AiProvidersPage.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
 
 function useOpenAIKeyTests(editor: OpenAIEditOutletContext, t: TFunction) {
   const { form, setTestStatus, setTestMessage, setDraftKeyTestStatus, resetDraftKeyTestStatuses } =

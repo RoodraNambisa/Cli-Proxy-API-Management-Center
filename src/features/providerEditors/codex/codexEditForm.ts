@@ -7,7 +7,7 @@ import {
   modelsToEntries,
   type ModelEntry,
 } from '@/components/ui/modelInputListUtils';
-import { validProxyRegion } from '@/features/proxyIp/settings';
+import { validProxyRegion } from '@/domain/proxy/settings';
 import type { ProviderKeyConfig } from '@/types';
 import {
   areKeyValueEntriesEqual,

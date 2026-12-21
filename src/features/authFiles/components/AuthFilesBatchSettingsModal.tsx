@@ -14,7 +14,7 @@ import type {
 } from '@/features/authFiles/hooks/useAuthFilesBatchSettings';
 import type { ChatGptWebMutationTask } from '@/types';
 import { isChatGptWebMutationTaskTerminal } from '@/types';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 export type AuthFilesBatchSettingsModalProps = {
   disableControls: boolean;

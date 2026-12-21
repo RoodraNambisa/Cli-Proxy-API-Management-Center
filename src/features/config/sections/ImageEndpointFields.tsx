@@ -5,7 +5,7 @@ import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';
 import { useSettingsDisclosure } from '@/components/config/useSettingsDisclosure';
 import type { NativeImageEndpointVisualConfig, VisualConfigValues } from '@/types/visualConfig';
-import { StringListEditor } from '@/components/config/VisualConfigEditorBlocks';
+import { StringListEditor } from '@/components/config/ConfigListEditors';
 import { ToggleRow, SectionGrid, FieldShell } from '@/features/config/SettingsLayout';
 import { CodexImageModelList } from './CodexImageModelList';
 import { useCodexImageDefaults } from '../useCodexImageDefaults';

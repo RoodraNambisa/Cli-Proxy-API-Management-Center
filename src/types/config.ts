@@ -1,6 +1,6 @@
 import type { CodexPolicySettings } from './codexBooleanPolicies';
 import type { CodexIdentityOverride } from './codexIdentity';
-import type { QueueSettings } from '@/features/traffic/types';
+import type { QueueSettings } from '@/domain/traffic/types';
 /**
  * 配置相关类型定义
  * 与基线 /config 返回结构保持一致（内部使用驼峰形式）

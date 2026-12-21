@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/Card';
 import { OAuthExcludedCard } from '../components/OAuthExcludedCard';
 import { OAuthModelAliasCard } from '../components/OAuthModelAliasCard';
 import type { UseAuthFilesOauthOptions, UseAuthFilesOauthResult } from '../hooks/useAuthFilesOauth';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type ViewMode = UseAuthFilesOauthOptions['viewMode'];
 type Props = {

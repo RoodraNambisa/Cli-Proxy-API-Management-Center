@@ -9,7 +9,7 @@ import { formatDateTime } from '@/utils/format';
 import styles from './AuthFileProxyStatus.module.scss';
 import { credentialProxyRoute } from '../proxyRoute';
 import { credentialConcurrencySummary } from '@/features/traffic/credentialSummary';
-import type { TrafficSnapshot } from '@/features/traffic/types';
+import type { TrafficSnapshot } from '@/domain/traffic/types';
 
 export function AuthFileProxyStatus({
   file,

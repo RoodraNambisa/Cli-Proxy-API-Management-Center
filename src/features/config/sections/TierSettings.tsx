@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { Link } from 'react-router-dom';
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { TierSelect } from '@/components/providers/ServiceTierPolicy';
 import { IconChevronRight } from '@/components/ui/icons';

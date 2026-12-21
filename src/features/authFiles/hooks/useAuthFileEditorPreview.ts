@@ -13,7 +13,7 @@ import {
   serializeRequestScopedErrors,
   validateRequestScopedErrorRule,
 } from '@/utils/requestScopedErrors';
-import { aliasesInvalid, serializeAliases } from '../credentialAliases';
+import { aliasesInvalid, serializeAliases } from '@/domain/credentials/aliases';
 import {
   applyCodexAuthFileWebsockets,
   parseDisableCoolingValue,

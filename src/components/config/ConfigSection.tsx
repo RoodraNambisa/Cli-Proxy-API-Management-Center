@@ -1,5 +1,5 @@
 import { forwardRef, type HTMLAttributes, type PropsWithChildren, type ReactNode } from 'react';
-import { ConfigHelp } from './ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import styles from './ConfigSection.module.scss';
 
 interface ConfigSectionProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {

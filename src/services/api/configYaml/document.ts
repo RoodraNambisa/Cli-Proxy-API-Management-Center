@@ -3,7 +3,7 @@ import {
   parseConfigStream,
   requirePersistedConfig,
   splitConfigStream,
-} from '@/features/config/document/stream';
+} from '@/configuration/yaml/stream';
 
 function readSaveYaml({ doc, first, multiple }: ReturnType<typeof parseConfigStream>) {
   requirePersistedConfig(doc);

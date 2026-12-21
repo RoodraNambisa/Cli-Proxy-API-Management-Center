@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconChevronDown } from '@/components/ui/icons';
-import styles from '@/pages/OAuthPage.module.scss';
+import styles from '@/styles/views/OAuthPage.module.scss';
 
 interface OAuthRowProps {
   id: string;

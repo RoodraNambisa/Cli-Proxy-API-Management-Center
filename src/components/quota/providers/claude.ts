@@ -31,7 +31,7 @@ import { getApiCallErrorMessage } from '@/services/api';
 import type { QuotaRenderHelpers } from '../QuotaCard';
 import React from 'react';
 import type { ReactNode } from 'react';
-import styles from '@/pages/QuotaPage.module.scss';
+import styles from '@/styles/views/QuotaPage.module.scss';
 
 const buildClaudeQuotaWindows = (
   payload: ClaudeUsagePayload,

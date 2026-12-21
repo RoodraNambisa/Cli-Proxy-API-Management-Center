@@ -1,25 +1,19 @@
+import type { ClaudeEditOutletContext } from '@/features/providers/drafts/editorContext';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import {
-  AiProvidersClaudeEditLayout,
-  type ClaudeEditOutletContext,
-} from '@/pages/AiProvidersClaudeEditLayout';
+import { AiProvidersClaudeEditLayout } from '@/pages/AiProvidersClaudeEditLayout';
 import { AiProvidersVertexEditPage } from '@/pages/AiProvidersVertexEditPage';
 import { AiProvidersGeminiEditPage } from '@/pages/AiProvidersGeminiEditPage';
 import { nativeKeyChanges } from './editorChanges';
-import { providerCredentialsApi } from '@/features/providerCredentials/api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { providersApi } from '@/services/api';
 import { apiClient } from '@/services/api/client';
 import { configApi } from '@/services/api/config';
-import {
-  useAuthStore,
-  useClaudeEditDraftStore,
-  useConfigStore,
-  useNotificationStore,
-} from '@/stores';
+import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
+import { useClaudeEditDraftStore } from '@/features/providers/drafts/useClaudeEditDraftStore';
 
 vi.mock('@/hooks/useUnsavedChangesGuard', () => ({
   useUnsavedChangesGuard: () => ({ allowNextNavigation: vi.fn() }),

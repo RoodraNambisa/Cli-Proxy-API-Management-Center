@@ -16,7 +16,7 @@ import type {
   ProxyHealthCheckRuntime,
   ProxyHealthEndpointTestResult,
 } from '@/types';
-import styles from '@/pages/ProxyPoolsPage.module.scss';
+import styles from '@/styles/views/ProxyPoolsPage.module.scss';
 
 type PoolHealthSettingsProps = {
   sectionRef: RefObject<HTMLElement | null>;

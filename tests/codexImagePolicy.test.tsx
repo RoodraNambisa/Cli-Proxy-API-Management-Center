@@ -21,7 +21,7 @@ import {
 } from '@/features/authFiles/hooks/useAuthFilesPrefixProxyEditor';
 import { AuthFilesPrefixProxyEditorModal } from '@/features/authFiles/components/AuthFilesPrefixProxyEditorModal';
 import { ProviderCredentialEditor } from '@/features/providerCredentials/ProviderCredentialEditor';
-import { providerCredentialsApi } from '@/features/providerCredentials/api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { CONFIG_SEARCH_DEFINITIONS } from '@/components/config/configCatalog';
 import en from '@/i18n/locales/en.json';

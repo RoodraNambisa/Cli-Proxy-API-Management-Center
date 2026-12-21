@@ -14,7 +14,7 @@ import {
 import type { ProviderKeyConfig } from '@/types';
 import { calculateStatusBarData, type KeyStats } from '@/utils/usage';
 import type { UsageDetailsByAuthIndex, UsageDetailsBySource } from '@/utils/usageIndex';
-import styles from '@/pages/AiProvidersPage.module.scss';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
 import { ProviderSummary } from './ProviderSummary';
 import {
   initialFilters,

@@ -7,7 +7,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { bucketSize, formatCost, sameLocalDay, type TrendData } from '@/utils/usage/trend';
 import { parseTimestampMs } from '@/utils/timestamp';
 import type { UsageAggregateBucket, UsageRangeQuery } from '@/types';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 export interface UsageChartProps {
   title: string;

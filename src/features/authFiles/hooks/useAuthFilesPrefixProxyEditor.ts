@@ -29,7 +29,7 @@ import {
   credentialAliasCapability,
   readCredentialAliases,
   serializeAliases,
-} from '../credentialAliases';
+} from '@/domain/credentials/aliases';
 import {
   createEditorDraft,
   isRecordObject,

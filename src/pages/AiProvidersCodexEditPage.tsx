@@ -28,7 +28,7 @@ import { ModelDiscoveryDialog } from '@/features/providers/ModelDiscoveryFields'
 import type { CodexEditorProvider } from '@/features/providerEditors/codex/codexEditForm';
 import { useCodexEditDraft } from '@/features/providerEditors/codex/useCodexEditDraft';
 import { useCodexModelDiscovery } from '@/features/providerEditors/codex/useCodexModelDiscovery';
-import layoutStyles from './AiProvidersEditLayout.module.scss';
+import layoutStyles from '@/styles/views/AiProvidersEditLayout.module.scss';
 
 type LocationState = { fromAiProviders?: boolean } | null;
 

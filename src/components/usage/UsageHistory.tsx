@@ -14,7 +14,7 @@ import { ModelStatsCard } from './ModelStatsCard';
 import { CostScopeNotice } from './CostScopeNotice';
 import { RequestEventsDetailsCard } from './RequestEventsDetailsCard';
 import type { UseUsageDataReturn } from './hooks/useUsageData';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 const EMPTY_PROVIDERS: never[] = [];
 const ranges = ['7h', '24h', '7d', 'all'] as const;

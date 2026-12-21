@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { useConfigStore } from '@/stores';
 import { oauthApi } from '@/services/api/oauth';
-import styles from '@/pages/OAuthPage.module.scss';
+import styles from '@/styles/views/OAuthPage.module.scss';
 
 export function GoogleUltraClientEditor({
   settings,

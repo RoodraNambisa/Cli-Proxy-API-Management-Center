@@ -1,0 +1,183 @@
+@use '../../mixins' as *;
+
+.detailsGrid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (min-width: 1280px) {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1000px) {
+  .liveValues {
+    gap: 8px 12px;
+    grid-template-columns: auto auto auto minmax(0, 1fr);
+
+    .liveRange {
+      order: 1;
+      grid-column: 1 / -1;
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+  }
+}
+
+@include mobile {
+  .container {
+    gap: 12px;
+    --usage-pad: 14px;
+  }
+
+  .pageTitle {
+    font-size: 23px;
+  }
+
+  .liveHeader {
+    gap: 5px 10px;
+  }
+  .liveControls {
+    width: 100%;
+    margin: 0;
+  }
+  .liveSelect {
+    flex: 1 1 116px;
+    min-width: 0;
+  }
+
+  .liveSelect > button,
+  .customMinutes input {
+    height: 36px;
+  }
+
+  .liveValues {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+
+    strong {
+      margin-top: auto;
+      font-size: 20px;
+    }
+    .sparkline {
+      grid-column: 1 / -1;
+      order: 2;
+    }
+  }
+
+  .rates time {
+    margin-left: 0;
+  }
+  .rates summary {
+    gap: 4px 10px;
+    min-height: 32px;
+  }
+
+  .historyActions {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .historyActions .segment {
+    flex: 1;
+    button {
+      padding-inline: 6px;
+    }
+  }
+
+  .segment button,
+  .subAction {
+    min-height: 32px;
+  }
+  .tabs {
+    gap: 16px;
+  }
+
+  .statsGrid {
+    margin-inline: 8px;
+    gap: 3px;
+
+    button {
+      padding: 9px 6px;
+      font-size: 12px;
+    }
+
+    strong {
+      font-size: clamp(16px, 4.5vw, 21px);
+    }
+  }
+
+  .statMeta {
+    font-size: 11px;
+  }
+
+  .chartControls {
+    gap: 6px;
+    .subAction {
+      padding-inline: 6px;
+    }
+  }
+
+  .chartCanvas {
+    height: 200px;
+  }
+
+  .detailsFixedCard {
+    max-height: clamp(460px, 70vh, 600px);
+  }
+  .credentialPagination {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 540px) {
+  .container {
+    --usage-pad: 12px;
+  }
+  .header {
+    gap: 4px;
+  }
+  .headerActions {
+    gap: 2px;
+  }
+  .subAction {
+    padding-inline: 6px;
+  }
+  .liveControls > span {
+    display: none;
+  }
+  .historyActions .segment {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tabs {
+    gap: 14px;
+  }
+  .statsGrid button {
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+  .statsGrid strong {
+    letter-spacing: -0.04em;
+  }
+  .chartControls h3 {
+    flex: 1 0 100%;
+  }
+  .chartControls .segment {
+    margin-left: auto;
+  }
+  .management .destructive {
+    margin-left: 0;
+  }
+  .healthCard b {
+    margin-left: 0;
+  }
+  .healthCard svg {
+    margin-left: auto;
+  }
+}

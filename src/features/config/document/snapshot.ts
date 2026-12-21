@@ -1,4 +1,4 @@
-import { defaultStorage } from '@/features/config/observabilityDefaults';
+import { defaultStorage } from '@/domain/config/observabilityDefaults';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import { configFileApi, type ConfigYamlEncoding } from '@/services/api/configFile';
 import type { VisualConfigValues } from '@/types/visualConfig';

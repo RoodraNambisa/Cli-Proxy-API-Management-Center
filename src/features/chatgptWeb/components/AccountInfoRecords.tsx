@@ -4,7 +4,7 @@ import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { IconRefreshCw, IconTrash2 } from '@/components/ui/icons';
-import { shortCredentialId } from '@/features/authFiles/components/credentialLabels';
+import { shortCredentialId } from '@/domain/credentials/labels';
 import type {
   ChatGptWebAccountInfoDiagnosticRecord,
   ChatGptWebAccountInfoDiagnosticsSnapshot,

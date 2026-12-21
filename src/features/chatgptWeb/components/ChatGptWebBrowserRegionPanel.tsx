@@ -26,7 +26,7 @@ import {
   regionToDraft,
   type BrowserRegionConfig,
   type BrowserRegionDraft,
-} from '../browserRegion';
+} from '@/domain/chatgptWeb/browserRegion';
 import styles from './ChatGptWebBrowserRegionPanel.module.scss';
 
 export type ChatGptWebBrowserRegionPanelHandle = {

@@ -13,7 +13,7 @@ import type {
 } from './types';
 import { type ApiClientConnectionSnapshot, apiClient } from '../client';
 import type { OAuthStartResponse } from '../oauth';
-import { codexTarget, validVerificationModel } from '@/features/authFiles/codexRenewal';
+import { codexTarget, validVerificationModel } from '@/domain/credentials/codexRenewal';
 
 const EMPTY_CODEX_PLAN_TYPE_REFRESH_SUMMARY: CodexPlanTypeRefreshSummary = {
   eligible: 0,

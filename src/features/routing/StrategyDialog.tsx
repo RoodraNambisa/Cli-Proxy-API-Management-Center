@@ -4,11 +4,11 @@ import { Link } from 'react-router-dom';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { IconCheck } from '@/components/ui/icons';
-import type { BoardApi } from './api';
-import { routingError } from './api';
-import { strategyValue } from './contract';
+import type { BoardApi } from '@/services/api/routing';
+import { routingError } from '@/services/api/routing';
+import { strategyValue } from '@/domain/routing/contract';
 import { policyPath, strategyName } from './labels';
-import { strategies, type Preview, type Strategy } from './types';
+import { strategies, type Preview, type Strategy } from '@/domain/routing/types';
 import { configFieldsApi } from '@/services/api/configFields';
 import styles from './RoutingPage.module.scss';
 

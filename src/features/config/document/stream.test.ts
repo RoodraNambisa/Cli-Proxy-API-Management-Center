@@ -11,7 +11,7 @@ import {
   parseEditableStream,
   serializeConfigStream,
   splitConfigStream,
-} from './stream';
+} from '@/configuration/yaml/stream';
 
 const edit = (source: string, patch: Partial<VisualConfigValues>) => {
   const before = readVisualDocument(source);

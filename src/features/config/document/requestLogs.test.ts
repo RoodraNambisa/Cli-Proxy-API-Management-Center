@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { useConfigStore } from '@/stores/useConfigStore';
 import type { VisualConfigValues } from '@/types/visualConfig';
-import { defaultStorage, storageDefaultsFor } from '../observabilityDefaults';
+import { defaultStorage, storageDefaultsFor } from '@/domain/config/observabilityDefaults';
 import { readVisualDocument } from './read';
 import { overlapsVisualEdits } from './snapshot';
 import { needsRequestLogConfirmation } from './requestLogConfirmation';

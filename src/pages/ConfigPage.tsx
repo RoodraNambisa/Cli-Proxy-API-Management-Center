@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { resolveConfigSection } from '@/components/config/configCatalog';
 import { ConfigDraftGuard } from '@/features/config/ConfigDraftGuard';
-import { KeyGroupSession } from '@/features/config/keyGroupSession';
+import { KeyGroupSession } from '@/components/config/KeyGroupSession';
 import { useConfigPanels } from '@/features/config/useConfigPanels';
 import { useEditorDraft, type EditorDraft } from '@/features/config/editor/useEditorDraft';
 import { useEditorRequests } from '@/features/config/editor/useEditorRequests';
@@ -27,7 +27,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { useNotificationStore, useAuthStore } from '@/stores';
 import { startupMutationsBlocked, useStartupStatusStore } from '@/stores/useStartupStatusStore';
-import styles from './ConfigPage.module.scss';
+import styles from '@/styles/views/ConfigPage.module.scss';
 
 export function ConfigPage() {
   // Display metadata can change on any response. Only an actual change of

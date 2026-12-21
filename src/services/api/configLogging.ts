@@ -1,7 +1,7 @@
-import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
+import { storageDefaultsFor } from '@/domain/config/observabilityDefaults';
 import type { Config } from '@/types/config';
 
-export { supportsLogManagementV2 } from '@/features/config/observabilityDefaults';
+export { supportsLogManagementV2 } from '@/domain/config/observabilityDefaults';
 
 function limit(value: unknown, fallback: number) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : fallback;

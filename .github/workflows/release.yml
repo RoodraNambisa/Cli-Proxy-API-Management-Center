@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   verify:
+    if: github.event.created && !github.event.deleted && !github.event.forced
     uses: ./.github/workflows/quality.yml
 
   build-and-release:

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '@/services/api/client';
 import { authFilesApi, type AuthFileFieldsBatchResult } from '@/services/api/authFiles';
 import { proxyIPApi } from '@/services/api/proxyIp';
-import { proxyIPDefaults } from '@/features/proxyIp/settings';
+import { proxyIPDefaults } from '@/domain/proxy/settings';
 import { useNotificationStore } from '@/stores';
 import { useAuthFilesPrefixProxyEditor } from './useAuthFilesPrefixProxyEditor';
 

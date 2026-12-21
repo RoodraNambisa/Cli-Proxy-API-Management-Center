@@ -1,4 +1,4 @@
-import type { TrafficOverview } from './types';
+import type { TrafficOverview } from '@/domain/traffic/types';
 
 // Aggregate complete time buckets for a compact sparkline without discarding requests.
 export function compactTrafficSeries(

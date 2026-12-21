@@ -14,13 +14,13 @@ import {
 } from '../constants';
 import { ChannelAccountDetails } from '../components/ChannelAccountDetails';
 import { CredentialCaptureLink } from '../components/CredentialCaptureLink';
-import { credentialLabel } from '../components/credentialLabels';
+import { credentialLabel } from '@/domain/credentials/labels';
 import { AuthFileQuotaSection } from '../components/AuthFileQuotaSection';
 import { CodexQuotaObservationPanel } from '../components/CodexQuotaObservationPanel';
 import { AuthFileUsageStatsPanel } from '../components/AuthFileUsageStatsPanel';
 import type { CardHealth, CardProvider } from './cardState';
 import type { AuthFileCardProps } from './types';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 const badgeClasses = {
   warning: styles.stateBadgeWarning,

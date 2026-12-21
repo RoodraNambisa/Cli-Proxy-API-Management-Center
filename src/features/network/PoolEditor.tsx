@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
-import styles from '@/features/providerCredentials/ProviderCredentialEditor.module.scss';
-import { validPool, type PoolSettings } from './settings';
+import styles from '@/features/credentialEditor/ProviderCredentialEditor.module.scss';
+import { validPool, type PoolSettings } from '@/domain/network/settings';
 
 export function PoolEditor({
   value,

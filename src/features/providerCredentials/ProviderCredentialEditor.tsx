@@ -13,7 +13,7 @@ import { useTierSupport } from '@/hooks/useTierSupport';
 import { apiClient } from '@/services/api/client';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { readTierFields, type TierFields } from '@/utils/serviceTierPolicy';
-import type { CredentialDetail, ProviderKind } from './api';
+import type { CredentialDetail, ProviderKind } from '@/types/providerCredential';
 import {
   ChannelAdvancedSection,
   ChannelBasicSection,

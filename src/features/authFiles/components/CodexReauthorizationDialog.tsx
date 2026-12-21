@@ -9,7 +9,7 @@ import { apiClient } from '@/services/api/client';
 import { useAuthStore } from '@/stores';
 import type { AuthFileItem } from '@/types/authFile';
 import { copyToClipboard } from '@/utils/clipboard';
-import { codexTarget, validVerificationModel } from '../codexRenewal';
+import { codexTarget, validVerificationModel } from '@/domain/credentials/codexRenewal';
 import {
   createCodexAuthorization,
   sameManagementConnection,

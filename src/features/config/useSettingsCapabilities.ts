@@ -1,15 +1,15 @@
 import { useEffect } from 'react';
 import { supportsLogManagementV2 } from '@/services/api/configLogging';
-import { supportsRequestCapture } from './document/requestCapture';
+import { supportsRequestCapture } from '@/domain/config/requestCapture';
 import type { Config } from '@/types';
 import { useTierSupport } from '@/hooks/useTierSupport';
 import { useCodexImageSupport } from '@/hooks/useCodexImageSupport';
 import { useNetworkSupport, useOpenAIVideoSupport } from '@/features/network/useNetworkSupport';
 import { useCodexIdentitySupport } from '@/features/codexIdentity/useCodexIdentitySupport';
-import { supportsCredentialUsageCost } from '@/features/traffic/visibility';
+import { supportsCredentialUsageCost } from '@/domain/traffic/visibility';
 import { useAdmissionOptions } from '@/features/traffic/useTraffic';
 import { clientToolSupported } from '@/utils/codexClientTools';
-import { supportsUsageMemoryRetention } from './usageMemory';
+import { supportsUsageMemoryRetention } from '@/domain/config/usageMemory';
 import { useConfigStore } from '@/stores/useConfigStore';
 
 // Older servers only expose admission through /admission/options. Keep that

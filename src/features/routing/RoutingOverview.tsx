@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { IconChevronRight, IconEdit } from '@/components/ui/icons';
 import { previewNotice, routeHold, strategyName } from './labels';
-import { type Preview } from './types';
+import { type Preview } from '@/domain/routing/types';
 import styles from './RoutingPage.module.scss';
 
 export function RoutingOverview({

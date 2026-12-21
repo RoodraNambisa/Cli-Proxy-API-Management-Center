@@ -8,10 +8,10 @@ import { authFilesApi } from '@/services/api/authFiles';
 import { useAuthStore, useConfigStore } from '@/stores';
 import * as download from '@/utils/download';
 import { createCaptureApi } from './api';
-import { defaults, startRequest } from './settings';
+import { defaults, startRequest } from '@/domain/requestCapture/settings';
 import { RequestCapturePanel } from './RequestCapturePanel';
 import { compare, type CompareInput, type Comparison } from './compare';
-import type { Current, Directory, Part, Session, Summary } from './types';
+import type { Current, Directory, Part, Session, Summary } from '@/domain/requestCapture/types';
 
 vi.mock('./compare.worker?worker&inline', () => ({
   default: class {
@@ -1507,7 +1507,7 @@ test('disambiguates same-name selections from different pages without extra fetc
   click('Credential');
   const picker = within(await screen.findByRole('dialog'));
   fireEvent.click(await picker.findByRole('button', { name: /Studio/, pressed: false }));
-  fireEvent.click(picker.getByRole('button', { name: i18n.t('route_board.next') }));
+  fireEvent.click(picker.getByRole('button', { name: i18n.t('pagination.next') }));
   fireEvent.click(await picker.findByRole('button', { name: /Studio · …bbbbbb/, pressed: false }));
   expect(picker.getByRole('button', { name: 'Studio · …aaaaaa' })).toBeTruthy();
   expect(picker.getByRole('button', { name: 'Studio · …bbbbbb' })).toBeTruthy();
@@ -1596,7 +1596,7 @@ test('keeps cross-page choices during search and discards unconfirmed edits', as
   click('Credential');
   const picker = within(await screen.findByRole('dialog'));
   fireEvent.click(await picker.findByRole('button', { name: /first\.json/, pressed: false }));
-  fireEvent.click(picker.getByRole('button', { name: i18n.t('route_board.next') }));
+  fireEvent.click(picker.getByRole('button', { name: i18n.t('pagination.next') }));
   fireEvent.click(await picker.findByRole('button', { name: /Remote team/, pressed: false }));
   fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'remote@example.test' } });
   await picker.findByRole('button', { name: /Remote team/, pressed: true });

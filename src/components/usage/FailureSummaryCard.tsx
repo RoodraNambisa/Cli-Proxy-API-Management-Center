@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { UsageFailureDimensionCount, UsageFailureSummary } from '@/types';
 import type { UsageResource } from './hooks/useUsageData';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 
 const TOP_FAILURE_ROWS = 8;
 

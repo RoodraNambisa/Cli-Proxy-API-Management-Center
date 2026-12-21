@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { parse, parseDocument } from 'yaml';
 import { getNextDirtyFields } from '@/features/config/document/dirty';
-import { defaultStorage, legacyStorage } from '@/features/config/observabilityDefaults';
+import { defaultStorage, legacyStorage } from '@/domain/config/observabilityDefaults';
 import { readVisualDocument } from '@/features/config/document/read';
 import { writeAccess } from '@/features/config/document/writeAccess';
 import { writeObservability } from '@/features/config/document/writeObservability';

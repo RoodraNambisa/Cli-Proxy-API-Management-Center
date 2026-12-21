@@ -5,7 +5,7 @@ import { getTps } from '@/utils/usage/throughput';
 import { AverageTps } from '@/components/usage/AverageTps';
 import { formatCompactNumber, type ApiStats } from '@/utils/usage';
 import { formatDetailCost, type CostStatus } from '@/utils/usage/costs';
-import styles from '@/pages/UsagePage.module.scss';
+import styles from '@/styles/views/UsagePage.module.scss';
 import apiStyles from './ApiDetailsCard.module.scss';
 
 export interface ApiDetailsCardProps {

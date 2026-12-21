@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useId, useMemo, useState, type ContextType } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { KeyGroupSession, KeyUpdateInterrupted } from '@/features/config/keyGroupSession';
+import { KeyGroupSession, KeyUpdateInterrupted } from '@/components/config/KeyGroupSession';
 import { KeyAdmissionEditor } from '@/features/traffic/KeyAdmissionEditor';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
 import { apiKeysApi } from '@/services/api/apiKeys';

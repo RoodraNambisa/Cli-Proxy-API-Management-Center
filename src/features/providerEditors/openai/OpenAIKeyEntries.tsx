@@ -4,11 +4,11 @@ import { CredentialWeightInput } from '@/components/providers/CredentialWeightIn
 import { TierEditor } from '@/components/providers/ServiceTierPolicy';
 import { buildApiKeyEntry } from '@/components/providers/utils';
 import { Button } from '@/components/ui/Button';
-import type { KeyTestStatus } from '@/stores/useOpenAIEditDraftStore';
+import type { KeyTestStatus } from '@/features/providers/drafts/useOpenAIEditDraftStore';
 import type { ApiKeyEntry } from '@/types';
-import type { OpenAIEditOutletContext } from '@/pages/AiProvidersOpenAIEditLayout';
-import styles from '@/pages/AiProvidersPage.module.scss';
-import layoutStyles from '@/pages/AiProvidersEditLayout.module.scss';
+import type { OpenAIEditOutletContext } from '@/features/providers/drafts/editorContext';
+import styles from '@/styles/views/AiProvidersPage.module.scss';
+import layoutStyles from '@/styles/views/AiProvidersEditLayout.module.scss';
 
 function StatusLoadingIcon() {
   return (

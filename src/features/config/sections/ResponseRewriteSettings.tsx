@@ -4,11 +4,11 @@ import { ResponseModelRewriteEditor } from '@/components/config/ResponseModelRew
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from '@/components/config/ConfigTable';
 import type { ErrorResponseRewriteVisualEntry } from '@/types/visualConfig';
 import { makeClientId } from '@/types/visualConfig';
-import { TagListEditor } from '@/components/config/VisualConfigEditorBlocks';
+import { TagListEditor } from '@/components/config/ConfigListEditors';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
 import { ToggleRow, PageGroup, FieldShell, SectionGrid } from '@/features/config/SettingsLayout';

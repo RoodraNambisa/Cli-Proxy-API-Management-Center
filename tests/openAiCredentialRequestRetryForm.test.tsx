@@ -6,7 +6,7 @@ import { AiProvidersOpenAIEditPage } from '@/pages/AiProvidersOpenAIEditPage';
 import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
-import { useOpenAIEditDraftStore } from '@/stores/useOpenAIEditDraftStore';
+import { useOpenAIEditDraftStore } from '@/features/providers/drafts/useOpenAIEditDraftStore';
 
 const mocks = vi.hoisted(() => ({
   t: (key: string) => key,

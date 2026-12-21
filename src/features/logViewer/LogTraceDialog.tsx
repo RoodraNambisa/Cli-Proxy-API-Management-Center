@@ -3,12 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { credentialText } from '@/features/credentialNames';
-import { useTraceResolver } from '@/pages/hooks/useTraceResolver';
-import type { ParsedLogLine } from '@/pages/hooks/logTypes';
+import { useTraceResolver } from '@/features/logViewer/runtime/useTraceResolver';
+import type { ParsedLogLine } from '@/features/logViewer/runtime/logTypes';
 import { logCredentialIndex, useLogCredentials } from './logCredentials';
 import { useLogMessages } from './logMessages';
 import { LogTps } from './LogTps';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 interface Props {
   line: ParsedLogLine;

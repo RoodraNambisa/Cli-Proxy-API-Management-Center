@@ -18,7 +18,7 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { ProxyEntriesTransfer } from './ProxyEntriesTransfer';
 import { PoolSearch, NoMatches } from './PoolSearch';
 import { containsMaskedSecret, createEntry, type PoolFocusTarget } from './poolView';
-import styles from '@/pages/ProxyPoolsPage.module.scss';
+import styles from '@/styles/views/ProxyPoolsPage.module.scss';
 
 const PAGE_SIZE = 20;
 type PoolEditorProps = {

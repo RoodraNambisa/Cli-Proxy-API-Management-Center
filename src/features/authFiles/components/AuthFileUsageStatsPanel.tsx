@@ -6,7 +6,7 @@ import {
 } from '@/features/authFiles/hooks/useAuthFilesUsageSummary';
 import { CredentialUsageCost } from './CredentialUsageCost';
 import { formatCompactNumber } from '@/utils/usage';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 export type AuthFileUsageStatsPanelProps = {
   summary?: AuthFileUsageSummary;

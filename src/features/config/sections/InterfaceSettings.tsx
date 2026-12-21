@@ -1,4 +1,4 @@
-import { readTrafficVisibility } from '@/features/traffic/visibility';
+import { readTrafficVisibility } from '@/domain/traffic/visibility';
 import { useTranslation } from 'react-i18next';
 import { IconEye } from '@/components/ui/icons';
 import { ConfigSection } from '@/components/config/ConfigSection';

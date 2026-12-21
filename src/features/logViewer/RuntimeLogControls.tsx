@@ -3,14 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { IconDownload, IconRefreshCw, IconTrash2 } from '@/components/ui/icons';
-import type { BufferedLine } from '@/pages/hooks/useLogBuffer';
-import type { useLiveLogs } from '@/pages/hooks/useLiveLogs';
-import type { useFileLogs } from '@/pages/hooks/useFileLogs';
+import type { BufferedLine } from '@/features/logViewer/runtime/useLogBuffer';
+import type { useLiveLogs } from '@/features/logViewer/runtime/useLiveLogs';
+import type { useFileLogs } from '@/features/logViewer/runtime/useFileLogs';
 import { useNotificationStore } from '@/stores';
 import { downloadBlob } from '@/utils/download';
 import type { RuntimeSourceMode, useRuntimeLogCleanup } from './useRuntimeLogSource';
 import { useLogMessages } from './logMessages';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 type ActionsProps = {
   cached: BufferedLine[];

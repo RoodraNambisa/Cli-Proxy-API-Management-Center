@@ -29,7 +29,7 @@ import {
 import type { QuotaRenderHelpers } from '../QuotaCard';
 import React from 'react';
 import type { ReactNode } from 'react';
-import styles from '@/pages/QuotaPage.module.scss';
+import styles from '@/styles/views/QuotaPage.module.scss';
 
 const DEFAULT_ANTIGRAVITY_PROJECT_ID = 'bamboo-precept-lgxtn';
 

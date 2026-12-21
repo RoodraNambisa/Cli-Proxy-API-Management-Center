@@ -24,7 +24,7 @@ import { renderCodexSettings, renderXaiSettings } from '../card/ProviderSettings
 import { renderChatGptWebPanel } from '../card/ChatGptWebPanel';
 import { renderCooldowns, renderHealthNotice } from '../card/CardNotices';
 import { renderCardActions } from '../card/CardActions';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 export type { AuthFileCardProps } from '../card/types';
 

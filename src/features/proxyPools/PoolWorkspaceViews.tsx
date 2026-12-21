@@ -6,7 +6,7 @@ import { ProxyEntriesTransfer } from '@/components/proxyPools/ProxyEntriesTransf
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { useProxyRegionCapability } from '@/features/proxyIp/useRegionCapability';
-import styles from '@/pages/ProxyPoolsPage.module.scss';
+import styles from '@/styles/views/ProxyPoolsPage.module.scss';
 import type { PoolChecks } from './usePoolChecks';
 import type { PoolDialogs } from './usePoolEditor';
 

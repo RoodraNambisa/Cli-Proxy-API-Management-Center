@@ -6,7 +6,7 @@ import {
   captureFields,
   captureLimits,
   captureMaximum,
-} from '@/features/config/document/requestCapture';
+} from '@/domain/config/requestCapture';
 import { getValidationMessage } from '@/features/config/settingsFields';
 import type { SettingsSectionProps } from '@/features/config/settingsTypes';
 import { useLoggingSettingsText } from './LoggingSettingsMessages';

@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { pageSize, statusOf, type CaptureApi } from './api';
-import type { Command, Current, Query, RecordPage, Session, Start } from './types';
+import type { Command, Current, Query, RecordPage, Session, Start } from '@/domain/requestCapture/types';
 import type { Message } from './messages';
 
 export function issue(status: number): Message {

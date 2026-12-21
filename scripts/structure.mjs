@@ -25,6 +25,10 @@ export function isSource(path) {
   );
 }
 
+function isStyle(file) {
+  return /\.(css|scss)$/.test(file) && !/\/(__tests__|testdata|node_modules)\//.test(file);
+}
+
 function addsBranch(node) {
   return (
     ts.isIfStatement(node) ||
@@ -64,6 +68,16 @@ function scopedName(node, parent) {
 export function scan(file, source) {
   const report = { files: 0, functions: 0, findings: [] };
   if (/^\/\/.*@generated/.test(source)) return report;
+  if (isStyle(file)) {
+    // Styles participate only in the file budget. Vite validates Sass syntax.
+    const size = source.length
+      ? source.split(/\r\n|\r|\n/).length - Number(/[\r\n]$/.test(source))
+      : 0;
+    report.files++;
+    if (size >= fileLimit)
+      report.findings.push({ file, name: '', metric: 'file lines', line: 1, value: size });
+    return report;
+  }
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const line = (pos) => tree.getLineAndCharacterOfPosition(pos).line + 1;
   const invalid = tree.parseDiagnostics[0];
@@ -148,6 +162,7 @@ export function regressions(current, base) {
 
 function run(base, top, check) {
   let files = 0,
+    styles = 0,
     functions = 0;
   const findings = [];
   for (const entry of readdirSync('src', { recursive: true, withFileTypes: true })) {
@@ -155,16 +170,19 @@ function run(base, top, check) {
     const file = relative('.', entry.parentPath + '/' + entry.name)
       .split(sep)
       .join('/');
-    if (!isSource(file)) continue;
+    if (!isSource(file) && !isStyle(file)) continue;
     const report = scan(file, readFileSync(file, 'utf8'));
-    files += report.files;
+    if (isStyle(file)) styles += report.files;
+    else files += report.files;
     functions += report.functions;
     findings.push(...report.findings);
   }
   const rows = regressions(findings, base ? previousFindings(base, findings) : []);
   console.log(
     files +
-      ' files, ' +
+      ' code files, ' +
+      styles +
+      ' style files, ' +
       functions +
       ' functions. Thresholds: ' +
       fileLimit +

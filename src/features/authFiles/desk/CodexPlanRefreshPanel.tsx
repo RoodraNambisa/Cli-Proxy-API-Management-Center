@@ -9,7 +9,7 @@ import {
   type UseAuthFilesDataResult,
 } from '../hooks/useAuthFilesData';
 import { planRefreshHint, planRefreshState } from './planRefresh';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 const summaryKeys = ['eligible', 'processed', 'updated', 'unchanged', 'skipped', 'failed'] as const;
 

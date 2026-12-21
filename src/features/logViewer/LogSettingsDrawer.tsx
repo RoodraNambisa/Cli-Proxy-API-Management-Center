@@ -10,7 +10,7 @@ import {
   parseConfigHead,
   requirePersistedConfig,
   splitConfigStream,
-} from '@/features/config/document/stream';
+} from '@/configuration/yaml/stream';
 import { LoggingSettings } from '@/features/config/sections/LoggingSettings';
 import { useLoggingSettingsText } from '@/features/config/sections/LoggingSettingsMessages';
 import { hasPendingEdits, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';

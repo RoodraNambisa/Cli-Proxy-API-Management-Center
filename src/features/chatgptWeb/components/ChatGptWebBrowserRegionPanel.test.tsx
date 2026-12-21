@@ -3,7 +3,7 @@ import type { ChatGptWebBrowserRegionPanelHandle } from './ChatGptWebBrowserRegi
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatGptWebBrowserRegionPanel } from './ChatGptWebBrowserRegionPanel';
-import { browserRegionDefaults, type BrowserRegionConfig } from '../browserRegion';
+import { browserRegionDefaults, type BrowserRegionConfig } from '@/domain/chatgptWeb/browserRegion';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), preview: vi.fn(), refresh: vi.fn() }));
 const files = vi.hoisted(() => vi.fn());

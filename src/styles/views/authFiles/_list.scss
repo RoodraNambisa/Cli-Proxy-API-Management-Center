@@ -1,0 +1,515 @@
+@use '../../variables' as *;
+@use '../../mixins' as *;
+
+.list {
+  --row-base: minmax(0, 2.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(128px, 1.2fr) var(--cost-column,) 4rem;
+  --row-columns: var(--row-base) 6.5rem 3.5rem 16px;
+  --action-width: 40px;
+  &[data-cost='true'] {
+    --cost-column: clamp(7.5rem, 10cqi, 9rem);
+  }
+  &[data-sign-in='true'] {
+    --action-width: 78px;
+  }
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+
+  &[data-live='false'] {
+    --row-columns: var(--row-base) 16px;
+  }
+}
+
+.trafficNotice {
+  font-size: 12px;
+  color: var(--failure-badge-text);
+  margin: 0 0 6px;
+}
+
+.listHeader,
+.listRow {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 52px var(--action-width);
+  align-items: stretch;
+}
+
+.listHeader {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 12px;
+  border-radius: 6px;
+  font-weight: 500;
+  min-height: 34px;
+}
+
+.listCheck {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary-active);
+    :global([data-theme='dark']) & {
+      color-scheme: dark;
+    }
+    cursor: inherit;
+    &:focus-visible {
+      outline-offset: 2px;
+    }
+    &:disabled {
+      cursor: default;
+    }
+  }
+}
+
+.listEntry {
+  border-bottom: 1px solid var(--border-color);
+  &:last-child {
+    border-bottom: none;
+  }
+  &[data-selected='true'] .listRow,
+  &[data-expanded='true'] .listRow {
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+  }
+}
+
+.listColumns {
+  display: grid;
+  grid-template-columns: var(--row-columns);
+  gap: 10px;
+  align-items: center;
+  padding: 6px 4px;
+  min-width: 0;
+  > span {
+    min-width: 0;
+  }
+}
+
+.listRow {
+  min-height: 46px;
+  &:hover {
+    background: var(--bg-secondary);
+  }
+
+  .listColumns {
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    text-align: left;
+    color: inherit;
+    scroll-margin-block: 8px calc(var(--auth-files-action-bar-height, 0px) + 24px);
+    &[aria-expanded='true'] .rowChevron {
+      transform: rotate(90deg);
+    }
+  }
+
+  .rowName {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 550;
+    img,
+    .rowFallback {
+      width: 19px;
+      height: 19px;
+      object-fit: contain;
+      flex: none;
+    }
+  }
+  .rowFallback {
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+  }
+  .rowText,
+  .rowId,
+  .rowSource > span,
+  .rowStatus > span {
+    @include text-ellipsis;
+  }
+  .rowId {
+    max-width: 36%;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+  .rowSource {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    line-height: 1.35;
+    > span + span {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+  }
+  .rowStatus {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    font-size: 12px;
+
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex: none;
+      background: var(--success-color);
+    }
+    &[data-disabled='true']::before {
+      background: var(--text-tertiary);
+    }
+    &[data-warning='true'] {
+      color: var(--failure-badge-text);
+      &::before {
+        background: var(--danger-color);
+      }
+    }
+  }
+}
+
+.rowEdit {
+  display: grid;
+  place-items: center;
+  place-self: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: $radius-md;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+  scroll-margin-block: 8px calc(var(--auth-files-action-bar-height, 0px) + 24px);
+
+  &:enabled:is(:hover, :focus-visible, :active) {
+    color: var(--primary-active);
+    background: var(--bg-hover);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+.rowQuota {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.rowSwitch,
+.switchHeader {
+  display: grid;
+  place-items: center;
+  overflow-wrap: anywhere;
+}
+
+.costLine,
+.costValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.costLine {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.costLabel,
+.costValue small,
+.costValue[data-known='false'] {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.costValue {
+  justify-content: flex-end;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.rowCost .costValue {
+  flex-direction: column;
+  max-width: 100%;
+  align-items: flex-end;
+  line-height: 1.3;
+}
+
+.rowCost,
+.rowPriority,
+.rowConcurrency,
+.rowRpm {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.rowLimit,
+.rowChevron,
+.metricLabel {
+  color: var(--text-secondary);
+}
+
+.metricLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.rowDetail {
+  padding: 8px 0 12px;
+  .fileCard {
+    min-height: 0;
+    &:hover {
+      transform: none;
+      box-shadow: none;
+    }
+  }
+  scroll-margin-block: 16px calc(var(--auth-files-action-bar-height, 0px) + 20px);
+
+  .fileCardDisabled {
+    opacity: 1;
+  }
+  .fileCardLayout,
+  .apiCredentialCard {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .cardHeader {
+    padding-inline-end: 36px;
+  }
+  .cardActions {
+    grid-column: 1/-1;
+  }
+  .cardInsights {
+    min-width: 0;
+    padding-block-start: 14px;
+    border-block-start: 1px solid var(--border-color);
+    gap: 14px;
+  }
+  .usageStatsPanel,
+  .usageStatsItem {
+    border: none;
+    background: none;
+    padding: 0;
+  }
+  .usageStatsGrid {
+    gap: 12px;
+  }
+  .usageStatsHeader,
+  .usageStatsLabel {
+    font-size: 12px;
+    color: var(--text-secondary);
+    text-transform: none;
+    letter-spacing: 0;
+    line-height: 1.4;
+    font-weight: 450;
+  }
+  .usageStatsHeader {
+    font-weight: 550;
+    color: var(--text-primary);
+  }
+  .usageStatsValue {
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+@container credential-list (min-width: 760px) {
+  .rowDetail {
+    .fileCardLayout,
+    .apiCredentialCard {
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      column-gap: clamp(20px, 3cqi, 48px);
+    }
+    .cardInsights {
+      border-block: 0;
+      padding: 0 clamp(18px, 2cqi, 32px);
+      border-inline-start: 1px solid var(--border-color);
+    }
+  }
+}
+
+@container credential-list (max-width: 1110px) {
+  .listRow .rowId,
+  .listRow .rowSource > span + span {
+    display: none;
+  }
+  .list {
+    --row-base: minmax(0, 2.1fr) minmax(0, 1fr) minmax(0, 1fr) 126px var(--cost-column,) 3.5rem;
+    --row-columns: var(--row-base) 5rem 3rem 16px;
+  }
+  .listColumns {
+    gap: 6px;
+    padding-right: 6px;
+  }
+}
+
+@mixin compact-credential-rows {
+  .switchHeader {
+    display: none;
+  }
+  .listHeader {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    .listCheck {
+      width: 32px;
+      min-height: 34px;
+    }
+    .listColumns {
+      display: contents;
+    }
+    .listColumns > span:not(.rowName) {
+      display: none;
+    }
+  }
+  .listRow {
+    grid-template-columns: 32px minmax(0, 1fr) 48px 44px;
+    .rowSwitch {
+      align-self: start;
+      padding-top: 5px;
+    }
+    .rowEdit {
+      width: 44px;
+      height: 44px;
+      align-self: start;
+    }
+    .listCheck {
+      align-items: start;
+      padding-top: 12px;
+    }
+    .listColumns {
+      display: flex;
+      flex-wrap: wrap;
+      position: relative;
+      gap: 4px 12px;
+      padding: 10px 4px;
+    }
+    .rowName {
+      flex: 0 0 100%;
+      padding-inline-end: 20px;
+      box-sizing: border-box;
+      gap: 6px;
+    }
+    .rowId {
+      display: none;
+    }
+    .rowSource > span + span {
+      display: none;
+    }
+    .rowSource,
+    .rowStatus {
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 5px;
+      color: var(--text-secondary);
+      font-size: 12px;
+      max-width: 100%;
+    }
+    .rowChevron {
+      position: absolute;
+      right: 4px;
+      top: 13px;
+    }
+    .rowQuota {
+      flex: 0 0 100%;
+      min-width: 0;
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+    .rowCost {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 2px 6px;
+      .costValue {
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: flex-start;
+      }
+    }
+    .rowCost,
+    .rowPriority,
+    .rowConcurrency,
+    .rowRpm {
+      font-size: 12px;
+      text-align: left;
+    }
+    .metricLabel {
+      position: static;
+      width: auto;
+      height: auto;
+      clip-path: none;
+    }
+  }
+  .rowDetail .fileCard {
+    padding: 12px;
+  }
+}
+
+@container credential-list (max-width: 900px) {
+  @include compact-credential-rows;
+}
+
+// Reserve enough space for translated headings and enabled / disabled states.
+@container credential-list (min-width: 901px) {
+  .list:lang(ru) {
+    --row-base: minmax(0, 2.1fr) minmax(4.5rem, 1fr) minmax(6rem, 1fr) minmax(115px, 1.2fr) var(--cost-column,) 5rem;
+    &[data-live='true'] {
+      --row-columns: var(--row-base) 6rem 3rem 16px;
+    }
+  }
+}
+
+@container credential-list (901px <= width <= 1020px) {
+  .list:lang(ru)[data-cost='true'][data-live='true'] {
+    @include compact-credential-rows;
+  }
+}
+
+@container credential-list (max-width: 640px) {
+  .listRow .rowCost {
+    flex-basis: 100%;
+  }
+}
+
+@container credential-list (max-width: 450px) {
+  .listRow {
+    grid-template-columns: 26px minmax(0, 1fr) 44px;
+    > .listColumns {
+      grid-row: 1 / 3;
+      grid-column: 2;
+      align-content: flex-start;
+    }
+    > .rowSwitch {
+      grid-column: 3;
+      grid-row: 1;
+    }
+    > .listCheck {
+      grid-row: 1 / 3;
+    }
+    > :last-child:not(.rowSwitch) {
+      grid-column: 3;
+      grid-row: 2;
+    }
+  }
+}

@@ -3,11 +3,11 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { CredentialPicker } from '@/features/credentialNames';
-import { HTTP_METHODS, STATUS_GROUPS } from '@/pages/hooks/logTypes';
-import { emptyLiveFilters, liveFields, type useLogFilters } from '@/pages/hooks/useLogFilters';
+import { HTTP_METHODS, STATUS_GROUPS } from '@/features/logViewer/runtime/logTypes';
+import { emptyLiveFilters, liveFields, type useLogFilters } from '@/features/logViewer/runtime/useLogFilters';
 import { MANAGEMENT_API_PREFIX } from '@/utils/constants';
 import { liveFilterErrors } from './liveFilters';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 interface LogFilterPanelProps {
   filters: ReturnType<typeof useLogFilters>;

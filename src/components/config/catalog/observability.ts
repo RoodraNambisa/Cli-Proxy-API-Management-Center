@@ -1,5 +1,5 @@
-import { captureLimits } from '@/features/config/document/requestCapture';
-import { usageMemoryMaxDetails, usageMemoryRetentionDays } from '@/features/config/usageMemory';
+import { captureLimits } from '@/domain/config/requestCapture';
+import { usageMemoryMaxDetails, usageMemoryRetentionDays } from '@/domain/config/usageMemory';
 import type { ConfigSearchDefinition } from './types';
 
 export const maintenanceTargets = {

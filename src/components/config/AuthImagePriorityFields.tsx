@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/ui/Select';
-import { TagListEditor } from './VisualConfigEditorBlocks';
+import { TagListEditor } from './ConfigListEditors';
 import type { AuthModelExclusionVisualEntry } from '@/types/visualConfig';
 import { authImagePriorityScope } from '@/utils/authModelExclusions';
 import styles from './AuthImagePriorityFields.module.scss';

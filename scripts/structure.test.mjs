@@ -148,3 +148,17 @@ test('applies the lower branch threshold only to long functions', () => {
   assert.deepEqual(metrics(222, 79), [['long function branch score', 79]]);
   assert.deepEqual(metrics(200, 80), [['branch score', 80]]);
 });
+
+test('measures stylesheet lines without parsing Sass as TypeScript', () => {
+  const file = 'src/feature/_controls.scss';
+  const rule = '.row { color: $accent; }';
+  for (const separator of ['\n', '\r\n']) {
+    const below = (rule + separator).repeat(999);
+    assert.deepEqual(scan(file, below), { files: 1, functions: 0, findings: [] });
+    for (const last of [rule, rule + separator]) {
+      assert.deepEqual(scan(file, below + last).findings, [
+        { file, name: '', metric: 'file lines', line: 1, value: 1000 },
+      ]);
+    }
+  }
+});

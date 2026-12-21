@@ -5,10 +5,10 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { IconChevronDown, IconChevronUp, IconSlidersHorizontal } from '@/components/ui/icons';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import type { LogStatus } from '@/services/api/logs';
-import type { ParsedLogLine } from '@/pages/hooks/logTypes';
-import type { BufferedLine } from '@/pages/hooks/useLogBuffer';
-import { emptyLiveFilters } from '@/pages/hooks/useLogFilters';
-import { useLogScroller } from '@/pages/hooks/useLogScroller';
+import type { ParsedLogLine } from '@/features/logViewer/runtime/logTypes';
+import type { BufferedLine } from '@/features/logViewer/runtime/useLogBuffer';
+import { emptyLiveFilters } from '@/features/logViewer/runtime/useLogFilters';
+import { useLogScroller } from '@/features/logViewer/runtime/useLogScroller';
 import { useLogCredentialLink } from './logCredentials';
 import { LogSearch } from './LogSearch';
 import { LogFilterPanel } from './LogFilterPanel';
@@ -24,7 +24,7 @@ import {
 } from './RuntimeLogControls';
 import { useRuntimeLogQuery, useRuntimeLogRows, useRuntimeNames } from './useRuntimeLogRows';
 import { useRuntimeLogCleanup, useRuntimeLogSource } from './useRuntimeLogSource';
-import styles from '@/pages/LogsPage.module.scss';
+import styles from '@/styles/views/LogsPage.module.scss';
 
 interface Props {
   active: boolean;

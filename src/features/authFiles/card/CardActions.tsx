@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/icons';
 import type { CardProvider } from './cardState';
 import type { AuthFileCardProps } from './types';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type ActionProps = Pick<
   AuthFileCardProps,

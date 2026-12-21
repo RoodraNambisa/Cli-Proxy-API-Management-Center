@@ -1,5 +1,5 @@
-import { imageUsageProfilesInvalid } from '@/features/chatgptWeb/imageUsageProfiles';
-import { imageFormatsInvalid } from '@/features/chatgptWeb/imageOutputFormats';
+import { imageUsageProfilesInvalid } from '@/domain/chatgptWeb/imageUsageProfiles';
+import { imageFormatsInvalid } from '@/domain/chatgptWeb/imageOutputFormats';
 import type { VisualConfigValidationErrors, VisualConfigValues } from '@/types/visualConfig';
 import {
   getCapacityIntegerError,

@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, expect, it, vi } from 'vitest';
 import * as serviceTier from '@/components/providers/ServiceTierPolicy';
 import { ProviderCredentialEditor } from './ProviderCredentialEditor';
-import { providerCredentialsApi, type CredentialDetail } from './api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
+import { type CredentialDetail } from '@/types/providerCredential';
 
 vi.mock('react-i18next', async (original) => ({
   ...(await original<typeof import('react-i18next')>()),

@@ -1,6 +1,6 @@
 import { codexPolicyFields } from '@/types/codexBooleanPolicies';
-import { captureFields } from './requestCapture';
-import { parseUsageMemoryInput, usageMemoryFields } from '../usageMemory';
+import { captureFields } from '@/domain/config/requestCapture';
+import { parseUsageMemoryInput, usageMemoryFields } from '@/domain/config/usageMemory';
 import { clientToolsEqual } from '@/utils/codexClientTools';
 import { codexServiceTiersEqual } from '@/utils/codexServiceTiers';
 import { responseGuardEqual } from '@/utils/codexResponseGuard';

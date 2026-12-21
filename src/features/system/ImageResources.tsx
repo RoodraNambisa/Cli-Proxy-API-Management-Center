@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SystemMetricsSnapshot, SystemImageExecutionAdmissionSnapshot } from '@/types';
-import { formatBytes, formatDate, formatDurationNanos } from './format';
+import { formatBytes } from '@/utils/format';
+import { formatDate, formatDurationNanos } from './format';
 import styles from './SystemMetrics.module.scss';
 
 type Field = [string, string | number];

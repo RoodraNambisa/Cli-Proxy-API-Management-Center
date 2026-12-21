@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { apiClient } from '@/services/api/client';
 import { useAuthStore, useConfigStore } from '@/stores';
 import { quotaSnapshots, trafficBatch, type QuotaSnapshots, type TrafficBatch } from './quotaSnapshots';
-import { readTrafficVisibility } from './visibility';
-import type { TrafficOverview, TrafficSnapshot } from './types';
+import { readTrafficVisibility } from '@/domain/traffic/visibility';
+import type { TrafficOverview, TrafficSnapshot } from '@/domain/traffic/types';
 
 // A single timer per visible page; requests never overlap and are cancelled on navigation.
 export function useTraffic<T>(

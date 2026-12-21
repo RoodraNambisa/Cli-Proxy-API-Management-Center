@@ -7,7 +7,7 @@ import {
   canEditCredentialAliases,
   credentialAliasCapability,
   readCredentialAliases,
-} from '@/features/authFiles/credentialAliases';
+} from '@/domain/credentials/aliases';
 import { authFilesApi } from '@/services/api/authFiles';
 import { apiClient } from '@/services/api/client';
 import { useAuthStore } from '@/stores/useAuthStore';

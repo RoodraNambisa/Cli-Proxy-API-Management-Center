@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { useNotificationStore } from '@/stores/useNotificationStore';
-import { providerCredentialsApi, type CredentialDetail } from './api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
+import { type CredentialDetail } from '@/types/providerCredential';
 import { ProviderCredentialEditor } from './ProviderCredentialEditor';
 
 const settings = vi.hoisted(() => ({ language: '', tiers: false }));

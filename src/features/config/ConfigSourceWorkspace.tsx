@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { IconChevronDown, IconChevronUp, IconSearch } from '@/components/ui/icons';
 import { findYamlMatch } from './sourceSearch';
-import styles from '@/pages/ConfigPage.module.scss';
+import styles from '@/styles/views/ConfigPage.module.scss';
 const LazyConfigSourceEditor = lazy(() => import('@/components/config/ConfigSourceEditor'));
 
 type Props = {

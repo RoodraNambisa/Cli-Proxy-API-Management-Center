@@ -2,16 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { apiClient } from '@/services/api/client';
-import { aliasKey, effectiveImageAliases } from '../imageOutputFormats';
-import {
-  defaultImageUsageProfile,
-  IMAGE_USAGE_MODES,
-  IMAGE_USAGE_PROFILES,
-  supportsImageUsageProfiles,
-  type ImageUsageMode,
-  type ImageUsageModelProfiles,
-  type ImageUsageProfile,
-} from '../imageUsageProfiles';
+import { aliasKey, effectiveImageAliases } from '@/domain/chatgptWeb/imageOutputFormats';
+import { defaultImageUsageProfile, IMAGE_USAGE_MODES, IMAGE_USAGE_PROFILES, type ImageUsageMode, type ImageUsageModelProfiles, type ImageUsageProfile } from '@/domain/chatgptWeb/imageUsageProfiles';
+import { supportsImageUsageProfiles } from '@/services/api/chatgptWebCapabilities';
 import styles from './ChatGptWebUsageCachePanel.module.scss';
 
 export type ImageUsageProfilesDraft = {

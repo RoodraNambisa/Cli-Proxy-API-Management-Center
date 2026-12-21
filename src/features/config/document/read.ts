@@ -4,8 +4,8 @@ import {
   type StorageDefaults,
   type StorageFields,
   type StorageSource,
-} from '../observabilityDefaults';
-import { readNetwork } from '@/features/network/settings';
+} from '@/domain/config/observabilityDefaults';
+import { readNetwork } from '@/domain/network/settings';
 import { readReplacementRules } from '@/utils/payloadReplace';
 import { readGrokConfig } from '@/utils/grokConfig';
 import { normalizeMultimedia, readLiveMedia } from '@/utils/codexLiveMedia';
@@ -39,7 +39,7 @@ import {
   readRouting,
 } from './readRouting';
 import { readStreaming } from './readStreaming';
-import { parseEditableStream } from './stream';
+import { parseEditableStream } from '@/configuration/yaml/stream';
 import { asRecord, requireSettingsRoot } from './yaml';
 
 function ordinaryValue({ value, source }: Scalar): unknown {

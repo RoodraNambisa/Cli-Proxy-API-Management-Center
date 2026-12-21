@@ -1,8 +1,8 @@
-import { writeNetwork } from '@/features/network/settings';
+import { writeNetwork } from '@/domain/network/settings';
 import { writeReplacementRules } from '@/utils/payloadReplace';
 import { writeClientTools } from '@/utils/codexClientTools';
 import { isMap } from 'yaml';
-import { parseEditableStream, serializeConfigStream } from './stream';
+import { parseEditableStream, serializeConfigStream } from '@/configuration/yaml/stream';
 import { preserveScalarAliases, requireSettingsRoot } from './yaml';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { writeAccess } from '@/features/config/document/writeAccess';

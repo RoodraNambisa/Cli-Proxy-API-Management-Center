@@ -3,12 +3,8 @@ import type { TFunction } from 'i18next';
 import { useNotificationStore } from '@/stores/useNotificationStore';
 import { missingModelName, type ModelEntry } from '@/components/ui/modelInputListUtils';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
-import {
-  providerCredentialsApi,
-  type CredentialDetail,
-  type CredentialValues,
-  type ProviderKind,
-} from './api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
+import { type CredentialDetail, type CredentialValues, type ProviderKind } from '@/types/providerCredential';
 import {
   channelModelEntries,
   equalDraft,

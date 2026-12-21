@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '@/services/api/client';
-import { supportsTLSTrustAnchors } from './tlsTrustAnchors';
+import { supportsTLSTrustAnchors } from '@/services/api/chatgptWebCapabilities';
 
 type Status = 'loading' | 'supported' | 'unsupported' | 'error';
 

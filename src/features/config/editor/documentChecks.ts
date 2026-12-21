@@ -1,7 +1,7 @@
 import type { ConfigYamlEncoding } from '@/services/api/configFile';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import type { readConfigDocument } from '../document/snapshot';
-import { parseConfigHead, parseConfigStream, requirePersistedConfig } from '../document/stream';
+import { parseConfigHead, parseConfigStream, requirePersistedConfig } from '@/configuration/yaml/stream';
 
 export type DocumentSnapshot = Awaited<ReturnType<typeof readConfigDocument>>;
 export type LoadedRevision = { key: string; tag?: string; encoding: ConfigYamlEncoding };

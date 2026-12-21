@@ -1,9 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { credentialText, useCredentialNames } from '@/features/credentialNames';
-import { createBoardApi } from '@/features/routing/api';
-import { defaultQuery } from '@/features/routing/types';
+import { createBoardApi } from '@/services/api/routing';
+import { defaultQuery } from '@/domain/routing/types';
 import type { CaptureApi } from './api';
-import { validCredential, validKeyRef } from './settings';
+import { validCredential, validKeyRef } from '@/domain/requestCapture/settings';
 
 type Labels = ReadonlyMap<string, string>;
 

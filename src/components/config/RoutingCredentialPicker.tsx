@@ -7,7 +7,7 @@ import {
   credentialHints,
   readableName,
   shortCredentialId,
-} from '@/features/authFiles/components/credentialLabels';
+} from '@/domain/credentials/labels';
 import { useCredentialNames } from '@/features/credentialNames';
 import { validRoutingCredential } from '@/utils/routingCredentials';
 

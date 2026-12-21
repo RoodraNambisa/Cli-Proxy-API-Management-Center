@@ -4,7 +4,7 @@ import { IconPlus, IconRefreshCw, IconUpload } from '@/components/ui/icons';
 import type { UseAuthFilesDataResult } from '../hooks/useAuthFilesData';
 import { CredentialAction, CredentialMenu } from './CredentialMenu';
 import { SessionBindings } from './SessionBindings';
-import styles from '@/pages/AuthFilesPage.module.scss';
+import styles from '@/styles/views/AuthFilesPage.module.scss';
 
 type Props = {
   data: UseAuthFilesDataResult;

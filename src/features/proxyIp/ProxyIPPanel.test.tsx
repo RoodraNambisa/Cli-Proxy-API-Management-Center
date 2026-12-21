@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProxyIPPanel } from './ProxyIPPanel';
-import { proxyIPDefaults } from './settings';
+import { proxyIPDefaults } from '@/domain/proxy/settings';
 const mock = vi.hoisted(() => ({
   get: vi.fn(),
   save: vi.fn(),
