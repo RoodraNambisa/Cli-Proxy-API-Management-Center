@@ -1,5 +1,5 @@
-// No npm dependencies. The paired CI job reads only the checked-in panel
-// fixtures, a reviewed commit ID and a separate public server checkout.
+// Optional local reproduction of a specific panel and server pair.
+// For a working tree comparison, use check:api with the server directory.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

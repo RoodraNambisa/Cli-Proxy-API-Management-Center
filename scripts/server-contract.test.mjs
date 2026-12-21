@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { parseServerRevision, verifyServerFixtures } from './server-contract.mjs';
 
-test('the paired server must use a single immutable revision', () => {
+test('pinned pair verification requires a single immutable revision', () => {
   const sha = 'abc0123456'.repeat(4);
   expect(parseServerRevision(sha + '\r\n')).toBe(sha);
   for (const invalid of [
@@ -19,7 +19,7 @@ test('the paired server must use a single immutable revision', () => {
   }
 });
 
-test('the paired job rejects either kind of server drift independently', () => {
+test('fixture comparison rejects either kind of server drift independently', () => {
   const root = mkdtempSync(join(tmpdir(), 'panel-pair-'));
   try {
     const fixtures = join(root, 'server/internal/api/testdata');

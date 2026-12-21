@@ -93,7 +93,7 @@ The visual editor edits the first YAML document. Source mode shows all documents
 
 ## Develop and verify
 
-See the [configuration guide](docs/config-iteration_CN.md) for configuration round trips and release notes. Use the Node.js version in [.node-version](.node-version). Check the lockfile before installation. Vite prints the local address. The [release workflow](.github/workflows/release.yml) publishes `dist/index.html` as `management.html`.
+Use the Node.js version in [.node-version](.node-version). Install dependencies when setting up the project or after the lockfile changes. The development server prints the local URL.
 
 ```sh
 npm run check:lock
@@ -101,15 +101,16 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Run the following checks after changes. The [engineering guide](docs/engineering_CN.md) covers paired checks and older servers.
+Choose local checks using the [engineering guide](docs/engineering_CN.md). For documentation changes, review accuracy, links, translations and privacy. For code, run relevant tests, type checking and lint on affected files as needed. For example, when editing the release notes generator, run the following commands.
 
 ```sh
-npm run check
-npm run build
-npm run preview
+npm test -- scripts/release-notes.test.mjs
+npm run type-check
 ```
 
-The panel uses React, TypeScript, Vite, Zustand, React Router, CodeMirror, Chart.js, SCSS Modules and i18next. The language menu offers Simplified Chinese, Traditional Chinese, English and Russian. Read the [contribution guide](docs/governance_CN.md) before submitting changes. Include versions, reproducible steps and test results. For layout changes add redacted desktop and mobile screenshots.
+Use `npm run check` for broad refactors as needed. To verify a build, run `npm run build` and preview it with `npm run preview`. The `npm run build:panel` command only bundles the panel. Branch pushes and pull requests do not trigger GitHub Actions. The [version tag workflow](.github/workflows/release.yml) publishes `dist/index.html` as `management.html`. See the [configuration guide](docs/config-iteration_CN.md) for configuration round trips and release notes.
+
+The panel uses React, TypeScript, Vite, Zustand, React Router, CodeMirror, Chart.js, SCSS Modules and i18next. It supports Simplified Chinese, Traditional Chinese, English and Russian. Read the [contribution guide](docs/governance_CN.md) before submitting changes. Include versions and reproduction steps in bug reports and redact screenshots.
 
 ## License
 

@@ -56,12 +56,12 @@
 
 ## 定向检查
 
+按受影响的功能选择一组测试，文件名可以替换为具体用例。代码变更另做类型检查，按需检查改动文件的 Lint。
+
 ```sh
 npm test -- --maxWorkers=2 settingsSearch consoleNavigation configDraft configPageSave
 npm test -- --maxWorkers=2 apiKeyPage apiKeyDocument yamlEditorSafety writeRoutingChanges
 npm test -- --maxWorkers=2 serviceTierPreview managementTasks CredentialDesk
-npm run type-check
-npm run lint -- --max-warnings 0
 ```
 
-发布前按[操作指南](../README_CN.md)完成全量测试和构建。浏览器回归建议覆盖选择优先级、修改档位、确认差异、切回凭证、预览同一模型，以及旧后端、暗色主题和窄屏。
+界面改动可沿受影响的操作路径检查。例如调整路由后，在凭证页和预览页核对同一模型。根据需要覆盖旧后端、暗色主题和窄屏。其他验证范围见[工程指南](engineering_CN.md#本地检查)。

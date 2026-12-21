@@ -1,6 +1,6 @@
 # CPA 管理面板开发指南
 
-通过[功能索引](docs/console_CN.md)定位页面，在[工程指南](docs/engineering_CN.md)中确认数据归属。同步分支、提交 PR 或发布版本时，遵循[仓库治理与安全发布规范](docs/governance_CN.md)。
+通过[功能索引](docs/console_CN.md)定位页面，在[工程指南](docs/engineering_CN.md)中确认数据归属。提交和发布前查阅[仓库治理与安全发布规范](docs/governance_CN.md)。
 
 ## 修改边界
 
@@ -11,7 +11,7 @@
 
 ## 验证
 
-使用 [.node-version](.node-version) 指定的 Node.js。先运行 `npm run check:lock`，再执行 `npm ci --ignore-scripts`。先测试受影响的功能，再运行 `npm run check` 和 `npm run build`。涉及交互时检查键盘和移动端操作。联合发布前运行 `npm run check:pair -- <服务端目录>`。
+按[改动范围](docs/engineering_CN.md#本地检查)在本机验证。前端代码用 [.node-version](.node-version) 指定的 Node.js，运行相关测试、类型检查和必要的局部 Lint。交互调整按需检查键盘和窄屏。仅新建版本标签触发单文件发布。
 
 ## 维护说明
 

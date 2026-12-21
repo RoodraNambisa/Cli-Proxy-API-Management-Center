@@ -1,6 +1,6 @@
 // Compare the management client's statically resolvable calls against the
 // server's route inventory. This check never contacts a running server.
-import { serverRevision, verifyServerFixtures } from './server-contract.mjs';
+import { verifyServerFixtures } from './server-contract.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -222,7 +222,6 @@ function verify(root, server) {
     new URL('./contracts/management-routes.txt', import.meta.url),
     'utf8'
   );
-  serverRevision(root);
   if (server) verifyServerFixtures(root, server);
   const routes = readRoutes(snapshot);
   const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile);

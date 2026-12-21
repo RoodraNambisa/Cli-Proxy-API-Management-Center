@@ -23,7 +23,7 @@
 
 ## 回归检查
 
-在仓库根目录执行。结构检查中的 `main` 指开发分支的比较基线，也可替换为明确的提交。
+在仓库根目录按改动选择相关用例。调整模块边界时再加结构检查，示例中的 `main` 可替换为本次改动前的提交。
 
 ```sh
 npm test -- src/features/config/document/codexBooleanPolicies.test.ts tests/writeProviderChanges.test.ts tests/configDraft.test.tsx src/components/config/CodexResponseGuardEditor.test.tsx src/hooks/useVisualConfig.responseGuard.test.ts --maxWorkers=2
@@ -33,7 +33,7 @@ npm run structure -- --base main
 
 ## 核对发布说明
 
-发布版本由维护者打的标签决定。[工作流](../.github/workflows/release.yml) 在该提交构建单文件管理面板，另行调用 [release-notes.mjs](../scripts/release-notes.mjs) 生成说明。工作流分页读取 [GitHub Release 清单](https://docs.github.com/en/rest/releases/releases#list-releases)，略过草稿和预发布。脚本沿当前标签的第一父提交链寻找同系列、已经正式发布的最近标签。失败构建留下的标签不会截断更新范围。确定比较范围后，说明会保留合入的分支提交。首次发布找不到同系列前版时只列当前提交，避免列出全部上游历史。
+[标签发布工作流](../.github/workflows/release.yml)核对版本格式、提交和主线归属后，使用 `npm run build:panel` 构建单文件管理面板。随后调用 [release-notes.mjs](../scripts/release-notes.mjs) 生成说明。工作流分页读取 [GitHub Release 清单](https://docs.github.com/en/rest/releases/releases#list-releases)，略过草稿和预发布。脚本沿当前标签的第一父提交链寻找同系列、已经正式发布的最近标签。失败构建留下的标签不会截断更新范围。确定比较范围后，说明会保留合入的分支提交。首次发布找不到同系列前版时只列当前提交，避免列出全部上游历史。
 
 复核正式发布范围需要完整的 Git 历史、标签和可读取此仓库的 GitHub CLI。`--published-tags` 指定每行一个已发布标签的文件。省略该参数只按本地标签预览，未发布的标签也会参与比较。工作流在读取发布列表失败时停止，避免生成错误范围。
 

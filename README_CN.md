@@ -93,9 +93,7 @@
 
 ## 本地开发
 
-[配置开发与发布指南](docs/config-iteration_CN.md) 介绍如何添加 Codex 开关、验证配置往返和核对更新说明。
-
-使用 [.node-version](.node-version) 指定的 Node.js 及配套 npm。先检查锁文件再安装。开发与预览地址以 Vite 输出为准。单文件产物为 `dist/index.html`。[发布工作流](.github/workflows/release.yml)将它命名为 `management.html`。
+首次开发或锁文件变更时，使用 [.node-version](.node-version) 指定的 Node.js 准备依赖。启动开发服务器后，按终端显示的地址访问。
 
 ```sh
 npm run check:lock
@@ -103,15 +101,16 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-修改后运行以下命令。跨仓变更和旧版兼容的检查见[工程维护](docs/engineering_CN.md)。
+按[工程指南](docs/engineering_CN.md)选择本地检查。只改文档时核对内容、链接、语言版本与隐私。前端代码修改后运行相关测试、类型检查和必要的局部 Lint。例如修改发布说明生成器时，可运行下面两条命令。
 
 ```sh
-npm run check
-npm run build
-npm run preview
+npm test -- scripts/release-notes.test.mjs
+npm run type-check
 ```
 
-前端使用 React、TypeScript、Vite、Zustand、React Router、CodeMirror、Chart.js、SCSS Modules 和 i18next。顶部语言菜单支持简体中文、繁体中文、英文及俄文。贡献前请阅读[公开文档和提交规范](docs/governance_CN.md)，提交时请附版本、复现步骤和验证记录。涉及布局的改动请提供脱敏后的桌面和手机截图。
+大范围重构可用 `npm run check`。需要验证构建时执行 `npm run build`，用 `npm run preview` 预览。`npm run build:panel` 只打包单文件。普通推送和 PR 不触发 GitHub Actions。[版本标签工作流](.github/workflows/release.yml)将 `dist/index.html` 作为 `management.html` 发布。配置往返和版本说明见[配置开发与发布](docs/config-iteration_CN.md)。
+
+面板使用 React、TypeScript、Vite、Zustand、React Router、CodeMirror、Chart.js、SCSS Modules 和 i18next，支持简体中文、繁体中文、英文和俄文。提交贡献前请阅读[仓库指南](docs/governance_CN.md)。问题反馈请注明版本和复现步骤，截图需脱敏。
 
 ## 许可证
 

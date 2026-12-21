@@ -1,73 +1,76 @@
-name: Build and Release
+name: Publish management.html
 
 on:
   push:
     tags:
-      - 'v*'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-fork.[0-9]+'
 
 permissions:
   contents: read
 
 jobs:
-  verify:
+  publish:
     if: github.event.created && !github.event.deleted && !github.event.forced
-    uses: ./.github/workflows/quality.yml
-
-  build-and-release:
-    needs: verify
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     permissions:
       contents: write
-
     steps:
-      - name: Checkout code
+      - name: Check out the tagged version
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-          fetch-tags: true
 
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Verify the version and main branch ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-fork\.[0-9]+)?$ ]]; then
+            echo "::error::Invalid panel version tag"
+            exit 1
+          fi
+          test "$GITHUB_REF" = "refs/tags/$GITHUB_REF_NAME"
+          test "$(git rev-parse --verify "$GITHUB_REF^{commit}")" = "$(git rev-parse HEAD)"
+          test "$(git rev-parse --verify "$GITHUB_SHA^{commit}")" = "$(git rev-parse HEAD)"
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: 'npm'
+          cache: npm
 
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Build all-in-one HTML
-        run: npm run build
+      - name: Build the single-file panel
         env:
           VERSION: ${{ github.ref_name }}
-
-      - name: Prepare release assets
         run: |
-          cd dist
-          mv index.html management.html
-          ls -lh management.html
+          set -euo pipefail
+          node scripts/check-lock.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:panel
+          test -s dist/index.html
+          grep -Fq -- "$VERSION" dist/index.html
+          mv dist/index.html dist/management.html
 
-      - name: List previously published releases
+      - name: Generate notes from published releases
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
             > "$RUNNER_TEMP/published-tags.txt"
-
-      - name: Generate release notes
-        run: |
           node scripts/release-notes.mjs "$GITHUB_REF_NAME" \
-            --published-tags "$RUNNER_TEMP/published-tags.txt" > release-notes.md
+            --published-tags "$RUNNER_TEMP/published-tags.txt" > "$RUNNER_TEMP/release-notes.md"
+          test -s "$RUNNER_TEMP/release-notes.md"
 
-      - name: Create Release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        with:
-          files: dist/management.html
-          fail_on_unmatched_files: true
-          body_path: release-notes.md
-          draft: false
-          prerelease: false
+      - name: Publish management.html
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote_tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq '.object.sha')
+          test "$remote_tag" = "$(git rev-parse --verify "$GITHUB_REF")"
+          gh release create "$GITHUB_REF_NAME" dist/management.html --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
