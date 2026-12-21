@@ -198,6 +198,7 @@
     "cost_unavailable": "未知",
     "parent_disabled": "上層渠道已停用",
     "check_parent": "請先在渠道設定中確認上層渠道狀態。",
+    "edit_changed": "憑證已變更，請重新整理清單後再次選取。",
     "status_skipped": "已跳過 {{count}} 項無法變更狀態的憑證。",
     "active": "併發",
     "sign_in": "需要重新授權",

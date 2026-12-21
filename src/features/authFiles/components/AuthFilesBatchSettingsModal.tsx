@@ -1,3 +1,4 @@
+import { credentialChanged } from '../credentialChange';
 import { CredentialCoolingField } from './CredentialCoolingField';
 import { isValidCredentialWeight, MAX_CREDENTIAL_WEIGHT } from '@/utils/credentialWeight';
 import { useId, useMemo } from 'react';
@@ -70,7 +71,8 @@ export function AuthFilesBatchSettingsModal(props: AuthFilesBatchSettingsModalPr
     conversionTask && !isChatGptWebMutationTaskTerminal(conversionTask.state)
   );
   const fieldDisabled = disableControls || state.saving || conversionActive;
-  const invalidWeight = state.weightMode === 'set' &&
+  const invalidWeight =
+    state.weightMode === 'set' &&
     (!state.weight.trim() || !isValidCredentialWeight(Number(state.weight)));
 
   return (
@@ -106,7 +108,8 @@ export function AuthFilesBatchSettingsModal(props: AuthFilesBatchSettingsModalPr
               {state.failures.map((failure) => (
                 <div key={`${failure.name}-${failure.status ?? 'unknown'}`}>
                   <strong>{failure.name}</strong>
-                  {failure.status ? ` (HTTP ${failure.status})` : ''}: {failure.error}
+                  {failure.status ? ` (HTTP ${failure.status})` : ''}:{' '}
+                  {credentialChanged(failure) ? t('credential_desk.edit_changed') : failure.error}
                 </div>
               ))}
             </div>
@@ -189,7 +192,12 @@ export function AuthFilesBatchSettingsModal(props: AuthFilesBatchSettingsModalPr
             {state.headersError && <div className="error-box">{state.headersError}</div>}
             <div className="hint">{t('auth_files.headers_hint')}</div>
           </div>
-          <CredentialCoolingField batch value={state.disableCooling} disabled={fieldDisabled} onChange={next=>onChange('disableCooling',next)}/>
+          <CredentialCoolingField
+            batch
+            value={state.disableCooling}
+            disabled={fieldDisabled}
+            onChange={(next) => onChange('disableCooling', next)}
+          />
           <Input
             label={t('auth_files.note_label')}
             value={state.note}

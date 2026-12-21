@@ -193,7 +193,12 @@ export type XaiAuthFileFieldsPatch = Partial<Pick<AuthFileFieldsPatch, XaiAuthFi
 
 export type AuthFileFieldsPatchResponse = { status: string };
 
-export type AuthFileBatchFailure = { name: string; status?: number; error: string };
+export type AuthFileBatchFailure = {
+  name: string;
+  status?: number;
+  error: string;
+  error_category?: string;
+};
 
 export type AuthFileFieldsBatchResult = {
   status: string;

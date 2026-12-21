@@ -198,6 +198,7 @@
     "cost_unavailable": "未知",
     "parent_disabled": "父渠道已停用",
     "check_parent": "请先在渠道设置中确认父渠道状态。",
+    "edit_changed": "凭证已变更，请刷新列表后重新选择。",
     "status_skipped": "跳过 {{count}} 项无法更改状态的凭证。",
     "active": "并发",
     "sign_in": "需重新授权",

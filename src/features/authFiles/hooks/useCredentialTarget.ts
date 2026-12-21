@@ -1,3 +1,4 @@
+import { credentialChanged } from '../credentialChange';
 import { useEffect, useMemo, useState } from 'react';
 import { useManagementRequest } from '@/hooks/useManagementRequest';
 import { useTranslation } from 'react-i18next';
@@ -90,7 +91,13 @@ export function useCredentialTarget(
       }
     } catch (err) {
       if (request.current())
-        setError(err instanceof Error ? err.message : t('credential_target.failed'));
+        setError(
+          credentialChanged(err)
+            ? t('credential_desk.edit_changed')
+            : err instanceof Error
+              ? err.message
+              : t('credential_target.failed')
+        );
     } finally {
       if (request.finish()) setSubmitting(undefined);
     }

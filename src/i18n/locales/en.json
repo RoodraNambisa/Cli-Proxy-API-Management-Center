@@ -198,6 +198,7 @@
     "cost_unavailable": "Unknown",
     "parent_disabled": "Parent disabled",
     "check_parent": "Check the parent channel in channel settings.",
+    "edit_changed": "The credential changed. Refresh the list and select it again.",
     "status_skipped": "Skipped {{count}} credentials with a fixed status.",
     "active": "Active",
     "sign_in": "Sign in again",

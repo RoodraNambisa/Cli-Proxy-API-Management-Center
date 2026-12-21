@@ -64,3 +64,25 @@ it('keeps the draft visible and disables a changed target', async () => {
   expect(save.hasAttribute('disabled')).toBe(true);
   expect(screen.getByRole('alert').textContent).toBe(i18n.t('codex_renewal.changed'));
 });
+
+it.each([
+  ['credential_changed', 'credential_desk.edit_changed'],
+  ['alias_in_use', undefined],
+  [undefined, undefined],
+])(
+  'preserves the draft and distinguishes a changed credential from another 409 (%s)',
+  async (category, key) => {
+    const { onSaved, input, save } = await edit();
+    const failure = Object.assign(new Error('original message'), {
+      status: 409,
+      details: { error_category: category },
+    });
+    vi.spyOn(authFilesApi, 'patchFields').mockRejectedValueOnce(failure);
+    fireEvent.click(save);
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      key ? i18n.t(key) : failure.message
+    );
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(input).toHaveProperty('value', 'updated');
+  }
+);

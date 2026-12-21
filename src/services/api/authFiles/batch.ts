@@ -70,6 +70,7 @@ const normalizeBatchFailures = (value: unknown): AuthFileBatchFailure[] => {
     result.push({
       name,
       ...(status !== undefined ? { status } : {}),
+      ...(typeof entry.error_category === 'string' ? { error_category: entry.error_category } : {}),
       error: error || 'Unknown error',
     });
     return result;

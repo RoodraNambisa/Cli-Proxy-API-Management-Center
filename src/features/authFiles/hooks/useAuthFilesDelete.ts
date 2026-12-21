@@ -1,3 +1,4 @@
+import { credentialChanged, withSelectionHint } from '../credentialChange';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { deleteCredentialEntries } from '@/features/providerCredentials/operations';
 import { authFilesApi, type AuthFileDependencyAction } from '@/services/api';
@@ -138,14 +139,12 @@ function notifyFilteredDelete(
       t('auth_files.delete_filtered_success', { count: success, type: typeLabel }),
       'success'
     );
-  } else if (resultOnly) {
-    showNotification(
-      t('auth_files.delete_filtered_result_partial', { success, failed }),
-      'warning'
-    );
   } else {
+    const partial = resultOnly
+      ? t('auth_files.delete_filtered_result_partial', { success, failed })
+      : t('auth_files.delete_filtered_partial', { success, failed, type: typeLabel });
     showNotification(
-      t('auth_files.delete_filtered_partial', { success, failed, type: typeLabel }),
+      withSelectionHint(t, partial, result.failed.some(credentialChanged)),
       'warning'
     );
   }
@@ -341,11 +340,15 @@ export function useAuthFilesDelete(
         if (!canReportWrite()) return false;
         if (result.failed.length > 0) {
           showNotification(
-            t('auth_files.delete_dependency_partial', {
-              deleted: result.deleted,
-              retained: result.retained,
-              failed: result.failed.length,
-            }),
+            withSelectionHint(
+              t,
+              t('auth_files.delete_dependency_partial', {
+                deleted: result.deleted,
+                retained: result.retained,
+                failed: result.failed.length,
+              }),
+              result.failed.some(credentialChanged)
+            ),
             'warning'
           );
         } else if (result.retained > 0) {

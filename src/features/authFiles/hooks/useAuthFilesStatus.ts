@@ -1,3 +1,4 @@
+import { credentialChanged, withSelectionHint } from '../credentialChange';
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { setCredentialStatus } from '@/features/providerCredentials/operations';
 import type { AuthFileItem } from '@/types';
@@ -74,6 +75,7 @@ function summarizeBatch(
   let successCount = 0;
   let failCount = 0;
   let skipped = 0;
+  let changed = false;
   const confirmedDisabled = new Map<string, boolean>();
 
   results.forEach((result, index) => {
@@ -82,16 +84,18 @@ function summarizeBatch(
       successCount++;
       if (optimistic.has(name)) confirmedDisabled.set(name, result.value.disabled);
     } else {
-      if (result.status === 'rejected') failCount++;
-      else skipped++;
+      if (result.status === 'rejected') {
+        failCount++;
+        changed ||= credentialChanged(result.reason);
+      } else skipped++;
     }
   });
 
-  return { successCount, failCount, skipped, confirmedDisabled };
+  return { successCount, failCount, skipped, changed, confirmedDisabled };
 }
 
 function notifyBatch(
-  { successCount, failCount, skipped }: ReturnType<typeof summarizeBatch>,
+  { successCount, failCount, skipped, changed }: ReturnType<typeof summarizeBatch>,
   retainedSkipped: number,
   { showNotification, t }: Pick<AuthFilesFeedback, 'showNotification' | 't'>
 ) {
@@ -101,7 +105,11 @@ function notifyBatch(
     showNotification(t('auth_files.batch_status_success', { count: successCount }), 'success');
   } else if (failCount > 0) {
     showNotification(
-      t('auth_files.batch_status_partial', { success: successCount, failed: failCount }),
+      withSelectionHint(
+        t,
+        t('auth_files.batch_status_partial', { success: successCount, failed: failCount }),
+        changed
+      ),
       'warning'
     );
   }
