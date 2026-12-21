@@ -9,10 +9,13 @@ import { ChatGptWebPage } from '@/pages/ChatGptWebPage';
 import { ChatGptWebImportSection, ChatGptWebNavigationSection } from './ChatGptWebPageSections';
 import { ChatGptWebTaskSection } from './ChatGptWebTaskSection';
 
-const connection = vi.hoisted(() => vi.fn(() => 'disconnected'));
+const connection = vi.hoisted(() => ({
+  connectionStatus: 'disconnected',
+  serverIdMismatch: false,
+}));
 vi.mock('@/services/api', () => ({ chatGptWebApi: {} }));
 vi.mock('@/stores', () => ({
-  useAuthStore: connection,
+  useAuthStore: (select: (state: typeof connection) => unknown) => select(connection),
   useNotificationStore: () => ({ showNotification: vi.fn() }),
 }));
 
@@ -26,7 +29,8 @@ beforeAll(async () => {
 });
 
 function renderPage(status: 'connected' | 'disconnected' = 'disconnected') {
-  connection.mockReturnValue(status);
+  connection.connectionStatus = status;
+  connection.serverIdMismatch = false;
   return render(
     <I18nextProvider i18n={i18n}>
       <MemoryRouter>
@@ -79,6 +83,25 @@ it('keeps the import display and duplicate-name feedback across mode changes unt
   expect(button(text.start_import_task).disabled).toBe(false);
   fireEvent.click(button(text.clear_import_files));
   expect(screen.queryByRole('textbox')).toBeNull();
+  expect(button(text.start_import_task).disabled).toBe(true);
+});
+
+it('retains visible fields but rejects an import after an instance change', () => {
+  const view = renderPage('connected');
+  fireEvent.click(tabs().getAllByRole('button')[1]);
+  fireEvent.change(screen.getByLabelText(text.choose_json_files), {
+    target: { files: [{ name: 'one.json', size: 100 }] },
+  });
+  expect(button(text.start_import_task).disabled).toBe(false);
+  connection.serverIdMismatch = true;
+  view.rerender(
+    <I18nextProvider i18n={i18n}>
+      <MemoryRouter>
+        <ChatGptWebPage />
+      </MemoryRouter>
+    </I18nextProvider>
+  );
+  expect(screen.getByRole('textbox')).toBeTruthy();
   expect(button(text.start_import_task).disabled).toBe(true);
 });
 

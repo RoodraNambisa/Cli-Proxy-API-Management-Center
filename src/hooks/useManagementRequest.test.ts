@@ -28,7 +28,8 @@ it('protects a pending operation across replacement and unmount', () => {
 it('rejects retired reads after same-address login, even if values are restored', () => {
   const initial = captureManagementSession();
   const view = renderHook(useManagementRequest);
-  const first = view.result.current.begin()!;
+  const oldSlot = view.result.current;
+  const first = oldSlot.begin()!;
   const previous = useAuthStore.getState().managementKey;
   act(() => {
     useAuthStore.setState({ managementKey: 'test-changed' });
@@ -37,11 +38,18 @@ it('rejects retired reads after same-address login, even if values are restored'
   expect(initial.signal.aborted).toBe(true);
   expect(initial.current()).toBe(false);
   expect(first.current()).toBe(false);
+  expect(oldSlot.begin()).toBeUndefined();
+  const restored = view.result.current.begin()!;
+  expect(restored.current()).toBe(true);
+  oldSlot.cancel();
+  expect(restored.signal.aborted).toBe(false);
   act(() => useAuthStore.setState((s) => ({ connectionGeneration: s.connectionGeneration + 1 })));
   const next = view.result.current.begin()!;
   expect(next.current()).toBe(true);
   act(() => useAuthStore.setState({ serverIdMismatch: true }));
   expect(next.signal.aborted).toBe(true);
   expect(view.result.current.begin()).toBeUndefined();
+  act(() => useAuthStore.setState({ serverIdMismatch: false }));
+  expect(view.result.current.begin()?.current()).toBe(true);
   view.unmount();
 });

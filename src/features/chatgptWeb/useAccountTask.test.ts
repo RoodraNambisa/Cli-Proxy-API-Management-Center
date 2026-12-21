@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/stores/useAuthStore';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@/i18n';
@@ -77,4 +78,50 @@ it('rejects results for another ID and stops client observation on unmount', asy
   await vi.advanceTimersByTimeAsync(3000);
   expect(api.cancel).not.toHaveBeenCalled();
   expect(api.read).toHaveBeenCalledTimes(2);
+});
+
+it('stops observing on an instance warning without leaving the next task busy', async () => {
+  const api = adapter();
+  const view = renderHook(() => useAccountTask(api));
+  const first = view.result.current;
+  const saved = useAuthStore.getState();
+  try {
+    await act(async () => {
+      await first.start(async () => running, vi.fn());
+    });
+    let done!: (v: Task) => void;
+    vi.mocked(api.read).mockReturnValueOnce(
+      new Promise((r) => {
+        done = r;
+      })
+    );
+    let old!: Promise<void>;
+    act(() => {
+      old = view.result.current.refresh('same');
+    });
+    act(() => {
+      useAuthStore.setState({ serverIdMismatch: true });
+    });
+    expect(view.result.current.task).toBeNull();
+    expect(view.result.current.refreshing).toBe(false);
+    act(() => {
+      useAuthStore.setState({ serverIdMismatch: false });
+    });
+    const next = { ...running, id: 'new' };
+    await act(async () => {
+      await view.result.current.start(async () => next, vi.fn());
+      done(running);
+      await old;
+    });
+    expect(view.result.current.task).toEqual(next);
+    await act(async () => {
+      await first.refresh('new');
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(api.read).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.read).mock.calls[1][0]).toBe('new');
+  } finally {
+    view.unmount();
+    useAuthStore.setState(saved);
+  }
 });

@@ -18,6 +18,13 @@ function sameLogin(a: Session, b: Session) {
 // Retain a non-secret lifetime instead of the full authentication store in
 // every pending operation. The token cannot be revived by switching A/B/A.
 let login = new AbortController();
+if (useAuthStore.getState().serverIdMismatch) login.abort();
+
+// A stable React store snapshot even when several changes are batched and
+// the last connection has the same address and status as the first.
+export function managementSessionSignal() {
+  return login.signal;
+}
 const stopTracking = useAuthStore.subscribe((state, previous) => {
   const changed = !sameLogin(state, previous);
   if (!changed && state.serverIdMismatch === previous.serverIdMismatch) return;

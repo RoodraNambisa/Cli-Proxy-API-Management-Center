@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useManagementRequest } from '@/hooks/useManagementRequest';
 import { useNotificationStore } from '@/stores/useNotificationStore';
@@ -24,10 +24,22 @@ export function useAccountTask<T extends Task>(adapter: TaskAdapter<T>) {
   const requests = useManagementRequest();
   const [task, setTask] = useState<T | null>(null);
   const [busy, setBusy] = useState<Operation>();
-  const cursor = useRef<{ task: T | null; busy?: Operation; warned: boolean }>({
+  const cursor = useRef<{
+    owner: typeof requests;
+    task: T | null;
+    busy?: Operation;
+    warned: boolean;
+  }>({
+    owner: requests,
     task: null,
     warned: false,
   });
+  useLayoutEffect(() => {
+    if (cursor.current.owner === requests) return;
+    cursor.current = { owner: requests, task: null, warned: false };
+    setTask(null);
+    setBusy(undefined);
+  }, [requests]);
   const active = !!task && !adapter.terminal(task.state);
   const prefix = adapter.kind === 'login' ? 'chatgpt_web.task' : 'chatgpt_web.import_task';
   const run = useCallback(
@@ -38,6 +50,7 @@ export function useAccountTask<T extends Task>(adapter: TaskAdapter<T>) {
       accepted?: () => void
     ) => {
       const state = cursor.current;
+      if (state.owner !== requests) return;
       const current = state.task;
       if (state.busy === 'start' || state.busy === 'cancel') return;
       if (op === 'start') {

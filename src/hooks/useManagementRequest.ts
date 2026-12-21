@@ -1,32 +1,28 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { captureManagementSession } from '@/stores/connectionLifecycle';
+import { managementSessionSignal } from '@/stores/connectionLifecycle';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { managementConnectionKey } from '@/utils/managementConnectionKey';
 
 type OperationScope = {
-  key: string;
-  current: () => boolean;
+  session: AbortSignal;
   active?: AbortController;
 };
 
 // One owner per independent sequence of requests. A refresh can supersede a
 // read. Submissions should use 'exclusive' to reject a second click.
 export function useManagementRequest() {
-  const key = useAuthStore(managementConnectionKey);
-  const status = useAuthStore((state) => state.connectionStatus);
+  const session = useAuthStore(managementSessionSignal);
   const mounted = useRef<OperationScope | null>(null);
   useLayoutEffect(() => {
-    const { signal, current } = captureManagementSession();
-    const scope: OperationScope = { key, current };
+    const scope: OperationScope = { session };
     mounted.current = scope;
     const stop = () => scope.active?.abort();
-    signal.addEventListener('abort', stop, { once: true });
+    session.addEventListener('abort', stop, { once: true });
     return () => {
       mounted.current = null;
-      signal.removeEventListener('abort', stop);
+      session.removeEventListener('abort', stop);
       stop();
     };
-  }, [key, status]);
+  }, [session]);
 
   return useMemo(
     () => ({
@@ -34,8 +30,8 @@ export function useManagementRequest() {
         const owner = mounted.current;
         if (
           !owner ||
-          owner.key !== key ||
-          !owner.current() ||
+          owner.session !== session ||
+          session.aborted ||
           (mode === 'exclusive' && owner.active)
         )
           return;
@@ -47,7 +43,8 @@ export function useManagementRequest() {
           owner.active === operation &&
           mounted.current === owner &&
           !operation.signal.aborted &&
-          owner.current();
+          !session.aborted;
+        if (!current()) return;
         return {
           signal: operation.signal,
           current,
@@ -60,12 +57,12 @@ export function useManagementRequest() {
       },
       cancel() {
         const owner = mounted.current;
-        if (!owner || owner.key !== key) return;
+        if (!owner || owner.session !== session) return;
         const active = owner.active;
         owner.active = undefined;
         active?.abort();
       },
     }),
-    [key]
+    [session]
   );
 }
