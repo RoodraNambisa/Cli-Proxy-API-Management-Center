@@ -1,4 +1,4 @@
-import { UnconfirmedProviderWrite } from './submission';
+import { providerWriteNotice } from './submission';
 import type { TFunction } from 'i18next';
 import { validPool } from '@/domain/network/settings';
 import type { ApiError } from '@/types';
@@ -92,7 +92,8 @@ export function channelError(err: unknown, t: TFunction) {
   const { status, data, message } = (err ?? {}) as ApiError;
   const details = data as { error?: string; proxy_pool?: string } | undefined;
   const code = details?.error ?? message;
-  if (err instanceof UnconfirmedProviderWrite) return t('provider_draft.uncertain');
+  const notice = providerWriteNotice(err);
+  if (notice) return t(notice);
   if (status === 409 || status === 412) return t('api_credentials.conflict');
   if (status === 503 && code === 'proxy_unavailable') {
     return details?.proxy_pool

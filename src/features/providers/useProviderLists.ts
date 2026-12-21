@@ -1,3 +1,4 @@
+import { providerWriteNotice } from '@/features/providerCredentials/submission';
 import {
   useCallback,
   useEffect,
@@ -175,6 +176,8 @@ export function useProviderLists(
 
   const changed = () => showNotification(t('provider_workspace.changed'), 'warning');
   const failure = (err: unknown, key: string) => {
+    const notice = providerWriteNotice(err);
+    if (notice) return showNotification(t(notice), 'error');
     const status = (err as { status?: number } | null)?.status;
     if (status === 409 || status === 404 || status === 412) return changed();
     showNotification([t(key), getErrorMessage(err)].filter(Boolean).join(' · '), 'error');

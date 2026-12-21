@@ -1,4 +1,3 @@
-import { UnconfirmedProviderWrite } from '@/features/providerCredentials/submission';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { providersApi } from '@/services/api';
@@ -9,6 +8,7 @@ import { persistGeminiSubmission } from '@/features/providers/geminiSubmission';
 import { nativeKeyChanges } from './editorChanges';
 import {
   DraftConflict,
+  draftFailure,
   isDraftConflict,
   readDraft,
   saveManagedDraft,
@@ -110,11 +110,8 @@ export function useKeyEditor(kind: Kind, route: EditorRoute, shared?: Source) {
       } catch (err) {
         if (request.current()) {
           const message =
-            err instanceof UnconfirmedProviderWrite
-              ? t('provider_draft.uncertain')
-              : isDraftConflict(err)
-                ? t('provider_draft.conflict')
-                : (err instanceof Error && err.message) || t('notification.update_failed');
+            draftFailure(err, t) ??
+            ((err instanceof Error && err.message) || t('notification.update_failed'));
           setError(message);
           showNotification(message, 'error');
         }

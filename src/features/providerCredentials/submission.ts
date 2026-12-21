@@ -3,6 +3,17 @@
 // editor, separate from model discovery and from reads before a write.
 export class UnconfirmedProviderWrite extends Error {}
 
+export function providerWriteNotice(error: unknown) {
+  if (error instanceof UnconfirmedProviderWrite) return 'provider_draft.uncertain';
+  const { status, data } = (error ?? {}) as {
+    status?: number;
+    data?: { code?: string; error?: string };
+  };
+  if (status === 400 && (data?.code ?? data?.error) === 'inactive_credential_conflict') {
+    return 'provider_draft.inactive_conflict';
+  }
+}
+
 export class ProviderSubmission {
   private uncertain = false;
   private pending = false;

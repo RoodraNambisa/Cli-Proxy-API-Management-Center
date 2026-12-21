@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+import { providerWriteNotice } from '@/features/providerCredentials/submission';
 import { sources, type ListFamily as Kind } from './providerSources';
 import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { providersApi } from '@/services/api';
@@ -20,6 +22,12 @@ export function isDraftConflict(error: unknown) {
     error instanceof DraftConflict ||
     [404, 409, 412].includes(Number((error as { status?: number })?.status))
   );
+}
+
+export function draftFailure(error: unknown, t: TFunction) {
+  const notice = providerWriteNotice(error);
+  if (notice) return t(notice);
+  if (isDraftConflict(error)) return t('provider_draft.conflict');
 }
 
 function checkRequest(request: EditorRequest) {

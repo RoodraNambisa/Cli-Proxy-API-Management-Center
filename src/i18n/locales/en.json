@@ -113,6 +113,7 @@
     "configure_client": "Set up OAuth client"
   },
   "provider_draft": {
+    "inactive_conflict": "This change could reactivate a hidden credential. Check for duplicate or inactive entries in the YAML configuration.",
     "uncertain": "Save status unknown. Go back and refresh the list to check the result before editing again.",
     "conflict": "This channel changed or no longer exists. Reopen it from the list.",
     "load_failed": "Could not load the channel settings.",

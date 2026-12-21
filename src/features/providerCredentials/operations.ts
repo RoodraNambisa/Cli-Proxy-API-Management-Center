@@ -5,6 +5,13 @@ import type { AuthFileFieldsPatch } from '@/services/api/authFiles';
 import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { apiClient } from '@/services/api/client';
 import i18n from '@/i18n';
+import { providerWriteNotice } from './submission';
+
+function operationError(error: unknown) {
+  const notice = providerWriteNotice(error);
+  if (notice) return i18n.t(notice);
+  return error instanceof Error ? error.message : String(error);
+}
 
 export async function setCredentialStatus(
   file: AuthFileItem | undefined,
@@ -48,7 +55,7 @@ export async function deleteCredentialEntries(
       result.files.push(name);
       result.deleted++;
     } catch (error) {
-      result.failed.push({ name, error: error instanceof Error ? error.message : String(error) });
+      result.failed.push({ name, error: operationError(error) });
     }
   }
   assertCurrentManagementConnection(connection);
@@ -103,7 +110,7 @@ export async function patchCredentialEntries(
       result.updated++;
       result.files.push(name);
     } catch (error) {
-      result.failed.push({ name, error: error instanceof Error ? error.message : String(error) });
+      result.failed.push({ name, error: operationError(error) });
     }
   }
   assertCurrentManagementConnection(connection);

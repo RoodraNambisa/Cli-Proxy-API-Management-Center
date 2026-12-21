@@ -1,4 +1,3 @@
-import { UnconfirmedProviderWrite } from '@/features/providerCredentials/submission';
 import type { OpenAIEditOutletContext } from '@/features/providers/drafts/editorContext';
 import { useEditorDraft } from '@/features/providers/drafts/useEditorDraft';
 import { useEditorBack } from '@/features/providers/drafts/useEditorBack';
@@ -9,7 +8,12 @@ import {
   useEditorSession,
   type EditorRoute,
 } from '@/features/providers/useEditorSession';
-import { isDraftConflict, readDraft, saveManagedDraft } from '@/features/providers/editorDraft';
+import {
+  draftFailure,
+  isDraftConflict,
+  readDraft,
+  saveManagedDraft,
+} from '@/features/providers/editorDraft';
 import { emptyKeyRow, openAIChanges } from '@/features/providers/editorChanges';
 import { isValidCredentialRequestRetry } from '@/utils/credentialRequestRetry';
 import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';
@@ -373,12 +377,7 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
       handleBack();
     } catch (err: unknown) {
       if (!request.current()) return;
-      const message =
-        err instanceof UnconfirmedProviderWrite
-          ? t('provider_draft.uncertain')
-          : isDraftConflict(err)
-            ? t('provider_draft.conflict')
-            : getErrorMessage(err);
+      const message = draftFailure(err, t) ?? getErrorMessage(err);
       setSaveError(message);
       showNotification(`${t('notification.update_failed')}: ${message}`, 'error');
     } finally {

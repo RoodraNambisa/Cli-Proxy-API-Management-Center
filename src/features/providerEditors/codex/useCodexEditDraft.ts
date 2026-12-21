@@ -1,8 +1,8 @@
-import { UnconfirmedProviderWrite } from '@/features/providerCredentials/submission';
 import { useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { codexChanges } from '@/features/providers/editorChanges';
 import {
+  draftFailure,
   isDraftConflict,
   readDraft,
   saveManagedDraft,
@@ -187,12 +187,7 @@ export function useCodexEditDraft({
       handleBack();
     } catch (err) {
       if (!request.current()) return;
-      const message =
-        err instanceof UnconfirmedProviderWrite
-          ? t('provider_draft.uncertain')
-          : isDraftConflict(err)
-            ? t('provider_draft.conflict')
-            : draftErrorMessage(err);
+      const message = draftFailure(err, t) ?? draftErrorMessage(err);
       setError(message);
       showNotification(`${t('notification.update_failed')}: ${message}`, 'error');
     } finally {

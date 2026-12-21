@@ -113,6 +113,7 @@
     "configure_client": "设置 OAuth 客户端"
   },
   "provider_draft": {
+    "inactive_conflict": "这次修改可能让隐藏的重复凭证重新生效。请先在 YAML 配置中检查重复或未启用的条目。",
     "uncertain": "无法确认本次保存是否生效。请返回并刷新列表，核对后再编辑，避免重复提交。",
     "conflict": "渠道已变更或不存在，请返回列表重新打开。",
     "load_failed": "无法读取渠道配置。",

@@ -477,6 +477,24 @@ test('changing a managed tier sends no key or unrelated model fields', async () 
   });
 });
 
+test('a hidden credential conflict explains the YAML recovery path and preserves the draft', async () => {
+  vi.mocked(providerCredentialsApi.save).mockRejectedValueOnce(
+    Object.assign(new Error('inactive_credential_conflict'), {
+      status: 400,
+      data: { code: 'inactive_credential_conflict' },
+    })
+  );
+  mount('openai');
+  await screen.findByDisplayValue('Demo');
+  fill('ai_providers.prefix_label', 'edited');
+  save();
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'provider_draft.inactive_conflict'
+  );
+  expect(screen.getByDisplayValue('edited')).toBeTruthy();
+  expect(providerCredentialsApi.save).toHaveBeenCalledOnce();
+});
+
 test('a rejected managed patch retains the pending edit and retry uses the original baseline', async () => {
   vi.mocked(providerCredentialsApi.save).mockRejectedValueOnce(
     Object.assign(new Error('changed'), { status: 409 })
