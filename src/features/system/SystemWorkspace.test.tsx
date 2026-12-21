@@ -671,6 +671,25 @@ describe('system workspace', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('retires only the storage request owned by the detached panel', async () => {
+    const pending = deferred<ReturnType<typeof history>>();
+    const read = vi
+      .mocked(historyStorageApi.getStorageHistory)
+      .mockReturnValueOnce(pending.promise);
+    const view = render(<StartupHistoryPanel connected connectionKey="one" />);
+    expect(read.mock.calls[0][1]?.aborted).toBe(false);
+    view.rerender(<StartupHistoryPanel connected connectionKey="two" />);
+    expect(read.mock.calls[0][1]?.aborted).toBe(true);
+    expect(read.mock.calls[1][1]?.aborted).toBe(false);
+    const stale = history();
+    stale.logs.storage.total_bytes = 500;
+    await act(async () => pending.resolve(stale));
+    expect(await screen.findByTestId('history-storage')).toBeTruthy();
+    expect(screen.queryByText('500 B')).toBeNull();
+    view.unmount();
+    expect(read.mock.calls[1][1]?.aborted).toBe(true);
+  });
+
   it('discards an old log cleanup prompt and binds cleanup and reload to the displayed server', async () => {
     const first = { apiBase: 'https://first.invalid', managementKey: '', timeout: 2500 };
     const second = { ...first, apiBase: 'https://second.invalid' };

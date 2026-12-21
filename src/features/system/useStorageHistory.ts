@@ -176,7 +176,8 @@ export function useStorageHistory(connectionKey: string) {
   const [pollStopped, setPollStopped] = useState(false);
   const [cleaning, setCleaning] = useState<StorageKind | null>(null);
   const [cleanupError, setCleanupError] = useState('');
-  const sequence = useRef(0);
+  // Each read also identifies the snapshot used by any open cleanup confirmation.
+  const historyRead = useRef<AbortController | null>(null);
   const { completed, acceptedId, notifyResult } = usePruneNotifications();
   const busy = useRef(false);
   const activeId = task && !task.terminal ? task.id : '';
@@ -185,7 +186,10 @@ export function useStorageHistory(connectionKey: string) {
 
   async function load(reason: 'initial' | 'refresh' | 'cleanup' = 'refresh') {
     if (!current()) return;
-    const request = ++sequence.current;
+    const previous = historyRead.current;
+    const request = new AbortController();
+    historyRead.current = request;
+    previous?.abort();
     setLoading(true);
     const startup = useStartupStatusStore.getState();
     const reuse =
@@ -194,8 +198,8 @@ export function useStorageHistory(connectionKey: string) {
       (startup.loading || startup.support !== 'unknown');
     if (reason !== 'cleanup' && !reuse) void startup.load(connectionKey);
     try {
-      const next = await historyStorageApi.getStorageHistory(connection);
-      if (!current() || request !== sequence.current) return;
+      const next = await historyStorageApi.getStorageHistory(connection, request.signal);
+      if (!current() || request !== historyRead.current) return;
       const { active, recent } = next.usage.prune_tasks;
       const latest = active ?? recent[0];
       const head = latest ? pruneTask(latest) : null;
@@ -216,13 +220,13 @@ export function useStorageHistory(connectionKey: string) {
         return newerProgress(previous, head);
       });
     } catch (err) {
-      if (!current() || request !== sequence.current) return;
+      if (!current() || request !== historyRead.current) return;
       const legacy = getErrorStatus(err) === 404;
       setUnsupported(legacy);
       setError(legacy ? '' : errorText(err, t('system_info.history_storage.unavailable')));
       if (legacy) setHistory(null);
     } finally {
-      if (current() && request === sequence.current) setLoading(false);
+      if (current() && request === historyRead.current) setLoading(false);
     }
   }
 
@@ -230,7 +234,9 @@ export function useStorageHistory(connectionKey: string) {
   useEffect(() => {
     initialLoad();
     return () => {
-      sequence.current += 1;
+      const request = historyRead.current;
+      historyRead.current = null;
+      request?.abort();
     };
   }, []);
 
@@ -266,7 +272,7 @@ export function useStorageHistory(connectionKey: string) {
   const confirmCleanup = (kind: StorageKind, request: HistoryPruneRequest) => {
     const target = kind === 'usage' ? 'usage' : 'legacy';
     if (!canClean(target) || (kind === 'usage' && activeId)) return;
-    const revision = sequence.current;
+    const revision = historyRead.current;
     let confirmed = false;
     showConfirmation({
       title: t('system_info.history_storage.' + kind + '_cleanup_title'),
@@ -279,7 +285,7 @@ export function useStorageHistory(connectionKey: string) {
       onConfirm: async () => {
         if (confirmed || !canClean(target)) return;
         confirmed = true;
-        if (revision !== sequence.current) {
+        if (revision !== historyRead.current) {
           showNotification(t('system_workspace.history_changed'), 'warning');
           return;
         }

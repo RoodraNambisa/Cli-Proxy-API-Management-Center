@@ -44,19 +44,17 @@ function DirectorySize() {
   const { t, i18n } = useTranslation();
   const [storage, setStorage] = useState<LogDirectorySnapshot | null>();
   useEffect(() => {
-    let current = true;
+    const controller = new AbortController();
     // Read once for this connection. History only reports the directory aggregate.
-    void historyStorageApi.getStorageHistory().then(
+    void historyStorageApi.getStorageHistory(undefined, controller.signal).then(
       (history) => {
-        if (current) setStorage(history.logs.storage);
+        if (!controller.signal.aborted) setStorage(history.logs.storage);
       },
       () => {
-        if (current) setStorage(null);
+        if (!controller.signal.aborted) setStorage(null);
       }
     );
-    return () => {
-      current = false;
-    };
+    return () => controller.abort();
   }, []);
   if (storage === undefined) return <span>{t('common.loading')}</span>;
   return (

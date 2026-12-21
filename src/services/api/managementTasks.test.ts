@@ -413,13 +413,13 @@ describe('management task contract', () => {
     await proxyPoolsApi.getCheckTasks(proxy.pool, first);
     await proxyPoolsApi.getPoolStatus(proxy.pool, first);
     await proxyPoolsApi.checkPool(proxy.pool, 4, first);
-    await historyStorageApi.getStorageHistory(first);
+    await historyStorageApi.getStorageHistory(first, signal);
     await historyStorageApi.getUsagePruneTask(id, signal, first);
     await proxyPoolsApi.getCheckTask(proxy.pool, id, signal, first);
     const resumed = await managementTasksApi.get({ ...account, id }, signal, first);
     await managementTasksApi.cancel(resumed);
     expect(get.mock.calls.map(([scope]) => scope)).toEqual(Array(6).fill(first));
-    expect(get.mock.calls.slice(3).every(([, , options]) => options?.signal === signal)).toBe(true);
+    expect(get.mock.calls.slice(2).every(([, , options]) => options?.signal === signal)).toBe(true);
     expect(post).toHaveBeenCalledWith(first, '/proxy-pools/pool%20A/check', { sample: 4 });
     expect(remove).toHaveBeenCalledWith(first, '/chatgpt-web/account-info/refresh-tasks/restored');
   });

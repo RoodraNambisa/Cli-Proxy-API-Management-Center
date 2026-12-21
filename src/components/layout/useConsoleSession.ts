@@ -43,14 +43,20 @@ export function useConsoleSession(solverOnly: boolean) {
       return undefined;
     }
     void loadStartup(startupConnectionKey);
-    return () => resetStartup();
+    return () => resetStartup(startupConnectionKey);
   }, [connectionStatus, loadStartup, resetStartup, startupConnectionKey, solverOnly]);
 
   useEffect(() => {
     if (solverOnly || connectionStatus !== 'connected' || startup?.status !== 'initializing')
       return undefined;
     const timer = window.setInterval(() => {
-      void loadStartup(startupConnectionKey);
+      const auth = useAuthStore.getState();
+      if (
+        auth.connectionStatus === 'connected' &&
+        managementConnectionKey(auth) === startupConnectionKey
+      ) {
+        void loadStartup(startupConnectionKey);
+      }
     }, 2000);
     return () => window.clearInterval(timer);
   }, [connectionStatus, loadStartup, startup?.status, startupConnectionKey, solverOnly]);

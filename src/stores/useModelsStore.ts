@@ -4,7 +4,7 @@ import { modelsApi } from '@/services/api/models';
 import { CACHE_EXPIRY_MS } from '@/utils/constants';
 import type { ModelInfo } from '@/utils/models';
 import { useAuthStore } from './useAuthStore';
-import { onConnectionChange } from './connectionLifecycle';
+import { captureManagementSession, onConnectionChange } from './connectionLifecycle';
 
 interface ModelsCache {
   data: ModelInfo[];
@@ -33,23 +33,6 @@ interface ModelsState {
 const directory = Symbol('available-models');
 type Access = string | typeof directory;
 
-export function captureModelConnection() {
-  const { apiBase, managementAccessPath, connectionGeneration, managementKey, connectionStatus } =
-    useAuthStore.getState();
-  const current = () => {
-    const auth = useAuthStore.getState();
-    return (
-      !auth.serverIdMismatch &&
-      apiBase === auth.apiBase &&
-      connectionStatus === auth.connectionStatus &&
-      managementAccessPath === auth.managementAccessPath &&
-      connectionGeneration === auth.connectionGeneration &&
-      managementKey === auth.managementKey
-    );
-  };
-  return { apiBase, current };
-}
-
 interface PendingRead {
   controller: AbortController;
   promise: Promise<ModelInfo[]>;
@@ -62,10 +45,11 @@ export const useModelsStore = create<ModelsState>((set, get) => {
   let pending: PendingRead | undefined;
 
   const clearCache = () => {
-    pending?.controller.abort();
+    const previous = pending;
     pending = undefined;
     matches = undefined;
     set({ cache: null, models: [], error: null, loading: false });
+    previous?.controller.abort();
   };
 
   const join = (read: PendingRead, signal?: AbortSignal) => {
@@ -96,11 +80,10 @@ export const useModelsStore = create<ModelsState>((set, get) => {
       if (cache && valid(apiBase, access)) return cache.data;
     }
 
-    pending?.controller.abort();
+    const previous = pending;
     const controller = new AbortController();
-    const { current } = captureModelConnection();
+    const { current } = captureManagementSession();
     matches = (base, next) => apiBase === base && access === next && current();
-    set({ loading: true, error: null, models: [], cache: null });
 
     const request = async () => {
       try {
@@ -109,6 +92,7 @@ export const useModelsStore = create<ModelsState>((set, get) => {
           : modelsApi.fetchModels(apiBase, access || undefined, {}, controller.signal));
         assertNotAborted(controller.signal);
         if (!current()) throw new Error('Connection changed');
+        pending = undefined;
         set({
           models: list,
           loading: false,
@@ -118,14 +102,19 @@ export const useModelsStore = create<ModelsState>((set, get) => {
         });
         return list;
       } catch (error) {
-        if (!controller.signal.aborted) set({ error: 'Failed to fetch models', loading: false });
+        if (pending?.controller === controller) {
+          pending = undefined;
+          matches = undefined;
+          set({ error: 'Failed to fetch models', loading: false });
+        }
         throw error;
-      } finally {
-        if (pending?.controller === controller) pending = undefined;
       }
     };
     pending = { controller, promise: request(), readers: 0 };
-    return join(pending, signal);
+    const result = join(pending, signal);
+    set({ loading: true, error: null, models: [], cache: null });
+    previous?.controller.abort();
+    return result;
   };
 
   return {

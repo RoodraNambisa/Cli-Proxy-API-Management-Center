@@ -32,6 +32,22 @@ test('shares the active directory request but lets each reader cancel independen
   expect(read).toHaveBeenCalledOnce();
 });
 
+test('joins a synchronous reader notified that loading has started', async () => {
+  const read = vi.spyOn(modelsApi, 'fetchAvailableModels').mockResolvedValue([{ name: 'current' }]);
+  let joined: ReturnType<typeof store.fetchAvailableModels> | undefined;
+  const stop = useModelsStore.subscribe((next, previous) => {
+    if (next.loading && !previous.loading) joined = next.fetchAvailableModels();
+  });
+  try {
+    const first = store.fetchAvailableModels();
+    const results = await Promise.all([first, joined]);
+    expect(read).toHaveBeenCalledOnce();
+    expect(results[0]).toBe(results[1]);
+  } finally {
+    stop();
+  }
+});
+
 test('re-reads an empty directory on a new visit and reuses the populated list', async () => {
   const read = vi
     .spyOn(modelsApi, 'fetchAvailableModels')

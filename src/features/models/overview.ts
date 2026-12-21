@@ -4,7 +4,8 @@ import { useStartupStatusStore } from '@/stores/useStartupStatusStore';
 import { managementRestriction } from '@/services/api/managementAccess';
 import { apiKeysApi } from '@/services/api/apiKeys';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { captureModelConnection, useModelsStore } from '@/stores/useModelsStore';
+import { captureManagementSession } from '@/stores/connectionLifecycle';
+import { useModelsStore } from '@/stores/useModelsStore';
 import type { Config } from '@/types';
 import type { ModelInfo } from '@/utils/models';
 
@@ -71,7 +72,7 @@ export async function readModelOverview(
   signal: AbortSignal,
   dashboardKeys?: Promise<unknown[]>
 ): Promise<ModelOverview | null> {
-  const { apiBase, current } = captureModelConnection();
+  const { apiBase, current } = captureManagementSession();
   const config = await configRead;
   if (signal.aborted || !current()) return null;
   const store = useModelsStore.getState();

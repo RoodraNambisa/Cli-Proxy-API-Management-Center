@@ -217,13 +217,16 @@ const normalizeLogPrune = (value: unknown): LogPruneResult => {
 };
 
 export const historyStorageApi = {
-  async getStartupStatus(): Promise<StartupStatusSnapshot> {
-    return normalizeStartupStatus(await apiClient.get('/startup/status'));
+  async getStartupStatus(signal?: AbortSignal): Promise<StartupStatusSnapshot> {
+    return normalizeStartupStatus(await apiClient.get('/startup/status', { signal }));
   },
   async getStorageHistory(
-    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection(),
+    signal?: AbortSignal
   ): Promise<StorageHistorySnapshot> {
-    return normalizeStorageHistory(await apiClient.getAtConnection(connection, '/storage/history'));
+    return normalizeStorageHistory(
+      await apiClient.getAtConnection(connection, '/storage/history', { signal })
+    );
   },
   async pruneUsage(
     request: HistoryPruneRequest,
