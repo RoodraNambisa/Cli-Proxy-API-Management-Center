@@ -1,6 +1,6 @@
 import { useMemo, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigSummary, ConfigTable, ConfigTableRow } from '@/components/config/ConfigTable';
 import { RoutingCredentialPicker } from '@/components/config/RoutingCredentialPicker';
 import { TagListEditor } from '@/components/config/ConfigListEditors';

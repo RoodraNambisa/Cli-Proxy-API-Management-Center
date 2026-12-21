@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SettingInput, ToggleRow } from '@/features/config/SettingsLayout';
-import { ConfigHelp } from './ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
 import type { CodexLiveMediaVisualConfig, CodexLiveICEVisualEntry } from '@/types/codexLiveMedia';
 import { makeClientId } from '@/types/visualConfig';

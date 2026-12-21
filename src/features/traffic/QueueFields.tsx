@@ -1,4 +1,4 @@
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';

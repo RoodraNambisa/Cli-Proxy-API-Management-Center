@@ -4,7 +4,7 @@ import { ResponseModelRewriteEditor } from '@/components/config/ResponseModelRew
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from '@/components/config/ConfigTable';
 import type { ErrorResponseRewriteVisualEntry } from '@/types/visualConfig';
 import { makeClientId } from '@/types/visualConfig';

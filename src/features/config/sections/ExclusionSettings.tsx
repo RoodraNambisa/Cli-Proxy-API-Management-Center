@@ -8,7 +8,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from '@/components/config/ConfigTable';
 import { OAuthSettingsEditor } from '@/components/config/OAuthSettingsEditor';
 import type { AuthModelExclusionVisualEntry } from '@/types/visualConfig';

@@ -7,7 +7,7 @@ import { ModelInputModalitiesEditor } from './ModelInputModalitiesEditor';
 import { ToggleSwitch } from './ToggleSwitch';
 import { isValidModelContextLength, MAX_MODEL_CONTEXT_LENGTH } from '@/utils/modelContextLength';
 import { IconChevronDown, IconSlidersHorizontal, IconX } from './icons';
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { isValidModelThinking } from '@/utils/modelThinking';
 import styles from './ModelInputList.module.scss';
 import { modelRow, updateModelEntry, type ModelEntry } from './modelInputListUtils';

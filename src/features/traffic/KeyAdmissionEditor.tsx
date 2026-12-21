@@ -1,5 +1,5 @@
 import { KeyGroupSession, KeyUpdateInterrupted } from '@/components/config/KeyGroupSession';
-import { ConfigHelp } from '@/components/config/ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';

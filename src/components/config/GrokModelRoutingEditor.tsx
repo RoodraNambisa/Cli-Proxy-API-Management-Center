@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { ConfigHelp } from './ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { GROK_UPSTREAM_MODES } from '@/utils/grokUpstream';
 import {
   emptyGrokModelRouting,

@@ -32,7 +32,7 @@
 2. 在[优先级表单](../src/features/config/sections/PrioritySettings.tsx)使用现有控件。新增后端依赖时，把能力判断放在[分区能力](../src/features/config/useSettingsCapabilities.ts)中。控件、摘要和搜索结果使用相同条件。
 3. 在[目录](../src/components/config/configCatalog.ts)登记字段路径、别名和定位目标。中文选项、完整 YAML 路径和具体优先级应跳到同一个编辑器。示例链接是 `#/config?section=config-routing-priority-overrides&priority=5&field=tier`。
 4. 在[校验](../src/features/config/document/validation.ts)、[变更判断](../src/features/config/document/dirty.ts)和[按字段写回](../src/features/config/document/writeRouting.ts)中覆盖修改与恢复继承。子规则用[节点保留逻辑](../src/utils/routingYaml.ts)关联原始 YAML。仅修改一个字段时，检查相邻规则、注释、别名和扩展值仍然存在。
-5. 在[语言包](../src/i18n/locales)同步维护四种语言和插值参数。页面突出作用范围、当前值和风险，较长的解释用[按需帮助](../src/components/config/ConfigHelp.tsx)。
+5. 在[语言包](../src/i18n/locales)同步维护四种语言和插值参数。页面突出作用范围、当前值和风险，较长的解释用[按需帮助](../src/components/ui/ConfigHelp.tsx)。
 6. 用[搜索测试](../tests/settingsSearch.test.tsx)和[写入测试](../tests/writeRoutingChanges.test.ts)覆盖缺省、显式配置、清空、负优先级和旧服务场景。检查后端预览与实际出站值时，用本地模拟上游并比较同一已保存版本的结果。
 
 ## 一次保存的边界

@@ -3,7 +3,7 @@ import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { ToggleRow } from '@/features/config/SettingsLayout';
 import type { ClientApiKeyGroup } from '@/types/config';
 import { ApiKeyPriorityFields, type ApiKeyPriorityField } from './ApiKeyPriorityFields';
-import { ConfigHelp } from './ConfigHelp';
+import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import styles from './ApiKeysCardEditor.module.scss';
 
 const targetingOptions = [
