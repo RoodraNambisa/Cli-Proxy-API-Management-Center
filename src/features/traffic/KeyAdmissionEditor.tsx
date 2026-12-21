@@ -1,3 +1,4 @@
+import { useManagementRequest } from '@/hooks/useManagementRequest';
 import { KeyGroupSession, KeyUpdateInterrupted } from '@/components/config/KeyGroupSession';
 import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { useContext, useEffect, useState } from 'react';
@@ -26,7 +27,9 @@ export function KeyAdmissionEditor({
   const [concurrencyLimit, setConcurrency] = useState(value?.concurrencyLimit ?? 0);
   const [rpmLimit, setRPM] = useState(value?.rpmLimit ?? 0);
   const [queue, setQueue] = useState(value?.queue ?? emptyQueue());
-  const [saving, setSaving] = useState(false);
+  const requests = useManagementRequest(apiKey);
+  const [pending, setPending] = useState<typeof requests>();
+  const saving = pending === requests;
   const [error, setError] = useState('');
   const dirty =
     concurrencyLimit !== (value?.concurrencyLimit ?? 0) ||
@@ -42,17 +45,20 @@ export function KeyAdmissionEditor({
       (n) => Number.isSafeInteger(n) && n >= 0
     ) && queue['wait-timeout-seconds'] <= 86400;
   const save = async () => {
-    setSaving(true);
+    if (disabled || conflict || !dirty || !valid) return;
+    const operation = requests.begin('exclusive');
+    if (!operation) return;
+    setPending(requests);
     setError('');
     try {
       const limits = { concurrencyLimit, rpmLimit, queue };
       await updates.updateAdmission(apiKey, limits);
-      onSaved(limits);
+      if (operation.current()) onSaved(limits);
     } catch (e) {
-      if (!(e instanceof KeyUpdateInterrupted))
+      if (operation.current() && !(e instanceof KeyUpdateInterrupted))
         setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setSaving(false);
+      if (operation.finish()) setPending(undefined);
     }
   };
   return (

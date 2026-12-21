@@ -53,3 +53,17 @@ it('rejects retired reads after same-address login, even if values are restored'
   expect(view.result.current.begin()?.current()).toBe(true);
   view.unmount();
 });
+
+it('rejects held callbacks from an earlier resource even after selecting it again', () => {
+  const page = renderHook((row: string) => useManagementRequest(row), { initialProps: 'first' });
+  const first = page.result.current;
+  const old = first.begin();
+  page.rerender('second');
+  expect(old?.signal.aborted).toBe(true);
+  page.rerender('first');
+  const current = page.result.current.begin();
+  first.cancel();
+  expect(first.begin()).toBeUndefined();
+  expect(current?.current()).toBe(true);
+  page.unmount();
+});

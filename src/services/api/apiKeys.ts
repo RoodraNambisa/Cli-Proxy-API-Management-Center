@@ -172,7 +172,9 @@ export const apiKeysApi = {
     return (await apiKeysApi.listGroupDetails()).groups;
   },
 
-  async listGroupDetails(): Promise<
+  async listGroupDetails(
+    signal?: AbortSignal
+  ): Promise<
     Pick<
       ApiKeyAccessSnapshot,
       | 'groups'
@@ -183,7 +185,9 @@ export const apiKeysApi = {
       | 'credentialResponseGuardSupported'
     >
   > {
-    const data = await apiClient.get<Record<string, unknown>>('/api-key-groups');
+    const data = signal
+      ? await apiClient.get<Record<string, unknown>>('/api-key-groups', { signal })
+      : await apiClient.get<Record<string, unknown>>('/api-key-groups');
     const result: Pick<
       ApiKeyAccessSnapshot,
       | 'groups'
@@ -210,10 +214,10 @@ export const apiKeysApi = {
     return result;
   },
 
-  async getAccessSnapshot(): Promise<ApiKeyAccessSnapshot> {
+  async getAccessSnapshot(signal?: AbortSignal): Promise<ApiKeyAccessSnapshot> {
     const [details, groups] = await Promise.all([
-      apiKeysApi.listDetails(),
-      apiKeysApi.listGroupDetails(),
+      apiKeysApi.listDetails(signal),
+      apiKeysApi.listGroupDetails(signal),
     ]);
     return { ...details, ...groups };
   },

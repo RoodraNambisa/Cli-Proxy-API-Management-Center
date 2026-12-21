@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { KeyGroupSession } from '@/components/config/KeyGroupSession';
 import { apiKeysApi } from '@/services/api/apiKeys';
+import { KeyAdmissionEditor } from '@/features/traffic/KeyAdmissionEditor';
 import { ApiKeysCardEditor } from './ApiKeysCardEditor';
 
 vi.mock('react-i18next', async (load) => ({
@@ -146,4 +147,69 @@ it('keeps a pending row mounted and reports its draft count until cancellation',
   expect(button(labels + 'provider_refresh')).toHaveProperty('disabled', false);
   expect(save).not.toHaveBeenCalled();
   expect(onChange).not.toHaveBeenCalled();
+});
+
+it('loads the replacement immediately even while a previous list is waiting', async () => {
+  const read = vi.mocked(apiKeysApi.getAccessSnapshot);
+  let finish!: (v: typeof snapshot) => void;
+  read
+    .mockReturnValueOnce(
+      new Promise((r) => {
+        finish = r;
+      })
+    )
+    .mockResolvedValueOnce({ ...snapshot, keys: [keys[1]], namesSupported: false });
+  const view = render(<ApiKeysCardEditor value={value} names={names} onChange={onChange} />);
+  await act(async () =>
+    view.rerender(<ApiKeysCardEditor value={keys[1]} names={names} onChange={onChange} />)
+  );
+  expect(read).toHaveBeenCalledTimes(2);
+  fireEvent.click(button(labels + 'add'));
+  const name = screen.getByLabelText(labels + 'name_label');
+  expect(name).toHaveProperty('disabled', true);
+  await act(async () => finish(snapshot));
+  expect(name).toHaveProperty('disabled', true);
+  expect(read).toHaveBeenCalledTimes(2);
+});
+it('stops offering old permissions after a refresh fails with no message', async () => {
+  const read = vi.mocked(apiKeysApi.getAccessSnapshot);
+  read
+    .mockResolvedValueOnce({
+      ...snapshot,
+      admissionSupported: true,
+      groups: [{ apiKey: keys[0], providers: [], concurrencyLimit: 2 }],
+    })
+    .mockRejectedValueOnce({});
+  await act(async () => {
+    render(<ApiKeysCardEditor value={value} names={names} onChange={onChange} />);
+  });
+  const row = within(screen.getByRole('row', { name: /First/ }));
+  fireEvent.click(row.getByRole('button', { name: /restrictions: First/ }));
+  expect(screen.getByRole('spinbutton', { name: 'traffic.concurrency_limit' })).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(button(labels + 'provider_refresh'));
+  });
+  expect(screen.queryByRole('spinbutton', { name: 'traffic.concurrency_limit' })).toBeNull();
+  expect(screen.getByText(labels + 'provider_load_failed')).toBeTruthy();
+});
+
+it('prevents a late admission write from patching a different editor', async () => {
+  let done!: (v: unknown) => void;
+  const pending = new Promise((resolve) => {
+    done = resolve;
+  });
+  const update = vi.spyOn(apiKeysApi, 'updateAdmission').mockReturnValueOnce(pending);
+  const saved = vi.fn();
+  const view = render(<KeyAdmissionEditor apiKey={keys[0]} disabled={false} onSaved={saved} />);
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'traffic.concurrency_limit' }), {
+    target: { value: '5' },
+  });
+  fireEvent.click(button('traffic.save_limits'));
+  expect(update).toHaveBeenCalledOnce();
+  view.unmount();
+  await act(async () => {
+    done({});
+    await pending;
+  });
+  expect(saved).not.toHaveBeenCalled();
 });

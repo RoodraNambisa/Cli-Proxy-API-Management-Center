@@ -7,12 +7,7 @@ import type { ClientApiKeyGroup } from '@/types/config';
 import { maskApiKey } from '@/utils/format';
 import { useApiKeyPage } from './useApiKeyPage';
 
-export function apiKeyStateValue<T>(
-  state: Record<string, T> | undefined,
-  key: string
-): T | undefined {
-  return state && Object.prototype.hasOwnProperty.call(state, key) ? state[key] : undefined;
-}
+import { apiKeyStateValue } from './keyGroupState';
 
 type RowSource = {
   keyIds: Record<string, string>;
@@ -21,9 +16,8 @@ type RowSource = {
   admissionSupported: boolean;
   availablePriorities?: number[];
   priorityGroups: Record<string, ClientApiKeyGroup>;
-  providerGroups: Record<string, string[]>;
   providerGroupsLoaded: boolean;
-  providerGroupsError: string;
+  providerGroupsError?: string;
   providerGroupsUnsupported: boolean;
 };
 
@@ -38,7 +32,6 @@ export function useApiKeyRows(
     admissionSupported,
     availablePriorities,
     priorityGroups,
-    providerGroups,
     providerGroupsLoaded,
     providerGroupsError,
     providerGroupsUnsupported,
@@ -74,7 +67,7 @@ export function useApiKeyRows(
   const providerOptions = useMemo(() => {
     const options = [...baseProviderOptions];
     const known = new Set(options.map((option) => option.value));
-    Object.values(providerGroups).forEach((providers) => {
+    Object.values(priorityGroups).forEach(({ providers }) => {
       providers.forEach((provider) => {
         if (known.has(provider)) return;
         known.add(provider);
@@ -82,14 +75,14 @@ export function useApiKeyRows(
       });
     });
     return options;
-  }, [baseProviderOptions, providerGroups]);
+  }, [baseProviderOptions, priorityGroups]);
 
   // Build summaries only for visible rows and drafts kept mounted by useApiKeyPage.
   function describeRow(index: number) {
     const key = apiKeys[index];
     const keyLastUsed = apiKeyStateValue(lastUsed, key);
-    const keyProviders = apiKeyStateValue(providerGroups, key) ?? [];
     const keyPriorities = apiKeyStateValue(priorityGroups, key);
+    const keyProviders = keyPriorities?.providers ?? [];
     const title =
       nameForKey(key) || `${t('config_management.visual.api_keys.input_label')} #${index + 1}`;
     const restrictionsKnown =

@@ -1,16 +1,17 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 
 type OperationScope = {
-  session: AbortSignal;
+  identity: object;
   active?: AbortController;
 };
 
 // One owner per independent sequence of requests. A refresh can supersede a
 // read. Submissions should use 'exclusive' to reject a second click.
-export function useOperationSlot(session: AbortSignal) {
+export function useOperationSlot(session: AbortSignal, resource?: string) {
+  const identity = useMemo(() => ({ session, resource }), [session, resource]);
   const mounted = useRef<OperationScope | null>(null);
   useLayoutEffect(() => {
-    const scope: OperationScope = { session };
+    const scope: OperationScope = { identity };
     mounted.current = scope;
     const stop = () => scope.active?.abort();
     session.addEventListener('abort', stop, { once: true });
@@ -19,7 +20,7 @@ export function useOperationSlot(session: AbortSignal) {
       session.removeEventListener('abort', stop);
       stop();
     };
-  }, [session]);
+  }, [session, identity]);
 
   return useMemo(
     () => ({
@@ -27,7 +28,7 @@ export function useOperationSlot(session: AbortSignal) {
         const owner = mounted.current;
         if (
           !owner ||
-          owner.session !== session ||
+          owner.identity !== identity ||
           session.aborted ||
           (mode === 'exclusive' && owner.active)
         )
@@ -54,12 +55,12 @@ export function useOperationSlot(session: AbortSignal) {
       },
       cancel() {
         const owner = mounted.current;
-        if (!owner || owner.session !== session) return;
+        if (!owner || owner.identity !== identity) return;
         const active = owner.active;
         owner.active = undefined;
         active?.abort();
       },
     }),
-    [session]
+    [session, identity]
   );
 }

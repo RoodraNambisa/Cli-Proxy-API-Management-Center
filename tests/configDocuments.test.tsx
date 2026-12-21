@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useContext } from 'react';
-import { KeyGroupSession } from '@/components/config/KeyGroupSession';
+import { KeyGroupSession, KeyUpdateInterrupted } from '@/components/config/KeyGroupSession';
 import { MemoryRouter } from 'react-router-dom';
 import { AxiosHeaders } from 'axios';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -602,4 +602,24 @@ it('keeps the draft if a proxy serves an HTML page on the final read', async () 
   expect(document.body.innerHTML).not.toContain('fixture-private');
   expect(messages()).not.toContain(i18n.t('config_management.save_success'));
   expect(writes).toHaveLength(1);
+});
+
+it('reports a superseded group write once and does not tell rows to publish it', async () => {
+  await mount('visual');
+  const raw = vi.mocked(apiClient.requestRawAtConnection);
+  raw.mockImplementationOnce(async (_connection, request) => ({
+    data: {},
+    headers: { etag: '"accepted"' },
+    config: { ...request, headers: new AxiosHeaders() },
+    status: 200,
+    statusText: 'OK',
+  }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Apply key' }));
+  });
+  expect(raw.mock.calls.filter(([, config]) => config.method === 'PATCH')).toHaveLength(1);
+  expect(extra.keyFailure).toHaveBeenCalledWith(expect.any(KeyUpdateInterrupted));
+  expect(useNotificationStore.getState().notifications.some((x) => x.type === 'success')).toBe(
+    false
+  );
 });

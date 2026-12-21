@@ -1,20 +1,19 @@
-import { memo, useCallback, useEffect, useId, useMemo, useState, type ContextType } from 'react';
+import { memo, useId, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { KeyGroupSession, KeyUpdateInterrupted } from '@/components/config/KeyGroupSession';
 import { KeyAdmissionEditor } from '@/features/traffic/KeyAdmissionEditor';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
-import { apiKeysApi } from '@/services/api/apiKeys';
 import { useNotificationStore } from '@/stores';
-import type { ClientApiKeyGroup } from '@/types/config';
 import { makeClientId } from '@/types/visualConfig';
 import { normalizeApiKeyName } from '@/utils/apiKeyGroups';
 import { copyToClipboard } from '@/utils/clipboard';
 import { isValidApiKeyCharset } from '@/utils/validation';
 import { ApiKeyAccessFields } from './ApiKeyAccessFields';
 import { ApiKeyDialog, ApiKeyList, ApiKeyRow } from './ApiKeyEditorViews';
-import type { ApiKeyPriorityField } from './ApiKeyPriorityFields';
-import { apiKeyStateValue, useApiKeyRows } from './useApiKeyRows';
+import { apiKeyStateValue } from './keyGroupState';
+import { useGroupEdits } from './useGroupEdits';
+import { useKeyGroupSnapshot } from './useKeyGroupSnapshot';
+import { useApiKeyRows } from './useApiKeyRows';
 
 type ApiKeysCardEditorProps = {
   value: string;
@@ -29,230 +28,6 @@ type Feedback = {
   t: TFunction;
   showNotification: ReturnType<typeof useNotificationStore.getState>['showNotification'];
 };
-
-function useKeyGroupSnapshot(savedValue: string) {
-  const [namesSupported, setNamesSupported] = useState(false);
-  const [serverKeys, setServerKeys] = useState<Set<string>>(new Set());
-  const [lastUsed, setLastUsed] = useState<Record<string, string>>();
-  const [priorityGroups, setPriorityGroups] = useState<Record<string, ClientApiKeyGroup>>({});
-  const [targetingSupported, setTargetingSupported] = useState(false);
-  const [targetOptionsSupported, setTargetOptionsSupported] = useState(false);
-  const [guardOptionsSupported, setGuardOptionsSupported] = useState(false);
-  const [admissionSupported, setAdmissionSupported] = useState(false);
-  const [keyIds, setKeyIds] = useState<Record<string, string>>({});
-  const [availablePriorities, setAvailablePriorities] = useState<number[]>();
-  const [providerGroups, setProviderGroups] = useState<Record<string, string[]>>({});
-  const [providerGroupsLoading, setProviderGroupsLoading] = useState(false);
-  const [providerGroupsLoaded, setProviderGroupsLoaded] = useState(false);
-  const [providerGroupsLoadedFor, setProviderGroupsLoadedFor] = useState<string | null>(null);
-  const [providerGroupsUnsupported, setProviderGroupsUnsupported] = useState(false);
-  const [providerGroupsError, setProviderGroupsError] = useState('');
-  const loadProviderGroups = useCallback(async () => {
-    setProviderGroupsLoading(true);
-    setProviderGroupsError('');
-    try {
-      const snapshot = await apiKeysApi.getAccessSnapshot();
-      setServerKeys(new Set(snapshot.keys));
-      setAdmissionSupported(snapshot.admissionSupported === true);
-      setKeyIds(snapshot.keyIds ?? {});
-      setLastUsed(snapshot.lastUsed);
-      setNamesSupported(snapshot.namesSupported === true);
-      setTargetingSupported(snapshot.credentialTargetingSupported === true);
-      setTargetOptionsSupported(snapshot.credentialTargetOptionsSupported === true);
-      setGuardOptionsSupported(snapshot.credentialResponseGuardSupported === true);
-      setPriorityGroups(Object.fromEntries(snapshot.groups.map((group) => [group.apiKey, group])));
-      setAvailablePriorities(snapshot.availablePriorities);
-      setProviderGroups(
-        Object.fromEntries(snapshot.groups.map((group) => [group.apiKey, group.providers]))
-      );
-      setProviderGroupsUnsupported(false);
-      setProviderGroupsLoaded(true);
-    } catch (error: unknown) {
-      const status =
-        error && typeof error === 'object' && 'status' in error
-          ? Number((error as { status?: unknown }).status)
-          : 0;
-      setProviderGroupsUnsupported(status === 404);
-      setLastUsed(undefined);
-      setNamesSupported(false);
-      setTargetingSupported(false);
-      setTargetOptionsSupported(false);
-      setGuardOptionsSupported(false);
-      setAvailablePriorities(undefined);
-      setProviderGroupsError(error instanceof Error ? error.message : '');
-      setProviderGroupsLoaded(true);
-    } finally {
-      setProviderGroupsLoadedFor(savedValue);
-      setProviderGroupsLoading(false);
-    }
-  }, [savedValue]);
-
-  return {
-    serverKeys,
-    keyIds,
-    lastUsed,
-    namesSupported,
-    admissionSupported,
-    targetingSupported,
-    targetOptionsSupported,
-    guardOptionsSupported,
-    availablePriorities,
-    priorityGroups,
-    setPriorityGroups,
-    providerGroups,
-    setProviderGroups,
-    providerGroupsLoading,
-    providerGroupsLoaded,
-    providerGroupsLoadedFor,
-    providerGroupsUnsupported,
-    providerGroupsError,
-    loadProviderGroups,
-  };
-}
-
-type GroupSnapshot = ReturnType<typeof useKeyGroupSnapshot>;
-
-function useGroupEdits(
-  {
-    providerGroupsLoading,
-    providerGroups,
-    setProviderGroups,
-    serverKeys,
-    targetingSupported,
-    targetOptionsSupported,
-    availablePriorities,
-    setPriorityGroups,
-  }: GroupSnapshot,
-  updates: ContextType<typeof KeyGroupSession>['updates'],
-  { t, showNotification }: Feedback
-) {
-  const [providerGroupUpdating, setProviderGroupUpdating] = useState<string | null>(null);
-  const applyGroup = (apiKey: string, change: Partial<ClientApiKeyGroup>) => {
-    setPriorityGroups((previous) => ({
-      ...previous,
-      [apiKey]: { ...(apiKeyStateValue(previous, apiKey) ?? { apiKey, providers: [] }), ...change },
-    }));
-  };
-
-  const handleProviderToggle = async (apiKey: string, provider: string, checked: boolean) => {
-    if (providerGroupsLoading || providerGroupUpdating || !serverKeys.has(apiKey)) return;
-    const current = apiKeyStateValue(providerGroups, apiKey) ?? [];
-    const next = checked
-      ? Array.from(new Set([...current, provider]))
-      : current.filter((entry) => entry !== provider);
-
-    setProviderGroupUpdating(apiKey);
-    try {
-      await updates.updateGroup(apiKey, next);
-      setProviderGroups((previous) => ({ ...previous, [apiKey]: next }));
-      showNotification(t('config_management.visual.api_keys.provider_saved'), 'success');
-    } catch (error: unknown) {
-      if (error instanceof KeyUpdateInterrupted) return;
-      const message = error instanceof Error ? error.message : '';
-      showNotification(
-        t('config_management.visual.api_keys.provider_save_failed', { message }),
-        'error'
-      );
-    } finally {
-      setProviderGroupUpdating(null);
-    }
-  };
-
-  const handleTargetingChange = async (apiKey: string, enabled: boolean) => {
-    if (
-      providerGroupsLoading ||
-      providerGroupUpdating ||
-      !serverKeys.has(apiKey) ||
-      !targetingSupported
-    )
-      return;
-    setProviderGroupUpdating(apiKey);
-    try {
-      await updates.updateCredentialTargeting(apiKey, enabled);
-      applyGroup(apiKey, { allowCredentialTargeting: enabled });
-    } catch (error) {
-      if (error instanceof KeyUpdateInterrupted) return;
-      showNotification(
-        error instanceof Error ? error.message : t('credential_target.failed'),
-        'error'
-      );
-    } finally {
-      setProviderGroupUpdating(null);
-    }
-  };
-
-  const handleTargetOptionChange = async (
-    apiKey: string,
-    field:
-      | 'credentialTargetRespectStatePolicy'
-      | 'credentialTargetRespectRequestLimit'
-      | 'credentialTargetResponseModelRewrite'
-      | 'credentialTargetResponseGuard',
-    enabled: boolean
-  ) => {
-    if (
-      providerGroupsLoading ||
-      providerGroupUpdating ||
-      !serverKeys.has(apiKey) ||
-      !targetOptionsSupported
-    )
-      return;
-    setProviderGroupUpdating(apiKey);
-    try {
-      await updates.updateCredentialTargetOption(apiKey, field, enabled);
-      applyGroup(apiKey, { [field]: enabled });
-    } catch (error) {
-      if (error instanceof KeyUpdateInterrupted) return;
-      showNotification(
-        error instanceof Error ? error.message : t('credential_target.failed'),
-        'error'
-      );
-    } finally {
-      setProviderGroupUpdating(null);
-    }
-  };
-
-  const handlePriorityChange = async (
-    apiKey: string,
-    field: ApiKeyPriorityField,
-    values: number[]
-  ) => {
-    if (
-      providerGroupsLoading ||
-      providerGroupUpdating ||
-      availablePriorities === undefined ||
-      !serverKeys.has(apiKey)
-    )
-      return false;
-    setProviderGroupUpdating(apiKey);
-    try {
-      await updates.updatePriorities(apiKey, field, values);
-      applyGroup(apiKey, { [field]: values });
-      showNotification(t('config_management.visual.api_keys.priority_saved'), 'success');
-      return true;
-    } catch (error: unknown) {
-      if (error instanceof KeyUpdateInterrupted) return false;
-      showNotification(
-        t('config_management.visual.api_keys.priority_save_failed', {
-          message: error instanceof Error ? error.message : '',
-        }),
-        'error'
-      );
-      return false;
-    } finally {
-      setProviderGroupUpdating(null);
-    }
-  };
-
-  return {
-    providerGroupUpdating,
-    applyGroup,
-    handleProviderToggle,
-    handleTargetingChange,
-    handleTargetOptionChange,
-    handlePriorityChange,
-  };
-}
 
 function useKeyForm(
   apiKeys: string[],
@@ -432,7 +207,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     [value]
   );
 
-  const snapshot = useKeyGroupSnapshot(savedValue);
+  const snapshot = useKeyGroupSnapshot(savedValue, active && (!disabled || !!savedValue.trim()));
   const {
     keyIds,
     serverKeys,
@@ -444,31 +219,12 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
     availablePriorities,
     providerGroupsLoading,
     providerGroupsLoaded,
-    providerGroupsLoadedFor,
     providerGroupsUnsupported,
     providerGroupsError,
     loadProviderGroups,
   } = snapshot;
   const rows = useApiKeyRows(apiKeys, names, active, snapshot, t);
   const { list, describeRow, providerOptions, traffic, updates, conflict } = rows;
-
-  useEffect(() => {
-    if (
-      !active ||
-      (disabled && !savedValue.trim()) ||
-      providerGroupsLoadedFor === savedValue ||
-      providerGroupsLoading
-    )
-      return;
-    void loadProviderGroups();
-  }, [
-    active,
-    disabled,
-    loadProviderGroups,
-    providerGroupsLoadedFor,
-    providerGroupsLoading,
-    savedValue,
-  ]);
 
   const feedback = { t, showNotification };
   const { renderApiKeyIds, openAddModal, openEditModal, handleDelete, handleCopy, form } =
@@ -508,7 +264,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
               traffic={
                 traffic.visible && (
                   <TrafficSummary
-                    value={traffic.items[keyIds[key]]}
+                    value={traffic.items[apiKeyStateValue(keyIds, key) ?? '']}
                     stale={traffic.stale}
                     unsupported={traffic.unsupported}
                   />
@@ -528,7 +284,7 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor({
                 <div className="hint">
                   {t('config_management.visual.api_keys.provider_unsupported')}
                 </div>
-              ) : providerGroupsError ? (
+              ) : providerGroupsError !== undefined ? (
                 <div className="error-box">
                   {t('config_management.visual.api_keys.provider_load_failed', {
                     message: providerGroupsError,

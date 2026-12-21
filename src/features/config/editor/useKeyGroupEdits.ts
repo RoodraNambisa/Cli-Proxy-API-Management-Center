@@ -64,8 +64,10 @@ export function useKeyGroupEdits(
           signal.throwIfAborted();
           if (!requests.current()) throw new KeyUpdateInterrupted();
           if (!next) {
+            // The server accepted the edit, but the subsequent read did not
+            // prove that this is still the current revision. Don't replay it.
             reportConflict();
-            return;
+            throw new KeyUpdateInterrupted();
           }
           verifyDocumentTail(saved, next.yaml);
           accept(next, visualDirty);
