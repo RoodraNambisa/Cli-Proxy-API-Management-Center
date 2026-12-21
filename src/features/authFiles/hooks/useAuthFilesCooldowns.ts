@@ -1,3 +1,5 @@
+import type { AuthFileItem } from '@/types';
+import { credentialChanged } from '../credentialChange';
 import { useCallback, useState } from 'react';
 import { authFilesApi } from '@/services/api';
 import type { AuthFileWrites } from './useAuthFilesList';
@@ -18,7 +20,8 @@ export function useAuthFilesCooldowns(
   refresh: () => Promise<void>,
   deselectAll: () => void,
   { isCurrentScope, canReportWrite }: Pick<AuthFileWrites, 'isCurrentScope' | 'canReportWrite'>,
-  { t, showConfirmation, showNotification }: AuthFilesFeedback
+  { t, showConfirmation, showNotification }: AuthFilesFeedback,
+  operationByName: ReadonlyMap<string, AuthFileItem>
 ) {
   const [clearingAllCooldowns, setClearingAllCooldowns] = useState(false);
   const [clearingSelectedCooldowns, setClearingSelectedCooldowns] = useState(false);
@@ -75,6 +78,21 @@ export function useAuthFilesCooldowns(
         return;
       }
 
+      const items = uniqueNames.map((name) => ({
+        name,
+        credential_revision: operationByName.get(name)?.credential_revision,
+      }));
+      const versioned = items.some((item) => item.credential_revision !== undefined);
+      if (
+        versioned &&
+        items.some(
+          (item) =>
+            item.credential_revision === undefined && !operationByName.get(item.name)?.config_ref
+        )
+      ) {
+        showNotification(t('credential_desk.edit_changed'), 'warning');
+        return;
+      }
       showConfirmation({
         title: t('auth_files.clear_cooldowns_selected_title'),
         message: t('auth_files.clear_cooldowns_selected_confirm', { count: uniqueNames.length }),
@@ -84,7 +102,9 @@ export function useAuthFilesCooldowns(
           if (!isCurrentScope()) return;
           setClearingSelectedCooldowns(true);
           try {
-            const result = await authFilesApi.clearSelectedCooldowns({ names: uniqueNames });
+            const result = await authFilesApi.clearSelectedCooldowns(
+              versioned ? { items } : { names: uniqueNames }
+            );
             if (!canReportWrite()) return;
             await refresh();
             if (!canReportWrite()) return;
@@ -109,6 +129,10 @@ export function useAuthFilesCooldowns(
             if (isCurrentScope()) deselectAll();
           } catch (err: unknown) {
             if (!canReportWrite()) return;
+            if (credentialChanged(err)) {
+              showNotification(t('credential_desk.edit_changed'), 'warning');
+              return;
+            }
             const message = err instanceof Error ? err.message : '';
             showNotification(t('auth_files.clear_cooldowns_failed', { message }), 'error');
           } finally {
@@ -120,6 +144,7 @@ export function useAuthFilesCooldowns(
     [
       canReportWrite,
       clearingSelectedCooldowns,
+      operationByName,
       deselectAll,
       isCurrentScope,
       refresh,

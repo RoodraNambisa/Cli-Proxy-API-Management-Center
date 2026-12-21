@@ -14,6 +14,8 @@
 
 [文件凭证操作](../src/services/api/authFiles/operations.ts)使用列表或跨页选择返回的 `credential_revision`。把它与用户选中的目标一起保存，不要在提交前悄悄替换成最新版本。单项修改发送原版本。批量修改和按名称删除使用 `credential_revisions`，按文件名提供完整映射。整文件修改仍需原内容。服务端的[凭证管理契约](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/credentials.openapi.yaml)列出了字段与状态码。
 
+- [选择记录](../src/features/authFiles/selectionTargets.ts)按服务端版本比较跨页条目和列表详情。列表刷新后，同名新凭证不会继承旧选择或已经打开的表单。失败项重新进入选择时仍需匹配原目标。
+- 恢复时随名称发送版本，清除冷却时在每个 `items` 项目上携带版本。重新登录使用 `X-CPA-Credential-Revision` 请求头。两种按文件名启动的转换任务用 `credential_revisions`，并逐项检查任务结果。
 - 旧服务整批都没有版本字段时保留原接口。选择中只有部分文件带版本时，请刷新并重新选择。
 - 409 表示本次操作发生冲突。[错误分类](../src/features/authFiles/credentialChange.ts)只在同时收到 `credential_changed` 时提示刷新并重新选择凭证，保留未提交的编辑。其他冲突仍显示具体原因。207 需要逐项检查结果，成功项不能再次提交。删除前按[确认时的目标](../src/features/authFiles/hooks/confirmedDeletion.ts)核对选择。
 - [刷新任务](../src/services/api/taskRequests.ts)按登录记录最多 128 条编号绑定，完成或确认丢失时释放。新登录、编号冲突和超出保留范围后，不凭编号猜测服务器。页面应保留任务句柄或明确的原连接。不同服务使用相同任务编号时也应分别跟进。

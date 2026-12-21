@@ -222,6 +222,7 @@ export type AuthCooldownClearAllResult = {
 };
 
 export type AuthCooldownClearSelectedItem = {
+  credential_revision?: string;
   name?: string;
   id?: string;
   models?: string[];

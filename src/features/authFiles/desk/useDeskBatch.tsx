@@ -61,6 +61,7 @@ export function useDeskBatch({
     replaceSelection,
   });
   const identity = useCodexAgentIdentityConversion({
+    files: operationFiles,
     loadFiles: reload,
     deselectAll,
     replaceSelection,

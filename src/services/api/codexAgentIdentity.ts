@@ -18,9 +18,14 @@ const normalizeValues = (values: string[]): string[] => {
 };
 
 export const codexAgentIdentityApi = {
-  startNamesTask(names: string[], targetMode: CodexAuthMode): Promise<CodexAgentIdentityTask> {
+  startNamesTask(
+    names: string[],
+    targetMode: CodexAuthMode,
+    revisions?: Record<string, string>
+  ): Promise<CodexAgentIdentityTask> {
     return apiClient.post(CODEX_AGENT_IDENTITY_TASKS_ENDPOINT, {
       names: normalizeValues(names),
+      ...(revisions ? { credential_revisions: revisions } : {}),
       target_mode: targetMode,
     });
   },

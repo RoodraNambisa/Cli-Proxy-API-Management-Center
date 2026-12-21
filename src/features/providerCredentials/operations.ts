@@ -42,7 +42,7 @@ export async function setCredentialStatus(
 
 // Keep the original selection, including off-page rows. A partial set of
 // revisions cannot safely be converted to an unconditional legacy request.
-function selectedRevisions(names: string[], byName: ReadonlyMap<string, AuthFileItem>) {
+export function selectedRevisions(names: string[], byName: ReadonlyMap<string, AuthFileItem>) {
   const entries = names.map((name) => [name, byName.get(name)?.credential_revision] as const);
   if (entries.every(([, revision]) => revision === undefined)) return;
   const revisions = entries.flatMap(([name, revision]) =>

@@ -258,8 +258,8 @@ export const authFilesApi = {
   deleteFile: (name: string, dependencyAction: AuthFileDependencyAction = 'retain') =>
     authFilesApi.deleteFiles([name], dependencyAction),
 
-  restoreFile: (name: string): Promise<AuthFileRestoreResult> =>
-    apiClient.post('/auth-files/restore', { name }),
+  restoreFile: (name: string, revision?: string): Promise<AuthFileRestoreResult> =>
+    apiClient.post('/auth-files/restore', { name, ...editCondition(revision) }),
 
   deleteAll: () => apiClient.delete('/auth-files', { params: { all: true } }),
 
@@ -293,6 +293,7 @@ export const authFilesApi = {
               .map((item) => ({
                 name: readStringValue(item.name),
                 id: readStringValue(item.id),
+                ...editCondition(item.credential_revision),
                 models: Array.isArray(item.models)
                   ? normalizeRequestedAuthFileNames(item.models)
                   : undefined,

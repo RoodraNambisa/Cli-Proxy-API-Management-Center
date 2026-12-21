@@ -255,7 +255,7 @@ export function useAuthFilesData(options: UseAuthFilesDataOptions): UseAuthFiles
     feedback,
     operationByName
   );
-  const cooldowns = useAuthFilesCooldowns(refresh, deselectAll, writes, feedback);
+  const cooldowns = useAuthFilesCooldowns(refresh, deselectAll, writes, feedback, operationByName);
   const plan = useCodexPlanRefresh(
     { active, isCurrentConnection, isCurrentQuery, refresh },
     feedback

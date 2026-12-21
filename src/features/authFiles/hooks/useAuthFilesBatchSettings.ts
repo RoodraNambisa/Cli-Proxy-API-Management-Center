@@ -1,6 +1,11 @@
+import { credentialChanged } from '../credentialChange';
+import { captureTargets, targetsMatch, unchangedNames, retryableSource } from '../selectionTargets';
 import { useCredentialTask } from './useCredentialTask';
 import { useCredentialActionScope } from './useAuthFilesList';
-import { patchCredentialEntries } from '@/features/providerCredentials/operations';
+import {
+  patchCredentialEntries,
+  selectedRevisions,
+} from '@/features/providerCredentials/operations';
 import { isValidCredentialWeight } from '@/utils/credentialWeight';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -44,6 +49,7 @@ export type AuthFilesBatchSettingsField =
 export type AuthFilesBatchSettingsState = {
   open: boolean;
   names: string[];
+  approved?: ReadonlyMap<string, string>;
   saving: boolean;
   prefix: string;
   proxyUrl: string;
@@ -286,7 +292,7 @@ export function useAuthFilesBatchSettings(
     applyConversionTask,
     resetConversion,
     startConversion,
-  } = useBatchConversion(options, t, showNotification, isCurrent);
+  } = useBatchConversion(options, t, showNotification, isCurrent, batchSettings.approved);
 
   const batchSettingsDirty = useMemo(
     () =>
@@ -329,6 +335,7 @@ export function useAuthFilesBatchSettings(
       ...createEmptyBatchSettingsState(),
       open: true,
       names: targets.map((file) => file.name),
+      approved: captureTargets(targets),
       codexNames: targets.filter(isCodexAuthFile).map((file) => file.name),
     });
     resetConversion();
@@ -370,6 +377,13 @@ export function useAuthFilesBatchSettings(
       return;
     }
 
+    if (
+      !batchSettings.approved ||
+      !targetsMatch(batchSettings.approved, targets, batchSettings.names)
+    ) {
+      showNotification(t('credential_desk.edit_changed'), 'warning');
+      return;
+    }
     const { patch, errorKey } = buildBatchSettingsPatch(batchSettings);
     if (errorKey) {
       showNotification(t(errorKey), 'error');
@@ -400,22 +414,43 @@ export function useAuthFilesBatchSettings(
       const keepForRetry = (retry: string[] = []) => {
         const pending = Array.from(new Set([...retry, ...failedNames]));
         const names = pending.length ? pending : targets.map((file) => file.name);
-        replaceSelection(names);
+        const invalid = new Set(result.failed.filter(credentialChanged).map((f) => f.name));
+        replaceSelection(names.filter((name) => !invalid.has(name)));
         setBatchSettings((prev) => ({ ...prev, names, saving: false, failures: result.failed }));
         if (result.updated > 0) void loadFiles().catch(() => {});
       };
 
       if (shouldCreateWebCopies) {
-        const conversionNames = targets.filter(isCodexAuthFile).map((file) => file.name);
+        // The copy can proceed after a field-validation error. Never run it
+        // for a source that disappeared or whose identity is no longer certain.
+        const blocked = new Set(
+          result.failed.filter((entry) => entry.status !== 400).map((entry) => entry.name)
+        );
+        const conversionNames = targets
+          .filter((file) => isCodexAuthFile(file) && !blocked.has(file.name))
+          .map((file) => file.name);
         if (conversionNames.length === 0) {
           keepForRetry();
-          showNotification(t('auth_files.chatgpt_web_conversion_no_sources'), 'warning');
+          showNotification(
+            result.failed.some(credentialChanged)
+              ? t('credential_desk.edit_changed')
+              : blocked.size
+                ? t('auth_files.batch_settings_failed', { failed: result.failed.length })
+                : t('auth_files.chatgpt_web_conversion_no_sources'),
+            'warning'
+          );
           return;
         }
 
         let nextTask: ChatGptWebMutationTask;
         try {
-          nextTask = await chatGptWebApi.startConversionTask(conversionNames);
+          const revisions = selectedRevisions(
+            conversionNames,
+            new Map(targets.map((f) => [f.name, f]))
+          );
+          nextTask = revisions
+            ? await chatGptWebApi.startConversionTask(conversionNames, revisions)
+            : await chatGptWebApi.startConversionTask(conversionNames);
           if (!isCurrent()) return;
         } catch (error) {
           if (!isCurrent()) return;
@@ -427,11 +462,18 @@ export function useAuthFilesBatchSettings(
           );
           return;
         }
-        startConversion(nextTask, failedNames);
+        startConversion(
+          nextTask,
+          result.failed
+            .filter((f) => !credentialChanged(f))
+            .map((f) => f.name)
+            .filter(Boolean)
+        );
         setBatchSettings({
           ...createEmptyBatchSettingsState(),
           open: true,
           names: Array.from(new Set([...conversionNames, ...failedNames])),
+          approved: batchSettings.approved,
           codexNames: conversionNames,
           failures: result.failed,
         });
@@ -507,10 +549,11 @@ export function useAuthFilesBatchSettings(
 }
 
 function useBatchConversion(
-  { replaceSelection, deselectAll, loadFiles }: UseAuthFilesBatchSettingsOptions,
+  { replaceSelection, deselectAll, loadFiles, files }: UseAuthFilesBatchSettingsOptions,
   t: ReturnType<typeof useTranslation>['t'],
   showNotification: ReturnType<typeof useNotificationStore.getState>['showNotification'],
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  approved?: ReadonlyMap<string, string>
 ) {
   const [conversionTask, setConversionTask] = useState<ChatGptWebMutationTask | null>(null);
   const handledConversionTaskIdRef = useRef('');
@@ -541,13 +584,14 @@ function useBatchConversion(
         new Set([
           ...conversionFieldFailureNamesRef.current,
           ...nextTask.results
-            .filter((result) => result.status === 'failed' || result.status === 'canceled')
+            .filter(retryableSource)
             .map((result) => String(result.source_name ?? '').trim())
             .filter(Boolean),
         ])
       );
-      if (failedNames.length > 0) {
-        replaceSelection(failedNames);
+      const retry = unchangedNames(failedNames, approved, files);
+      if (retry.length > 0) {
+        replaceSelection(retry);
       } else {
         deselectAll();
       }
@@ -571,7 +615,7 @@ function useBatchConversion(
         );
       }
     },
-    [deselectAll, loadFiles, replaceSelection, showNotification, t]
+    [approved, files, deselectAll, loadFiles, replaceSelection, showNotification, t]
   );
 
   const {

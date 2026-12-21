@@ -1,3 +1,4 @@
+import { credentialChanged } from '../credentialChange';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { authFilesApi, chatGptWebApi, type XaiAuthFileField } from '@/services/api';
 import type { AuthFileItem } from '@/types';
@@ -197,7 +198,10 @@ export function useAuthFilesProviderActions(
       if (!targetPage()) return;
       await relogin(name, async () => {
         try {
-          const response = await chatGptWebApi.relogin(name);
+          const response =
+            item.credential_revision === undefined
+              ? await chatGptWebApi.relogin(name)
+              : await chatGptWebApi.relogin(name, item.credential_revision);
           if (!isCurrentScope()) return;
           const page = currentPage();
           const { auth, warning } = response;
@@ -226,6 +230,10 @@ export function useAuthFilesProviderActions(
           else await done;
         } catch (err: unknown) {
           if (!isCurrentScope()) return;
+          if (credentialChanged(err)) {
+            showNotification(t('credential_desk.edit_changed'), 'warning');
+            return;
+          }
           const errorMessage = getChatGptWebErrorMessage(err, t);
           const diagnostics = getChatGptWebErrorDiagnosticMessages(err, t);
           showNotification(
@@ -245,7 +253,8 @@ export function useAuthFilesProviderActions(
       if (!isRetainedCodexAuthFile(item)) return;
       await restore(item.name, async () => {
         try {
-          await authFilesApi.restoreFile(item.name);
+          if (item.credential_revision === undefined) await authFilesApi.restoreFile(item.name);
+          else await authFilesApi.restoreFile(item.name, item.credential_revision);
           await loadFiles({ background: true });
           if (!canReportWrite()) return;
           showNotification(
@@ -254,6 +263,10 @@ export function useAuthFilesProviderActions(
           );
         } catch (error) {
           if (!canReportWrite()) return;
+          if (credentialChanged(error)) {
+            showNotification(t('credential_desk.edit_changed'), 'warning');
+            return;
+          }
           const message = error instanceof Error ? error.message : '';
           showNotification(t('auth_files.retained_codex_restore_failed', { message }), 'error');
         }

@@ -267,9 +267,13 @@ export const chatGptWebApi = {
     return apiClient.delete(`/chatgpt-web/import-tasks/${encodeURIComponent(id)}`);
   },
 
-  startConversionTask(names: string[]): Promise<ChatGptWebMutationTask> {
+  startConversionTask(
+    names: string[],
+    revisions?: Record<string, string>
+  ): Promise<ChatGptWebMutationTask> {
     return apiClient.post('/chatgpt-web/conversion-tasks', {
       names,
+      ...(revisions ? { credential_revisions: revisions } : {}),
       target_provider: 'chatgpt-web',
       mode: 'copy',
       validate: true,
@@ -302,12 +306,13 @@ export const chatGptWebApi = {
       : apiClient.patch('/chatgpt-web/import', config);
   },
 
-  relogin(name: string): Promise<ChatGptWebReloginResponse> {
+  relogin(name: string, revision?: string): Promise<ChatGptWebReloginResponse> {
     return apiClient.post(
       `/chatgpt-web/auth-files/${encodeURIComponent(name)}/relogin`,
       undefined,
       {
         timeout: CHATGPT_WEB_RELOGIN_TIMEOUT_MS,
+        ...(revision === undefined ? {} : { headers: { 'X-CPA-Credential-Revision': revision } }),
       }
     );
   },

@@ -1,3 +1,12 @@
+import type { AuthFileItem } from '@/types';
+import {
+  captureTargets,
+  selectedTargets,
+  targetsMatch,
+  unchangedNames,
+  retryableSource,
+} from '../selectionTargets';
+import { selectedRevisions } from '@/features/providerCredentials/operations';
 import { useCredentialTask } from './useCredentialTask';
 import { useCredentialActionScope } from './useAuthFilesList';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -13,6 +22,7 @@ export type CodexAgentIdentityConversionState = {
   open: boolean;
   source: CodexAgentIdentityConversionSource;
   names: string[];
+  approved?: ReadonlyMap<string, string>;
   targetMode: CodexAuthMode;
   accessTokenText: string;
   task: CodexAgentIdentityTask | null;
@@ -22,6 +32,7 @@ export type CodexAgentIdentityConversionState = {
 };
 
 export type UseCodexAgentIdentityConversionOptions = {
+  files?: AuthFileItem[];
   loadFiles: () => Promise<void>;
   deselectAll: () => void;
   replaceSelection: (names: string[]) => void;
@@ -74,7 +85,7 @@ const isOlderTaskSnapshot = (
 };
 
 export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityConversionOptions) {
-  const { loadFiles, deselectAll, replaceSelection } = options;
+  const { loadFiles, deselectAll, replaceSelection, files } = options;
   const { t } = useTranslation();
   const showNotification = useNotificationStore((store) => store.showNotification);
   const [state, setState] = useState<CodexAgentIdentityConversionState>(createInitialState);
@@ -102,12 +113,11 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
       handledTaskIdRef.current = task.id;
       if (sourceRef.current === 'names') {
         const failedNames = normalizeNames(
-          task.results
-            .filter((result) => result.status === 'failed' || result.status === 'canceled')
-            .map((result) => result.source_name)
+          task.results.filter(retryableSource).map((result) => result.source_name)
         );
-        if (failedNames.length > 0) {
-          replaceSelection(failedNames);
+        const retry = unchangedNames(failedNames, state.approved, files);
+        if (retry.length > 0) {
+          replaceSelection(retry);
         } else {
           deselectAll();
         }
@@ -130,23 +140,27 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
         );
       }
     },
-    [deselectAll, loadFiles, replaceSelection, showNotification, t]
+    [state.approved, files, deselectAll, loadFiles, replaceSelection, showNotification, t]
   );
 
-  const openNames = useCallback((names: string[], targetMode: CodexAuthMode) => {
-    const normalized = normalizeNames(names);
-    if (normalized.length === 0) return;
-    sourceRef.current = 'names';
-    taskRef.current = null;
-    handledTaskIdRef.current = '';
-    setState({
-      ...createInitialState(),
-      open: true,
-      source: 'names',
-      names: normalized,
-      targetMode,
-    });
-  }, []);
+  const openNames = useCallback(
+    (names: string[], targetMode: CodexAuthMode) => {
+      const normalized = normalizeNames(names);
+      if (normalized.length === 0) return;
+      sourceRef.current = 'names';
+      taskRef.current = null;
+      handledTaskIdRef.current = '';
+      setState({
+        ...createInitialState(),
+        open: true,
+        source: 'names',
+        names: normalized,
+        approved: files ? captureTargets(selectedTargets(normalized, files)) : undefined,
+        targetMode,
+      });
+    },
+    [files]
+  );
 
   const openAccessTokens = useCallback(() => {
     sourceRef.current = 'access_tokens';
@@ -184,12 +198,22 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
       return;
     }
 
+    const targets = state.source === 'names' && files ? selectedTargets(names, files) : [];
+    if (state.approved && !targetsMatch(state.approved, targets, names)) {
+      showNotification(t('credential_desk.edit_changed'), 'warning');
+      return;
+    }
     starting.current = true;
     setState((current) => ({ ...current, starting: true }));
     try {
+      const revisions = targets.length
+        ? selectedRevisions(names, new Map(targets.map((f) => [f.name, f])))
+        : undefined;
       const task =
         state.source === 'names'
-          ? await codexAgentIdentityApi.startNamesTask(names, state.targetMode)
+          ? revisions
+            ? await codexAgentIdentityApi.startNamesTask(names, state.targetMode, revisions)
+            : await codexAgentIdentityApi.startNamesTask(names, state.targetMode)
           : await codexAgentIdentityApi.startAccessTokensTask(accessTokens);
       if (!isCurrent()) return;
       setState((current) => ({
@@ -212,7 +236,7 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
     } finally {
       starting.current = false;
     }
-  }, [active, applyTask, isCurrent, showNotification, state, t]);
+  }, [active, applyTask, files, isCurrent, showNotification, state, t]);
 
   const { refresh, cancel, refreshing, canceling } = useCredentialTask({
     task: state.task,

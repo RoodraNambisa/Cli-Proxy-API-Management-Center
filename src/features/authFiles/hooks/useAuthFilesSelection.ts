@@ -1,3 +1,4 @@
+import { selectionIdentity } from '../selectionTargets';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { isRuntimeOnlyAuthFile, normalizeProviderKey } from '../constants';
 import type { AuthFileItem } from '@/types';
@@ -42,12 +43,21 @@ export const uniqueFileNames = (names: string[]) =>
 
 const EMPTY_FILES: AuthFileItem[] = [];
 
+// Legacy page and selection responses expose different sets of display
+// fields. Only a server version is authoritative across those projections.
+function version(file?: AuthFileItem) {
+  if (!file) return undefined;
+  return file.config_ref || file.credential_revision !== undefined ? selectionIdentity(file) : '';
+}
+type Selection = Map<string, string | undefined>;
+
 export function useAuthFilesSelection(
   files: AuthFileItem[],
   suppliedOperationFiles: AuthFileItem[] = EMPTY_FILES,
   isCurrentScope: () => boolean
 ) {
-  const [selectedFiles, setSelectedFiles] = useState<Set<string>>(() => new Set());
+  const [selection, setSelection] = useState<Selection>(() => new Map());
+  const selectedFiles = useMemo(() => new Set(selection.keys()), [selection]);
   const operationByName = useMemo(() => {
     const byName = new Map<string, AuthFileItem>();
     suppliedOperationFiles.forEach((file) => byName.set(file.name, file));
@@ -55,65 +65,77 @@ export function useAuthFilesSelection(
     return byName;
   }, [files, suppliedOperationFiles]);
 
-  // Keep selections across searches and pages, but not across sources or connections.
   useLayoutEffect(() => {
-    setSelectedFiles((previous) => (previous.size ? new Set() : previous));
+    setSelection((previous) => (previous.size ? new Map() : previous));
   }, [isCurrentScope]);
 
-  const toggleSelect = useCallback((name: string) => {
-    setSelectedFiles((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) {
-        next.delete(name);
-      } else {
-        next.add(name);
-      }
-      return next;
-    });
-  }, []);
+  // A page change can hide an item. Only a positive mismatch revokes it.
+  useLayoutEffect(() => {
+    if (!selection.size) return;
+    let next: Selection | undefined;
+    for (const [name, approved] of selection) {
+      const current = version(operationByName.get(name));
+      if (current === undefined || current === approved) continue;
+      next ??= new Map(selection);
+      if (approved === undefined) next.set(name, current);
+      else next.delete(name);
+    }
+    const reconciled = next;
+    if (reconciled) setSelection((previous) => (previous === selection ? reconciled : previous));
+  }, [selection, operationByName]);
 
-  const selectAllVisible = useCallback((visibleFiles: AuthFileItem[]) => {
-    const nextSelected = visibleFiles.filter(isBatchSelectableAuthFile).map((file) => file.name);
-    if (nextSelected.length === 0) return;
-    setSelectedFiles((prev) => {
-      const next = new Set(prev);
-      nextSelected.forEach((name) => next.add(name));
-      return next;
-    });
-  }, []);
-
-  const invertVisibleSelection = useCallback((visibleFiles: AuthFileItem[]) => {
-    const visibleNames = visibleFiles.filter(isBatchSelectableAuthFile).map((file) => file.name);
-    if (visibleNames.length === 0) return;
-
-    setSelectedFiles((prev) => {
-      const next = new Set(prev);
-      visibleNames.forEach((name) => {
-        if (next.has(name)) {
-          next.delete(name);
-        } else {
-          next.add(name);
-        }
+  const toggleSelect = useCallback(
+    (name: string) => {
+      const file = operationByName.get(name);
+      setSelection((prev) => {
+        const next = new Map(prev);
+        if (!next.delete(name)) next.set(name, version(file));
+        return next;
       });
+    },
+    [operationByName]
+  );
+
+  const selectVisible = useCallback((visible: AuthFileItem[], invert: boolean) => {
+    const eligible = visible.filter(isBatchSelectableAuthFile);
+    if (!eligible.length) return;
+    setSelection((prev) => {
+      const next = new Map(prev);
+      for (const file of eligible)
+        if (!invert || !next.delete(file.name)) next.set(file.name, version(file));
       return next;
     });
   }, []);
-
+  const selectAllVisible = useCallback(
+    (visible: AuthFileItem[]) => selectVisible(visible, false),
+    [selectVisible]
+  );
+  const invertVisibleSelection = useCallback(
+    (visible: AuthFileItem[]) => selectVisible(visible, true),
+    [selectVisible]
+  );
   const deselectAll = useCallback(() => {
-    setSelectedFiles(new Set());
+    setSelection(new Map());
   }, []);
-
-  const replaceSelection = useCallback((names: string[]) => {
-    setSelectedFiles(new Set(names.map((name) => name.trim()).filter(Boolean)));
-  }, []);
+  const replaceSelection = useCallback(
+    (names: string[]) => {
+      const next = new Map<string, string | undefined>();
+      for (const name of uniqueFileNames(names)) {
+        const target = operationByName.get(name);
+        next.set(name, version(target));
+      }
+      setSelection(next);
+    },
+    [operationByName]
+  );
 
   const removeSelected = useCallback((names: Iterable<string>) => {
-    setSelectedFiles((previous) => {
+    setSelection((previous) => {
       if (!previous.size) return previous;
-      let next: Set<string> | undefined;
+      let next: Selection | undefined;
       for (const name of names) {
         if (!previous.has(name)) continue;
-        next ??= new Set(previous);
+        next ??= new Map(previous);
         next.delete(name);
       }
       return next ?? previous;
