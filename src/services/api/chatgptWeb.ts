@@ -216,8 +216,9 @@ export const chatGptWebApi = {
     });
   },
 
-  getLoginTask(id: string): Promise<ChatGptWebLoginTask> {
-    return apiClient.get(`/chatgpt-web/login-tasks/${encodeURIComponent(id)}`);
+  getLoginTask(id: string, signal?: AbortSignal): Promise<ChatGptWebLoginTask> {
+    const path = `/chatgpt-web/login-tasks/${encodeURIComponent(id)}`;
+    return signal ? apiClient.get(path, { signal }) : apiClient.get(path);
   },
 
   cancelLoginTask(id: string): Promise<ChatGptWebLoginTask> {
@@ -257,8 +258,9 @@ export const chatGptWebApi = {
     });
   },
 
-  getImportTask(id: string): Promise<ChatGptWebMutationTask> {
-    return apiClient.get(`/chatgpt-web/import-tasks/${encodeURIComponent(id)}`);
+  getImportTask(id: string, signal?: AbortSignal): Promise<ChatGptWebMutationTask> {
+    const path = `/chatgpt-web/import-tasks/${encodeURIComponent(id)}`;
+    return signal ? apiClient.get(path, { signal }) : apiClient.get(path);
   },
 
   cancelImportTask(id: string): Promise<ChatGptWebMutationTask> {

@@ -455,6 +455,37 @@ describe('ChatGPT Web management compatibility', () => {
     ).toBeNull();
   });
 
+  test('a refresh that finishes after cancellation cannot resurrect an account task', async () => {
+    const running = { ...createLoginTask(), state: 'running' as const };
+    vi.spyOn(chatGptWebApi, 'startLoginTaskText').mockResolvedValue(running);
+    let finish!: (task: ChatGptWebLoginTask) => void;
+    const late = new Promise<ChatGptWebLoginTask>((resolve) => {
+      finish = resolve;
+    });
+    const read = vi.spyOn(chatGptWebApi, 'getLoginTask').mockReturnValue(late);
+    vi.spyOn(chatGptWebApi, 'cancelLoginTask').mockResolvedValue({ ...running, state: 'canceled' });
+    render(
+      <MemoryRouter>
+        <ChatGptWebPage />
+      </MemoryRouter>
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'chatgpt_web.manual_input_label' }), {
+      target: { value: 'example' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /chatgpt_web.start_task/ }));
+    await screen.findByText('chatgpt_web.states.running');
+    fireEvent.click(screen.getByRole('button', { name: 'common.refresh' }));
+    expect(read).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'chatgpt_web.cancel_task' }));
+    await screen.findByText('chatgpt_web.states.canceled');
+    await act(async () => {
+      finish(running);
+      await late;
+    });
+    expect(screen.queryByText('chatgpt_web.states.running')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'chatgpt_web.cancel_task' })).toBeNull();
+  });
+
   test('renders Sentinel busy as a solver-pool error without a lifecycle failure', async () => {
     vi.spyOn(chatGptWebApi, 'startLoginTaskText').mockResolvedValue({
       ...createLoginTask(),
@@ -1651,12 +1682,14 @@ describe('structured proxy management API', () => {
     expect(get).toHaveBeenNthCalledWith(
       1,
       connection,
-      '/proxy-pools/residential%20pool/check-tasks'
+      '/proxy-pools/residential%20pool/check-tasks',
+      { signal: apiClient.sessionSignal }
     );
     expect(get).toHaveBeenNthCalledWith(
       2,
       connection,
-      '/proxy-pools/residential%20pool/check-tasks/task%2F1'
+      '/proxy-pools/residential%20pool/check-tasks/task%2F1',
+      { signal: apiClient.sessionSignal }
     );
   });
 });
