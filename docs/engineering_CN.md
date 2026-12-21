@@ -21,6 +21,21 @@
 
 `npm run check:imports` 分别检查同步运行时导入环和[分层规则](../scripts/import-boundaries.mjs)。后者会沿中间模块寻找下一个功能，检查类型、再导出、静态可识别的动态导入和代码中引用的样式。诊断包含可复查的导入路径。函数拼接生成的模块名、Sass 内部依赖和运行期共享状态需单独审查。规则的正反例见[边界测试](../scripts/import-boundaries.test.mjs)。
 
+### 新增一个跨页面状态
+
+以“启动期间限制写入”为例。服务端返回状态，多个页面根据同一个快照决定是否允许操作。按下面的顺序定位修改点。
+
+| 需要改变什么 | 由谁负责 | 出错时怎样处理 |
+| --- | --- | --- |
+| 字段、格式、旧版兼容 | [启动状态接口](../src/services/api/historyStorage.ts)接收取消信号并归一化返回值 | 交给调用方区分不支持的接口、网络失败与服务启动失败 |
+| 哪些页面共享、何时清除 | [启动状态仓库](../src/stores/useStartupStatusStore.ts)按登录维护快照，订阅[连接变化](../src/stores/connectionLifecycle.ts) | 注销或同址重新登录时撤销旧读取。服务版本更新保持当前状态。旧接口返回 404 时保留兼容入口 |
+| 什么时候读取和轮询 | [控制台会话](../src/components/layout/useConsoleSession.ts)安排启动时读取及初始化期间的轮询 | 卸载时停止定时器，只清理本连接持有的请求。后台已经接受的操作仍按任务 ID 跟踪 |
+| 如何显示和限制操作 | [状态横幅](../src/components/layout/StartupStatusBanner.tsx)负责显示。[系统工作区](../src/features/system/useSystemSession.ts)在执行前再次核对目标和写入条件 | 页面跳转后遗留的确认框不能对新服务器执行写入 |
+
+对只在一个页面生效的读取，像[存储摘要](../src/features/system/useStorageHistory.ts)一样由功能自行管理取消和版本。多个独立调用方共享一次读取时，参照[模型列表](../src/stores/useModelsStore.ts)处理单个订阅者退出。发出加载通知前先登记正在进行的请求，完成通知前先解除登记。订阅者可以同步发起下一次读取。
+
+核对[同址重新登录和迟到结果](../src/stores/useStartupStatusStore.test.ts)、[共享读取和独立取消](../src/stores/useModelsStore.test.ts)以及[过期确认和部分成功](../src/features/system/SystemWorkspace.test.tsx)。如果只有字段格式变化，只需扩展接口适配与相应样例。
+
 ## 请求和草稿的生命周期
 
 1. 在创建请求时保存目标连接和操作对象。连接标识使用登录代次、地址与管理路径。不要把密钥放入组件键、网址、日志或测试快照。

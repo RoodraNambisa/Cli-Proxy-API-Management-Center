@@ -1,6 +1,6 @@
 # CPA 管理面板开发指南
 
-通过[功能索引](docs/console_CN.md)定位页面，在[工程指南](docs/engineering_CN.md)中确认数据归属。提交和发布前查阅[仓库治理与安全发布规范](docs/governance_CN.md)。
+通过[功能索引](docs/console_CN.md)定位页面，在[工程指南](docs/engineering_CN.md#模块和依赖方向)中确认数据归属和[异步操作的生命周期](docs/engineering_CN.md#请求和草稿的生命周期)。提交和发布前查阅[仓库治理与安全发布规范](docs/governance_CN.md)。
 
 ## 修改边界
 
