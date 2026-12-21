@@ -1,0 +1,260 @@
+@use '../../variables' as *;
+@use '../../mixins' as *;
+
+.container {
+  width: 100%;
+  min-width: 0;
+
+  :is(button, summary):focus-visible,
+  .rowActions input:focus-visible + span {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+}
+
+.pageHeader,
+.shortcuts,
+.shortcuts > button > span,
+.sortControls,
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: $spacing-xs;
+}
+
+.pageHeader {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.pageTitle {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.shortcuts > button > span {
+  font-size: 13px;
+}
+
+.toolbar {
+  position: relative;
+  z-index: 10;
+  @media (min-width: 769px) {
+    transform: translateY(var(--filter-offset, 0px));
+  }
+  background: var(--bg-secondary);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) 128px 124px 178px;
+  align-items: center;
+  gap: $spacing-sm;
+  padding: 12px 0;
+  position: relative;
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr);
+  }
+
+  .sortSelect,
+  .statusSelect {
+    min-width: 0;
+
+    > button {
+      height: 36px;
+      padding: 0 10px;
+      background: var(--bg-secondary);
+      border-color: var(--border-primary);
+      box-shadow: none;
+    }
+  }
+}
+
+.sortControls {
+  min-width: 0;
+}
+
+.sortSelect {
+  flex: 1;
+}
+
+.sortDirectionButton:global(.btn.btn-secondary) {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+  background: var(--bg-secondary);
+  border-color: var(--border-primary);
+
+  > span {
+    display: flex;
+  }
+}
+
+.search,
+.modelFilterControl {
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
+  height: 36px;
+  border: 1px solid var(--border-primary);
+  border-radius: $radius-md;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+
+  &:focus-within {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 2px var(--count-badge-bg);
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    height: 100%;
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    border-radius: $radius-md;
+  }
+}
+
+.search {
+  padding-left: 10px;
+
+  @media (max-width: 1100px) {
+    grid-column: 1 / -1;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+
+    &::placeholder {
+      color: var(--text-secondary);
+    }
+
+    &::-webkit-search-cancel-button {
+      appearance: none;
+    }
+  }
+}
+
+.modelMultiSelectWrapper {
+  position: relative;
+  min-width: 0;
+
+  @media (max-width: 1100px) {
+    position: static;
+  }
+}
+
+.modelFilterControl {
+  gap: 0;
+  color: var(--text-primary);
+
+  .modelFilterTrigger {
+    flex: 1;
+    min-width: 0;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .modelFilterInlineClear {
+    padding: 0 5px;
+    color: var(--text-secondary);
+  }
+}
+
+.modelFilterText {
+  @include text-ellipsis;
+}
+
+.modelDropdownList {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  width: 320px;
+  max-height: min(340px, 50vh);
+  overflow: hidden;
+  background: var(--floating-surface);
+  border: 1px solid var(--floating-border);
+  border-radius: $radius-md;
+  box-shadow: var(--floating-shadow);
+  display: flex;
+  flex-direction: column;
+  z-index: 20;
+
+  @media (max-width: 1100px) {
+    top: calc(100% - 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(100%, 340px);
+  }
+
+  > input {
+    margin: 4px 8px;
+    width: calc(100% - 16px);
+  }
+}
+
+.modelDropdownHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.modelDropdownItems {
+  min-height: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.modelDropdownItem {
+  display: flex;
+  width: 100%;
+  padding: 7px;
+  border-radius: 6px;
+
+  &:hover {
+    background: var(--bg-hover);
+  }
+}
+
+.modelDropdownItemLabel {
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.modelDropdownEmpty {
+  padding: $spacing-md;
+  color: var(--text-secondary);
+  font-size: 13px;
+}

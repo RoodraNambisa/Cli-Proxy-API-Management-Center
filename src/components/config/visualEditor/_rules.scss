@@ -1,0 +1,322 @@
+@use '../../../styles/mixins' as *;
+
+.codexCustomModelFieldGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.errorRewriteFilterWarning {
+  padding: 9px 12px;
+  border-left: 3px solid var(--warning-border);
+  background: color-mix(in srgb, var(--warning-bg) 72%, transparent);
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.errorRewriteNotice {
+  display: grid;
+  gap: 5px;
+  padding: 11px 13px;
+  border-left: 3px solid var(--warning-border);
+  background: color-mix(in srgb, var(--warning-bg) 72%, transparent);
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.errorResponseBodyEditor {
+  min-height: 118px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+}
+
+.authModelExclusionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.routingQueue {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+
+  > :not(.sectionGrid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :global(.form-group) {
+    min-width: 0;
+  }
+
+  :global(.form-group > label) {
+    min-height: auto;
+  }
+}
+
+.subscriptionOverrideSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed color-mix(in srgb, var(--border-color) 82%, transparent);
+}
+
+.subscriptionOverrideList {
+  display: flex;
+  flex-direction: column;
+}
+
+.subscriptionOverrideItem {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border-color) 68%, transparent);
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+}
+
+.codexCustomModelGroups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.codexCustomModelGroupOption {
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--border-color) 84%, transparent);
+  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
+}
+
+.codexCustomModelGroupLabel {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.payloadRuleModelRow {
+  display: grid;
+  grid-template-columns: 1fr 160px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.payloadRuleModelRowProtocolFirst {
+  grid-template-columns: 160px 1fr auto;
+}
+
+.payloadRuleParamRow {
+  display: grid;
+  grid-template-columns: 1fr 140px 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.payloadRuleParamGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.payloadJsonInput {
+  min-height: 120px;
+  resize: vertical;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+}
+
+.payloadParamError {
+  margin: 0;
+}
+
+.payloadReplacementModel,
+.payloadReplacementStep {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 0.65fr) minmax(140px, 0.65fr) auto;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+.payloadReplacementStep {
+  grid-template-columns: minmax(120px, 0.65fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+
+  textarea {
+    resize: vertical;
+  }
+}
+
+.payloadFilterModelRow {
+  display: grid;
+  grid-template-columns: 1fr 160px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.apiKeyModalInputRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+
+  :global(.input) {
+    flex: 1;
+  }
+}
+
+.apiKeyHeaderActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.destructiveAction {
+  color: var(--danger-color);
+}
+
+.apiKeyPriorityFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 14px;
+  margin: 12px 0;
+}
+
+.apiKeyPriorityList {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+
+  legend {
+    padding: 0 5px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+}
+
+.apiKeyPriorityAdd {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+
+  input {
+    min-width: 0;
+    flex: 1;
+    width: 0;
+  }
+  button {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
+.apiKeyProviderOptions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding: 12px 0 10px;
+}
+
+@media (max-width: 900px) {
+  .codexCustomModelFieldGrid,
+  .authModelExclusionGrid,
+  .codexCustomModelGroups,
+  .payloadReplacementModel,
+  .payloadReplacementStep,
+  .payloadRuleModelRow,
+  .payloadRuleModelRowProtocolFirst,
+  .payloadRuleParamRow,
+  .payloadFilterModelRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .apiKeyModalInputRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .apiKeyProviderOptions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .proxyCheckRow {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .proxyCheckButton {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .payloadRowActionButton {
+    width: 100%;
+  }
+}
+
+@include mobile {
+  .apiKeyHeaderActions {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .apiKeyProviderOptions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .subsection {
+    padding: 16px;
+    border-radius: 20px;
+  }
+
+  .toggleRow {
+    padding: 14px 16px;
+  }
+
+  .blockHeaderRow,
+  .ruleCardHeader {
+    align-items: stretch;
+  }
+
+  .blockHeaderRow :global(.btn),
+  .ruleCardHeader :global(.btn),
+  .actionRow :global(.btn),
+  .stringListRow :global(.btn) {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .actionRow {
+    justify-content: stretch;
+  }
+
+  .stringListRow {
+    align-items: stretch;
+  }
+
+  .tagSuggestionOptions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

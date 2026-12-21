@@ -1,0 +1,542 @@
+@use '../../variables' as *;
+@use '../../mixins' as *;
+
+.antigravityGrid {
+  display: grid;
+  gap: $spacing-md;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  @include tablet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @include mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.codexGrid {
+  display: grid;
+  gap: $spacing-md;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  @include tablet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @include mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.antigravityControls {
+  display: flex;
+  gap: $spacing-md;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: $spacing-md;
+}
+
+.antigravityControl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+}
+
+.codexControls {
+  display: flex;
+  gap: $spacing-md;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: $spacing-md;
+}
+
+.codexControl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+}
+
+// 卡片渐变背景 — subtle tint only
+.antigravityCard {
+  background-image: linear-gradient(180deg, rgba(224, 247, 250, 0.06), transparent);
+}
+
+.claudeCard {
+  background-image: linear-gradient(180deg, rgba(251, 236, 228, 0.08), transparent);
+}
+
+.codexCard {
+  background-image: linear-gradient(180deg, rgba(234, 231, 255, 0.08), transparent);
+}
+
+.kimiCard {
+  background-image: linear-gradient(180deg, rgba(220, 232, 255, 0.08), transparent);
+}
+
+.xaiCard {
+  background-image: linear-gradient(180deg, rgba(17, 24, 39, 0.035), transparent);
+}
+
+.xaiCredentialSettings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-md;
+  padding: $spacing-sm 0;
+  border-top: 1px dashed color-mix(in srgb, var(--border-color) 82%, transparent);
+  border-bottom: 1px dashed color-mix(in srgb, var(--border-color) 82%, transparent);
+
+  @include mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.xaiCredentialSettingsCompact {
+  grid-template-columns: 1fr;
+  gap: $spacing-xs;
+}
+
+.xaiCredentialSetting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: $spacing-sm;
+}
+
+.xaiCredentialSettingText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.xaiCredentialSettingLabel {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.xaiCredentialSettingHint {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.chatGptWebLifecyclePanel {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, #18835e 28%, var(--border-color));
+  border-radius: 8px;
+  background: color-mix(in srgb, #18835e 5%, var(--bg-secondary));
+}
+
+.chatGptWebLifecycleHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-sm;
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-size: 12px;
+  }
+
+  > span {
+    max-width: 65%;
+    color: var(--warning-text);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+}
+
+.chatGptWebLifecycleLabel {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.chatGptWebLifecycleGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border-color) 72%, transparent);
+
+  > div {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  span {
+    color: var(--text-tertiary);
+    font-size: 10px;
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.chatGptWebRecoveryPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid color-mix(in srgb, #c58a16 32%, var(--border-color));
+  border-radius: 7px;
+  background: color-mix(in srgb, #c58a16 7%, var(--bg-primary));
+}
+
+.chatGptWebRecoveryAttention {
+  border-color: color-mix(in srgb, var(--warning-color) 58%, var(--border-color));
+  background: color-mix(in srgb, var(--warning-color) 11%, var(--bg-primary));
+}
+
+.chatGptWebRecoveryHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  span {
+    color: var(--text-tertiary);
+    font-size: 10px;
+  }
+
+  strong {
+    color: var(--warning-text);
+    font-size: 11px;
+  }
+
+  > span {
+    padding: 2px 6px;
+    border: 1px solid color-mix(in srgb, var(--warning-color) 32%, var(--border-color));
+    border-radius: 999px;
+    color: var(--warning-text);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.chatGptWebRecoveryGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+
+  > div {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  span {
+    color: var(--text-tertiary);
+    font-size: 10px;
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.chatGptWebRecoveryWide {
+  grid-column: 1 / -1;
+}
+
+.chatGptWebRecoveryActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.chatGptWebDiagnostic {
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border-color) 72%, transparent);
+
+  summary {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    font-size: 10px;
+    cursor: pointer;
+
+    strong {
+      color: var(--warning-text);
+      font-size: 10px;
+      font-weight: 650;
+      overflow-wrap: anywhere;
+      text-align: right;
+    }
+  }
+}
+
+.chatGptWebDiagnosticGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
+
+  > div {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  span {
+    color: var(--text-tertiary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 9px;
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.chatGptWebDiagnosticBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
+
+  span {
+    color: var(--text-tertiary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 9px;
+  }
+
+  pre {
+    max-height: 220px;
+    margin: 0;
+    overflow: auto;
+    color: var(--text-primary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 10px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.chatGptWebImageQuota {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 2px solid var(--border-color);
+}
+
+.chatGptWebImageQuotaAvailable {
+  border-top-color: color-mix(in srgb, var(--success-color) 58%, var(--border-color));
+}
+
+.chatGptWebImageQuotaExhausted {
+  border-top-color: color-mix(in srgb, var(--warning-color) 68%, var(--border-color));
+}
+
+.chatGptWebImageQuotaUnknown {
+  border-top-color: color-mix(in srgb, var(--text-tertiary) 52%, var(--border-color));
+}
+
+.chatGptWebImageQuotaHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-sm;
+
+  > div:first-child {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  span {
+    color: var(--text-tertiary);
+    font-size: 10px;
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-size: 12px;
+  }
+}
+
+.chatGptWebImageQuotaExhausted .chatGptWebImageQuotaHeader strong {
+  color: var(--warning-text);
+}
+
+.chatGptWebImageQuotaFlags {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  flex-wrap: wrap;
+
+  > span {
+    padding: 2px 6px;
+    border: 1px solid color-mix(in srgb, var(--border-color) 82%, transparent);
+    border-radius: 4px;
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    font-size: 9px;
+    font-weight: 650;
+  }
+}
+
+.chatGptWebImageQuotaRefreshButton:global(.btn.btn-sm) {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  border-radius: 6px;
+  gap: 0;
+}
+
+.chatGptWebImageQuotaRefreshButton:global(.btn.btn-sm) > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chatGptWebImageQuotaGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+
+  > div {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  span {
+    color: var(--text-tertiary);
+    font-size: 10px;
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.chatGptWebImageQuotaCompact,
+.chatGptWebImageQuotaError {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.chatGptWebImageQuotaError {
+  color: var(--warning-text);
+}
+
+.chatGptWebProxyBinding {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border-color) 72%, transparent);
+
+  span {
+    color: var(--text-tertiary);
+    font-size: 10px;
+  }
+
+  strong {
+    min-width: 0;
+    color: var(--text-primary);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  span:last-child {
+    grid-column: 2;
+    overflow-wrap: anywhere;
+  }
+}
+
+.chatGptWebCredentialNotice,
+.retainedCodexNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning-border) 68%, var(--border-color));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--warning-bg) 66%, var(--bg-secondary));
+  color: var(--warning-text);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+
+  svg {
+    flex: 0 0 auto;
+    margin-top: 1px;
+  }
+}
+
+.retainedCodexNotice {
+  border-color: color-mix(in srgb, #b67814 42%, var(--border-color));
+}
+
+@include mobile {
+  .chatGptWebLifecycleGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

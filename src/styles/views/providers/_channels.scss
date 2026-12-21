@@ -1,0 +1,297 @@
+@use '../../variables' as *;
+@use '../../mixins' as *;
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.providerSection:global(.card),
+.emptySection:global(.card) {
+  padding: 0 $spacing-md;
+  box-shadow: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  > :global(.card-header) {
+    margin: 0;
+    padding: 10px 0;
+  }
+
+  :global(.btn.btn-sm) {
+    font-size: 13px;
+    min-height: 34px;
+    padding: 6px 10px;
+  }
+}
+
+.emptySection:global(.card) {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border-color);
+  border-radius: 0;
+
+  > :global(.card-header) {
+    padding: 4px 0 8px;
+  }
+
+  .cardTitle {
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+}
+
+.cardTitle {
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
+  font-size: 16px;
+  font-weight: 650;
+  margin: 0;
+}
+
+.cardTitleIcon {
+  width: 19px;
+  height: 19px;
+}
+
+.providerList {
+  display: flex;
+  flex-direction: column;
+}
+
+.providerRow {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 0;
+  border-top: 1px solid var(--border-primary);
+  :is(button, summary, input) {
+    scroll-margin-top: 230px;
+  }
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+
+  &[data-disabled] .rowTitle {
+    color: var(--text-secondary);
+  }
+}
+
+.providerMeta {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.rowActions {
+  flex: none;
+  gap: 10px;
+
+  > button:last-child {
+    display: flex;
+    padding: 6px;
+    color: var(--text-secondary);
+
+    &:hover {
+      color: var(--failure-badge-text);
+      background: var(--failure-badge-bg);
+    }
+
+    > span {
+      display: flex;
+    }
+  }
+}
+
+.meta,
+.cardStats,
+.tier,
+.entry,
+.headerBadgeList,
+.modelTagList {
+  display: flex;
+  gap: 5px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.meta {
+  b {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  code {
+    font-size: 12px;
+  }
+}
+
+.rowTitle {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.cardStats {
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.failure {
+  color: var(--failure-badge-text);
+}
+
+.disabledBadge {
+  background: var(--failure-badge-bg);
+  color: var(--failure-badge-text);
+  padding: 1px 6px;
+  border-radius: $radius-sm;
+  font-size: 12px;
+}
+
+.endpoint {
+  overflow-wrap: anywhere;
+}
+
+.tier {
+  color: var(--text-primary);
+  gap: 8px;
+}
+
+.modelTagList {
+  gap: 5px 6px;
+  font-size: 12px;
+}
+
+.modelTag,
+.excludedModel,
+.headerBadge {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  background: var(--bg-secondary);
+  padding: 2px 6px;
+  border-radius: $radius-sm;
+  max-width: 100%;
+}
+
+.modelName {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.modelAlias::before {
+  content: '→ ';
+}
+
+.excludedModel {
+  color: var(--failure-badge-text);
+  background: var(--failure-badge-bg);
+}
+
+.details {
+  font-size: 13px;
+  color: var(--text-secondary);
+
+  > summary {
+    width: fit-content;
+    cursor: pointer;
+    padding: 4px 0;
+
+    &:hover {
+      color: var(--text-primary);
+    }
+  }
+}
+
+.providerSection > .details,
+.emptySection > .details {
+  margin: -6px 0 8px;
+}
+
+.detailContent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 0 0;
+}
+
+.entry {
+  border-top: 1px solid var(--border-color);
+  padding-top: 8px;
+}
+
+@include mobile {
+  .pageTitle {
+    font-size: 22px;
+  }
+
+  .providerRow :is(button, summary, input) {
+    scroll-margin-top: 130px;
+  }
+
+  .pageHeader {
+    margin-bottom: 6px;
+  }
+
+  .filters {
+    gap: 6px;
+
+    .statusSelect > button,
+    .sortSelect > button {
+      gap: 3px;
+      padding: 0 6px;
+    }
+  }
+
+  .modelDropdownList {
+    max-height: min(320px, 46vh);
+  }
+
+  .search input {
+    font-size: 16px;
+
+    &::placeholder {
+      font-size: 13px;
+    }
+  }
+
+  .providerSection:global(.card),
+  .emptySection:global(.card) {
+    padding: 0 12px;
+  }
+
+  .cardTitle {
+    font-size: 14px;
+  }
+
+  .providerRow {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .providerMeta {
+    width: 100%;
+  }
+
+  .rowActions {
+    justify-content: flex-end;
+    width: 100%;
+  }
+
+  .cardStats {
+    margin-left: 0;
+  }
+
+  .details > summary {
+    padding: 7px 0;
+  }
+}

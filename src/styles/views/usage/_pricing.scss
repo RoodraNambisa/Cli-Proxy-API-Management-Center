@@ -1,0 +1,311 @@
+@use '../../variables' as *;
+@use '../../mixins' as *;
+
+.pricingSection {
+  container: usage-pricing / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.legacyImportRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--warning-border, #d6a94a);
+  border-radius: $radius-sm;
+  background: var(--warning-bg, rgba(214, 169, 74, 0.1));
+  color: var(--text-secondary);
+  font-size: 12px;
+
+  @include mobile {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+.priceForm {
+  padding: 12px;
+  background: var(--bg-secondary);
+  border-radius: $radius-sm;
+  border: 1px solid var(--border-color);
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 8px;
+
+  :global(.form-group) {
+    margin: 0;
+    min-width: 0;
+
+    label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+  }
+
+  :global(.input),
+  > button {
+    height: 40px;
+  }
+}
+
+.formHint,
+.priceHeader {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.formHint strong {
+  color: var(--text-primary);
+  font-weight: 600;
+  margin-inline-end: 10px;
+}
+
+.costNotice {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--warning-color, #d6a94a);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pricesList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  :global(.form-group) {
+    margin: 0 0 8px;
+    max-width: 360px;
+  }
+}
+
+.priceHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+
+  h4,
+  .subAction {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  h4 {
+    margin-right: auto;
+  }
+
+  .subAction {
+    margin-inline-start: -9px;
+
+    &[aria-expanded='true'] svg {
+      transform: rotate(180deg);
+    }
+  }
+}
+
+.priceTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+
+  :global(.form-group) {
+    flex: 1 1 220px;
+    margin: 0;
+  }
+}
+
+.priceFallback {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.priceScroll {
+  max-height: min(19rem, 50vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.priceTable {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+
+  caption {
+    padding-bottom: 8px;
+    text-align: left;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  th,
+  td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
+  }
+
+  th {
+    font-weight: 500;
+    text-align: inherit;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-secondary);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  thead th:first-child {
+    width: 30%;
+  }
+
+  th:first-child,
+  th[scope='row'] {
+    text-align: left;
+  }
+
+  thead th:last-child {
+    width: 28%;
+  }
+
+  &[data-tiered='true'] {
+    thead th:first-child {
+      width: 24%;
+    }
+
+    thead th:nth-child(2) {
+      width: 21%;
+      text-align: left;
+    }
+
+    thead th:last-child {
+      width: 19%;
+    }
+
+    th[scope='row'] {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+  }
+
+  tbody:hover {
+    background: var(--bg-tertiary);
+  }
+}
+
+.priceOverride {
+  display: inline-block;
+  margin-inline-start: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.priceActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+@container usage-pricing (width < 760px) {
+  .formRow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    > :first-child,
+    > button {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .priceTable,
+  .priceTable caption {
+    display: block;
+  }
+
+  .priceTable {
+    text-align: left;
+
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+    }
+
+    tbody {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      align-items: end;
+      padding: 10px 4px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    tbody tr {
+      display: contents;
+    }
+
+    tbody th,
+    td[rowspan] {
+      grid-column: 1 / -1;
+    }
+
+    td[rowspan] {
+      order: 1;
+    }
+
+    tbody th,
+    td {
+      padding: 0;
+      border: 0;
+    }
+
+    td[data-label]::before {
+      display: block;
+      content: attr(data-label);
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+  }
+}
+
+@container usage-pricing (width < 460px) {
+  .formRow {
+    grid-template-columns: minmax(0, 1fr);
+
+    :global(.form-group) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      align-items: center;
+      gap: 8px;
+    }
+  }
+}
