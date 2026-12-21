@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
 import react from '@vitejs/plugin-react';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import path from 'path';
@@ -36,6 +36,10 @@ function getVersion(): string {
   return 'dev';
 }
 
+// Escape checkout names that contain glob syntax. Limit this rule to the
+// project root so dependency prebundles under node_modules remain readable.
+const projectRoot = normalizePath(__dirname).replace(/[.*+?^$(){}|[\]\\!@]/g, '\\$&');
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
@@ -45,6 +49,12 @@ export default defineConfig({
     }),
     panelBootstrap()
   ],
+  server: {
+    fs: {
+      // A custom deny list replaces Vite's defaults. Keep the built-in protections.
+      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', projectRoot + '/.*', projectRoot + '/.*/**']
+    }
+  },
   define: {
     __APP_VERSION__: JSON.stringify(getVersion())
   },
