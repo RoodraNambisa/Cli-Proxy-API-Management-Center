@@ -15,14 +15,29 @@ function sameLogin(a: Session, b: Session) {
   );
 }
 
+// Retain a non-secret lifetime instead of the full authentication store in
+// every pending operation. The token cannot be revived by switching A/B/A.
+let login = new AbortController();
+const stopTracking = useAuthStore.subscribe((state, previous) => {
+  const changed = !sameLogin(state, previous);
+  if (!changed && state.serverIdMismatch === previous.serverIdMismatch) return;
+  const old = login;
+  login = new AbortController();
+  if (state.serverIdMismatch) login.abort();
+  old.abort();
+});
+if (import.meta.hot)
+  import.meta.hot.dispose(() => {
+    stopTracking();
+    login.abort();
+  });
+
 export function captureManagementSession() {
-  const session = useAuthStore.getState();
+  const { signal } = login;
   return {
-    apiBase: session.apiBase,
-    current() {
-      const active = useAuthStore.getState();
-      return !active.serverIdMismatch && sameLogin(session, active);
-    },
+    apiBase: useAuthStore.getState().apiBase,
+    signal,
+    current: () => !signal.aborted && !useAuthStore.getState().serverIdMismatch,
   };
 }
 
