@@ -10,6 +10,15 @@
 
 若服务端返回 HTTP 400 和 `inactive_credential_conflict`，本次修改可能使原先被忽略的重复凭证重新生效。面板保留草稿，提示先检查 YAML 中的重复或未启用条目。核对文件后重新读取渠道，避免按旧版配置提交。
 
+## 文件凭证与异步任务
+
+[文件凭证操作](../src/services/api/authFiles/operations.ts)使用列表或跨页选择返回的 `credential_revision`。把它与用户选中的目标一起保存，不要在提交前悄悄替换成最新版本。单项修改发送原版本。批量修改和按名称删除使用 `credential_revisions`，按文件名提供完整映射。整文件修改仍需原内容。服务端的[凭证管理契约](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/credentials.openapi.yaml)列出了字段与状态码。
+
+- 旧服务整批都没有版本字段时保留原接口。选择中只有部分文件带版本时，请刷新并重新选择。
+- 409 表示本次操作发生冲突。保留未提交的编辑，重新读取目标。207 需要逐项检查结果，成功项不能再次提交。删除前按[确认时的目标](../src/features/authFiles/hooks/confirmedDeletion.ts)核对选择。
+- [刷新任务](../src/services/api/taskRequests.ts)按登录记录最多 128 条编号绑定，完成或确认丢失时释放。新登录、编号冲突和超出保留范围后，不凭编号猜测服务器。页面应保留任务句柄或明确的原连接。不同服务使用相同任务编号时也应分别跟进。
+- 代理池提交返回已有任务时，按返回的编号跟进，避免再次提交。中断本地读取不代表服务器已经取消任务。参见[冲突与轮询用例](../src/pages/ProxyPoolsPage.workspace.test.tsx)。
+
 ## 本地比对
 
 只改页面或交互时，运行相关测试即可。新增或调整管理调用时，执行 `npm run check:api` 对照本仓库的路由清单。该检查不需要运行服务，也不要求服务端检出目录。

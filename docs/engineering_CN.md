@@ -4,9 +4,11 @@
 
 | 要改的行为 | 修改入口 | 验证重点 |
 |---|---|---|
-| 登录、切换服务器、同址更换管理密钥 | [认证状态](../src/stores/useAuthStore.ts)、[连接标识](../src/utils/managementConnectionKey.ts)、[请求客户端](../src/services/api/client.ts) | 相同地址也可能属于两次登录。旧请求、旧连接的 401 和缓存不得影响新登录 |
+| 登录、切换服务器、同址更换管理密钥 | [认证状态](../src/stores/useAuthStore.ts)、[连接标识](../src/utils/managementConnectionKey.ts)、[会话](../src/services/api/managementSession.ts)、[请求客户端](../src/services/api/client.ts) | 相同地址也可能属于两次登录。旧请求、旧连接的 401 和缓存不得影响新登录 |
 | 渠道定位、重排、冲突与提交 | [编辑会话](../src/features/providers/useEditorSession.ts)、[草稿读写](../src/features/providers/editorDraft.ts)、[变更字段](../src/features/providers/editorChanges.ts) | 区分新增和失效的编辑目标，操作前后核对同一凭证及子项版本 |
 | 批量凭证操作 | [列表与操作](../src/features/authFiles/hooks)、[选择状态](../src/features/authFiles/hooks/useAuthFilesSelection.ts) | 跨页选择、同名替换、部分成功、取消和失败重试 |
+| 账号任务和取消 | [任务模型](../src/services/api/taskAdapter.ts)、[来源绑定](../src/services/api/taskOrigin.ts)、[请求管理](../src/services/api/taskRequests.ts) | 任务句柄绑定提交它的连接。取消轮询和取消服务器任务分开。旧状态读取不得覆盖取消后的结果 |
+| 额度和网络检查 | [凭证额度](../src/features/authFiles/hooks/useCredentialQuotaRefresh.ts)、[代理检测](../src/features/config/sections/ProxySettings.tsx)、[代理池历史](../src/features/proxyPools/usePoolTaskHistory.ts) | 按当前登录调度。切换草稿、保存地址或刷新代理池时取消旧读取，允许新状态立即发起检查 |
 | YAML、嵌入面板及模型覆盖 | [文档写入](../src/features/config/document/write.ts)、[独立面板](../src/features/config/useConfigPanels.ts)、[覆盖分组](../src/components/config/useStateModelOverrides.ts) | 保留未知字段、注释和多文档，按实际变更判断未保存，避免覆盖其他面板的结果 |
 | 旧渠道与保存结果 | [兼容写入](../src/features/providers/legacyWrite.ts)、[列表快照](../src/services/api/providerSnapshot.ts)、[提交状态](../src/features/providerCredentials/submission.ts) | 快照仅用于当前连接的一次写入，保留其他行及未知字段。新增字段时验证清空与未提交的区别。响应丢失后保留草稿，核对列表后再提交 |
 | OAuth 别名、排除规则 | [模型配置](../src/features/oauth/useOAuthMappings.ts) | 读取失败与空数据分开。提交前复读正在修改的提供商，有冲突保留草稿 |
@@ -39,11 +41,22 @@
 
 ## 请求和草稿的生命周期
 
+### 怎样选择请求范围
+
+- **页面内的一次查询或写入**使用 [useManagementRequest](../src/hooks/useManagementRequest.ts)。查询默认使用 `begin()` 替换上一次读取，禁止重复提交时使用 `begin('exclusive')`。不同的并发操作分别创建范围。把 `signal` 传给服务，每次等待返回后再检查 `current()`。只有 `finish()` 返回真时才允许结束当前加载状态。
+- **不依赖管理连接的组件**可向 [useOperationSlot](../src/hooks/useOperationSlot.ts) 传入父级的取消信号。用 `identity` 把渲染结果和当前资源对应起来。只保存这个不含登录信息的本地标记，勿写入持久存储。切换后再切回同一资源也不能复用旧结果。
+- **跨页面任务**把原始连接范围交给[任务客户端](../src/services/api/managementTasks.ts)，按提交结果中的任务标识读取。相同任务的并发读取只有在连接和取消信号也一致时才能合并。页面卸载停止轮询，后台任务的取消需要单独操作。
+- **数据层**通过[取消工具](../src/services/api/requestSignal.ts)组合页面和登录信号。使用 `assertNotAborted` 兼容只有基础取消能力的浏览器。会话校验、任务归一化和服务端身份规则保持独立，具体客户端负责传输。依赖方向由[本地导入检查](../scripts/import-boundaries.mjs)验证。
+
+### 写入前后的核对
+
 1. 在创建请求时保存目标连接和操作对象。连接标识使用登录代次、地址与管理路径。不要把密钥放入组件键、网址、日志或测试快照。
 2. 变更路由、退出或切换连接时，结束由旧页面持有的轮询和读取。对不能及时取消的请求，在每次异步返回后检查请求是否仍属于当前页面，再决定是否写入状态、显示提示或继续下一次提交。
 3. 对支持独立凭证接口的服务，使用稳定 ID 和服务器版本。遇到删除、重排错位或版本冲突时保留草稿，提示重读。拒绝用当前位置替代丢失的目标。旧服务整表保存前重读，确认仍能匹配基线。复读和写入之间仍存在并发窗口，需要服务端支持条件写入才能完全消除。
 4. 多个独立接口提交可能只成功一部分。成功项按响应更新，失败项保留用户输入。取消本地等待并不能撤销服务器已执行的写入。提交结果不确定时先核对服务器。
 5. 新组件将展示、用户意图和远程读写分开。无副作用的字段转换可独立单测。有异步操作时增加交错顺序测试，至少覆盖先发后到、组件卸载及新旧连接返回不同结果。
+
+例如[密钥分组编辑](../src/features/config/keyGroupSession.ts)与全局 YAML 修改共享服务端文档。只有同一次提交返回的版本可以推进编辑基线。保存成功但复读中断时，应先确认写入结果。确认框和通知也属于发起操作的登录，旧回调不能关闭新确认框。测试可参考[请求生命周期](../src/hooks/useManagementRequest.test.ts)和[任务生命周期](../src/services/api/taskLifetime.test.ts)。
 
 ## 本地检查
 
