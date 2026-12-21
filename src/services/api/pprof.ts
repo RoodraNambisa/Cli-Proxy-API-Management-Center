@@ -159,8 +159,8 @@ const getFallbackFilename = (profile: PprofProfileName, format: PprofFormat): st
 };
 
 export const pprofApi = {
-  async getConfig(): Promise<PprofRuntimeConfig> {
-    const payload = await apiClient.get('/pprof/config');
+  async getConfig(signal?: AbortSignal): Promise<PprofRuntimeConfig> {
+    const payload = await apiClient.get('/pprof/config', { signal });
     return normalizeRuntimeConfig(payload);
   },
 
@@ -171,13 +171,15 @@ export const pprofApi = {
   async collectProfile(
     profile: PprofProfileName,
     format: PprofFormat,
-    seconds: number
+    seconds: number,
+    signal?: AbortSignal
   ): Promise<PprofProfileResult> {
     const response = await apiClient.requestRaw({
       url: `/pprof/profile/${encodeURIComponent(profile)}`,
       method: 'GET',
       params: { format, seconds },
       responseType: 'blob',
+      signal,
       timeout: Math.max(REQUEST_TIMEOUT_MS, (Math.max(seconds, 1) + 15) * 1000),
     });
     const headers = response.headers as RawHeaders;
