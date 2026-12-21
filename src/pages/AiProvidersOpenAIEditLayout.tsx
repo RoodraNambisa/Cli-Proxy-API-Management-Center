@@ -1,3 +1,4 @@
+import { UnconfirmedProviderWrite } from '@/features/providerCredentials/submission';
 import type { OpenAIEditOutletContext } from '@/features/providers/drafts/editorContext';
 import { useEditorDraft } from '@/features/providers/drafts/useEditorDraft';
 import { useEditorBack } from '@/features/providers/drafts/useEditorBack';
@@ -8,12 +9,7 @@ import {
   useEditorSession,
   type EditorRoute,
 } from '@/features/providers/useEditorSession';
-import {
-  prepareLegacyList,
-  isDraftConflict,
-  readDraft,
-  saveManagedDraft,
-} from '@/features/providers/editorDraft';
+import { isDraftConflict, readDraft, saveManagedDraft } from '@/features/providers/editorDraft';
 import { emptyKeyRow, openAIChanges } from '@/features/providers/editorChanges';
 import { isValidCredentialRequestRetry } from '@/utils/credentialRequestRetry';
 import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';
@@ -25,8 +21,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
-import { providersApi } from '@/services/api';
-import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
+import { saveLegacyDraft } from '@/features/providers/legacyWrite';
+import { useAuthStore, useNotificationStore } from '@/stores';
 import {
   buildEmptyForm,
   useOpenAIEditDraftStore,
@@ -363,13 +359,7 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
         );
         await saveManagedDraft('openai', initialData, changes, request);
       } else {
-        const nextList = await prepareLegacyList('openai', source, editIndex, payload, request);
-        if (!request.current()) return;
-        await providersApi.saveOpenAIProviders(nextList);
-        if (!request.current()) return;
-        const { updateConfigValue, clearCache } = useConfigStore.getState();
-        updateConfigValue('openai-compatibility', nextList);
-        clearCache('openai-compatibility');
+        await saveLegacyDraft('openai', source, editIndex, payload, request);
       }
       if (!request.current()) return;
       showNotification(
@@ -383,7 +373,12 @@ function OpenAIEditor({ route }: { route: EditorRoute }) {
       handleBack();
     } catch (err: unknown) {
       if (!request.current()) return;
-      const message = isDraftConflict(err) ? t('provider_draft.conflict') : getErrorMessage(err);
+      const message =
+        err instanceof UnconfirmedProviderWrite
+          ? t('provider_draft.uncertain')
+          : isDraftConflict(err)
+            ? t('provider_draft.conflict')
+            : getErrorMessage(err);
       setSaveError(message);
       showNotification(`${t('notification.update_failed')}: ${message}`, 'error');
     } finally {

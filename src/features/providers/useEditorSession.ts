@@ -1,3 +1,4 @@
+import { ProviderSubmission } from '@/features/providerCredentials/submission';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
@@ -44,7 +45,15 @@ export function useEditorRoute(kind: ListFamily) {
 export type EditorRoute = ReturnType<typeof useEditorRoute>;
 
 export function useEditorSession(scope: string) {
-  const connection = useMemo(() => apiClient.captureConnection(), []);
+  const session = useMemo(
+    () => ({
+      connection: apiClient.captureConnection(),
+      submission: new ProviderSubmission(),
+      scope,
+    }),
+    [scope]
+  );
+  const { connection, submission } = session;
   const lifetime = useRef<AbortController | null>(null);
   const active = usePageTransitionLayer()?.isCurrentLayer ?? true;
   useLayoutEffect(() => {
@@ -60,12 +69,13 @@ export function useEditorSession(scope: string) {
     const signal = lifetime.current?.signal;
     if (!signal || !active) return;
     const current = () => !signal.aborted && connectionKey(useAuthStore.getState()) === scope;
-    if (current()) return { signal, connection, current };
-  }, [active, connection, scope]);
+    if (current()) return { signal, connection, current, submission };
+  }, [active, connection, scope, submission]);
   return { active, begin, connection };
 }
 
 export type EditorRequest = {
+  submission: ProviderSubmission;
   connection: ApiClientConnectionSnapshot;
   signal: AbortSignal;
   current: () => boolean;

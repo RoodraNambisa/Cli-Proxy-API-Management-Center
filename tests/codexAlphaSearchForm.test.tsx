@@ -1,8 +1,8 @@
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { AiProvidersCodexEditPage } from '@/pages/AiProvidersCodexEditPage';
-import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore } from '@/stores';
 
@@ -18,12 +18,12 @@ test('capability-only edits become dirty, survive rejection, save and reload in 
   let saved: Array<Record<string, unknown>> = [{ 'api-key': 'fixture', 'base-url': 'https://example.invalid', websockets: true, models: [{ name: 'gpt-5.5', 'display-name': 'Label', future: 'keep' }] }, { 'api-key': 'untouched', 'base-url': 'https://other.invalid', 'alpha-search': true }];
   const untouched = structuredClone(saved[1]);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'codex-api-key': saved }).codexApiKeys);
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
+  const put = mockListPut('codex-api-key', () => saved, (rows) => { saved = rows; });
   const first = mount();
   await screen.findByDisplayValue('fixture');
   expect(checkbox().checked).toBe(false); expect(dirty()).toBe(false);
   fireEvent.click(checkbox()); expect(dirty()).toBe(true);
-  put.mockRejectedValueOnce(new Error('save rejected'));
+  put.mockRejectedValueOnce(rejectedWrite('save rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await screen.findByText('save rejected');
   expect(checkbox().checked).toBe(true); expect(dirty()).toBe(true);

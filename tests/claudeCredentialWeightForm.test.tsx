@@ -1,4 +1,4 @@
-import { mockListPut } from './providerListFixture';
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -44,7 +44,7 @@ test('Claude weight survives route layers, failed saves, zero and clear reloads'
   vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'claude-api-key': saved }).claudeApiKeys);
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = mockListPut('claude-api-key', (rows) => { saved = rows; });
+  const put = mockListPut('claude-api-key', () => saved, (rows) => { saved = rows; });
   const first = mount();
   let input = await screen.findByRole('spinbutton', { name: 'ai_providers.weight_label' });
   await waitFor(() => expect((input as HTMLInputElement).value).toBe('5'));
@@ -57,7 +57,7 @@ test('Claude weight survives route layers, failed saves, zero and clear reloads'
   expect(useClaudeEditDraftStore.getState().refCounts['claude:0']).toBe(2);
   layer.unmount();
   expect(useClaudeEditDraftStore.getState().drafts['claude:0'].form.weight).toBe(0);
-  put.mockRejectedValueOnce(new Error('save rejected'));
+  put.mockRejectedValueOnce(rejectedWrite('save rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('save rejected'), 'error'));
   expect(saved[0].weight).toBe(5);

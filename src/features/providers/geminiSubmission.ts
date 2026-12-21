@@ -1,3 +1,4 @@
+import type { ProviderWrite } from '@/services/api/providerSnapshot';
 import { providersApi } from '@/services/api';
 import type { GeminiKeyConfig } from '@/types';
 
@@ -7,7 +8,8 @@ export async function persistGeminiSubmission(
   provider: GeminiProvider,
   configs: GeminiKeyConfig[],
   editIndex: number | null,
-  payload: GeminiKeyConfig
+  payload: GeminiKeyConfig,
+  request: ProviderWrite
 ) {
   const nextList =
     editIndex !== null
@@ -15,12 +17,12 @@ export async function persistGeminiSubmission(
       : [...configs, payload];
 
   if (provider === 'interactions') {
-    if (editIndex !== null) await providersApi.updateInteractionsKey(editIndex, payload);
-    else await providersApi.saveInteractionsKeys(nextList);
+    if (editIndex !== null) await providersApi.updateInteractionsKey(editIndex, payload, request);
+    else await providersApi.saveInteractionsKeys(nextList, request);
   } else if (editIndex !== null && configs[editIndex]?.credentialId) {
-    await providersApi.updateGeminiKey(editIndex, payload);
+    await providersApi.updateGeminiKey(editIndex, payload, request);
   } else {
-    await providersApi.saveGeminiKeys(nextList);
+    await providersApi.saveGeminiKeys(nextList, request);
   }
   return nextList;
 }

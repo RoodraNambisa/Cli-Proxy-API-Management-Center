@@ -1,8 +1,8 @@
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { AiProvidersCodexEditPage } from '@/pages/AiProvidersCodexEditPage';
-import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore } from '@/stores';
 
@@ -27,7 +27,7 @@ test('Codex rule-only edits survive rejected saves, reloads and clearing without
   ];
   const untouched = JSON.parse(JSON.stringify(saved[1]));
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'codex-api-key': saved }).codexApiKeys);
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
+  const put = mockListPut('codex-api-key', () => saved, (rows) => { saved = rows; });
   const first = mount();
   fireEvent.click(await screen.findByRole('button', { name: /common.edit:/ }));
   const pattern = await screen.findByRole('textbox', { name: 'request_scoped_errors.match 1' });
@@ -39,7 +39,7 @@ test('Codex rule-only edits survive rejected saves, reloads and clearing without
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   expect(put).not.toHaveBeenCalled();
   fireEvent.change(screen.getByRole('spinbutton', { name: 'request_scoped_errors.status' }), { target: { value: '500' } });
-  put.mockRejectedValueOnce(new Error('server regex rejected'));
+  put.mockRejectedValueOnce(rejectedWrite('server regex rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await screen.findByText('server regex rejected');
   expect(dirty()).toBe(true);

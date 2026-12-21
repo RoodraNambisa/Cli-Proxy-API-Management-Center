@@ -1,3 +1,4 @@
+import { providerResponse } from '../../../tests/providerListFixture';
 import type { ClaudeEditOutletContext } from '@/features/providers/drafts/editorContext';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createInstance } from 'i18next';
@@ -93,7 +94,8 @@ test('a cold Claude editor waits for its own result before initializing the shar
   await screen.findByText('returned');
   expect(update).toHaveBeenCalledWith(
     0,
-    expect.objectContaining({ apiKey: 'editing', credentialId: 'c-1', revision: 'rev-1' })
+    expect.objectContaining({ apiKey: 'editing', credentialId: 'c-1', revision: 'rev-1' }),
+    expect.objectContaining({ connection: expect.any(Object), signal: expect.any(AbortSignal) })
   );
 });
 
@@ -112,7 +114,8 @@ test('a language switch leaves unsaved Vertex fields and the original baseline i
   await screen.findByText('returned');
   expect(update).toHaveBeenCalledWith(
     0,
-    expect.objectContaining({ apiKey: 'editing', credentialId: 'v-1', revision: 'rev-2' })
+    expect.objectContaining({ apiKey: 'editing', credentialId: 'v-1', revision: 'rev-2' }),
+    expect.objectContaining({ connection: expect.any(Object), signal: expect.any(AbortSignal) })
   );
 });
 
@@ -188,8 +191,15 @@ test('a legacy save re-reads sibling rows, checks the old selection and submits 
   const target = { apiKey: 'first' };
   const get = vi
     .spyOn(configApi, 'getConfig')
-    .mockResolvedValueOnce({ claudeApiKeys: [target, { apiKey: 'other' }] })
-    .mockResolvedValue({ claudeApiKeys: [target, { apiKey: 'other', priority: 44 }] });
+    .mockResolvedValueOnce({ claudeApiKeys: [target, { apiKey: 'other' }] });
+  const latest = vi
+    .spyOn(apiClient, 'requestRawAtConnection')
+    .mockResolvedValue(
+      providerResponse(
+        { 'claude-api-key': [{ 'api-key': 'first' }, { 'api-key': 'other', priority: 44 }] },
+        { etag: '"before"' }
+      )
+    );
   const replace = vi.spyOn(providersApi, 'saveClaudeConfigs').mockResolvedValue({});
   mount('claude');
   fireEvent.change(await screen.findByDisplayValue('first'), { target: { value: 'edited' } });
@@ -197,18 +207,22 @@ test('a legacy save re-reads sibling rows, checks the old selection and submits 
   fireEvent.click(button);
   fireEvent.click(button);
   await screen.findByText('returned');
-  expect(get).toHaveBeenCalledTimes(2);
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(latest).toHaveBeenCalledOnce();
+  expect(latest.mock.calls[0][1].url).toBe('/claude-api-key');
+  expect(replace.mock.calls[0][1]?.guard?.snapshot.etag).toBe('"before"');
   expect(replace).toHaveBeenCalledOnce();
   expect(replace.mock.calls[0][0]).toEqual([
     expect.objectContaining({ apiKey: 'edited' }),
-    { apiKey: 'other', priority: 44 },
+    expect.objectContaining({ apiKey: 'other', priority: 44 }),
   ]);
 });
 
 test('a changed legacy target aborts the write without losing the draft', async () => {
-  vi.spyOn(configApi, 'getConfig')
-    .mockResolvedValueOnce({ claudeApiKeys: [{ apiKey: 'first' }] })
-    .mockResolvedValue({ claudeApiKeys: [{ apiKey: 'another' }] });
+  vi.spyOn(configApi, 'getConfig').mockResolvedValueOnce({ claudeApiKeys: [{ apiKey: 'first' }] });
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValue(
+    providerResponse([{ 'api-key': 'another' }], {})
+  );
   const replace = vi.spyOn(providersApi, 'saveClaudeConfigs').mockResolvedValue({});
   mount('claude');
   fireEvent.change(await screen.findByDisplayValue('first'), { target: { value: 'edited' } });
@@ -224,22 +238,21 @@ test('a changed legacy target aborts the write without losing the draft', async 
 });
 
 test('after switching servers a stale save cannot modify the next draft or navigate away', async () => {
-  const get = vi
-    .spyOn(configApi, 'getConfig')
+  vi.spyOn(configApi, 'getConfig')
     .mockResolvedValueOnce({ claudeApiKeys: [{ apiKey: 'old' }] })
     .mockResolvedValue({ claudeApiKeys: [{ apiKey: 'new' }] });
   let finish!: () => void;
-  get.mockImplementationOnce(
+  const checking = vi.spyOn(apiClient, 'requestRawAtConnection').mockImplementationOnce(
     () =>
       new Promise((resolve) => {
-        finish = () => resolve({ claudeApiKeys: [{ apiKey: 'old' }] });
+        finish = () => resolve(providerResponse([{ 'api-key': 'old' }], {}));
       })
   );
   const replace = vi.spyOn(providersApi, 'saveClaudeConfigs').mockResolvedValue({});
   mount('claude');
   fireEvent.change(await screen.findByDisplayValue('old'), { target: { value: 'edit' } });
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(checking).toHaveBeenCalledOnce());
   await act(async () => {
     await useAuthStore
       .getState()

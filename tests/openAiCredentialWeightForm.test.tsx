@@ -1,9 +1,9 @@
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { AiProvidersOpenAIEditLayout } from '@/pages/AiProvidersOpenAIEditLayout';
 import { AiProvidersOpenAIEditPage } from '@/pages/AiProvidersOpenAIEditPage';
-import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { useOpenAIEditDraftStore } from '@/features/providers/drafts/useOpenAIEditDraftStore';
@@ -51,7 +51,7 @@ test('OpenAI weights belong to each credential and survive shared drafts and API
   vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'openai-compatibility': saved }).openaiCompatibility);
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
+  const put = mockListPut('openai-compatibility', () => saved, (rows) => { saved = rows; });
   const first = mount();
   let input = await screen.findByRole('spinbutton', { name: 'ai_providers.weight_label 2' });
   await waitFor(() => expect((input as HTMLInputElement).value).toBe('9'));
@@ -64,7 +64,7 @@ test('OpenAI weights belong to each credential and survive shared drafts and API
   const layer = mount(true);
   await waitFor(() => expect(within(layer.container).getByLabelText('draft-weight').textContent).toBe('0'));
   layer.unmount();
-  put.mockRejectedValueOnce(new Error('save rejected'));
+  put.mockRejectedValueOnce(rejectedWrite('save rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('save rejected'), 'error'));
   expect(useOpenAIEditDraftStore.getState().drafts['openai:0'].baseline?.apiKeyEntries[1].weight).toBe(9);

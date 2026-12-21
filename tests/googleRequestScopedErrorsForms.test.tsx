@@ -1,4 +1,4 @@
-import { mockListPut } from './providerListFixture';
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -31,8 +31,8 @@ test.each(forms)('$section saves and clears rules while retaining credentials an
     const config = normalizeConfigResponse({ [section]: saved });
     return section === 'vertex-api-key' ? config.vertexApiKeys : section === 'interactions-api-key' ? config.interactionsApiKeys : config.geminiApiKeys;
   });
-  const put = mockListPut(section, (rows) => { saved = rows; });
-  const patch = vi.spyOn(apiClient, 'patch').mockImplementation(async (_url, body) => {
+  const put = mockListPut(section, () => saved, (rows) => { saved = rows; });
+  const patch = vi.spyOn(apiClient, 'patchAtConnection').mockImplementation(async (_connection, _url, body) => {
     const payload = body as { index: number; value: Record<string, unknown> };
     Object.assign(saved[payload.index], copy(payload.value)); return {};
   });
@@ -51,7 +51,7 @@ test.each(forms)('$section saves and clears rules while retaining credentials an
   fireEvent.change(status, { target: { value: '500' } });
   const guard = mocks.guard.mock.lastCall?.[0] as unknown as { shouldBlock: (value: unknown) => boolean };
   expect(guard.shouldBlock({ currentLocation: { pathname: '/edit/0' }, nextLocation: { pathname: '/ai-providers' } })).toBe(true);
-  writer.mockRejectedValueOnce(new Error('server rules rejected'));
+  writer.mockRejectedValueOnce(rejectedWrite('server rules rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await screen.findByText('server rules rejected');
   expect(saved[0]['request-scoped-errors']).toEqual([{ status: 500, match: [' original '], action: 'stop', future: 'keep' }]);

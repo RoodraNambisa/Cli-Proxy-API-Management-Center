@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { ProviderSubmission } from './submission';
+import { useLayoutEffect, useRef, useState, useMemo } from 'react';
 import type { TFunction } from 'i18next';
 import type { ModelEntry } from '@/components/ui/modelInputListUtils';
 import { authFilesApi, type ModelProbeResult } from '@/services/api/authFiles';
@@ -90,6 +91,10 @@ export function useChannelOperations(
   { connection, capabilities, onSaved, onClose, t }: Actions
 ) {
   const { busy, error, setError, execute } = useChannelCommand(t);
+  const { submission } = useMemo(
+    () => ({ id: targetId, submission: new ProviderSubmission() }),
+    [targetId]
+  );
   const discoveryCache = useRef<{ signature: string; at: number; models: ModelInfo[] } | undefined>(
     undefined
   );
@@ -111,8 +116,11 @@ export function useChannelOperations(
   const save = () =>
     execute(async (signal) => {
       const patch = channelPatch(values, capabilities, missingName, t);
-      if (detail) await providerCredentialsApi.save(detail, patch, connection, signal);
-      else await providerCredentialsApi.create(kind, patch, connection, signal);
+      await submission.send(() =>
+        detail
+          ? providerCredentialsApi.save(detail, patch, connection, signal)
+          : providerCredentialsApi.create(kind, patch, connection, signal)
+      );
       if (!signal.aborted) {
         onSaved();
         onClose();
@@ -122,12 +130,14 @@ export function useChannelOperations(
   const addKey = () =>
     void execute(async (signal) => {
       if (!detail?.is_parent) return;
-      const result = await providerCredentialsApi.create(
-        'openai',
-        { 'api-key': child.newKey.trim(), 'channel-name': child.newKeyName.trim() },
-        connection,
-        signal,
-        detail
+      const result = await submission.send(() =>
+        providerCredentialsApi.create(
+          'openai',
+          { 'api-key': child.newKey.trim(), 'channel-name': child.newKeyName.trim() },
+          connection,
+          signal,
+          detail
+        )
       );
       if (!signal.aborted) {
         changeTarget(result.id);

@@ -1,9 +1,9 @@
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { CredentialWeightInput } from '@/components/providers/CredentialWeightInput';
 import { AiProvidersCodexEditPage } from '@/pages/AiProvidersCodexEditPage';
-import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore } from '@/stores';
 import en from '@/i18n/locales/en.json';
@@ -40,7 +40,7 @@ const blocksNavigation = () => {
 function serverFixture() {
   let saved: Array<Record<string, unknown>> = [{ 'api-key': 'test-original-key', 'base-url': 'https://example.invalid', weight: 5 }];
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'codex-api-key': saved }).codexApiKeys);
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, data) => { saved = JSON.parse(JSON.stringify(data)); return {}; });
+  const put = mockListPut('codex-api-key', () => saved, (rows) => { saved = rows; });
   return { put, saved: () => saved };
 }
 
@@ -76,7 +76,7 @@ describe('Codex credential weight form', () => {
       expect(server.put).not.toHaveBeenCalled();
       expect(blocksNavigation()).toBe(true);
     }
-    server.put.mockRejectedValueOnce(new Error('server validation rejected'));
+    server.put.mockRejectedValueOnce(rejectedWrite('server validation rejected'));
     fireEvent.change(input, { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
     await screen.findByText('server validation rejected');

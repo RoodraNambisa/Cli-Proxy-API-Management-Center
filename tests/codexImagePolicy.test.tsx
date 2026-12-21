@@ -1,3 +1,4 @@
+import { providerResponse } from './providerListFixture';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -163,7 +164,8 @@ test('legacy page tracks a mode-only edit, persists false, and preserves the oth
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockResolvedValue(
     normalizeConfigResponse({ 'codex-api-key': source }).codexApiKeys
   );
-  const put = vi.spyOn(apiClient, 'put').mockResolvedValue({});
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValue(providerResponse(source));
+  const put = vi.spyOn(apiClient, 'putAtConnection').mockResolvedValue({});
   render(
     <MemoryRouter initialEntries={['/edit/0']}>
       <Routes>
@@ -184,7 +186,7 @@ test('legacy page tracks a mode-only edit, persists false, and preserves the oth
   expect(dirty).toBe(true);
   save();
   await screen.findByText('saved');
-  expect(put.mock.lastCall?.[1]).toMatchObject([{ [field]: false }, source[1]]);
+  expect(put.mock.lastCall?.[2]).toMatchObject([{ [field]: false }, source[1]]);
 });
 
 test.each([true, false, 'chat', 'passthrough', null] as const)(

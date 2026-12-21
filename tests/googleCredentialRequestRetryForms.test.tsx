@@ -1,4 +1,4 @@
-import { mockListPut } from './providerListFixture';
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -61,8 +61,8 @@ describe('Google credential request retry forms', () => {
             ? config.interactionsApiKeys
             : config.geminiApiKeys;
       });
-      const put = mockListPut(section, (rows) => { saved = rows; });
-      const patch = vi.spyOn(apiClient, 'patch').mockImplementation(async (_url, body) => {
+      const put = mockListPut(section, () => saved, (rows) => { saved = rows; });
+      const patch = vi.spyOn(apiClient, 'patchAtConnection').mockImplementation(async (_connection, _url, body) => {
         const payload = body as { index: number; value: Record<string, unknown> };
         const values = rawCopy(payload.value);
         for (const [key, value] of Object.entries(values)) {
@@ -91,7 +91,7 @@ describe('Google credential request retry forms', () => {
       expect(patch).not.toHaveBeenCalled();
       fireEvent.change(input, { target: { value: '0' } });
       const writer = section === 'interactions-api-key' ? patch : put;
-      writer.mockRejectedValueOnce(new Error('save rejected'));
+      writer.mockRejectedValueOnce(rejectedWrite('save rejected'));
       fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
       await screen.findByText('save rejected');
       const guard = mocks.guard.mock.lastCall?.[0] as unknown as {

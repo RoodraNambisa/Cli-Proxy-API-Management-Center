@@ -1,3 +1,5 @@
+import * as snapshots from '@/services/api/providerSnapshot';
+import { providerResponse } from './providerListFixture';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
@@ -263,16 +265,31 @@ test('status and search intersect and clearing an empty result restores the acti
   expect(screen.getByRole('button', { name: 'Codex 2' }).getAttribute('aria-pressed')).toBe('true');
 });
 
+function mockWorkspaceSnapshot() {
+  vi.spyOn(snapshots, 'readProviderSnapshot').mockImplementation(
+    async ({ section }, { connection }) => {
+      const rows = section === 'codex-api-key' ? codex : openai;
+      return { path: '/' + section, rows, raw: rows, connection };
+    }
+  );
+}
+
 test('toggle sends the original full list with sibling, policy and exclusions preserved, and reverts on failure', async () => {
+  mockWorkspaceSnapshot();
   const save = vi
     .spyOn(providersApi, 'saveCodexConfigs')
     .mockRejectedValue(new Error('mock rejection'));
   await mount();
   searchFor('Beta');
   fireEvent.click(screen.getByRole('checkbox', { name: '启用 Beta' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
   expect(save).toHaveBeenCalledWith(
     [codex[0], { ...codex[1], disabled: true, excludedModels: ['legacy-*', '*'] }],
-    { connection: first, signal: expect.any(AbortSignal) }
+    {
+      connection: first,
+      signal: expect.any(AbortSignal),
+      guard: expect.objectContaining({ index: 1 }),
+    }
   );
   await waitFor(() =>
     expect((screen.getByRole('checkbox', { name: '启用 Beta' }) as HTMLInputElement).checked).toBe(
@@ -283,7 +300,8 @@ test('toggle sends the original full list with sibling, policy and exclusions pr
 });
 
 test('deletion is confirmed and addresses the original channel after filtering', async () => {
-  const remove = vi.spyOn(providersApi, 'deleteOpenAIProvider').mockResolvedValue({});
+  mockWorkspaceSnapshot();
+  const remove = vi.mocked(apiClient.deleteAtConnection).mockResolvedValue({});
   await mount();
   searchFor('Blue');
   fireEvent.click(screen.getByRole('button', { name: '删除 Blue' }));
@@ -291,8 +309,7 @@ test('deletion is confirmed and addresses the original channel after filtering',
   await act(async () => {
     await useNotificationStore.getState().confirmation.options?.onConfirm();
   });
-  expect(remove).toHaveBeenCalledWith('Blue', {
-    connection: first,
+  expect(remove).toHaveBeenCalledWith(first, '/openai-compatibility?index=1', {
     signal: expect.any(AbortSignal),
   });
   expect(useConfigStore.getState().config?.openaiCompatibility).toEqual([openai[0]]);
@@ -612,7 +629,8 @@ test.each(['delete', 'toggle'])(
   async (kind) => {
     const pending = deferred<unknown>();
     const save = vi.spyOn(providersApi, 'saveCodexConfigs').mockReturnValue(pending.promise);
-    const remove = vi.spyOn(providersApi, 'deleteOpenAIProvider').mockReturnValue(pending.promise);
+    mockWorkspaceSnapshot();
+    const remove = vi.mocked(apiClient.deleteAtConnection).mockReturnValue(pending.promise);
     await mount();
     let result: void | Promise<void>;
     if (kind === 'delete') {
@@ -623,7 +641,11 @@ test.each(['delete', 'toggle'])(
     } else {
       fireEvent.click(screen.getByRole('checkbox', { name: '启用 Beta' }));
     }
-    const request = kind === 'delete' ? remove.mock.calls[0][1] : save.mock.calls[0][1];
+    await waitFor(() => expect(kind === 'delete' ? remove : save).toHaveBeenCalledOnce());
+    const request =
+      kind === 'delete'
+        ? { connection: remove.mock.calls[0][0], signal: remove.mock.calls[0][2]?.signal }
+        : save.mock.calls[0][1];
     expect(request?.connection).toBe(first);
     vi.mocked(providersApi.getOpenAIProviders).mockResolvedValue([]);
     vi.mocked(providersApi.getCodexConfigs).mockResolvedValue([
@@ -634,7 +656,7 @@ test.each(['delete', 'toggle'])(
       useAuthStore.setState({ apiBase: 'https://second.invalid', connectionGeneration: 2 })
     );
     await screen.findByText('New');
-    expect(request?.signal.aborted).toBe(true);
+    expect(request?.signal?.aborted).toBe(true);
     await act(async () => {
       pending.resolve({});
       await result;
@@ -747,6 +769,26 @@ test('bound legacy list, replacement and unique delete use the same scoped trans
       { 'api-key': 'fake-a', 'channel-name': 'Beta', 'base-url': 'https://example.invalid' },
     ],
   });
+  vi.spyOn(apiClient, 'requestRawAtConnection')
+    .mockResolvedValueOnce(
+      providerResponse(
+        [{ 'api-key': 'fake-a', 'channel-name': 'Beta', 'base-url': 'https://example.invalid' }],
+        { etag: '"read-1"' }
+      )
+    )
+    .mockResolvedValueOnce(
+      providerResponse(
+        [
+          {
+            'api-key': 'fake-a',
+            'channel-name': 'Beta',
+            'base-url': 'https://example.invalid',
+            'excluded-models': ['*'],
+          },
+        ],
+        { etag: '"read-2"' }
+      )
+    );
   const save = vi.mocked(apiClient.putAtConnection).mockResolvedValue({});
   const remove = vi.mocked(apiClient.deleteAtConnection).mockResolvedValue({});
   await mount();
@@ -757,16 +799,15 @@ test('bound legacy list, replacement and unique delete use the same scoped trans
       first,
       '/codex-api-key',
       [expect.objectContaining({ 'api-key': 'fake-a', 'excluded-models': ['*'] })],
-      { signal: expect.any(AbortSignal) }
+      { signal: expect.any(AbortSignal), headers: { 'If-Match': '"read-1"' } }
     )
   );
   fireEvent.click(screen.getByRole('button', { name: '删除 Beta' }));
   await act(async () => confirm()());
-  expect(remove).toHaveBeenCalledWith(
-    first,
-    '/codex-api-key?api-key=fake-a&base-url=https%3A%2F%2Fexample.invalid',
-    { signal: expect.any(AbortSignal) }
-  );
+  expect(remove).toHaveBeenCalledWith(first, '/codex-api-key?index=0', {
+    signal: expect.any(AbortSignal),
+    headers: { 'If-Match': '"read-2"' },
+  });
   expect(useConfigStore.getState().config?.codexApiKeys).toEqual([]);
 });
 

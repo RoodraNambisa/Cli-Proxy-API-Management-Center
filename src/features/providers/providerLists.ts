@@ -2,6 +2,8 @@ import {
   withDisableAllModelsRule,
   withoutDisableAllModelsRule,
 } from '@/components/providers/utils';
+import { legacyWrite } from './legacyWrite';
+import { removeProviderAtIndex } from '@/services/api/providerSnapshot';
 import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { providersApi } from '@/services/api';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
@@ -151,26 +153,29 @@ export async function saveToggle(
     }
     publish(family, fresh);
   } else {
-    if (family === 'xai') {
-      // This endpoint only accepts a position. Check the selected row before
-      // patching and send just the exclusion rule, never the whole key.
-      const rows = await providersApi.getXaiConfigs(signal, connection);
-      if (
-        !current() ||
-        currentList(family) !== source ||
-        JSON.stringify(rows[index]) !== JSON.stringify(entry)
-      )
-        return 'changed';
-      await providersApi.setXaiExcludedModels(index, next.excludedModels ?? [], {
+    const { rows, write } = await legacyWrite(
+      family,
+      index,
+      entry,
+      {
         connection,
         signal,
-      });
+        current,
+      },
+      'toggle'
+    );
+    if (!current() || currentList(family) !== source) return 'changed';
+    const merged = (rows as ProviderGroups[NativeFamily]).map((row, i) =>
+      i === index ? { ...row, disabled: next.disabled, excludedModels: next.excludedModels } : row
+    );
+    if (family === 'xai') {
+      await providersApi.setXaiExcludedModels(index, next.excludedModels ?? [], write);
     } else {
-      await providersApi[api.save](updated, { connection, signal });
+      await providersApi[api.save](merged, write);
     }
     if (!current()) return;
     if (currentList(family) !== source) return 'changed';
-    publish(family, updated);
+    publish(family, merged);
   }
   return 'saved';
 }
@@ -212,15 +217,23 @@ export function prepareDeletion(family: ListFamily, entry: Provider) {
       if (!revision) return 'changed';
       await providerCredentialsApi.remove({ id, revision }, connection, signal);
     } else {
-      // Legacy key/base URL deletion removes every match, even across prefixes.
       if (before.filter((row) => legacyMatch(entry, row)).length !== 1) return 'ambiguous';
-      const request = { connection, signal };
-      if (isOpenAI(entry)) {
-        await providersApi.deleteOpenAIProvider(entry.name, request);
-      } else {
-        if (family === 'openai') return 'changed';
-        await providersApi[sources[family].remove](entry.apiKey, entry.baseUrl, request);
-      }
+      const index = before.indexOf(entry);
+      const { rows, write } = await legacyWrite(family, index, entry, {
+        connection,
+        signal,
+        current,
+      });
+      if (!current() || currentList(family) !== before) return 'changed';
+      if (rows.filter((row) => legacyMatch(entry, row)).length !== 1) return 'ambiguous';
+      await removeProviderAtIndex(write);
+      if (!current()) return;
+      if (currentList(family) !== before) return 'changed';
+      publish(
+        family,
+        rows.filter((_, i) => i !== index)
+      );
+      return 'deleted';
     }
     if (!current()) return;
     const latest = currentList(family);

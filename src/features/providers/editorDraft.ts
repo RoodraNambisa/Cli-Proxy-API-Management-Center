@@ -130,33 +130,6 @@ export async function readDraft<T extends Config>(
   return { original: { ...original, revision: detail.revision }, list: [], managed: true };
 }
 
-// Id-less servers only support replacing the provider collection. Re-read
-// siblings immediately before writing and refuse to replace a changed row.
-export async function prepareLegacyList<T extends Config>(
-  kind: Kind,
-  source: DraftSource<T>,
-  index: number | null,
-  payload: T,
-  request: EditorRequest
-): Promise<T[]> {
-  checkRequest(request);
-  const rows = usesDedicatedList(kind)
-    ? await currentList(kind, request)
-    : await useConfigStore.getState().fetchConfig(sources[kind].section, true);
-  checkRequest(request);
-  if (rows != null && !Array.isArray(rows)) throw new DraftConflict();
-  const list = (rows ?? []) as T[];
-  if (
-    useConfigStore.getState().config?.raw?.['api-credential-management-supported'] === true ||
-    list.some((row) => row.credentialId || row.revision) ||
-    (index !== null && JSON.stringify(list[index]) !== JSON.stringify(source.original))
-  )
-    throw new DraftConflict();
-  return index === null
-    ? [...list, payload]
-    : list.map((item, position) => (position === index ? payload : item));
-}
-
 export async function saveManagedDraft(
   kind: Kind,
   original: Config | undefined,
@@ -166,7 +139,9 @@ export async function saveManagedDraft(
   checkRequest(request);
   if (useAuthStore.getState().connectionStatus !== 'connected') throw new DraftConflict();
   if (!original) {
-    await providerCredentialsApi.create(kind, values, request.connection, request.signal);
+    await request.submission.send(() =>
+      providerCredentialsApi.create(kind, values, request.connection, request.signal)
+    );
   } else {
     const { credentialId, revision } = original;
     if (!credentialId || !revision) throw new DraftConflict();
@@ -175,7 +150,9 @@ export async function saveManagedDraft(
       ? await readTarget('openai', child.id, child.revision, request, parent.id)
       : parent;
     if (Object.keys(values).length) {
-      await providerCredentialsApi.save(target, values, request.connection, request.signal);
+      await request.submission.send(() =>
+        providerCredentialsApi.save(target, values, request.connection, request.signal)
+      );
     }
   }
 

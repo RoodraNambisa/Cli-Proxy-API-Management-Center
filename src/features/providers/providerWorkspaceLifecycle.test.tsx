@@ -1,3 +1,4 @@
+import { providerResponse } from '../../../tests/providerListFixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
@@ -22,6 +23,7 @@ const i18n = createInstance();
 const channel: ProviderKeyConfig = {
   apiKey: 'fixture',
   channelName: 'Alpha',
+  management: { 'channel-name': 'Alpha' },
   models: [{ name: 'upstream', alias: 'route' }],
 };
 const toggle = () => screen.getByRole('checkbox', { name: 'Enabled Alpha' });
@@ -50,6 +52,12 @@ beforeEach(() => {
     timeout: 1000,
   });
   vi.spyOn(apiClient, 'getAtConnection').mockResolvedValue({});
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValue(
+    providerResponse(
+      [{ 'api-key': channel.apiKey, 'channel-name': channel.channelName, models: channel.models }],
+      {}
+    )
+  );
   vi.spyOn(apiClient, 'putAtConnection').mockRejectedValue(new Error('Unexpected write'));
   vi.spyOn(apiClient, 'deleteAtConnection').mockRejectedValue(new Error('Unexpected deletion'));
   vi.spyOn(providersApi, 'getCodexConfigs').mockResolvedValue([channel]);
@@ -188,9 +196,9 @@ it('retires pending writes and their queued refresh when the page becomes inacti
 it('ignores a late config fallback when a newer refresh has already populated the list', async () => {
   const fallback = deferred<unknown>();
   vi.mocked(providersApi.getCodexConfigs).mockRejectedValueOnce(new Error('Legacy endpoint'));
-  const read = vi.mocked(apiClient.getAtConnection).mockImplementation(async (_, path) =>
-    path === '/config' ? fallback.promise : {}
-  );
+  const read = vi
+    .mocked(apiClient.getAtConnection)
+    .mockImplementation(async (_, path) => (path === '/config' ? fallback.promise : {}));
   render(workspace());
   await waitFor(() => expect(read.mock.calls.some(([, path]) => path === '/config')).toBe(true));
   const request = read.mock.calls.find(([, path]) => path === '/config')!;

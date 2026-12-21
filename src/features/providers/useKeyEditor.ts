@@ -1,14 +1,15 @@
+import { UnconfirmedProviderWrite } from '@/features/providerCredentials/submission';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { providersApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import type { ProviderKeyConfig } from '@/types';
+import { saveLegacyDraft } from './legacyWrite';
 import { persistGeminiSubmission } from '@/features/providers/geminiSubmission';
 import { nativeKeyChanges } from './editorChanges';
 import {
   DraftConflict,
   isDraftConflict,
-  prepareLegacyList,
   readDraft,
   saveManagedDraft,
   type DraftSource,
@@ -46,18 +47,15 @@ async function saveKey(
       payload.revision !== source.original.revision
     )
       throw new DraftConflict();
-    if (kind === 'claude') await providersApi.updateClaudeConfig(index, payload);
-    else if (kind === 'vertex') await providersApi.updateVertexConfig(index, payload);
-    else await persistGeminiSubmission(kind, source.list, index, payload);
+    await request.submission.send(async () => {
+      if (kind === 'claude') await providersApi.updateClaudeConfig(index, payload, request);
+      else if (kind === 'vertex') await providersApi.updateVertexConfig(index, payload, request);
+      else await persistGeminiSubmission(kind, source.list, index, payload, request);
+    });
     if (request.current()) useConfigStore.getState().clearCache(settings.section);
     return;
   }
-  const rows = await prepareLegacyList(kind, source, index, payload, request);
-  if (!request.current()) return;
-  if (kind === 'interactions' && index !== null)
-    await providersApi.updateInteractionsKey(index, payload);
-  else await providersApi[settings.save](rows, request);
-  if (request.current()) useConfigStore.getState().updateConfigValue(settings.section, rows);
+  await saveLegacyDraft(kind, source, index, payload, request);
 }
 
 // Mount this hook inside a route-keyed editor. The Claude model picker shares the original
@@ -111,9 +109,12 @@ export function useKeyEditor(kind: Kind, route: EditorRoute, shared?: Source) {
         return request.current();
       } catch (err) {
         if (request.current()) {
-          const message = isDraftConflict(err)
-            ? t('provider_draft.conflict')
-            : (err instanceof Error && err.message) || t('notification.update_failed');
+          const message =
+            err instanceof UnconfirmedProviderWrite
+              ? t('provider_draft.uncertain')
+              : isDraftConflict(err)
+                ? t('provider_draft.conflict')
+                : (err instanceof Error && err.message) || t('notification.update_failed');
           setError(message);
           showNotification(message, 'error');
         }

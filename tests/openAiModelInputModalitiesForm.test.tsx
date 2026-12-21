@@ -1,3 +1,4 @@
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { openModelSettings } from './openModelSettings';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -30,7 +31,7 @@ test('model input controls survive rejected saves, reload, and restored inherita
   vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'openai-compatibility': saved }).openaiCompatibility);
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
+  const put = mockListPut('openai-compatibility', () => saved, (rows) => { saved = rows; });
   const first = mount();
   await screen.findByDisplayValue('upstream');
   await openModelSettings();
@@ -38,7 +39,7 @@ test('model input controls survive rejected saves, reload, and restored inherita
   expect(input.checked).toBe(false);
   fireEvent.click(input);
   expect(useOpenAIEditDraftStore.getState().drafts['openai:0'].form.modelEntries[0].inputModalities).toEqual(['text']);
-  put.mockRejectedValueOnce(new Error('server model declaration rejected'));
+  put.mockRejectedValueOnce(rejectedWrite('server model declaration rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('server model declaration rejected'), 'error'));
   expect(input.checked).toBe(true);

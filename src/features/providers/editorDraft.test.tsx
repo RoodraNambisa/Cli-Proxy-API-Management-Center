@@ -1,3 +1,4 @@
+import { providerResponse } from '../../../tests/providerListFixture';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
@@ -568,9 +569,10 @@ test.each(['changed target', 'changed sibling'])(
     const legacy = { apiKey: 'old-fixture', baseUrl: endpoint, priority: 2 };
     const sibling = { apiKey: 'sibling', baseUrl: endpoint, priority: 1 };
     const updated = { ...sibling, priority: 5 };
-    vi.spyOn(useConfigStore.getState(), 'fetchConfig')
-      .mockResolvedValueOnce([legacy, sibling])
-      .mockResolvedValueOnce(mode === 'changed target' ? [sibling, legacy] : [legacy, updated]);
+    vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockResolvedValueOnce([legacy, sibling]);
+    vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValueOnce(
+      providerResponse(mode === 'changed target' ? [sibling, legacy] : [legacy, updated], {})
+    );
     mount('codex', '');
     await screen.findByDisplayValue('old-fixture');
     fill('ai_providers.priority_label', '7');
@@ -583,7 +585,7 @@ test.each(['changed target', 'changed sibling'])(
       await screen.findByText('saved');
       expect(vi.mocked(providersApi.saveCodexConfigs).mock.calls[0][0]).toEqual([
         expect.objectContaining({ ...legacy, priority: 7 }),
-        updated,
+        expect.objectContaining(updated),
       ]);
     }
     expect(providerCredentialsApi.save).not.toHaveBeenCalled();
@@ -591,10 +593,15 @@ test.each(['changed target', 'changed sibling'])(
 );
 
 test('OpenAI model discovery preserves unfinished and duplicate aliases until save', async () => {
-  vi.mocked(providersApi.getOpenAIProviders).mockResolvedValue([{
-    ...openai,
-    models: [{ name: 'same', alias: 'first' }, { name: 'same', alias: 'second' }],
-  }]);
+  vi.mocked(providersApi.getOpenAIProviders).mockResolvedValue([
+    {
+      ...openai,
+      models: [
+        { name: 'same', alias: 'first' },
+        { name: 'same', alias: 'second' },
+      ],
+    },
+  ]);
   vi.spyOn(modelsApi, 'fetchModelsViaApiCall').mockResolvedValue([{ name: 'new-model' }]);
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
   mount('openai');
@@ -611,4 +618,21 @@ test('OpenAI model discovery preserves unfinished and duplicate aliases until sa
   save();
   expect(notify).toHaveBeenCalledWith('notification.openai_model_name_required', 'error');
   expect(providerCredentialsApi.save).not.toHaveBeenCalled();
+});
+
+test('an unconfirmed create keeps the draft and cannot be replayed by clicking save again', async () => {
+  const create = vi
+    .mocked(providerCredentialsApi.create)
+    .mockRejectedValueOnce(Object.assign(new Error('lost'), { name: 'ApiError' }));
+  mount('codex', undefined, 'new');
+  await screen.findByLabelText('ai_providers.codex_add_modal_key_label');
+  fill('ai_providers.codex_add_modal_key_label', 'fixture-new');
+  fill('ai_providers.codex_add_modal_url_label', endpoint);
+  save();
+  expect((await screen.findByRole('alert')).textContent).toContain('provider_draft.uncertain');
+  expect(screen.getByDisplayValue('fixture-new')).toBeTruthy();
+  await act(async () => save());
+  expect(create).toHaveBeenCalledOnce();
+  expect(providersApi.saveCodexConfigs).not.toHaveBeenCalled();
+  expect(screen.queryByText('saved')).toBeNull();
 });

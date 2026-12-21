@@ -1,3 +1,4 @@
+import { providerResponse } from './providerListFixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -147,6 +148,7 @@ test('native Grok key editor uses its own endpoint and retains models and zero-v
   vi.spyOn(providersApi, 'getXaiConfigs').mockResolvedValue(
     normalizeConfigResponse(raw).xaiApiKeys!
   );
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValue(providerResponse(raw));
   const put = vi.spyOn(apiClient, 'putAtConnection').mockResolvedValue({});
   mount();
   await screen.findByDisplayValue('native-fixture');
@@ -175,6 +177,7 @@ test('legacy xAI refuses to replace a row that changed after the editor opened',
   const old = [{ apiKey: 'original', baseUrl: 'https://api.x.ai/v1' }];
   const updated = [{ ...old[0], apiKey: 'replacement' }];
   vi.spyOn(providersApi, 'getXaiConfigs').mockResolvedValueOnce(old).mockResolvedValue(updated);
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValue(providerResponse(updated));
   const put = vi.spyOn(providersApi, 'saveXaiConfigs').mockResolvedValue({});
   mount();
   fireEvent.change(await screen.findByDisplayValue('original'), { target: { value: 'changed' } });
@@ -293,6 +296,9 @@ test('legacy xAI toggle rejects a changed target before the index-based write', 
   vi.spyOn(providersApi, 'getXaiConfigs')
     .mockResolvedValueOnce([{ apiKey: 'old' }])
     .mockResolvedValue([{ apiKey: 'other' }]);
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValue(
+    providerResponse([{ 'api-key': 'other' }])
+  );
   const update = vi.spyOn(apiClient, 'patchAtConnection').mockResolvedValue({});
   const notify = vi
     .spyOn(useNotificationStore.getState(), 'showNotification')
@@ -311,6 +317,7 @@ test('legacy xAI toggles only the exclusion rule and keeps unrelated exclusions'
   const entry = { apiKey: 'fake', excludedModels: ['skip-me'] };
   vi.spyOn(useUsageStatsStore.getState(), 'loadUsageAuths').mockResolvedValue(undefined);
   vi.spyOn(providersApi, 'getXaiConfigs').mockResolvedValue([entry]);
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValue(providerResponse([entry]));
   const patch = vi.spyOn(apiClient, 'patchAtConnection').mockResolvedValue({});
   render(
     <MemoryRouter>
@@ -338,18 +345,27 @@ test('legacy xAI keeps sibling changes made while editing', async () => {
   vi.spyOn(providersApi, 'getXaiConfigs')
     .mockResolvedValueOnce([original])
     .mockResolvedValue([original, sibling]);
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValue(
+    providerResponse([original, sibling])
+  );
   const put = vi.spyOn(providersApi, 'saveXaiConfigs').mockResolvedValue({});
   mount();
   fireEvent.change(await screen.findByDisplayValue('original'), { target: { value: 'edited' } });
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await screen.findByText('saved');
-  expect(put.mock.calls[0][0]).toEqual([expect.objectContaining({ apiKey: 'edited' }), sibling]);
+  expect(put.mock.calls[0][0]).toEqual([
+    expect.objectContaining({ apiKey: 'edited' }),
+    expect.objectContaining(sibling),
+  ]);
 });
 
 test('late save completion cannot replace another connection configuration', async () => {
   vi.spyOn(providersApi, 'getXaiConfigs').mockResolvedValue([
     { apiKey: 'fixture', baseUrl: 'https://api.x.ai/v1' },
   ]);
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValue(
+    providerResponse([{ 'api-key': 'fixture', 'base-url': 'https://api.x.ai/v1' }])
+  );
   const update = vi.spyOn(useConfigStore.getState(), 'updateConfigValue');
   let finish!: (value: unknown) => void;
   const put = vi.spyOn(apiClient, 'putAtConnection').mockImplementation(

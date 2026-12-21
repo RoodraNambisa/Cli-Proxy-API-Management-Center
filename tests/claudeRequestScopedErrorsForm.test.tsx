@@ -1,4 +1,4 @@
-import { mockListPut } from './providerListFixture';
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -28,7 +28,7 @@ test('Claude rules persist across route layers and rejection without losing the 
   vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'claude-api-key': saved }).claudeApiKeys);
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = mockListPut('claude-api-key', (rows) => { saved = rows; });
+  const put = mockListPut('claude-api-key', () => saved, (rows) => { saved = rows; });
   const first = mount();
   fireEvent.click(await screen.findByRole('button', { name: /common.edit:/ }));
   const input = await screen.findByRole('textbox', { name: 'request_scoped_errors.match 1' });
@@ -43,7 +43,7 @@ test('Claude rules persist across route layers and rejection without losing the 
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   expect(put).not.toHaveBeenCalled();
   fireEvent.change(status, { target: { value: '500' } });
-  put.mockRejectedValueOnce(new Error('server rules rejected'));
+  put.mockRejectedValueOnce(rejectedWrite('server rules rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('server rules rejected'), 'error'));
   expect(JSON.parse(useClaudeEditDraftStore.getState().drafts['claude:0'].baseline!.requestScopedErrors)).toEqual([rule]);

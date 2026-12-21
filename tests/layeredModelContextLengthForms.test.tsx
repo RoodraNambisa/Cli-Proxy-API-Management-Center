@@ -1,4 +1,4 @@
-import { mockListPut } from './providerListFixture';
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -46,7 +46,7 @@ test.each(forms)('$key retains context capacity drafts across layers, rejection,
     return key === 'openai' ? config.openaiCompatibility : config.claudeApiKeys;
   });
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = mockListPut(section, (rows) => { saved = rows; });
+  const put = mockListPut(section, () => saved, (rows) => { saved = rows; });
   const mount = (viewer = false) => render(<MemoryRouter initialEntries={[`/ai-providers/${key}/0`]}><Routes>
     <Route path={`/ai-providers/${key}/:index`} element={layout}><Route index element={viewer ? <DraftViewer /> : page} /></Route>
     <Route path="/ai-providers" element={<div>saved</div>} />
@@ -68,7 +68,7 @@ test.each(forms)('$key retains context capacity drafts across layers, rejection,
   const layer = mount(true);
   await waitFor(() => expect(within(layer.container).getByLabelText('draft-models').textContent).toContain('1048576'));
   layer.unmount();
-  put.mockRejectedValueOnce(new Error('save rejected'));
+  put.mockRejectedValueOnce(rejectedWrite('save rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('save rejected'), 'error'));
   expect(dirty()).toBe(true);

@@ -1,3 +1,4 @@
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -66,10 +67,7 @@ test('OpenAI request retry survives route layers, failed saves, zero and clear r
   );
   vi.spyOn(apiClient, 'get').mockImplementation(async () => ({ 'openai-compatibility': saved }));
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => {
-    saved = JSON.parse(JSON.stringify(body));
-    return {};
-  });
+  const put = mockListPut('openai-compatibility', () => saved, (rows) => { saved = rows; });
   const first = mount();
   let input = await screen.findByRole('spinbutton', { name: 'ai_providers.request_retry_label' });
   await waitFor(() => expect((input as HTMLInputElement).value).toBe('5'));
@@ -88,7 +86,7 @@ test('OpenAI request retry survives route layers, failed saves, zero and clear r
   expect(useOpenAIEditDraftStore.getState().refCounts['openai:0']).toBe(2);
   layer.unmount();
   expect(useOpenAIEditDraftStore.getState().drafts['openai:0'].form.requestRetry).toBe(0);
-  put.mockRejectedValueOnce(new Error('save rejected'));
+  put.mockRejectedValueOnce(rejectedWrite('save rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() =>
     expect(notify).toHaveBeenCalledWith(expect.stringContaining('save rejected'), 'error')

@@ -104,12 +104,17 @@ it.each([
       { apiKey: '', prefix: 'keep' },
     ];
     const payload = { ...existing[0], priority: 0 };
-    const next = await persistGeminiSubmission(provider, existing, index, payload);
+    const request = {
+      connection: { apiBase: 'https://example.invalid', managementKey: '', timeout: 1000 },
+      signal: new AbortController().signal,
+    };
+    const next = await persistGeminiSubmission(provider, existing, index, payload, request);
     expect(Object.values(writes).reduce((count, write) => count + write.mock.calls.length, 0)).toBe(
       1
     );
-    if (method.startsWith('update')) expect(writes[method]).toHaveBeenCalledWith(index, payload);
-    else expect(writes[method]).toHaveBeenCalledWith(next);
+    if (method.startsWith('update'))
+      expect(writes[method]).toHaveBeenCalledWith(index, payload, request);
+    else expect(writes[method]).toHaveBeenCalledWith(next, request);
     expect(next[1]).toBe(existing[1]);
     expect(next[index ?? 2]).toBe(payload);
     expect(existing[0]).not.toHaveProperty('priority');

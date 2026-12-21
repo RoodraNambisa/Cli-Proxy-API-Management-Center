@@ -1,9 +1,9 @@
+import { UnconfirmedProviderWrite } from '@/features/providerCredentials/submission';
 import { useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { codexChanges } from '@/features/providers/editorChanges';
 import {
   isDraftConflict,
-  prepareLegacyList,
   readDraft,
   saveManagedDraft,
   type DraftSource,
@@ -15,8 +15,8 @@ import {
   type useEditorSession,
 } from '@/features/providers/useEditorSession';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
-import { providersApi } from '@/services/api';
-import { useConfigStore, useNotificationStore } from '@/stores';
+import { saveLegacyDraft } from '@/features/providers/legacyWrite';
+import { useNotificationStore } from '@/stores';
 import type { ProviderKeyConfig } from '@/types';
 import type { ModelInfo } from '@/utils/models';
 import {
@@ -100,18 +100,7 @@ async function commitDraft(
     return;
   }
 
-  const nextList = await prepareLegacyList(provider, source, editIndex, payload, request);
-  if (!request.current()) return;
-  if (provider === 'xai') {
-    await providersApi.saveXaiConfigs(nextList, request);
-  } else {
-    await providersApi.saveCodexConfigs(nextList);
-  }
-  if (!request.current()) return;
-  const configKey = provider === 'xai' ? 'xai-api-key' : 'codex-api-key';
-  const { updateConfigValue, clearCache } = useConfigStore.getState();
-  updateConfigValue(configKey, nextList);
-  clearCache(configKey);
+  await saveLegacyDraft(provider, source, editIndex, payload, request);
 }
 
 type EditOptions = {
@@ -198,7 +187,12 @@ export function useCodexEditDraft({
       handleBack();
     } catch (err) {
       if (!request.current()) return;
-      const message = isDraftConflict(err) ? t('provider_draft.conflict') : draftErrorMessage(err);
+      const message =
+        err instanceof UnconfirmedProviderWrite
+          ? t('provider_draft.uncertain')
+          : isDraftConflict(err)
+            ? t('provider_draft.conflict')
+            : draftErrorMessage(err);
       setError(message);
       showNotification(`${t('notification.update_failed')}: ${message}`, 'error');
     } finally {

@@ -190,16 +190,24 @@ export function openAIChanges(
       const child = singleKeyChange(before.apiKeyEntries, after.apiKeyEntries);
       if (child) return child;
     }
-    patch['api-key-entries'] = after.apiKeyEntries.map((entry) => ({
-      ...entry.management,
-      ...entry.serviceTiers,
-      ...(entry.credentialId && { 'credential-id': entry.credentialId }),
-      ...(entry.disabled !== undefined && { disabled: entry.disabled }),
-      'api-key': entry.apiKey,
-      ...(entry.weight !== undefined && { weight: entry.weight }),
-      ...(entry.proxyUrl && { 'proxy-url': entry.proxyUrl }),
-      ...(entry.headers && Object.keys(entry.headers).length && { headers: entry.headers }),
-    }));
+    const prior = new Map(
+      before?.apiKeyEntries.filter((v) => v.credentialId).map((v) => [v.credentialId, v])
+    );
+    patch['api-key-entries'] = after.apiKeyEntries.map((entry) => {
+      const saved = entry.credentialId ? prior.get(entry.credentialId) : undefined;
+      return {
+        ...entry.management,
+        ...entry.serviceTiers,
+        ...(entry.credentialId && { 'credential-id': entry.credentialId }),
+        ...(entry.disabled !== undefined && { disabled: entry.disabled }),
+        'api-key': entry.apiKey,
+        ...((entry.weight !== undefined || saved?.weight !== undefined) && {
+          weight: entry.weight ?? null,
+        }),
+        ...((entry.proxyUrl || saved?.proxyUrl) && { 'proxy-url': entry.proxyUrl ?? '' }),
+        ...(entry.headers && Object.keys(entry.headers).length && { headers: entry.headers }),
+      };
+    });
   }
   return { values: patch };
 }

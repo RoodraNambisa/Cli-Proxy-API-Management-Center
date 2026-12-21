@@ -1,8 +1,8 @@
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { AiProvidersCodexEditPage } from '@/pages/AiProvidersCodexEditPage';
-import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore } from '@/stores';
 import { openModelSettings } from './openModelSettings';
@@ -25,7 +25,7 @@ test('Codex label edits save, reload and clear without changing aliases or hidde
   let saved: Array<Record<string, unknown>> = [{ 'api-key': 'fixture', 'base-url': 'https://example.invalid', weight: 3, models: [model] }, { 'api-key': 'untouched', models: [{ name: 'other', 'display-name': 'Other' }] }];
   const untouched = JSON.parse(JSON.stringify(saved[1]));
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ 'codex-api-key': saved }).codexApiKeys);
-  const put = vi.spyOn(apiClient, 'put').mockImplementation(async (_url, body) => { saved = JSON.parse(JSON.stringify(body)); return {}; });
+  const put = mockListPut('codex-api-key', () => saved, (rows) => { saved = rows; });
   const first = mount();
   await screen.findByDisplayValue('gpt-5.5');
   await openModelSettings();
@@ -34,7 +34,7 @@ test('Codex label edits save, reload and clear without changing aliases or hidde
   expect(dirty()).toBe(false);
   fireEvent.change(field, { target: { value: '  After  ' } });
   expect(dirty()).toBe(true);
-  put.mockRejectedValueOnce(new Error('save rejected'));
+  put.mockRejectedValueOnce(rejectedWrite('save rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await screen.findByText('save rejected');
   expect(dirty()).toBe(true);

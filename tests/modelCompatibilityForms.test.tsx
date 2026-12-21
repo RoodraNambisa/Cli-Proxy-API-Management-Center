@@ -1,4 +1,4 @@
-import { mockListPut } from './providerListFixture';
+import { mockListPut, rejectedWrite } from './providerListFixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -39,8 +39,8 @@ test.each(forms)('$kind compatibility alone becomes dirty, survives rejection an
   vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ [section]: saved })[field]);
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = mockListPut(section, (rows) => { saved = rows; });
-  const patch = vi.spyOn(apiClient, 'patch').mockImplementation(async (_url, body) => {
+  const put = mockListPut(section, () => saved, (rows) => { saved = rows; });
+  const patch = vi.spyOn(apiClient, 'patchAtConnection').mockImplementation(async (_connection, _url, body) => {
     const payload = body as { index: number; value: Record<string, unknown> };
     Object.assign(saved[payload.index], copy(payload.value)); return {};
   });
@@ -60,7 +60,7 @@ test.each(forms)('$kind compatibility alone becomes dirty, survives rejection an
   fireEvent.click(toggle()); expect(dirty()).toBe(true);
   fireEvent.click(toggle()); expect(dirty()).toBe(false);
   fireEvent.click(toggle());
-  writer.mockRejectedValueOnce(new Error('compatibility save rejected'));
+  writer.mockRejectedValueOnce(rejectedWrite('compatibility save rejected'));
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
   await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('compatibility save rejected'), 'error'));
   expect(dirty()).toBe(true); expect(toggle().checked).toBe(true);
@@ -95,8 +95,8 @@ test.each(forms)('$kind keeps the editor open on help Escape and rejects an alia
   vi.spyOn(useConfigStore.getState(), 'isCacheValid').mockReturnValue(false);
   vi.spyOn(useConfigStore.getState(), 'fetchConfig').mockImplementation(async () => normalizeConfigResponse({ [section]: source })[field]);
   const notify = vi.spyOn(useNotificationStore.getState(), 'showNotification');
-  const put = mockListPut(section, () => {});
-  const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue({});
+  const put = mockListPut(section, () => [], () => {});
+  const patch = vi.spyOn(apiClient, 'patchAtConnection').mockResolvedValue({});
   render(<MemoryRouter initialEntries={['/ai-providers/' + kind + '/0']}><Routes>
     <Route path={`/ai-providers/${kind}/:index`} element={element}>{kind === 'claude' && <Route index element={<AiProvidersClaudeEditPage />} />}</Route>
     <Route path="/ai-providers" element={<div>left editor</div>} />

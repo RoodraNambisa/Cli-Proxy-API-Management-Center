@@ -8,6 +8,7 @@
 | 渠道定位、重排、冲突与提交 | [编辑会话](../src/features/providers/useEditorSession.ts)、[草稿读写](../src/features/providers/editorDraft.ts)、[变更字段](../src/features/providers/editorChanges.ts) | 区分新增和失效的编辑目标，操作前后核对同一凭证及子项版本 |
 | 批量凭证操作 | [列表与操作](../src/features/authFiles/hooks)、[选择状态](../src/features/authFiles/hooks/useAuthFilesSelection.ts) | 跨页选择、同名替换、部分成功、取消和失败重试 |
 | YAML、嵌入面板及模型覆盖 | [文档写入](../src/features/config/document/write.ts)、[独立面板](../src/features/config/useConfigPanels.ts)、[覆盖分组](../src/components/config/useStateModelOverrides.ts) | 保留未知字段、注释和多文档，按实际变更判断未保存，避免覆盖其他面板的结果 |
+| 旧渠道与保存结果 | [兼容写入](../src/features/providers/legacyWrite.ts)、[列表快照](../src/services/api/providerSnapshot.ts)、[提交状态](../src/features/providerCredentials/submission.ts) | 快照仅用于当前连接的一次写入，保留其他行及未知字段。新增字段时验证清空与未提交的区别。响应丢失后保留草稿，核对列表后再提交 |
 | OAuth 别名、排除规则 | [模型配置](../src/features/oauth/useOAuthMappings.ts) | 读取失败与空数据分开。提交前复读正在修改的提供商，有冲突保留草稿 |
 | 模型列表及客户端能力 | [发现与预览](../src/features/providers/modelDiscovery.ts)、[后端目录维护](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/model-catalog_CN.md) | 内置目录由后端按上游版本更新。界面要尊重已连接实例的模型和能力，预设不代表账号权限 |
 

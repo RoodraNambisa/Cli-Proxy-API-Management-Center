@@ -113,6 +113,7 @@
     "configure_client": "設定 OAuth 用戶端"
   },
   "provider_draft": {
+    "uncertain": "無法確認本次儲存是否生效。請返回並重新整理清單，確認後再編輯，避免重複提交。",
     "conflict": "頻道已變更或不存在，請返回清單重新開啟。",
     "load_failed": "無法讀取頻道設定。",
     "retry": "重試",

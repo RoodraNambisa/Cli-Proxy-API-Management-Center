@@ -176,7 +176,7 @@ export function useProviderLists(
   const changed = () => showNotification(t('provider_workspace.changed'), 'warning');
   const failure = (err: unknown, key: string) => {
     const status = (err as { status?: number } | null)?.status;
-    if (status === 409 || status === 404) return changed();
+    if (status === 409 || status === 404 || status === 412) return changed();
     showNotification([t(key), getErrorMessage(err)].filter(Boolean).join(' · '), 'error');
   };
 
