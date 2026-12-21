@@ -19,6 +19,15 @@ dist-ssr
 *.local
 skills
 
+# Local data
+.env
+.env.*
+!.env.example
+*.har
+*.p12
+*.pfx
+*.key
+
 # Editor directories and files
 settings.local.json
 .codex
