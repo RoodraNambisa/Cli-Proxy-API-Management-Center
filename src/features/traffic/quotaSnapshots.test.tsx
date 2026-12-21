@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { apiClient } from '@/services/api/client';
 import { useAuthStore, useConfigStore } from '@/stores';
 import { useTrafficBatch } from './useTraffic';
-import type { CredentialQuotaSource } from './types';
+import type { CredentialQuotaSource } from '@/domain/traffic/types';
 
 const listed: CredentialQuotaSource & { name: string } = {
   name: 'example.json',

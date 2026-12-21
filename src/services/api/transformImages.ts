@@ -1,4 +1,4 @@
-import { readModelOutputFormats } from '@/features/chatgptWeb/imageOutputFormats';
+import { readModelOutputFormats } from '@/domain/chatgptWeb/imageOutputFormats';
 import type { ImagesConfig, NativeImageEndpointConfig } from '@/types/config';
 import * as scalars from './transformScalars';
 

@@ -1,4 +1,4 @@
-import { readCredentialUsageCost, supportsCredentialUsageCost } from '@/features/traffic/visibility';
+import { readCredentialUsageCost, supportsCredentialUsageCost } from '@/domain/traffic/visibility';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import type { ConfigWriteVersion } from './configVersion';
 import { readCodexIdentityOverride } from '@/types/codexIdentity';

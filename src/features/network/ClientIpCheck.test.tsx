@@ -6,7 +6,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { ClientIpCheck } from './ClientIpCheck';
 import { NetworkSettingsEditor } from './NetworkSettingsEditor';
-import { defaultNetwork } from './settings';
+import { defaultNetwork } from '@/domain/network/settings';
 
 const forwarded = {
   peer_ip: '192.0.2.8',

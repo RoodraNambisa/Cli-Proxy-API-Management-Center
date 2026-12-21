@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { apiClient } from '@/services/api/client';
-import { supportsImageAggregation } from '../imageAggregation';
+import { supportsImageAggregation } from '@/services/api/chatgptWebCapabilities';
 
 type Status = 'supported' | 'unsupported' | 'error';
 export function ChatGptWebImageAggregation({

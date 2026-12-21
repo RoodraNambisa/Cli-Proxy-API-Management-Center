@@ -6,7 +6,7 @@ import {
   codexRenewalIssue,
   codexSignInRequired,
   codexTarget,
-} from '@/features/authFiles/codexRenewal';
+} from '@/domain/credentials/codexRenewal';
 
 const connection = {
   apiBase: 'https://management.invalid',

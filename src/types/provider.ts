@@ -49,7 +49,7 @@ export interface GeminiKeyConfig extends ProviderManagement {
 }
 
 export interface ProviderKeyConfig extends ProviderManagement {
-  proxyRegion?: import('@/features/proxyIp/ProxyRegionFields').ProxyRegion;
+  proxyRegion?: import('@/domain/proxy/settings').ProxyRegion;
   apiKey: string;
   weight?: number;
   requestRetry?: number;

@@ -14,7 +14,7 @@ import {
 } from '../constants';
 import { ChannelAccountDetails } from '../components/ChannelAccountDetails';
 import { CredentialCaptureLink } from '../components/CredentialCaptureLink';
-import { credentialLabel } from '../components/credentialLabels';
+import { credentialLabel } from '@/domain/credentials/labels';
 import { AuthFileQuotaSection } from '../components/AuthFileQuotaSection';
 import { CodexQuotaObservationPanel } from '../components/CodexQuotaObservationPanel';
 import { AuthFileUsageStatsPanel } from '../components/AuthFileUsageStatsPanel';

@@ -7,7 +7,7 @@ import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { useAuthStore, useNotificationStore } from '@/stores';
 import { apiClient } from '@/services/api/client';
 import { proxyPoolsApi } from '@/services/api/proxyPools';
-import type { RegionPagination } from '@/services/api/proxyIp';
+import type { RegionPagination } from '@/types/proxyRegion';
 import type { ProxyBindingStatus } from '@/types';
 import { ProxyRegionFieldStatus, ProxyRegionApplicationDetails } from './ProxyRegionApplication';
 import { proxyCredentialLabels } from './credentialOptions';

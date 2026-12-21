@@ -4,7 +4,7 @@ import {
   credentialHints,
   readableName,
   shortCredentialId,
-} from '@/features/authFiles/components/credentialLabels';
+} from '@/domain/credentials/labels';
 
 export type Display = {
   name: string;

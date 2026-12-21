@@ -5,7 +5,7 @@ import {
   type StorageFields,
   type StorageDefaults,
   type StorageSource,
-} from '../observabilityDefaults';
+} from '@/domain/config/observabilityDefaults';
 import type { VisualDocumentValues, VisualDraft } from './read';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
-import { aliasesInvalid, type CredentialAlias } from '../credentialAliases';
+import { aliasesInvalid, type CredentialAlias } from '@/domain/credentials/aliases';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 
 export function CredentialAliasesEditor({

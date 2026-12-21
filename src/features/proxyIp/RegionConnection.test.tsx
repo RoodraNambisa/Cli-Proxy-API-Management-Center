@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CredentialRegionEditor } from './CredentialRegionEditor';
 import { GlobalProxyRegionEditor } from './ProxyRegionFields';
 import { TimeContextEditor } from './TimeContextEditor';
-import { timeContextDefaults } from './settings';
+import { timeContextDefaults } from '@/domain/proxy/settings';
 import { useProxyRegionCapability } from './useRegionCapability';
 
 const mock = vi.hoisted(() => ({

@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/ui/Select';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
-import { emptyQueue, type QueueSettings } from '@/features/traffic/types';
+import { emptyQueue, type QueueSettings } from '@/domain/traffic/types';
 import { FieldShell, SectionGrid, SettingInput } from '../SettingsLayout';
 import { getValidationMessage } from '../settingsFields';
 import type { SettingsSectionProps } from '../settingsTypes';

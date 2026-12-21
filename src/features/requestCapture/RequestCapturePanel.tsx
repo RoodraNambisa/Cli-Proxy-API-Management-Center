@@ -12,7 +12,7 @@ import { Records } from './Records';
 import { useCaptureOptions, type CaptureOptions } from './options';
 import { prefill, type FormValues, type Prefill } from './settings';
 import { bytes, time, useMessages } from './messages';
-import type { Command, Query, Session } from './types';
+import type { Command, Query, Session } from '@/domain/requestCapture/types';
 import styles from './Capture.module.scss';
 
 function subscribe(notify: () => void) {

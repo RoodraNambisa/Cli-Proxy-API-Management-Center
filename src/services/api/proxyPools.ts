@@ -13,7 +13,7 @@ import type {
   ProxyRulesConfig,
 } from '@/types';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
-import type { RegionPagination } from './proxyIp';
+import type { RegionPagination } from '@/types/proxyRegion';
 import { readTaskSnapshot, type TaskSnapshot } from './taskAdapter';
 
 type CheckTaskResponse = TaskSnapshot<{ task: ProxyCheckTask }>;

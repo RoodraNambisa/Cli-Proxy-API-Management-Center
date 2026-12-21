@@ -1,4 +1,4 @@
-import type { Credential, Draft, Edit, PendingEdit } from './types';
+import type { Credential, Draft, Edit, PendingEdit } from '@/domain/routing/types';
 
 export const emptyDraft: Draft = new Map();
 export const emptyHistory = { current: emptyDraft, undo: [] as Draft[], redo: [] as Draft[] };

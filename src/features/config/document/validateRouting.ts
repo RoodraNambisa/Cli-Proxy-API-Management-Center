@@ -1,4 +1,4 @@
-import { defaultRoutingAdmission, type QueueSettings } from '@/features/traffic/types';
+import { defaultRoutingAdmission, type QueueSettings } from '@/domain/traffic/types';
 import { normalizeRoutingCredentials, validRoutingCredential } from '@/utils/routingCredentials';
 import type {
   RoutingPriorityOverrideVisualEntry,

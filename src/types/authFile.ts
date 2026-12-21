@@ -256,7 +256,7 @@ export interface AuthFileItem extends CodexRenewalFields {
   dca_expired?: string;
   entry_kind?: 'file' | 'api';
   display_name?: string;
-  config_ref?: import('@/features/providerCredentials/api').ConfigRef;
+  config_ref?: import('@/types/providerCredential').ConfigRef;
   api_key_mask?: string;
   models_count?: number;
   fill_order?: { record_id: string; joined_sequence: string; position: string };

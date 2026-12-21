@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import type { ClientApiKeyGroup } from '@/types/config';
-import { emptyQueue } from './types';
+import { emptyQueue } from '@/domain/traffic/types';
 import { QueueFields } from './QueueFields';
 import styles from './Traffic.module.scss';
 export function KeyAdmissionEditor({

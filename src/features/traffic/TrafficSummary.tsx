@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { TrafficSnapshot } from './types';
+import type { TrafficSnapshot } from '@/domain/traffic/types';
 import styles from './Traffic.module.scss';
 export function TrafficSummary({
   value,

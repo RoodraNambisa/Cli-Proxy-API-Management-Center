@@ -4,7 +4,7 @@ import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer'
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { supportsUsageMemoryRetention, usageMemoryFields } from '@/features/config/usageMemory';
+import { supportsUsageMemoryRetention, usageMemoryFields } from '@/domain/config/usageMemory';
 import { LogPruneDialog } from '@/features/logViewer/LogPruneDialog';
 import { useConfigStore } from '@/stores/useConfigStore';
 import type { HistoryPruneRequest } from '@/types';

@@ -1,6 +1,6 @@
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import { readCodexIdentityOverride } from '@/types/codexIdentity';
-import { emptyQueue, type QueueSettings } from '@/features/traffic/types';
+import { emptyQueue, type QueueSettings } from '@/domain/traffic/types';
 import { normalizeRoutingCredentials } from '@/utils/routingCredentials';
 import type {
   RoutingPriorityOverrideStrategy,

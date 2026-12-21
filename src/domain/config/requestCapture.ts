@@ -1,5 +1,4 @@
 import serverDefaults from '@/contracts/server-defaults.json';
-import type { VisualConfigValidationErrors } from '@/types/visualConfig';
 
 const capture = serverDefaults.requestCapture;
 const defaultMemoryMiB = capture['max-memory-mib'];
@@ -80,7 +79,8 @@ export function captureMaximum(limit: CaptureLimit, values: CaptureValues) {
 }
 
 export function captureValidationErrors(values: CaptureValues) {
-  const errors: VisualConfigValidationErrors = {};
+  const errors: Partial<Record<CaptureField, 'non_negative_integer' | 'request_capture_range'>> =
+    {};
   for (const limit of captureLimits) {
     const value = values[limit.field].trim();
     if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {

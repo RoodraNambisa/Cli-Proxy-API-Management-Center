@@ -5,7 +5,7 @@ import { Select } from '@/components/ui/Select';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { ClientIpCheck } from './ClientIpCheck';
-import { networkErrors, networkLimits, type NetworkNumber, type NetworkSettings } from './settings';
+import { networkErrors, networkLimits, type NetworkNumber, type NetworkSettings } from '@/domain/network/settings';
 
 export function NetworkSettingsEditor({
   value,

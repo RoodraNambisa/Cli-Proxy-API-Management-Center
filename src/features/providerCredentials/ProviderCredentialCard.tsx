@@ -3,7 +3,7 @@ import { CodexImageGenerationSummary } from '@/components/providers/CodexImageGe
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { CredentialCaptureLink } from '@/features/authFiles/components/CredentialCaptureLink';
-import { credentialLabel, readableName } from '@/features/authFiles/components/credentialLabels';
+import { credentialLabel, readableName } from '@/domain/credentials/labels';
 import { AuthFileProxyStatus } from '@/features/authFiles/components/AuthFileProxyStatus';
 import { AuthFileErrorHistory } from '@/features/authFiles/components/AuthFileErrorHistory';
 import { AuthFileResponseModelStatus } from '@/features/authFiles/components/AuthFileResponseModelStatus';
@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/Button';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
-import type { CredentialQuotaSource, TrafficSnapshot } from '@/features/traffic/types';
+import type { CredentialQuotaSource, TrafficSnapshot } from '@/domain/traffic/types';
 import styles from '@/pages/AuthFilesPage.module.scss';
 import cardStyles from './ProviderCredentialCard.module.scss';
 

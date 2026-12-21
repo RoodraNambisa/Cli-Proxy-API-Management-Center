@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/ui/Select';
 import { IconChevronDown, IconSearch, IconX, IconSlidersHorizontal } from '@/components/ui/icons';
 import { clientName } from './labels';
-import { fitsQuery } from './contract';
-import type { Preview, Query } from './types';
+import { fitsQuery } from '@/domain/routing/contract';
+import type { Preview, Query } from '@/domain/routing/types';
 import styles from './RoutingPage.module.scss';
 
 type Props = {

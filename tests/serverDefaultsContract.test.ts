@@ -3,18 +3,18 @@ import defaults from '@/contracts/server-defaults.json';
 import {
   defaultImageUsageProfile,
   IMAGE_USAGE_PROFILES,
-} from '@/features/chatgptWeb/imageUsageProfiles';
+} from '@/domain/chatgptWeb/imageUsageProfiles';
 import {
   effectiveImageAliases,
   IMAGE_OUTPUT_FORMATS,
-} from '@/features/chatgptWeb/imageOutputFormats';
+} from '@/domain/chatgptWeb/imageOutputFormats';
 import {
   defaultStorage,
   legacyStorage,
   storageDefaultsFor,
-} from '@/features/config/observabilityDefaults';
+} from '@/domain/config/observabilityDefaults';
 import { nativeImageSearchNames, imageSearchNames } from '@/components/config/catalog/providers';
-import { captureLimits } from '@/features/config/document/requestCapture';
+import { captureLimits } from '@/domain/config/requestCapture';
 import { billingFields } from '@/utils/usage/billing';
 
 test('server defaults round-trip through the live parser without overriding older servers', () => {

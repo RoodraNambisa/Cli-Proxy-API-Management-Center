@@ -2,7 +2,7 @@ import { modelEntryForSave, modelRow, type ModelEntry } from '@/components/ui/mo
 import { normalizeModelAliases } from '@/services/api/transformers';
 import { tierDraftKey } from '@/utils/serviceTierPolicy';
 import { isValidModelThinking } from '@/utils/modelThinking';
-import type { CredentialDetail, CredentialValues, ProviderKind } from './api';
+import type { CredentialDetail, CredentialValues, ProviderKind } from '@/types/providerCredential';
 
 export const initialValues: CredentialValues = { 'models-mode': 'selected', models: [] };
 

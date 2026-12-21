@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { fitsQuery } from './contract';
+import { fitsQuery } from '@/domain/routing/contract';
 import { readInteger } from './draft';
-import { defaultQuery, filterFor, type PageFilter, type Query } from './types';
+import { defaultQuery, filterFor, type PageFilter, type Query } from '@/domain/routing/types';
 
 function fromAddress(search: string) {
   const params = new URLSearchParams(search);

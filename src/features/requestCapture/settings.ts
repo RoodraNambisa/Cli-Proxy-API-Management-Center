@@ -6,7 +6,7 @@ import {
   type Maxima,
   type Section,
   type Start,
-} from './types';
+} from '@/domain/requestCapture/types';
 
 export const presets: Record<'metadata' | 'compare' | 'bodies', Kind[]> = {
   metadata: [],

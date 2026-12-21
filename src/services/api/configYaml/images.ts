@@ -1,38 +1,37 @@
 import {
+  supportsImageRefill,
+  supportsImageAggregation,
+  supportsImageUsageProfiles,
+  supportsGIFAspectRatio,
+  fetchImageFormatsCapability,
+  supportsTLSTrustAnchors,
+} from '../chatgptWebCapabilities';
+import {
   IMAGE_REFILL_KEYS,
   readImageRefillRetries,
   readImageReturnPartial,
-  supportsImageRefill,
-} from '@/features/chatgptWeb/imageRefill';
+} from '@/domain/chatgptWeb/imageRefill';
 import {
   IMAGE_AGGREGATION_KEY,
   readImageAggregationConcurrency,
-  supportsImageAggregation,
-} from '@/features/chatgptWeb/imageAggregation';
+} from '@/domain/chatgptWeb/imageAggregation';
 import {
   readImageUsageMode,
   readImageUsageModelProfiles,
-  supportsImageUsageProfiles,
-} from '@/features/chatgptWeb/imageUsageProfiles';
+} from '@/domain/chatgptWeb/imageUsageProfiles';
 import {
   GIF_RATIO_EXCEPTION_KEY,
   GIF_RATIO_TOLERANCE_KEY,
   readGIFRatioException,
   readGIFRatioTolerance,
-  supportsGIFAspectRatio,
-} from '@/features/chatgptWeb/gifAspectRatio';
+} from '@/domain/chatgptWeb/gifAspectRatio';
 import {
   IMAGE_FORMATS_KEY,
-  fetchImageFormatsCapability,
   readModelOutputFormats,
   effectiveImageAliases,
-} from '@/features/chatgptWeb/imageOutputFormats';
+} from '@/domain/chatgptWeb/imageOutputFormats';
 
-import {
-  readTLSTrustAnchors,
-  supportsTLSTrustAnchors,
-  TLS_TRUST_ANCHORS_KEY,
-} from '@/features/chatgptWeb/tlsTrustAnchors';
+import { readTLSTrustAnchors, TLS_TRUST_ANCHORS_KEY } from '@/domain/chatgptWeb/tlsTrustAnchors';
 
 import i18n from '@/i18n';
 

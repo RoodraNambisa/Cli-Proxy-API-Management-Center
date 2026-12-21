@@ -11,7 +11,7 @@ import {
   isCodexOAuthFile,
   normalizeCodexRenewal,
   renewalTimestamp,
-} from '../codexRenewal';
+} from '@/domain/credentials/codexRenewal';
 import styles from './CodexRenewal.module.scss';
 
 export type CodexRenewalActions = {

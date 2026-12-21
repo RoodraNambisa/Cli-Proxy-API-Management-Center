@@ -1,5 +1,5 @@
 import { RoutingQueueFields } from './RoutingQueueFields';
-import { defaultRoutingAdmission, emptyQueue } from '@/features/traffic/types';
+import { defaultRoutingAdmission, emptyQueue } from '@/domain/traffic/types';
 import { Link } from 'react-router-dom';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useId } from 'react';

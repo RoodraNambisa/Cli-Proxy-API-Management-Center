@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { requireYamlDocumentSupport } from '@/services/api/configFile';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import { readConfigDocument } from '../document/snapshot';
-import { parseConfigStream } from '../document/stream';
+import { parseConfigStream } from '@/configuration/yaml/stream';
 import { saveChangedPanels, type PanelSaveResult } from '../useConfigPanels';
 import { verifyLegacyPanelBase } from './documentChecks';
 import type { EditorFeedback } from './feedback';

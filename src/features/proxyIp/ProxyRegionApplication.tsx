@@ -1,8 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type {
-  ProxyRegionApplication as Application,
-  ProxyRegionField,
-} from '@/services/api/proxyIp';
+import type { ProxyRegionApplication as Application, ProxyRegionField } from '@/types/proxyRegion';
 import styles from './ProxyRegionStatus.module.scss';
 export function ProxyRegionFieldStatus({
   field,

@@ -2,7 +2,7 @@ import { assertCurrentManagementConnection } from '@/services/api/connection';
 import type { AuthFileItem } from '@/types/authFile';
 import { authFilesApi, type AuthFileDependencyAction } from '@/services/api/authFiles';
 import type { AuthFileFieldsPatch } from '@/services/api/authFiles';
-import { providerCredentialsApi } from './api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { apiClient } from '@/services/api/client';
 import i18n from '@/i18n';
 

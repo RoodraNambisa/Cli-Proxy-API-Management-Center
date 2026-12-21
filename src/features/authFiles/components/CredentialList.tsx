@@ -11,10 +11,10 @@ import {
 import { useTranslation } from 'react-i18next';
 import { IconChevronRight, IconEdit, IconKey, IconX } from '@/components/ui/icons';
 import type { AuthFileItem } from '@/types';
-import type { CredentialQuotaSource, TrafficSnapshot } from '@/features/traffic/types';
+import type { CredentialQuotaSource, TrafficSnapshot } from '@/domain/traffic/types';
 import type { ResolvedTheme } from '../constants';
 import { describeCredentials } from '../credentialPresentation';
-import { credentialHints, credentialLabel, readableName } from './credentialLabels';
+import { credentialHints, credentialLabel, readableName } from '@/domain/credentials/labels';
 import type { CodexRenewalActions } from './CodexRenewal';
 import renewalStyles from './CodexRenewal.module.scss';
 import styles from '@/pages/AuthFilesPage.module.scss';

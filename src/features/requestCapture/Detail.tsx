@@ -19,7 +19,7 @@ import {
   type Directory,
   type Section,
   type Summary,
-} from './types';
+} from '@/domain/requestCapture/types';
 import styles from './Capture.module.scss';
 
 export function Status({ row }: { row: Summary }) {

@@ -1,9 +1,9 @@
-import { readTrafficVisibility } from '@/features/traffic/visibility';
+import { readTrafficVisibility } from '@/domain/traffic/visibility';
 import { copyMergedYamlMap, preserveRoutingOverrideNodes, readCooldownMap } from '@/utils/routingYaml';
 import { detachErrorRuleAliases, readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
 import { isMap, isAlias, isScalar, isSeq } from 'yaml';
-import { logPolicyNode } from './logPolicyYaml';
-import { defaultRoutingAdmission } from '@/features/traffic/types';
+import { logPolicyNode } from '@/configuration/yaml/logPolicy';
+import { defaultRoutingAdmission } from '@/domain/traffic/types';
 import { COOLDOWN_STATUS_PATH, normalizeCooldownStatusCode } from '@/types/config';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import {

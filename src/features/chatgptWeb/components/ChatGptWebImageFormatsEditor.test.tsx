@@ -17,7 +17,7 @@ import {
   IMAGE_FORMATS_FEATURE,
   IMAGE_OUTPUT_FORMATS,
   type ModelOutputFormats,
-} from '../imageOutputFormats';
+} from '@/domain/chatgptWeb/imageOutputFormats';
 const capability = {
   features: [IMAGE_FORMATS_FEATURE],
   image_model_output_formats: {
@@ -40,7 +40,7 @@ function Harness() {
   const [value, setValue] = useState<{
     chatgptWebImageModels: string[];
     chatgptWebModelOutputFormats: ModelOutputFormats;
-    chatgptWebImageUsageModelProfiles: import('../imageUsageProfiles').ImageUsageModelProfiles;
+    chatgptWebImageUsageModelProfiles: import('@/domain/chatgptWeb/imageUsageProfiles').ImageUsageModelProfiles;
   }>({ chatgptWebImageModels: [], chatgptWebModelOutputFormats: {}, chatgptWebImageUsageModelProfiles: {'gpt-image-2.5':'gpt-image-2.6'} });
   return (
     <>

@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { validRequestId } from '@/features/requestCapture/settings';
-import type { Summary } from '@/features/requestCapture/types';
+import type { Summary } from '@/domain/requestCapture/types';
 import type { RequestLogItem } from '@/services/api/logs';
 import { parseTimestampMs } from '@/utils/timestamp';
 import { formatTps } from '@/utils/usage/throughput';

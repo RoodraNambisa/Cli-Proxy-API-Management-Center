@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
-import type { BoardApi } from './api';
+import type { BoardApi } from '@/services/api/routing';
 import { BindingList } from './BindingList';
-import type { Binding } from './types';
+import type { Binding } from '@/domain/routing/types';
 import styles from './RoutingPage.module.scss';
 
 export function BindingDialog({

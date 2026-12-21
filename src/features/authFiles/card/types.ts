@@ -1,4 +1,4 @@
-import type { CredentialQuotaSource, TrafficSnapshot } from '@/features/traffic/types';
+import type { CredentialQuotaSource, TrafficSnapshot } from '@/domain/traffic/types';
 import type { CodexRenewalActions } from '../components/CodexRenewal';
 import type { XaiAuthFileField } from '@/services/api';
 import type { AuthFileItem, CodexAuthMode } from '@/types';

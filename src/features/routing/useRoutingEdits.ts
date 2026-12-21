@@ -8,7 +8,7 @@ import {
   type Edit,
   type PageFilter,
   type PendingEdit,
-} from './types';
+} from '@/domain/routing/types';
 
 type RowErrors = ReadonlyMap<PendingEdit, string>;
 

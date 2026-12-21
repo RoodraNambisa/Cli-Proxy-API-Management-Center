@@ -1,5 +1,4 @@
 import serverDefaults from '@/contracts/server-defaults.json';
-import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
 import { aliasKey, effectiveImageAliases } from './imageOutputFormats';
 
 export const IMAGE_USAGE_PROFILES_FEATURE = 'image_usage_profiles_v1';
@@ -66,18 +65,4 @@ export function imageUsageProfilesInvalid(
   } catch {
     return true;
   }
-}
-
-export async function supportsImageUsageProfiles(
-  connection: ApiClientConnectionSnapshot,
-  signal?: AbortSignal
-): Promise<boolean> {
-  const response = await apiClient.getAtConnection<{ features?: string[] }>(
-    connection,
-    '/chatgpt-web/capabilities',
-    { signal }
-  );
-  return (
-    Array.isArray(response.features) && response.features.includes(IMAGE_USAGE_PROFILES_FEATURE)
-  );
 }

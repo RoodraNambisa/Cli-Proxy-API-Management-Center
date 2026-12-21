@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthFileProxyStatus } from '@/features/authFiles/components/AuthFileProxyStatus';
-import type { TrafficSnapshot } from '@/features/traffic/types';
+import type { TrafficSnapshot } from '@/domain/traffic/types';
 import { authFilesApi } from '@/services/api/authFiles';
 import type { AuthFileItem, AuthFileProxyRoute } from '@/types/authFile';
 

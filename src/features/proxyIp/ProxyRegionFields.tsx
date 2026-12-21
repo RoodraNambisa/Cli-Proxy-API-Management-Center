@@ -6,10 +6,9 @@ import { apiClient } from '@/services/api/client';
 import { proxyIPApi } from '@/services/api/proxyIp';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { validProxyRegion, type ProxyRegion } from './settings';
+import { validProxyRegion, type ProxyRegion } from '@/domain/proxy/settings';
 import styles from './ProxyRegionFields.module.scss';
 
-export type { ProxyRegion } from './settings';
 
 export function ProxyRegionFields({
   value = {},

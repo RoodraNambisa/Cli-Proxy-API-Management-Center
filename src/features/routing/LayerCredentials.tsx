@@ -20,10 +20,10 @@ import type {
   Preview,
   RoutingLayer,
   Scope,
-} from './types';
+} from '@/domain/routing/types';
 import styles from './RoutingPage.module.scss';
 import { Pager } from './Pager';
-import { fitsQuery } from './contract';
+import { fitsQuery } from '@/domain/routing/contract';
 import { CredentialDetails, CapacityNote } from './LayerDetails';
 
 export function Limits({ used, limit }: { used: number; limit: number }) {

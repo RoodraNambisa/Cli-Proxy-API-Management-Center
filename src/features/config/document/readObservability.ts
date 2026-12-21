@@ -1,13 +1,13 @@
-import { historyKeys, type StorageFields, type StorageSource } from '../observabilityDefaults';
+import { historyKeys, type StorageFields, type StorageSource } from '@/domain/config/observabilityDefaults';
 import {
   readUsageMemoryInput,
   usageMemoryMaxDetails,
   usageMemoryRetentionDays,
-} from '../usageMemory';
+} from '@/domain/config/usageMemory';
 import { readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
 import { asRecord, parseBooleanValue, type YamlDocument } from './yaml';
-import { readLogInteger } from './logPolicyYaml';
-import { captureLimits, readCaptureValues } from './requestCapture';
+import { readLogInteger } from '@/configuration/yaml/logPolicy';
+import { captureLimits, readCaptureValues } from '@/domain/config/requestCapture';
 
 function logLimit(document: YamlDocument, path: string, fallback: unknown) {
   const value = readLogInteger(document, path);

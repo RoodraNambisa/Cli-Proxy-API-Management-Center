@@ -1,6 +1,6 @@
 import { act, fireEvent, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { filterFor, type Credential } from './types';
+import { filterFor, type Credential } from '@/domain/routing/types';
 import { useRoutingEdits, useRoutingShortcuts } from './useRoutingEdits';
 import { useRoutingDialogs, useRoutingInteractions } from './useRoutingInteractions';
 

@@ -11,7 +11,7 @@ import { createCaptureApi } from './api';
 import { defaults, startRequest } from './settings';
 import { RequestCapturePanel } from './RequestCapturePanel';
 import { compare, type CompareInput, type Comparison } from './compare';
-import type { Current, Directory, Part, Session, Summary } from './types';
+import type { Current, Directory, Part, Session, Summary } from '@/domain/requestCapture/types';
 
 vi.mock('./compare.worker?worker&inline', () => ({
   default: class {

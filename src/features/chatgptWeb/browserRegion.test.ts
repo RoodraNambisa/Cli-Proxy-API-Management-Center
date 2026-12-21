@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browserRegionDefaults, parseBrowserRegionDraft, regionToDraft } from './browserRegion';
+import { browserRegionDefaults, parseBrowserRegionDraft, regionToDraft } from '@/domain/chatgptWeb/browserRegion';
 import en from '@/i18n/locales/en.json';
 import zh from '@/i18n/locales/zh-CN.json';
 import tw from '@/i18n/locales/zh-TW.json';

@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { IconX } from '@/components/ui/icons';
-import type { BoardApi } from './api';
-import { routingError } from './api';
-import type { Comparison, Preview, Draft, Query, PendingEdit } from './types';
+import type { BoardApi } from '@/services/api/routing';
+import { routingError } from '@/services/api/routing';
+import type { Comparison, Preview, Draft, Query, PendingEdit } from '@/domain/routing/types';
 import {
   clientName,
   credentialName,

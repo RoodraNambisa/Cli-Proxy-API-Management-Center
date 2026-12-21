@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
-import type { Credential } from './types';
+import type { Credential } from '@/domain/routing/types';
 import type { RoutingEdits } from './useRoutingEdits';
 
 type Dialog =

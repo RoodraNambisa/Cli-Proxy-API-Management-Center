@@ -1,5 +1,5 @@
 import { normalizeCodexQuotaObservation } from '@/utils/codexQuotaObservation';
-import type { CredentialQuotaSource, TrafficSnapshot } from './types';
+import type { CredentialQuotaSource, TrafficSnapshot } from '@/domain/traffic/types';
 
 export type TrafficBatch = { ids: string[]; quota_versions?: Record<string, string> };
 export type QuotaSnapshots = ReadonlyMap<string, CredentialQuotaSource>;

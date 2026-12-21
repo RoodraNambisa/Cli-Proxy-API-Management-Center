@@ -1,5 +1,5 @@
 import { isAlias, isMap, isScalar, isSeq, type Node } from 'yaml';
-import { visitYamlDocuments } from '@/features/config/document/stream';
+import { visitYamlDocuments } from '@/configuration/yaml/stream';
 
 const fieldName = (key: string) =>
   key

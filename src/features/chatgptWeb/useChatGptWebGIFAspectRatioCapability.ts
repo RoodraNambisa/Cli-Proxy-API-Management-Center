@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '@/services/api/client';
-import { supportsGIFAspectRatio } from './gifAspectRatio';
+import { supportsGIFAspectRatio } from '@/services/api/chatgptWebCapabilities';
 
 type Status = 'loading' | 'supported' | 'unsupported' | 'error';
 

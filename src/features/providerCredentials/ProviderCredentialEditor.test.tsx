@@ -21,7 +21,7 @@ vi.mock('react-i18next', async (original) => ({
 vi.mock('@/services/api/client', () => ({
   apiClient: { captureConnection: () => ({ apiBase: 'fixture' }) },
 }));
-vi.mock('./api', () => ({ providerCredentialsApi: mocks }));
+vi.mock('@/services/api/providerCredentials', () => ({ providerCredentialsApi: mocks }));
 vi.mock('@/stores/useAuthStore', () => ({
   useAuthStore: (select: (value: object) => unknown) =>
     select({ connectionStatus: 'connected', apiBase: 'fixture', connectionGeneration: 1 }),

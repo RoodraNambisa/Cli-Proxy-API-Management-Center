@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { AuthFileItem } from '@/types';
 import { resolveAuthProvider } from '@/utils/quota';
-import { codexRenewalIssue } from '../codexRenewal';
+import { codexRenewalIssue } from '@/domain/credentials/codexRenewal';
 import {
   getCredentialStatusNote,
   isRuntimeOnlyAuthFile,

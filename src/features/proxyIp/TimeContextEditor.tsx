@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useRegionCapability } from './useRegionCapability';
-import type { TimeContext } from './settings';
-import { validTimeContext } from './settings';
+import type { TimeContext } from '@/domain/proxy/settings';
+import { validTimeContext } from '@/domain/proxy/settings';
 import styles from './RegionSettings.module.scss';
 export function TimeContextFields({
   value,

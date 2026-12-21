@@ -1,5 +1,4 @@
 import serverDefaults from '@/contracts/server-defaults.json';
-import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
 
 export const IMAGE_FORMATS_KEY = 'model-output-formats';
 export const IMAGE_FORMATS_FEATURE = 'image_model_output_formats_v1';
@@ -63,37 +62,4 @@ export interface ImageFormatsCapability {
   default_overrides: ModelOutputFormats;
   default_aliases: string[];
   aliases: Array<{ model: string; output_formats: ImageOutputFormat[] }>;
-}
-export async function fetchImageFormatsCapability(
-  connection: ApiClientConnectionSnapshot,
-  signal?: AbortSignal
-): Promise<ImageFormatsCapability | null> {
-  const response = await apiClient.getAtConnection<{
-    features?: string[];
-    image_model_output_formats?: ImageFormatsCapability;
-  }>(connection, '/chatgpt-web/capabilities', { signal });
-  if (!Array.isArray(response.features) || !response.features.includes(IMAGE_FORMATS_FEATURE))
-    return null;
-  const data = response.image_model_output_formats;
-  if (
-    !data ||
-    !Array.isArray(data.default_aliases) ||
-    !data.default_aliases.length ||
-    data.default_aliases.some((alias) => typeof alias !== 'string' || !alias.trim()) ||
-    !Array.isArray(data.default_formats) ||
-    !data.default_formats.length ||
-    !Array.isArray(data.supported_formats) ||
-    !Array.isArray(data.aliases)
-  )
-    throw new Error('Invalid image formats capability');
-  const defaults = readModelOutputFormats({
-    defaults: data.default_formats,
-    supported: data.supported_formats,
-  });
-  return {
-    ...data,
-    default_formats: defaults.defaults,
-    supported_formats: defaults.supported,
-    default_overrides: readModelOutputFormats(data.default_overrides),
-  };
 }

@@ -12,7 +12,7 @@ import {
   parsePriorityValue,
   type ResolvedTheme,
 } from './constants';
-import { codexRenewalIssue, codexSignInRequired, codexTarget } from './codexRenewal';
+import { codexRenewalIssue, codexSignInRequired, codexTarget } from '@/domain/credentials/codexRenewal';
 
 export function codexPlanLabel(plan: string | null, t: TFunction) {
   if (!plan) return '';

@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import { proxyIPApi } from '@/services/api/proxyIp';
-import { shortCredentialId } from '@/features/authFiles/components/credentialLabels';
+import { shortCredentialId } from '@/domain/credentials/labels';
 import { proxyCredentialLabels } from './credentialOptions';
 import styles from './ProxyRegionStatus.module.scss';
 

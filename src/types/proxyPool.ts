@@ -1,12 +1,12 @@
 export interface ProxyPoolEntry {
-  region?: import('@/features/proxyIp/ProxyRegionFields').ProxyRegion;
+  region?: import('@/domain/proxy/settings').ProxyRegion;
   id: string;
   'url-template': string;
   ports?: string;
 }
 
 export interface ProxyPool {
-  region?: import('@/features/proxyIp/ProxyRegionFields').ProxyRegion;
+  region?: import('@/domain/proxy/settings').ProxyRegion;
   name: string;
   'placeholder-charset'?: string;
   'check-interval-seconds'?: number;
@@ -16,7 +16,7 @@ export interface ProxyPool {
 }
 
 export interface ProxyPoolPatch {
-  region?: import('@/features/proxyIp/ProxyRegionFields').ProxyRegion;
+  region?: import('@/domain/proxy/settings').ProxyRegion;
   name?: string;
   'placeholder-charset'?: string;
   'check-interval-seconds'?: number;
@@ -48,7 +48,7 @@ export interface ProxyRulesConfig {
 
 export interface ProxyBindingStatus {
   name?: string;
-  application?: import('@/services/api/proxyIp').ProxyRegionApplication;
+  application?: import('@/types/proxyRegion').ProxyRegionApplication;
   auth_id: string;
   auth_index?: string;
   provider?: string;

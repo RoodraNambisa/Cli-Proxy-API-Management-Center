@@ -11,7 +11,7 @@ import type {
   Session,
   Start,
   Summary,
-} from './types';
+} from '@/domain/requestCapture/types';
 
 const root = '/request-captures';
 export const pageSize = 50;

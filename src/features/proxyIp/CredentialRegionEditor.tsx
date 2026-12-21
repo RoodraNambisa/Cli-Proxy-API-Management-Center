@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import { useRegionCapability } from './useRegionCapability';
 import { TimeContextFields } from './TimeContextEditor';
-import { readTimeContext } from './settings';
+import { readTimeContext } from '@/domain/proxy/settings';
 import styles from './RegionSettings.module.scss';
 export function CredentialRegionEditor({
   codex,

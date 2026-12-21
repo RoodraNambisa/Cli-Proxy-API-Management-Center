@@ -1,4 +1,4 @@
-import type { ImageUsageModelProfiles } from '../imageUsageProfiles';
+import type { ImageUsageModelProfiles } from '@/domain/chatgptWeb/imageUsageProfiles';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +11,7 @@ import {
   effectiveImageAliases,
   IMAGE_OUTPUT_FORMATS,
   type ModelOutputFormats,
-} from '../imageOutputFormats';
+} from '@/domain/chatgptWeb/imageOutputFormats';
 import styles from './ChatGptWebImageFormatsEditor.module.scss';
 
 export function ChatGptWebImageFormatsEditor({

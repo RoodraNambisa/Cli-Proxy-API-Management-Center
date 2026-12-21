@@ -2,7 +2,7 @@ import type { ConfigWriteVersion } from './configVersion';
 import type {
   BrowserRegionConfig,
   BrowserRegionPreview,
-} from '@/features/chatgptWeb/browserRegion';
+} from '@/domain/chatgptWeb/browserRegion';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 
 const path = '/chatgpt-web/browser-region';

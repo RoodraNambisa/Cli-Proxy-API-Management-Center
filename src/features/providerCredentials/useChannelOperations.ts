@@ -4,7 +4,7 @@ import type { ModelEntry } from '@/components/ui/modelInputListUtils';
 import { authFilesApi, type ModelProbeResult } from '@/services/api/authFiles';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import type { ModelInfo } from '@/utils/models';
-import { providerCredentialsApi } from './api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { channelError, channelPatch, type ChannelCapabilities } from './channelSubmission';
 import type { ChannelEditorDraft } from './useChannelEditorDraft';
 

@@ -1,4 +1,4 @@
-import type { StorageDefaults } from './observabilityDefaults';
+import type { StorageDefaults } from '@/domain/config/observabilityDefaults';
 import { createContext } from 'react';
 import {
   apiKeysApi,

@@ -1,4 +1,4 @@
-import type { CredentialValues } from '@/features/providerCredentials/api';
+import type { CredentialValues } from '@/types/providerCredential';
 import type { ApiKeyEntry, ModelAlias, OpenAIProviderConfig, ProviderKeyConfig } from '@/types';
 import { CODEX_IMAGE_FIELD } from '@/utils/codexImageGeneration';
 import { serializeModelContextLength } from '@/utils/modelContextLength';

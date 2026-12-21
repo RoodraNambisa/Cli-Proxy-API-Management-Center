@@ -6,8 +6,9 @@ import { ProxyRegionApplicationDetails } from './ProxyRegionApplication';
 import { ProxyIPStatus } from './ProxyIPStatus';
 import { useAuthStore } from '@/stores';
 import { apiClient } from '@/services/api/client';
-import { proxyIPApi, type RegionSnapshot } from '@/services/api/proxyIp';
-import { proxyIPDefaults, validProxyIP, type ProxyIPConfig } from './settings';
+import { proxyIPApi } from '@/services/api/proxyIp';
+import { type RegionSnapshot } from '@/types/proxyRegion';
+import { proxyIPDefaults, validProxyIP, type ProxyIPConfig } from '@/domain/proxy/settings';
 import styles from './ProxyIPPanel.module.scss';
 
 export function ProxyIPPanel() {

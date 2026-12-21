@@ -6,7 +6,7 @@ import {
   type PoolEditorState,
   type PoolFocusTarget,
 } from '@/components/proxyPools/poolView';
-import { validProxyRegion } from '@/features/proxyIp/settings';
+import { validProxyRegion } from '@/domain/proxy/settings';
 import { proxyPoolsApi } from '@/services/api';
 import type { ProxyPool } from '@/types';
 import { getErrorMessage, type PoolFeedback } from './usePoolSession';

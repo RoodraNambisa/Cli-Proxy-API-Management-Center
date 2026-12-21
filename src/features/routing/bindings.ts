@@ -2,10 +2,10 @@ import type { TFunction } from 'i18next';
 import {
   credentialHints,
   shortCredentialId,
-} from '@/features/authFiles/components/credentialLabels';
+} from '@/domain/credentials/labels';
 import { credentialText, displayNames, type Displays } from '@/features/credentialNames/names';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
-import type { Binding } from './types';
+import type { Binding } from '@/domain/routing/types';
 
 export const bindingsEndpoint = '/routing/session-bindings';
 

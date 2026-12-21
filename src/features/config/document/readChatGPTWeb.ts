@@ -1,8 +1,8 @@
 import {
   readImageUsageMode,
   readImageUsageModelProfiles,
-} from '@/features/chatgptWeb/imageUsageProfiles';
-import { readTLSTrustAnchors } from '@/features/chatgptWeb/tlsTrustAnchors';
+} from '@/domain/chatgptWeb/imageUsageProfiles';
+import { readTLSTrustAnchors } from '@/domain/chatgptWeb/tlsTrustAnchors';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import { asRecord, parseBooleanValue, parseIntegerStringList } from './yaml';
 

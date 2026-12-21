@@ -4,9 +4,9 @@ import {
   validateComparison,
   validatePage,
   validatePreview,
-} from './contract';
+} from '@/domain/routing/contract';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
-import type { Change, CredentialPage, Draft, PageFilter, Preview, Query } from './types';
+import type { Change, CredentialPage, Draft, PageFilter, Preview, Query } from '@/domain/routing/types';
 
 export function routingError(cause: unknown) {
   const e = cause as {

@@ -3,7 +3,7 @@ import {
   effectiveImageAliases,
   readModelOutputFormats,
   DEFAULT_WEB_IMAGE_ALIASES,
-} from './imageOutputFormats';
+} from '@/domain/chatgptWeb/imageOutputFormats';
 describe('Web alias format configuration', () => {
   it('normalizes formats and aliases and resolves legacy/default lists', () => {
     expect(readModelOutputFormats({ ' ALIAS ': ['JPG', 'gif', 'JPEG'] }, ['alias'])).toEqual({

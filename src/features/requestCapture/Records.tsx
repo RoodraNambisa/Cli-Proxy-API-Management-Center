@@ -8,7 +8,7 @@ import { Detail, Status, Gaps } from './Detail';
 import { time, useMessages, type Message } from './messages';
 import type { CaptureOptions } from './options';
 import { validRequestId } from './settings';
-import type { Query, RecordPage, Session, Summary } from './types';
+import type { Query, RecordPage, Session, Summary } from '@/domain/requestCapture/types';
 import { readCapture, type Invalidate } from './useRead';
 import styles from './Capture.module.scss';
 

@@ -1,6 +1,6 @@
 import { codexBooleanPolicies } from '@/types/codexBooleanPolicies';
 import { isAlias, isMap, isScalar, type YAMLMap } from 'yaml';
-import { timeContextDefaults } from '@/features/proxyIp/settings';
+import { timeContextDefaults } from '@/domain/proxy/settings';
 import { writeCodexServiceTiers } from '@/utils/codexServiceTiers';
 import { normalizeCodexBaseUrl } from '@/utils/codexUpstream';
 import { writeResponseGuard } from '@/utils/codexResponseGuard';
@@ -9,7 +9,7 @@ import { writeCodexQuotaAutoDisable } from '@/utils/codexQuotaAutoDisable';
 import { writeGrokConfig } from '@/utils/grokConfig';
 import { comparableLiveMedia, writeCodexLiveMediaYaml } from '@/utils/codexLiveMedia';
 import { copyMergedYamlMap } from '@/utils/routingYaml';
-import { logPolicyNode } from './logPolicyYaml';
+import { logPolicyNode } from '@/configuration/yaml/logPolicy';
 import { detachErrorRuleAliases, readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
 import {
   asRecord,

@@ -1,4 +1,4 @@
-import { storageDefaultsFor, type StorageDefaults } from '@/features/config/observabilityDefaults';
+import { storageDefaultsFor, type StorageDefaults } from '@/domain/config/observabilityDefaults';
 import { useShallow } from 'zustand/react/shallow';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';

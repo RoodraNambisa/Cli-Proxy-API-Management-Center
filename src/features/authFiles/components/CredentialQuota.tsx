@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { IconTimer } from '@/components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import type { AuthFileItem } from '@/types';
-import type { CredentialQuotaSource } from '@/features/traffic/types';
+import type { CredentialQuotaSource } from '@/domain/traffic/types';
 import { useCredentialQuota } from '../hooks/useCredentialQuota';
 import styles from './CredentialSummary.module.scss';
 

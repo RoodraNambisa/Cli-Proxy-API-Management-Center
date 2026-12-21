@@ -21,7 +21,7 @@ import {
   type NumberField,
   type Prefill,
 } from './settings';
-import { directions, type Kind, type Maxima, type Start } from './types';
+import { directions, type Kind, type Maxima, type Start } from '@/domain/requestCapture/types';
 import styles from './Capture.module.scss';
 
 const paths = [

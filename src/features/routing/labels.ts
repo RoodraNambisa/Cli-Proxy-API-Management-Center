@@ -1,8 +1,8 @@
 import type { TFunction } from 'i18next';
-import { readableName, shortCredentialId } from '@/features/authFiles/components/credentialLabels';
+import { readableName, shortCredentialId } from '@/domain/credentials/labels';
 import { queryForSetting } from '@/features/config/searchNavigation';
 import { prioritySection, tierSection } from '@/features/config/findSettings';
-import type { Credential, RoutingLayer, Preview, Source, Strategy } from './types';
+import type { Credential, RoutingLayer, Preview, Source, Strategy } from '@/domain/routing/types';
 
 export function policyPath(priority?: number, field?: 'tier' | 'priority') {
   const targetId = field === 'tier' && priority === undefined ? tierSection : prioritySection;

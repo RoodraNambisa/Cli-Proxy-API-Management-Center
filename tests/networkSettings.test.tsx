@@ -7,7 +7,7 @@ import { useConfigStore } from '@/stores/useConfigStore';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import { PoolEditor } from '@/features/network/PoolEditor';
-import { networkErrors, defaultNetwork, validPool } from '@/features/network/settings';
+import { networkErrors, defaultNetwork, validPool } from '@/domain/network/settings';
 import en from '@/i18n/locales/en.json';
 import ru from '@/i18n/locales/ru.json';
 import cn from '@/i18n/locales/zh-CN.json';

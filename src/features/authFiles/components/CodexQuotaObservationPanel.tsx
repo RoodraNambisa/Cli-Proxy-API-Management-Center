@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CredentialQuotaSource } from '@/features/traffic/types';
+import type { CredentialQuotaSource } from '@/domain/traffic/types';
 import { codexObservedQuotaWindows, normalizeCodexQuotaObservation } from '@/utils/codexQuotaObservation';
 import { formatShanghaiDateTime } from '@/utils/quota';
 import { QuotaProgressBar } from './QuotaProgressBar';

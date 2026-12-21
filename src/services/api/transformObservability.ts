@@ -1,9 +1,9 @@
-import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
+import { storageDefaultsFor } from '@/domain/config/observabilityDefaults';
 import {
   supportsUsageMemoryRetention,
   usageMemoryFields,
   validUsageMemoryValue,
-} from '@/features/config/usageMemory';
+} from '@/domain/config/usageMemory';
 import type { Config, PprofConfig } from '@/types/config';
 import * as scalars from './transformScalars';
 

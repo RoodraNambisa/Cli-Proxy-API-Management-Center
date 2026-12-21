@@ -4,7 +4,7 @@ import { Link, MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import i18n from '@/i18n';
 import { CODEX_CONFIG } from '@/components/quota/quotaConfigs';
 import { AuthFilesPage } from '@/pages/AuthFilesPage';
-import { providerCredentialsApi } from '@/features/providerCredentials/api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { authFilesApi } from '@/services/api/authFiles';
 import { oauthApi } from '@/services/api/oauth';
 import { apiClient } from '@/services/api/client';

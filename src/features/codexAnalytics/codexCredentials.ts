@@ -1,4 +1,4 @@
-import { credentialHints, credentialLabel } from '@/features/authFiles/components/credentialLabels';
+import { credentialHints, credentialLabel } from '@/domain/credentials/labels';
 import { authFilesApi } from '@/services/api';
 import type { AuthFileItem, AuthFilesResponse } from '@/types';
 import { normalizeAuthIndex } from '@/utils/usage';

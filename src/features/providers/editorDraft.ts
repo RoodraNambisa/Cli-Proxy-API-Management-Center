@@ -1,5 +1,5 @@
 import { sources, type ListFamily as Kind } from './providerSources';
-import { providerCredentialsApi } from '@/features/providerCredentials/api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import { providersApi } from '@/services/api';
 import { useAuthStore, useConfigStore } from '@/stores';
 import type { OpenAIProviderConfig, ProviderKeyConfig } from '@/types';

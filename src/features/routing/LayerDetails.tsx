@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { effectiveTiers, policyPath, tierText } from './labels';
-import type { Credential, Preview, RoutingLayer } from './types';
+import type { Credential, Preview, RoutingLayer } from '@/domain/routing/types';
 import styles from './RoutingPage.module.scss';
 
 export function CredentialDetails({

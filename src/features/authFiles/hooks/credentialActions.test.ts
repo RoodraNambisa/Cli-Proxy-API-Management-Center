@@ -5,7 +5,7 @@ import '@/i18n';
 import { apiClient } from '@/services/api/client';
 import { authFilesApi, chatGptWebApi } from '@/services/api';
 import { useNotificationStore } from '@/stores';
-import { providerCredentialsApi } from '@/features/providerCredentials/api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
 import {
   deleteCredentialEntries,
   patchCredentialEntries,

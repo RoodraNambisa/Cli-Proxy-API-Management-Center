@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { RoutingPage } from '@/features/routing/RoutingPage';
-import type { Credential, CredentialPage, Preview, RoutingLayer } from '@/features/routing/types';
+import type { Credential, CredentialPage, Preview, RoutingLayer } from '@/domain/routing/types';
 import { triggerHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { hasPendingEdits } from '@/hooks/useUnsavedChangesGuard';
 import i18n from '@/i18n';

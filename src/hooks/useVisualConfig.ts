@@ -1,8 +1,8 @@
-import { storageDefaultsFor } from '@/features/config/observabilityDefaults';
+import { storageDefaultsFor } from '@/domain/config/observabilityDefaults';
 import { useShallow } from 'zustand/react/shallow';
-import { captureFields, supportsRequestCapture } from '@/features/config/document/requestCapture';
-import { supportsUsageMemoryRetention, usageMemoryFields } from '@/features/config/usageMemory';
-import { supportsCredentialUsageCost } from '@/features/traffic/visibility';
+import { captureFields, supportsRequestCapture } from '@/domain/config/requestCapture';
+import { supportsUsageMemoryRetention, usageMemoryFields } from '@/domain/config/usageMemory';
+import { supportsCredentialUsageCost } from '@/domain/traffic/visibility';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { invalidReplacement } from '@/utils/payloadReplace';
 import { useCallback, useMemo, useReducer } from 'react';

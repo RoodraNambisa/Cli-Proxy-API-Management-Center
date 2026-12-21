@@ -15,7 +15,8 @@ import { providersApi } from '@/services/api';
 import { apiClient } from '@/services/api/client';
 import { useAuthStore, useConfigStore, useNotificationStore, useUsageStatsStore } from '@/stores';
 import type { ProviderKeyConfig } from '@/types';
-import { providerCredentialsApi, type CredentialDetail } from '../providerCredentials/api';
+import { providerCredentialsApi } from '@/services/api/providerCredentials';
+import { type CredentialDetail } from '@/types/providerCredential';
 
 const i18n = createInstance();
 const channel: ProviderKeyConfig = {

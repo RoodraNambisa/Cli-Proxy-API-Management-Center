@@ -1,9 +1,9 @@
 import type { TFunction } from 'i18next';
-import { validPool } from '@/features/network/settings';
+import { validPool } from '@/domain/network/settings';
 import type { ApiError } from '@/types';
 import { CODEX_IMAGE_FIELD } from '@/utils/codexImageGeneration';
 import { isValidModelThinking, serializeModelThinking } from '@/utils/modelThinking';
-import type { CredentialValues } from './api';
+import type { CredentialValues } from '@/types/providerCredential';
 
 export type ChannelCapabilities = {
   tiers: boolean;

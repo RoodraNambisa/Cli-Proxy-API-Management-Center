@@ -1,6 +1,6 @@
 import type { AuthFileEntry, AuthFilesListParams } from './types';
 import { parseTimestampMs } from '@/utils/timestamp';
-import { codexRenewalKeys, normalizeCodexRenewal } from '@/features/authFiles/codexRenewal';
+import { codexRenewalKeys, normalizeCodexRenewal } from '@/domain/credentials/codexRenewal';
 import { readStringValue, isRecord, readBooleanValue, readNumberValue } from './parse';
 import { normalizeCodexQuotaObservation } from '@/utils/codexQuotaObservation';
 import type { AuthFilesResponse } from '@/types/authFile';

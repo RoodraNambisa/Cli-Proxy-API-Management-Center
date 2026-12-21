@@ -5,7 +5,7 @@ import {
   scalarSource,
 } from '@/utils/yamlScalar';
 import i18n from '@/i18n';
-import { captureLimits, readCaptureValues, requireValidCaptureValues } from './requestCapture';
+import { captureLimits, readCaptureValues, requireValidCaptureValues } from '@/domain/config/requestCapture';
 
 export { logPolicyNode, readLogInteger };
 
