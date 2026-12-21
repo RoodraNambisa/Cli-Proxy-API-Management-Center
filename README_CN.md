@@ -4,6 +4,8 @@
 
 [English](README.md) · [下载管理页面](https://github.com/RoodraNambisa/Cli-Proxy-API-Management-Center/releases/latest) · [管理接口与示例](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/management-console_CN.md) · [开发索引](docs/console_CN.md)
 
+[只读管理接口 OpenAPI](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/management-inspection.openapi.yaml) · [任务管理接口 OpenAPI](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/management-tasks.openapi.yaml)
+
 本项目基于[上游管理中心](https://github.com/router-for-me/Cli-Proxy-API-Management-Center)，需要配合支持本分支扩展接口的后端使用。
 
 ## 连接
@@ -25,7 +27,7 @@
 | 查看剩余额度或启停凭证 | 「凭证管理」 | 列表和两种卡片都可以直接操作。展开详情可查看额度来源和重置时间 |
 | 调整每轮尝试的凭证数量 | `max-retry-credentials` | 先在「请求重试与冷却等待」设置全局值，再按需覆盖优先级。留空继承上级，0 表示可用凭证全部参与 |
 | 处理续期异常 | 「凭证管理」 | 展开 Codex 凭证核对续期阶段和最近结果，需要时对原凭证重新授权 |
-| 核对全局、优先级、凭证与模型的档位 | `服务档位` | 在同一页查看默认请求档位、优先级覆盖、凭证入口和客户端可选档位 |
+| 核对全局、优先级、凭证与模型的档位 | `服务档位` | 也可搜索 `service_tier` 或 `routing.service-tier-policy`，核对各层策略与客户端可选档位 |
 | 修改优先级 5 的服务档位 | `优先级 5 Fast` | 直接定位对应选择框。没有该规则时，点新增后才创建 |
 | 查找哪些规则使用强制 Fast | `强制 Fast` | 匹配的优先级直接出现在搜索结果里 |
 | 找到并发或 RPM 设置 | `并发上限`、`优先级 5 并发` 或 `API Key` | 分别查看全局、优先级与客户端密钥。凭证请求限额按固定窗口计算 |
@@ -48,6 +50,8 @@
 列表适合批量查看，卡片展示常用指标和代理。简略视图保留状态、额度、可见的实时指标和常用操作。勾选用于批量操作，右侧开关直接修改启用状态。父渠道停用时，请先在渠道设置中启用父渠道。
 
 剩余额度来自最近一次有效观测或手动刷新。`5h` 和 `7d` 分别代表五小时和七天窗口。`—` 表示暂无数据，`0%` 表示已用完，划线数值表示已过期。显示额度不会自动向各上游查询。要核对最新值，展开凭证详情，或从「刷新」菜单更新本页用量。
+
+### 查找请求
 
 在「使用统计 → 请求明细」粘贴请求 ID、会话 ID、邮箱、文件名、渠道名或凭证索引，即可查找所选时间内仍保留的记录。只需要精确查找 CPA 日志请求 ID 时，在「更多筛选」勾选精确匹配。
 
@@ -72,7 +76,7 @@
 
 - 在渠道编辑器中，每个模型占一行。点「设置」调整单模型服务档位、会话内推理切换或兼容模式。把设置恢复原值后，关闭弹窗不再要求放弃修改。
 - 「使用统计 → 请求明细」可自选持续工作协议、出站模式、上游回报、截止时间和续期状态。「已发送」和「响应参数一致」只能证明相应的传输或回显。详见[持续工作状态](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/persistent-work_CN.md)。
-- 「使用统计 → 模型价格 → 计费规则」默认开启长上下文计费。Fast 与 Ultrafast 共用加速计费开关，默认关闭，按实际出站档位计算。每一项都能按优先级、单个凭证或 API 渠道覆盖。保存后重算保留历史，旧记录信息不足时显示部分估算。详见[价格与计算方法](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/usage-model-prices_CN.md)。
+- 「使用统计 → 模型价格 → 计费规则」默认开启长上下文计费。Fast 与 Ultrafast 共用加速计费开关，默认关闭，按实际出站档位计算。每项设置按单个凭证或 API 渠道、优先级、全局的顺序取值。保存后重算保留历史，旧记录信息不足时显示部分估算。自定义价格会覆盖该模型的分档单价。详见[价格与计算方法](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/usage-model-prices_CN.md)。
 
 ### 保存和恢复
 
@@ -91,7 +95,7 @@
 
 [配置开发与发布指南](docs/config-iteration_CN.md) 介绍如何添加 Codex 开关、验证配置往返和核对更新说明。
 
-使用 [.node-version](.node-version) 指定的 Node.js 及配套 npm。先检查锁文件再安装。开发与预览地址以 Vite 输出为准。单文件产物为 `dist/index.html`。发布工作流将它命名为 `management.html`。
+使用 [.node-version](.node-version) 指定的 Node.js 及配套 npm。先检查锁文件再安装。开发与预览地址以 Vite 输出为准。单文件产物为 `dist/index.html`。[发布工作流](.github/workflows/release.yml)将它命名为 `management.html`。
 
 ```sh
 npm run check:lock
@@ -107,7 +111,7 @@ npm run build
 npm run preview
 ```
 
-前端使用 React、TypeScript、Vite、Zustand、CodeMirror、Chart.js、SCSS Modules 和 i18next。顶部语言菜单支持简体中文、繁体中文、英文及俄文。贡献前请阅读[公开文档和提交规范](docs/governance_CN.md)，提交时请附版本、复现步骤和验证记录。涉及布局的改动请提供脱敏后的桌面和手机截图。
+前端使用 React、TypeScript、Vite、Zustand、React Router、CodeMirror、Chart.js、SCSS Modules 和 i18next。顶部语言菜单支持简体中文、繁体中文、英文及俄文。贡献前请阅读[公开文档和提交规范](docs/governance_CN.md)，提交时请附版本、复现步骤和验证记录。涉及布局的改动请提供脱敏后的桌面和手机截图。
 
 ## 许可证
 
