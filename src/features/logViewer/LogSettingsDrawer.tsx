@@ -430,7 +430,7 @@ function useLogSettingsDocument(
         return;
       }
       try {
-        await apiKeysApi.waitForGroupUpdates();
+        await apiKeysApi.waitForGroupUpdates(signal);
         signal.throwIfAborted();
         const result = await readConfigDocument(connection, signal);
         signal.throwIfAborted();

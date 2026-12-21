@@ -52,6 +52,7 @@ export function useKeyGroupEdits(
           if (multiple) await requireYamlDocumentSupport(requests.connection, signal);
           const next = await updateKeyGroup(
             patch,
+            requests.connection,
             { yaml: saved, tag: revision.current?.tag },
             signal,
             {

@@ -4,6 +4,8 @@ import i18n from 'i18next';
  */
 
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
+import { runGroupWrite, waitForGroupWrites } from './groupWrites';
+import { assertNotAborted } from './requestSignal';
 import type { ConfigWriteVersion } from './configVersion';
 import type { QueueSettings } from '@/domain/traffic/types';
 import type { ClientApiKeyGroup } from '@/types/config';
@@ -38,21 +40,6 @@ const normalizeProviders = (value: unknown): string[] => {
   });
   return providers;
 };
-
-const pendingGroupUpdates = new Set<Promise<unknown>>();
-
-function trackGroupUpdate<T>(request: Promise<T>): Promise<T> {
-  pendingGroupUpdates.add(request);
-  void request.then(
-    () => {
-      pendingGroupUpdates.delete(request);
-    },
-    () => {
-      pendingGroupUpdates.delete(request);
-    }
-  );
-  return request;
-}
 
 type WriteScope = {
   connection: ApiClientConnectionSnapshot;
@@ -91,9 +78,11 @@ async function requireResponseGuard(connection: ApiClientConnectionSnapshot) {
 // The configuration page supplies a scoped transaction. Standalone editors
 // keep the same request bodies and the unversioned management API.
 export function createGroupUpdates(run: RunKeyGroupUpdate = (patch) => patch()) {
-  const save = (apiKey: string, fields: Record<string, unknown>, guard = false) =>
-    trackGroupUpdate(
+  const save = (apiKey: string, fields: Record<string, unknown>, guard = false) => {
+    const owner = apiClient.sessionSignal;
+    return runGroupWrite(owner, () =>
       run(async (scope) => {
+        assertNotAborted(owner);
         const body = { 'api-key': apiKey, ...fields };
         const path = '/api-key-groups';
         const connection = scope?.connection ?? (guard ? apiClient.captureConnection() : undefined);
@@ -108,6 +97,7 @@ export function createGroupUpdates(run: RunKeyGroupUpdate = (patch) => patch()) 
           : apiClient.patch(path, body);
       })
     );
+  };
 
   return {
     updateAdmission: (
@@ -143,10 +133,8 @@ export function createGroupUpdates(run: RunKeyGroupUpdate = (patch) => patch()) 
 export const apiKeysApi = {
   // Global YAML saves must read after immediate access edits have settled.
   // Failed writes still reject to their caller and leave the server value intact.
-  async waitForGroupUpdates(): Promise<void> {
-    while (pendingGroupUpdates.size > 0) {
-      await Promise.allSettled(pendingGroupUpdates);
-    }
+  waitForGroupUpdates(signal?: AbortSignal) {
+    return waitForGroupWrites(apiClient.sessionSignal, signal);
   },
 
   async listDetails(
@@ -233,7 +221,9 @@ export const apiKeysApi = {
   ...createGroupUpdates(),
 
   deleteGroup: (apiKey: string) =>
-    trackGroupUpdate(apiClient.delete(`/api-key-groups?api-key=${encodeURIComponent(apiKey)}`)),
+    runGroupWrite(apiClient.sessionSignal, () =>
+      apiClient.delete(`/api-key-groups?api-key=${encodeURIComponent(apiKey)}`)
+    ),
 
   replace: (keys: string[]) => apiClient.put('/api-keys', keys),
 

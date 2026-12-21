@@ -90,7 +90,7 @@ export function useConfigWrites(
         await panels.saveOnly(version, signal, draft.saved);
         return;
       }
-      await apiKeysApi.waitForGroupUpdates();
+      await apiKeysApi.waitForGroupUpdates(signal);
       if (!requests.current(signal)) return;
       const latest = await readConfigDocument(connection, signal);
       if (!requests.current(signal)) return;
