@@ -21,7 +21,7 @@ import type { ChannelCapabilities } from './channelSubmission';
 import type { ChannelEditorDraft } from './useChannelEditorDraft';
 import type { ChannelOperations } from './useChannelOperations';
 import { ProviderCredentialEditorCatalog } from './ProviderCredentialEditorCatalog';
-import styles from './ProviderCredentialEditor.module.scss';
+import styles from '@/features/credentialEditor/ProviderCredentialEditor.module.scss';
 
 type Controls = {
   t: TFunction;
