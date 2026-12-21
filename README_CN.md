@@ -107,7 +107,7 @@ npm run build
 npm run preview
 ```
 
-前端使用 React、TypeScript、Vite、Zustand、CodeMirror、Chart.js、SCSS Modules 和 i18next。顶部语言菜单支持简体中文、繁体中文、英文及俄文。贡献前请阅读[公开文档和提交规范](docs/engineering_CN.md#公开文档和提交规范)，提交时请附版本、复现步骤和验证记录。涉及布局的改动请提供脱敏后的桌面和手机截图。
+前端使用 React、TypeScript、Vite、Zustand、CodeMirror、Chart.js、SCSS Modules 和 i18next。顶部语言菜单支持简体中文、繁体中文、英文及俄文。贡献前请阅读[公开文档和提交规范](docs/governance_CN.md)，提交时请附版本、复现步骤和验证记录。涉及布局的改动请提供脱敏后的桌面和手机截图。
 
 ## 许可证
 
