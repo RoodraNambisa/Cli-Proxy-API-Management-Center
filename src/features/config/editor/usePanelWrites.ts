@@ -1,3 +1,4 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import { useNavigate } from 'react-router-dom';
 import { requireYamlDocumentSupport } from '@/services/api/configFile';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
@@ -42,7 +43,7 @@ export function usePanelWrites(
       // A legacy panel could drop a document added since load. Re-read
       // immediately before each write, including after the YAML write.
       const current = await readConfigDocument(connection, signal);
-      signal.throwIfAborted();
+      assertNotAborted(signal);
       verifyLegacyPanelBase(
         current,
         expected,
@@ -51,7 +52,7 @@ export function usePanelWrites(
         verifyDocumentTail
       );
     });
-    signal.throwIfAborted();
+    assertNotAborted(signal);
     if (result.failed.length) {
       revealFailedPanel();
       navigate('/config?section=' + result.failed[0], { replace: true });
@@ -80,7 +81,7 @@ export function usePanelWrites(
     if (result.succeeded.length > 0) {
       await refreshSavedSnapshots({ version, expected });
     }
-    signal.throwIfAborted();
+    assertNotAborted(signal);
     summarize(result, false);
   }
   return { validate, save, saveOnly, summarize };

@@ -1,3 +1,4 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import { apiCallApi } from '@/services/api';
 import type {
   AntigravityQuotaState,
@@ -25,9 +26,9 @@ export const requestQuota = async (
   payload: Parameters<typeof apiCallApi.request>[0],
   options?: Parameters<typeof apiCallApi.request>[1]
 ) => {
-  signal?.throwIfAborted();
+  assertNotAborted(signal);
   const result = await apiCallApi.request(payload, signal ? { ...options, signal } : options);
-  signal?.throwIfAborted();
+  assertNotAborted(signal);
   return result;
 };
 

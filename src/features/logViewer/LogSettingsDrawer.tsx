@@ -1,3 +1,4 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UNSAFE_DataRouterContext, useBeforeUnload, useNavigate } from 'react-router-dom';
@@ -431,9 +432,9 @@ function useLogSettingsDocument(
       }
       try {
         await apiKeysApi.waitForGroupUpdates(signal);
-        signal.throwIfAborted();
+        assertNotAborted(signal);
         const result = await readConfigDocument(connection, signal);
-        signal.throwIfAborted();
+        assertNotAborted(signal);
         if (!loadVisualValuesFromYaml(result.yaml).ok) {
           setIssue('load');
           return;
@@ -460,7 +461,7 @@ function useLogSettingsDocument(
 
   async function verify(check: Readback, initial: Snapshot, signal: AbortSignal) {
     const latest = await readConfigDocument(connection, signal);
-    signal.throwIfAborted();
+    assertNotAborted(signal);
     const outcome = compareLogReadback(latest, check, initial, storageDefaults);
     if (outcome === 'pending') return;
     if (outcome === 'conflict') {
@@ -510,7 +511,7 @@ function useLogSettingsDocument(
             writeStarted = true;
           },
         });
-        signal.throwIfAborted();
+        assertNotAborted(signal);
         check = {
           expected: review.yaml,
           version,

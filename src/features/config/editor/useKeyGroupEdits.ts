@@ -1,3 +1,4 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import { useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { createGroupUpdates } from '@/services/api/apiKeys';
@@ -61,7 +62,7 @@ export function useKeyGroupEdits(
               storageDefaults,
             }
           );
-          signal.throwIfAborted();
+          assertNotAborted(signal);
           if (!requests.current()) throw new KeyUpdateInterrupted();
           if (!next) {
             // The server accepted the edit, but the subsequent read did not

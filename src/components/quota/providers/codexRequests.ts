@@ -1,3 +1,4 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import type {
   CodexRateLimitResetCredit,
   CodexQuotaWindow,
@@ -51,7 +52,7 @@ const resolveCodexAuthFileDetails = async (
   file: AuthFileItem,
   signal?: AbortSignal
 ): Promise<CodexAuthFileDetails> => {
-  signal?.throwIfAborted();
+  assertNotAborted(signal);
   const accountIdFromList = resolveCodexChatgptAccountId(file);
   const planTypeFromList = resolveCodexPlanType(file);
   if (accountIdFromList && planTypeFromList) {
@@ -68,7 +69,7 @@ const resolveCodexAuthFileDetails = async (
       planType: planTypeFromList ?? resolveCodexPlanType(fullFile),
     };
   } catch {
-    signal?.throwIfAborted();
+    assertNotAborted(signal);
     return { accountId: accountIdFromList, planType: planTypeFromList };
   }
 };
@@ -317,7 +318,7 @@ const fetchCodexResetCredits = async (
       error: '',
     };
   } catch (err: unknown) {
-    signal?.throwIfAborted();
+    assertNotAborted(signal);
     return {
       availableCount: null,
       credits: [],
@@ -474,7 +475,7 @@ export const resetCodexQuota = async (
     fetchCodexQuota(file, t, signal, details),
     fetchCodexResetCreditsForFile(file, t, signal, details),
   ]);
-  signal?.throwIfAborted();
+  assertNotAborted(signal);
   const message = (reason: unknown) =>
     reason instanceof Error && reason.message ? reason.message : t('common.unknown_error');
   const resetCreditsData =

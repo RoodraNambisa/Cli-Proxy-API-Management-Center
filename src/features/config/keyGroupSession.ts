@@ -1,3 +1,4 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import type { StorageDefaults } from '@/domain/config/observabilityDefaults';
 import type { RunKeyGroupUpdate } from '@/services/api/apiKeys';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
@@ -17,7 +18,7 @@ export async function updateKeyGroup(
   signal: AbortSignal,
   form: { baseline: VisualConfigValues; edited: string[]; storageDefaults?: StorageDefaults }
 ) {
-  signal.throwIfAborted();
+  assertNotAborted(signal);
   assertCurrentManagementConnection(connection);
   const version = current.tag ? new ConfigWriteVersion(connection, current.tag, signal) : undefined;
   if (!version) {
@@ -26,10 +27,10 @@ export async function updateKeyGroup(
       throw Object.assign(new Error('Configuration changed'), { status: 412 });
     }
   }
-  signal.throwIfAborted();
+  assertNotAborted(signal);
   assertCurrentManagementConnection(connection);
   await patch({ connection, signal, version });
-  signal.throwIfAborted();
+  assertNotAborted(signal);
   // A missing/mismatched validator or a failed read after the write is not
   // a failed PATCH. Never invite an automatic replay of a completed change.
   try {
@@ -42,7 +43,7 @@ export async function updateKeyGroup(
       return;
     return next;
   } catch {
-    signal.throwIfAborted();
+    assertNotAborted(signal);
     return;
   }
 }

@@ -1,3 +1,4 @@
+import { assertNotAborted } from './requestSignal';
 import type { Config, OpenAIProviderConfig, ProviderKeyConfig } from '@/types';
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 import { strongConfigETag } from './configVersion';
@@ -64,10 +65,10 @@ export async function readProviderSnapshot(
     response = await read(path);
   } catch (err) {
     if (![404, 405].includes(Number((err as { status?: number })?.status))) throw err;
-    signal.throwIfAborted();
+    assertNotAborted(signal);
     response = await read('/config');
   }
-  signal.throwIfAborted();
+  assertNotAborted(signal);
   const { data, headers } = response;
   const tag = headers?.etag ?? headers?.ETag;
   const etag = strongConfigETag(headers ?? {});
@@ -90,7 +91,7 @@ export function providerWriteOptions(request: ProviderWrite, path: string) {
   const snapshot = request.guard?.snapshot;
   if (snapshot && (snapshot.path !== path || snapshot.connection !== request.connection))
     throw staleProvider();
-  request.signal.throwIfAborted();
+  assertNotAborted(request.signal);
   return {
     signal: request.signal,
     ...(snapshot?.etag ? { headers: { 'If-Match': snapshot.etag } } : {}),

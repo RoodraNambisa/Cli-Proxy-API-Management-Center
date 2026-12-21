@@ -1,3 +1,4 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import type {
   AuthFileItem,
   AntigravityQuotaGroup,
@@ -37,7 +38,7 @@ const resolveAntigravityProjectId = async (
   file: AuthFileItem,
   signal?: AbortSignal
 ): Promise<string> => {
-  signal?.throwIfAborted();
+  assertNotAborted(signal);
   const fromList = normalizeStringValue(file.project_id ?? file.projectId);
   if (fromList) return fromList;
   try {
@@ -67,7 +68,7 @@ const resolveAntigravityProjectId = async (
     const webProjectId = web ? normalizeStringValue(web.project_id ?? web.projectId) : null;
     if (webProjectId) return webProjectId;
   } catch {
-    signal?.throwIfAborted();
+    assertNotAborted(signal);
     return DEFAULT_ANTIGRAVITY_PROJECT_ID;
   }
 
@@ -137,7 +138,7 @@ const fetchAntigravityQuota = async (
 
       return groups;
     } catch (err: unknown) {
-      signal?.throwIfAborted();
+      assertNotAborted(signal);
       lastError = err instanceof Error ? err.message : t('common.unknown_error');
       const status = getStatusFromError(err);
       if (status) {

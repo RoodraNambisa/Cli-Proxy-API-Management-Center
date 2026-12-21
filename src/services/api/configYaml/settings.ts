@@ -1,3 +1,4 @@
+import { assertNotAborted } from '../requestSignal';
 import { isCurrentManagementConnection } from '../connection';
 import { isMap, isScalar, type Document } from 'yaml';
 import {
@@ -112,7 +113,7 @@ export async function requireYamlDocumentSupport(
   connection: ApiClientConnectionSnapshot,
   signal?: AbortSignal
 ) {
-  signal?.throwIfAborted();
+  assertNotAborted(signal);
   let config: Record<string, unknown> | undefined;
   try {
     config = await apiClient.getAtConnection<Record<string, unknown>>(connection, '/config', {
@@ -121,7 +122,7 @@ export async function requireYamlDocumentSupport(
   } catch (error) {
     if (![404, 405, 501].includes((error as { status?: number })?.status ?? 0)) throw error;
   }
-  signal?.throwIfAborted();
+  assertNotAborted(signal);
   if (config?.['yaml-multi-document-supported'] !== true)
     throw new Error(i18n.t('yaml_documents.upgrade'));
   requireCurrentConnection(connection, 'chatgpt_web.tls_trust_anchors.connection_changed');

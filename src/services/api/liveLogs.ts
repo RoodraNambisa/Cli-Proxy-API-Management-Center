@@ -1,5 +1,5 @@
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
-import { withRequestSignal } from './requestSignal';
+import { assertNotAborted, withRequestSignal } from './requestSignal';
 import { EXPECTED_SERVER_ID_HEADER } from './serverIdentity';
 
 export type LiveLogEvent = {
@@ -188,7 +188,7 @@ async function readLiveLogs(
   });
   try {
     apiClient.verifyResponse(connection, response.headers, response.status);
-    streamSignal.throwIfAborted();
+    assertNotAborted(streamSignal);
   } catch (error) {
     await response.body?.cancel().catch(() => {});
     throw error;
@@ -209,7 +209,7 @@ async function readLiveLogs(
   const decoder = new TextDecoder();
   let buffer = '';
   const consume = (block: string) => {
-    streamSignal.throwIfAborted();
+    assertNotAborted(streamSignal);
     const parsed = parseSseMessage(block);
     if (!parsed?.data) return;
     if (parsed.event === 'log') callbacks.onEvent(JSON.parse(parsed.data) as LiveLogEvent);
@@ -225,9 +225,9 @@ async function readLiveLogs(
   try {
     callbacks.onOpen?.();
     while (true) {
-      streamSignal.throwIfAborted();
+      assertNotAborted(streamSignal);
       const { value, done } = await reader.read();
-      streamSignal.throwIfAborted();
+      assertNotAborted(streamSignal);
       buffer += decoder.decode(value, { stream: !done });
       const normalized = buffer.replace(/\r\n/g, '\n');
       const blocks = normalized.split('\n\n');

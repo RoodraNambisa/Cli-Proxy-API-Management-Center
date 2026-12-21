@@ -1,3 +1,4 @@
+import { assertNotAborted } from './requestSignal';
 import { readCredentialUsageCost, supportsCredentialUsageCost } from '@/domain/traffic/visibility';
 import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import type { ConfigWriteVersion } from './configVersion';
@@ -479,7 +480,7 @@ export const configApi = {
     const raw = signal
       ? await apiClient.getAtConnection(connection, '/config', { signal })
       : await apiClient.getAtConnection(connection, '/config');
-    signal?.throwIfAborted();
+    assertNotAborted(signal);
     const config = normalizeConfigResponse(raw);
     Object.assign(config, readLogManagementConfig(config.raw));
     if (!Object.prototype.hasOwnProperty.call(config.raw ?? {}, 'management-ui')) {
@@ -488,7 +489,7 @@ export const configApi = {
           ...(signal ? { signal } : {}),
           responseType: 'text', headers: { Accept: 'application/yaml' },
         });
-        signal?.throwIfAborted();
+        assertNotAborted(signal);
         if (typeof yaml !== 'string') throw new Error('Invalid configuration response');
         const document = parseDocument(yaml, { merge: true });
         if (document.errors.length) throw document.errors[0];
@@ -516,7 +517,7 @@ export const configApi = {
           'credential-traffic': preferences['credential-traffic'] !== false,
         } };
       } catch {
-        signal?.throwIfAborted();
+        assertNotAborted(signal);
         config.managementUIReadFailed = true;
       }
     }

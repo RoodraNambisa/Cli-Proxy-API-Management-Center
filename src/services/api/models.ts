@@ -1,3 +1,4 @@
+import { assertNotAborted } from './requestSignal';
 import axios from 'axios';
 import { normalizeModelList } from '@/utils/models';
 import { normalizeApiBase } from '@/utils/connection';
@@ -102,13 +103,13 @@ async function requestDiscoveryPage(
   headers: Record<string, string>,
   scope?: ModelDiscoveryOptions
 ) {
-  scope?.signal.throwIfAborted();
+  assertNotAborted(scope?.signal);
   const result = await apiCallApi.request(
     { method: 'GET', url, header: Object.keys(headers).length ? headers : undefined },
     scope ? { signal: scope.signal } : undefined,
     scope?.connection
   );
-  scope?.signal.throwIfAborted();
+  assertNotAborted(scope?.signal);
   if (result.statusCode < 200 || result.statusCode >= 300)
     throw new Error(getApiCallErrorMessage(result));
   return result.body ?? result.bodyText;

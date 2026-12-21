@@ -1,3 +1,4 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import type { AuthFileItem, XaiBillingSummary, XaiQuotaState } from '@/types';
 import {
   normalizeStringValue,
@@ -67,7 +68,7 @@ const resolveXaiQuotaFile = async (
   file: AuthFileItem,
   signal?: AbortSignal
 ): Promise<AuthFileItem> => {
-  signal?.throwIfAborted();
+  assertNotAborted(signal);
   if (resolveXaiUserId(file)) return file;
   try {
     const authFileJson = signal
@@ -75,7 +76,7 @@ const resolveXaiQuotaFile = async (
       : await authFilesApi.downloadJsonObject(file.name);
     return { ...file, ...authFileJson, name: file.name } as AuthFileItem;
   } catch {
-    signal?.throwIfAborted();
+    assertNotAborted(signal);
     return file;
   }
 };
@@ -139,7 +140,7 @@ const fetchXaiQuota = async (
       header: requestHeader,
     }),
   ]);
-  signal?.throwIfAborted();
+  assertNotAborted(signal);
   let summary = creditsResult.status === 'fulfilled' ? creditsResult.value : null;
   if (!summary) {
     try {

@@ -1,3 +1,4 @@
+import { assertNotAborted } from '@/services/api/requestSignal';
 import { createRef, useCallback, useState, type RefObject } from 'react';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 
@@ -39,14 +40,14 @@ export async function saveChangedPanels(
 ): Promise<PanelSaveResult> {
   const result: PanelSaveResult = { succeeded: [], failed: [] };
   for (const { id, ref } of changed) {
-    signal.throwIfAborted();
+    assertNotAborted(signal);
     if (!version && beforeLegacyWrite) {
       await beforeLegacyWrite(result.succeeded.length > 0);
-      signal.throwIfAborted();
+      assertNotAborted(signal);
     }
     const panel = ref.current;
     const ok = panel && (version ? await panel.save(version) : await panel.save());
-    signal.throwIfAborted();
+    assertNotAborted(signal);
     if (version?.conflict) throw Object.assign(new Error('config_changed'), { status: 412 });
     result[ok ? 'succeeded' : 'failed'].push(id);
   }
