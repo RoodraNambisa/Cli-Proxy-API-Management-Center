@@ -9,7 +9,7 @@ import { CredentialResultsPanel } from '@/features/authFiles/desk/CredentialResu
 import { OAuthRules } from '@/features/authFiles/desk/OAuthRules';
 import { credentialRowActions } from '@/features/authFiles/desk/credentialRowActions';
 import { deleteAction, renderBatchBar } from '@/features/authFiles/desk/deskActions';
-import { planRefreshState } from '@/features/authFiles/desk/planRefresh';
+import { planRefreshState } from '@/features/authFiles/planRefreshState';
 import { useCredentialEditors } from '@/features/authFiles/desk/useCredentialEditors';
 import { useCredentialQuery } from '@/features/authFiles/desk/useCredentialQuery';
 import { useCredentialRenewal } from '@/features/authFiles/desk/useCredentialRenewal';

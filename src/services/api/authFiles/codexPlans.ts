@@ -61,6 +61,8 @@ const normalizeCodexPlanTypeRefreshResult = (
   if (httpStatus !== undefined) result.httpStatus = httpStatus;
   const error = readStringValue(source.error);
   if (error) result.error = error;
+  const category = readStringValue(source.error_category ?? source.errorCategory);
+  if (category) result.errorCategory = category;
 
   return result;
 };
@@ -77,10 +79,13 @@ const normalizeCodexPlanTypeRefreshTask = (payload: unknown): CodexPlanTypeRefre
     : [];
   const canRetryFailed =
     readBooleanValue(source.can_retry_failed ?? source.canRetryFailed) ??
-    results.some((result) => result.status === 'failed');
+    results.some(
+      (result) => result.status === 'failed' && result.errorCategory !== 'credential_changed'
+    );
 
   return {
     state,
+    taskId: readStringValue(source.task_id ?? source.taskId),
     running: readBooleanValue(source.running) ?? state === 'running',
     paused,
     pauseRequested,
@@ -95,6 +100,25 @@ const normalizeCodexPlanTypeRefreshTask = (payload: unknown): CodexPlanTypeRefre
     results,
   };
 };
+
+type PlanCommand = { signal?: AbortSignal; taskId?: string };
+
+function planCommand({ signal, taskId }: PlanCommand) {
+  return taskId ? { signal, params: { task_id: taskId } } : { signal };
+}
+
+// A busy task comes with a current snapshot. A rejected credential
+// selection carries a problem instead and must not be treated as idle.
+type PlanActionReply = CodexPlanTypeRefreshTask & { actionConflict?: true };
+
+function planActionReply(response: { status: number; data: unknown }): PlanActionReply {
+  const { status, data } = response;
+  if (status !== 409) return normalizeCodexPlanTypeRefreshTask(data);
+  if (!isRecord(data) || !readStringValue(data.state)) {
+    throw Object.assign(new Error('Codex plan refresh conflict'), { status, details: data });
+  }
+  return { ...normalizeCodexPlanTypeRefreshTask(data), actionConflict: true };
+}
 
 export const codexRenewal = {
   async reauthorizeCodex(
@@ -115,44 +139,51 @@ export const codexRenewal = {
     );
   },
 
-  getCodexPlanTypeRefreshStatus: async (): Promise<CodexPlanTypeRefreshTask> =>
+  getCodexPlanTypeRefreshStatus: async (signal?: AbortSignal): Promise<CodexPlanTypeRefreshTask> =>
     normalizeCodexPlanTypeRefreshTask(
-      await apiClient.get<RawCodexPlanTypeRefreshTask>('/auth-files/codex/plan-type-refresh')
+      await apiClient.get<RawCodexPlanTypeRefreshTask>('/auth-files/codex/plan-type-refresh', {
+        signal,
+      })
     ),
 
   startCodexPlanTypeRefresh: async (
-    mode: CodexPlanTypeRefreshMode = 'all'
-  ): Promise<CodexPlanTypeRefreshTask> => {
+    mode: CodexPlanTypeRefreshMode = 'all',
+    command: PlanCommand = {}
+  ): Promise<PlanActionReply> => {
     const response = await apiClient.requestRaw({
       url: '/auth-files/codex/plan-type-refresh',
+      ...planCommand(command),
       method: 'POST',
       data: mode === 'all' ? undefined : { mode },
       validateStatus: (status) => status === 200 || status === 202 || status === 409,
     });
 
-    return normalizeCodexPlanTypeRefreshTask(response.data);
+    return planActionReply(response);
   },
 
   controlCodexPlanTypeRefresh: async (
-    action: 'pause' | 'resume'
-  ): Promise<CodexPlanTypeRefreshTask> => {
+    action: 'pause' | 'resume',
+    command: PlanCommand = {}
+  ): Promise<PlanActionReply> => {
     const response = await apiClient.requestRaw({
       url: '/auth-files/codex/plan-type-refresh',
+      ...planCommand(command),
       method: 'PATCH',
       data: { action },
       validateStatus: (status) => status === 200 || status === 202 || status === 409,
     });
 
-    return normalizeCodexPlanTypeRefreshTask(response.data);
+    return planActionReply(response);
   },
 
-  clearCodexPlanTypeRefreshStatus: async (): Promise<CodexPlanTypeRefreshTask> => {
+  clearCodexPlanTypeRefreshStatus: async (command: PlanCommand = {}): Promise<PlanActionReply> => {
     const response = await apiClient.requestRaw({
       url: '/auth-files/codex/plan-type-refresh',
+      ...planCommand(command),
       method: 'DELETE',
       validateStatus: (status) => status === 200 || status === 409,
     });
 
-    return normalizeCodexPlanTypeRefreshTask(response.data);
+    return planActionReply(response);
   },
 };

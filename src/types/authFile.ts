@@ -428,6 +428,7 @@ export interface CodexPlanTypeRefreshResult {
   name: string;
   authId?: string;
   status: CodexPlanTypeRefreshResultStatus | string;
+  errorCategory?: string;
   planTypeBefore?: string;
   planTypeAfter?: string;
   httpStatus?: number;
@@ -435,6 +436,7 @@ export interface CodexPlanTypeRefreshResult {
 }
 
 export interface CodexPlanTypeRefreshTask {
+  taskId?: string;
   state: CodexPlanTypeRefreshState | string;
   running: boolean;
   paused?: boolean;

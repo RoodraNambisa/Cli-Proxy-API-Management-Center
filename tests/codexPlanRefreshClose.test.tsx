@@ -197,7 +197,10 @@ describe('Codex plan refresh task closing', () => {
 
     await act(async () => result.current.resumeCodexPlanTypeRefresh());
 
-    expect(control).toHaveBeenCalledWith('resume');
+    expect(control).toHaveBeenCalledWith(
+      'resume',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(result.current.codexPlanRefreshTask?.state).toBe('running');
   });
 
@@ -241,4 +244,24 @@ describe('Codex plan refresh task closing', () => {
       ])
     );
   });
+  test.each(['taskId', 'startedAt'] as const)(
+    'keeps a stale confirmation from clearing the next task by %s',
+    async (key) => {
+      const clear = vi.spyOn(authFilesApi, 'clearCodexPlanTypeRefreshStatus');
+      const { result } = await loadTaskIntoHook(createTask({ [key]: 'previous' }));
+      await act(async () => result.current.clearCodexPlanTypeRefresh());
+      const confirmation = useNotificationStore.getState().confirmation;
+      expect(confirmation.isOpen).toBe(true);
+      vi.mocked(authFilesApi.getCodexPlanTypeRefreshStatus).mockResolvedValue(
+        createTask({ [key]: 'current' })
+      );
+      await act(async () => result.current.refreshCodexPlanTypeRefreshStatus());
+      await act(async () => confirmation.options?.onConfirm());
+      expect(clear).not.toHaveBeenCalled();
+      expect(result.current.codexPlanRefreshTask?.[key]).toBe('current');
+      expect(useNotificationStore.getState().notifications).toEqual(
+        expect.arrayContaining([expect.objectContaining({ type: 'warning' })])
+      );
+    }
+  );
 });

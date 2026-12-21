@@ -191,7 +191,11 @@ describe('Codex refresh task lifecycle', () => {
       poll.resolve(task('completed'));
       await poll.promise;
     });
-    expect(control).toHaveBeenCalledExactlyOnceWith('pause');
+    expect(control).toHaveBeenCalledExactlyOnceWith(
+      'pause',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+    expect(get.mock.calls[1]?.[0]?.aborted).toBe(true);
     expect(result.current.codexPlanRefreshTask?.state).toBe('paused');
     expect(result.current.codexPlanRefreshActionLoading).toBe(false);
     expect(refreshKeyStats).not.toHaveBeenCalled();
@@ -222,7 +226,10 @@ describe('Codex refresh task lifecycle', () => {
       rejectOld(Object.assign(new Error('not supported'), { status: 404 }));
     });
     await act(() => result.current.startCodexPlanTypeRefresh());
-    expect(start).toHaveBeenCalledExactlyOnceWith('all');
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      'all',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(result.current.codexPlanRefreshTask?.state).toBe('running');
     expect(result.current.codexPlanRefreshStarting).toBe(false);
   });
@@ -242,5 +249,90 @@ describe('Codex refresh task lifecycle', () => {
     await tick();
     await tick(6000);
     expect(notify).toHaveBeenCalledTimes(2);
+  });
+  it('shows a skipped selection as a warning when a batch finishes', async () => {
+    vi.spyOn(authFilesApi, 'getCodexPlanTypeRefreshStatus')
+      .mockResolvedValueOnce(task('running'))
+      .mockResolvedValue({
+        ...task('completed'),
+        results: [{ name: 'changed.json', status: 'skipped', errorCategory: 'credential_changed' }],
+      });
+    vi.spyOn(authFilesApi, 'list').mockResolvedValue({ files: [] });
+    renderHook(() => useAuthFilesData({ active: true, refreshKeyStats }));
+    await tick(0);
+    await tick();
+    expect(notify).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'warning');
+  });
+
+  it('does not claim a new job when the server returns a conflict or a different active job', async () => {
+    vi.spyOn(authFilesApi, 'getCodexPlanTypeRefreshStatus').mockResolvedValue(task('idle'));
+    vi.spyOn(authFilesApi, 'startCodexPlanTypeRefresh')
+      .mockRejectedValueOnce({ status: 409, details: { error_category: 'credential_changed' } })
+      .mockResolvedValueOnce({ ...task('running'), actionConflict: true });
+    const { result } = renderHook(() => useAuthFilesData({ active: true, refreshKeyStats }));
+    await tick(0);
+    await act(() => result.current.startCodexPlanTypeRefresh());
+    expect(notify).toHaveBeenLastCalledWith(expect.any(String), 'warning');
+    expect(result.current.codexPlanRefreshTask?.state).toBe('idle');
+    await act(() => result.current.startCodexPlanTypeRefresh());
+    expect(result.current.codexPlanRefreshTask?.state).toBe('running');
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenLastCalledWith(expect.any(String), 'warning');
+  });
+  it('cancels reads on layer exit without clearing the running server task', async () => {
+    const late = deferred<CodexPlanTypeRefreshTask>();
+    const get = vi
+      .spyOn(authFilesApi, 'getCodexPlanTypeRefreshStatus')
+      .mockResolvedValueOnce(task('running'))
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValue(task('paused'));
+    const clear = vi.spyOn(authFilesApi, 'clearCodexPlanTypeRefreshStatus');
+    const { result, rerender, unmount } = renderHook(
+      (active: boolean) => useAuthFilesData({ active, refreshKeyStats }),
+      { initialProps: true }
+    );
+    await tick(0);
+    await tick();
+    expect(get).toHaveBeenCalledTimes(2);
+    const previous = get.mock.calls[1]?.[0];
+    expect(previous).toBeInstanceOf(AbortSignal);
+    expect(previous?.aborted).toBe(false);
+    rerender(false);
+    expect(previous?.aborted).toBe(true);
+    await act(async () => {
+      late.resolve(task('completed'));
+      await late.promise;
+    });
+    expect(result.current.codexPlanRefreshTask?.state).toBe('running');
+    expect(notify).not.toHaveBeenCalled();
+    expect(refreshKeyStats).not.toHaveBeenCalled();
+    rerender(true);
+    await tick(0);
+    expect(result.current.codexPlanRefreshTask?.state).toBe('paused');
+    unmount();
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it('cancels the local wait for a submitted command on unmount', async () => {
+    const response = deferred<CodexPlanTypeRefreshTask>();
+    vi.spyOn(authFilesApi, 'getCodexPlanTypeRefreshStatus').mockResolvedValue(task('idle'));
+    const start = vi
+      .spyOn(authFilesApi, 'startCodexPlanTypeRefresh')
+      .mockReturnValue(response.promise);
+    const { result, unmount } = renderHook(() => useAuthFilesData({ refreshKeyStats }));
+    await tick(0);
+    let command: Promise<void> | undefined;
+    act(() => {
+      command = result.current.startCodexPlanTypeRefresh();
+    });
+    const signal = start.mock.calls[0]?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    unmount();
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      response.resolve(task('running'));
+      await command;
+    });
+    expect(notify).not.toHaveBeenCalled();
   });
 });

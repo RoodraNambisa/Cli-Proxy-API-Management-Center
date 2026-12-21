@@ -29,10 +29,11 @@ import { useCodexPlanRefresh } from './useCodexPlanRefresh';
 
 export type { AuthFileDependencyDeleteState } from './useAuthFilesDelete';
 export { canToggleCredential, isBatchSelectableAuthFile } from './useAuthFilesSelection';
+
 export {
   isCodexPlanRefreshClearBlocked,
   shouldShowCodexPlanRefreshPanel,
-} from './useCodexPlanRefresh';
+} from '../planRefreshState';
 
 export type UseAuthFilesDataResult = {
   files: AuthFileItem[];
