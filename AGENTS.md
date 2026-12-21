@@ -2,6 +2,10 @@
 
 Start with [engineering and ownership](docs/engineering_CN.md). The [console map](docs/console_CN.md) locates pages and the [configuration guide](docs/config-iteration_CN.md) walks through one field end to end.
 
+## Maintaining these instructions
+
+Track shared instructions in Git at the root and in the directories they govern. Put project-wide rules here. Use a nested AGENTS.md only for additional local constraints, link to the owning guide or check, and review it with the code it describes. Keep private notes in local excludes and secrets outside documentation.
+
 ## Pick the change owner
 
 - Keep HTTP, transport normalization and remote errors in `src/services/api`. Never import a page, a feature editor or a React store into request code. Shared policy belongs in a UI-independent module. Shared presentation belongs in a reusable component with explicit inputs.
