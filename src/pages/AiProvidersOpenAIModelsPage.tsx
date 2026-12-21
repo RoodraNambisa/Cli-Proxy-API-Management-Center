@@ -1,6 +1,6 @@
 import { useOutletContext } from 'react-router-dom';
 import { ModelDiscoveryPage } from '@/features/providers/ModelDiscoveryPage';
-import type { OpenAIEditOutletContext } from './AiProvidersOpenAIEditLayout';
+import type { OpenAIEditOutletContext } from '@/features/providers/drafts/editorContext';
 
 export function AiProvidersOpenAIModelsPage() {
   const outlet = useOutletContext<OpenAIEditOutletContext>();

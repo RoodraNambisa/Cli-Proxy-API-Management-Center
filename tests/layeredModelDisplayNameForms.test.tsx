@@ -9,8 +9,8 @@ import { AiProvidersOpenAIEditPage } from '@/pages/AiProvidersOpenAIEditPage';
 import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
-import { useClaudeEditDraftStore } from '@/stores/useClaudeEditDraftStore';
-import { useOpenAIEditDraftStore } from '@/stores/useOpenAIEditDraftStore';
+import { useClaudeEditDraftStore } from '@/features/providers/drafts/useClaudeEditDraftStore';
+import { useOpenAIEditDraftStore } from '@/features/providers/drafts/useOpenAIEditDraftStore';
 import type { ModelEntry } from '@/components/providers/types';
 import { openModelSettings } from './openModelSettings';
 

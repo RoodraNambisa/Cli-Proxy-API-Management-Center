@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { buildHeaderObject, hasHeader } from '@/utils/headers';
-import type { ClaudeEditOutletContext } from './AiProvidersClaudeEditLayout';
+import type { ClaudeEditOutletContext } from '@/features/providers/drafts/editorContext';
 import {
   ProviderEditScreen,
   ProviderExcludedModels,

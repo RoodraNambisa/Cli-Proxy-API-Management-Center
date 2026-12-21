@@ -10,7 +10,7 @@ import { AiProvidersClaudeEditPage } from '@/pages/AiProvidersClaudeEditPage';
 import { apiClient } from '@/services/api/client';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
-import { useClaudeEditDraftStore } from '@/stores/useClaudeEditDraftStore';
+import { useClaudeEditDraftStore } from '@/features/providers/drafts/useClaudeEditDraftStore';
 import { areModelEntriesEqual } from '@/utils/compare';
 import { openModelSettings } from './openModelSettings';
 

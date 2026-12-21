@@ -1,6 +1,6 @@
 import { useOutletContext } from 'react-router-dom';
 import { ModelDiscoveryPage } from '@/features/providers/ModelDiscoveryPage';
-import type { ClaudeEditOutletContext } from './AiProvidersClaudeEditLayout';
+import type { ClaudeEditOutletContext } from '@/features/providers/drafts/editorContext';
 
 export function AiProvidersClaudeModelsPage() {
   const outlet = useOutletContext<ClaudeEditOutletContext>();

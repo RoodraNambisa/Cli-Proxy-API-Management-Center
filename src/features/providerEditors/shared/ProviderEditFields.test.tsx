@@ -6,9 +6,9 @@ import i18n from '@/i18n';
 import { apiCallApi } from '@/services/api';
 import type { ApiCallResult } from '@/services/api/apiCall';
 import { useNotificationStore } from '@/stores';
-import type { ClaudeEditOutletContext } from '@/pages/AiProvidersClaudeEditLayout';
+import type { ClaudeEditOutletContext } from '@/features/providers/drafts/editorContext';
 import { AiProvidersClaudeEditPage } from '@/pages/AiProvidersClaudeEditPage';
-import type { OpenAIEditOutletContext } from '@/pages/AiProvidersOpenAIEditLayout';
+import type { OpenAIEditOutletContext } from '@/features/providers/drafts/editorContext';
 import { AiProvidersOpenAIEditPage } from '@/pages/AiProvidersOpenAIEditPage';
 import { modelTestOptions, useProviderConnectivity } from './useProviderConnectivity';
 

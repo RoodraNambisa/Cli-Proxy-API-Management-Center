@@ -1,3 +1,6 @@
+import type { ClaudeEditOutletContext } from '@/features/providers/drafts/editorContext';
+import { useEditorDraft } from '@/features/providers/drafts/useEditorDraft';
+import { useEditorBack } from '@/features/providers/drafts/useEditorBack';
 import { useModelSelection } from '@/features/providerEditors/shared/modelSelection';
 import {
   targetChanged,
@@ -10,14 +13,16 @@ import { validateRequestScopedErrorRule } from '@/utils/requestScopedErrors';
 import { isValidCredentialWeight } from '@/utils/credentialWeight';
 import { isValidModelContextLength } from '@/utils/modelContextLength';
 import { copyModelThinking, isValidModelThinking } from '@/utils/modelThinking';
-import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useMemo } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
-import { useClaudeEditDraftStore, useNotificationStore } from '@/stores';
+import {
+  buildEmptyForm,
+  useClaudeEditDraftStore,
+} from '@/features/providers/drafts/useClaudeEditDraftStore';
+import { useNotificationStore } from '@/stores';
 import type { ProviderKeyConfig } from '@/types';
-import type { ModelInfo } from '@/utils/models';
 import type { ModelEntry, ProviderFormState } from '@/components/providers/types';
 import { buildHeaderObject, headersToEntries, normalizeHeaderEntries } from '@/utils/headers';
 import {
@@ -31,46 +36,7 @@ import {
   modelEntryForSave,
   modelsToEntries,
 } from '@/components/ui/modelInputListUtils';
-import type { ClaudeEditBaseline } from '@/stores/useClaudeEditDraftStore';
-
-type LocationState = { fromAiProviders?: boolean } | null;
-
-type TestStatus = 'idle' | 'loading' | 'success' | 'error';
-
-export type ClaudeEditOutletContext = {
-  hasIndexParam: boolean;
-  editIndex: number | null;
-  invalidIndexParam: boolean;
-  invalidIndex: boolean;
-  disableControls: boolean;
-  loading: boolean;
-  saving: boolean;
-  form: ProviderFormState;
-  setForm: Dispatch<SetStateAction<ProviderFormState>>;
-  testModel: string;
-  setTestModel: Dispatch<SetStateAction<string>>;
-  testStatus: TestStatus;
-  setTestStatus: Dispatch<SetStateAction<TestStatus>>;
-  testMessage: string;
-  setTestMessage: Dispatch<SetStateAction<string>>;
-  availableModels: string[];
-  handleBack: () => void;
-  handleSave: () => Promise<void>;
-  mergeDiscoveredModels: (selectedModels: ModelInfo[]) => void;
-};
-
-const buildEmptyForm = (): ProviderFormState => ({
-  apiKey: '',
-  priority: undefined,
-  prefix: '',
-  baseUrl: '',
-  proxyUrl: '',
-  headers: [],
-  models: [],
-  excludedModels: [],
-  modelEntries: [{ name: '', alias: '' }],
-  excludedText: '',
-});
+import type { ClaudeEditBaseline } from '@/features/providers/drafts/useClaudeEditDraftStore';
 
 const normalizeClaudeModelEntries = (entries: ModelEntry[]) =>
   (entries ?? []).reduce<ModelEntry[]>((acc, entry) => {
@@ -165,7 +131,6 @@ function ClaudeEditor({ route }: { route: EditorRoute }) {
     editIndex,
     allowNextNavigation,
     setDraftBaseline,
-    draftKey,
     handleBack,
     hasIndexParam,
     testStatus,
@@ -246,12 +211,11 @@ function ClaudeEditor({ route }: { route: EditorRoute }) {
       'success'
     );
     allowNextNavigation();
-    setDraftBaseline(draftKey, buildClaudeBaseline(form));
+    setDraftBaseline(buildClaudeBaseline(form));
     handleBack();
   }, [
     save,
     allowNextNavigation,
-    draftKey,
     disableControls,
     editIndex,
     form,
@@ -297,76 +261,28 @@ function ClaudeEditor({ route }: { route: EditorRoute }) {
 
 function useClaudeEditorDraft(route: EditorRoute) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const handleBack = useEditorBack();
   const { showNotification } = useNotificationStore();
 
   const { key: draftKey, index: editIndex, invalid: invalidIndexParam } = route;
   const hasIndexParam = editIndex !== null || invalidIndexParam;
-  const draft = useClaudeEditDraftStore((state) => state.drafts[draftKey]);
+  const {
+    draft,
+    initDraft,
+    setDraftBaseline,
+    form,
+    setForm,
+    testModel,
+    setTestModel,
+    testStatus,
+    setTestStatus,
+    testMessage,
+    setTestMessage,
+    availableModels,
+  } = useEditorDraft(useClaudeEditDraftStore, draftKey, buildEmptyForm);
+
   const { source, initialData, save, saving, loading, invalidIndex, disableControls } =
     useKeyEditor('claude', route, draft?.source);
-  const acquireDraft = useClaudeEditDraftStore((state) => state.acquireDraft);
-  const releaseDraft = useClaudeEditDraftStore((state) => state.releaseDraft);
-  const initDraft = useClaudeEditDraftStore((state) => state.initDraft);
-  const setDraftBaseline = useClaudeEditDraftStore((state) => state.setDraftBaseline);
-  const setDraftForm = useClaudeEditDraftStore((state) => state.setDraftForm);
-  const setDraftTestModel = useClaudeEditDraftStore((state) => state.setDraftTestModel);
-  const setDraftTestStatus = useClaudeEditDraftStore((state) => state.setDraftTestStatus);
-  const setDraftTestMessage = useClaudeEditDraftStore((state) => state.setDraftTestMessage);
-
-  const form = draft?.form ?? buildEmptyForm();
-  const testModel = draft?.testModel ?? '';
-  const testStatus = draft?.testStatus ?? 'idle';
-  const testMessage = draft?.testMessage ?? '';
-
-  const setForm: Dispatch<SetStateAction<ProviderFormState>> = useCallback(
-    (action) => {
-      setDraftForm(draftKey, action);
-    },
-    [draftKey, setDraftForm]
-  );
-
-  const setTestModel: Dispatch<SetStateAction<string>> = useCallback(
-    (action) => {
-      setDraftTestModel(draftKey, action);
-    },
-    [draftKey, setDraftTestModel]
-  );
-
-  const setTestStatus: Dispatch<SetStateAction<TestStatus>> = useCallback(
-    (action) => {
-      setDraftTestStatus(draftKey, action);
-    },
-    [draftKey, setDraftTestStatus]
-  );
-
-  const setTestMessage: Dispatch<SetStateAction<string>> = useCallback(
-    (action) => {
-      setDraftTestMessage(draftKey, action);
-    },
-    [draftKey, setDraftTestMessage]
-  );
-
-  const availableModels = useMemo(
-    () => form.modelEntries.map((entry) => entry.name.trim()).filter(Boolean),
-    [form.modelEntries]
-  );
-
-  useEffect(() => {
-    acquireDraft(draftKey);
-    return () => releaseDraft(draftKey);
-  }, [acquireDraft, draftKey, releaseDraft]);
-
-  const handleBack = useCallback(() => {
-    const state = location.state as LocationState;
-    if (state?.fromAiProviders) {
-      navigate(-1);
-      return;
-    }
-    navigate('/ai-providers', { replace: true });
-  }, [location.state, navigate]);
-
   useEffect(() => {
     if (!source || draft?.initialized) return;
 
@@ -379,7 +295,7 @@ function useClaudeEditorDraft(route: EditorRoute) {
       };
       const available = seededForm.modelEntries.map((entry) => entry.name.trim()).filter(Boolean);
       const baseline = buildClaudeBaseline(seededForm);
-      initDraft(draftKey, {
+      initDraft({
         source,
         baseline,
         form: seededForm,
@@ -391,7 +307,7 @@ function useClaudeEditorDraft(route: EditorRoute) {
     }
 
     const emptyForm = buildEmptyForm();
-    initDraft(draftKey, {
+    initDraft({
       source,
       baseline: buildClaudeBaseline(emptyForm),
       form: emptyForm,
@@ -399,7 +315,7 @@ function useClaudeEditorDraft(route: EditorRoute) {
       testStatus: 'idle',
       testMessage: '',
     });
-  }, [draft?.initialized, draftKey, initDraft, initialData, source]);
+  }, [draft?.initialized, initDraft, initialData, source]);
 
   const resolvedLoading = loading || (Boolean(source) && !draft?.initialized);
   const baseline = draft?.baseline ?? null;
@@ -492,7 +408,6 @@ function useClaudeEditorDraft(route: EditorRoute) {
     editIndex,
     allowNextNavigation,
     setDraftBaseline,
-    draftKey,
     handleBack,
     hasIndexParam,
     testStatus,

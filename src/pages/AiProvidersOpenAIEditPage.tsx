@@ -11,7 +11,7 @@ import { useTierSupport } from '@/hooks/useTierSupport';
 import { useTierModelRows } from '@/hooks/useTierModelRows';
 import { buildHeaderObject, hasHeader } from '@/utils/headers';
 import type { TierFields } from '@/utils/serviceTierPolicy';
-import type { OpenAIEditOutletContext } from './AiProvidersOpenAIEditLayout';
+import type { OpenAIEditOutletContext } from '@/features/providers/drafts/editorContext';
 import { OpenAIKeyEntries } from '@/features/providerEditors/openai/OpenAIKeyEntries';
 import {
   ProviderEditScreen,
