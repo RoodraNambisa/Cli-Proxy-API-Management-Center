@@ -8,6 +8,7 @@ const fixture = vi.hoisted(() => ({
   supports: () => true,
   notify: vi.fn(),
   open: vi.fn(),
+  session: new AbortController(),
   startAuth: vi.fn(),
   getAuthStatus: vi.fn(),
   submitCallback: vi.fn(),
@@ -15,7 +16,12 @@ const fixture = vi.hoisted(() => ({
   importCredential: vi.fn(),
 }));
 vi.mock('@/services/api/client', () => ({
-  apiClient: { captureConnection: () => ({ apiBase: 'fixture' }) },
+  apiClient: {
+    get sessionSignal() {
+      return fixture.session.signal;
+    },
+    captureConnection: () => ({ apiBase: 'fixture' }),
+  },
 }));
 vi.mock('@/services/api/oauth', () => ({
   oauthApi: {
@@ -57,6 +63,7 @@ function row(name: string) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  fixture.session = new AbortController();
   fixture.raw = { 'oauth-login-proxy-supported': true };
   vi.stubGlobal('open', fixture.open);
   fixture.startAuth.mockResolvedValue({
@@ -165,4 +172,116 @@ it('keeps the Vertex picker mounted and the location draft intact after an inval
   expect(vertex.getByLabelText('vertex_import.location_label')).toBe(location);
   expect(location).toHaveProperty('value', 'local-region');
   expect(fixture.importCredential).not.toHaveBeenCalled();
+});
+
+function deferredResult<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { resolve, promise };
+}
+async function startCodex() {
+  const view = mount();
+  const provider = row('auth_login.codex_oauth_title');
+  await act(async () => {
+    fireEvent.click(provider.getByRole('button', { name: 'auth_login.codex_oauth_button' }));
+  });
+  return { provider, view };
+}
+
+it('never overlaps status reads for one attempt', async () => {
+  const pending = deferredResult<{ status: string }>();
+  fixture.getAuthStatus.mockReturnValueOnce(pending.promise);
+  const { view } = await startCodex();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(9500);
+  });
+  expect(fixture.getAuthStatus).toHaveBeenCalledOnce();
+  await act(async () => {
+    pending.resolve({ status: 'wait' });
+    await pending.promise;
+    await vi.advanceTimersByTimeAsync(3100);
+  });
+  expect(fixture.getAuthStatus).toHaveBeenCalledTimes(2);
+  view.unmount();
+});
+
+it('keeps completion authoritative when a callback arrives afterwards', async () => {
+  const pending = deferredResult<void>();
+  fixture.submitCallback.mockReturnValueOnce(pending.promise);
+  fixture.getAuthStatus.mockResolvedValueOnce({ status: 'ok' });
+  const { provider, view } = await startCodex();
+  const input = provider.getByLabelText('auth_login.oauth_callback_label');
+  fireEvent.change(input, { target: { value: 'https://example.invalid/callback' } });
+  fireEvent.click(provider.getByRole('button', { name: 'auth_login.oauth_callback_button' }));
+  expect(fixture.submitCallback).toHaveBeenCalledOnce();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000);
+  });
+  fixture.notify.mockClear();
+  await act(async () => {
+    pending.resolve();
+    await pending.promise;
+  });
+  expect(fixture.notify).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+it('does not notify after leaving during an import', async () => {
+  const pending = deferredResult<object>();
+  fixture.importCredential.mockReturnValueOnce(pending.promise);
+  const view = mount();
+  const vertex = row('vertex_import.title');
+  fireEvent.change(vertex.getByLabelText('vertex_import.file_label'), {
+    target: { files: [new File(['{}'], 'fixture.json')] },
+  });
+  fireEvent.click(vertex.getByRole('button', { name: 'vertex_import.import_button' }));
+  expect(fixture.importCredential).toHaveBeenCalledOnce();
+  view.unmount();
+  fixture.notify.mockClear();
+  await act(async () => {
+    pending.resolve({ status: 'ok' });
+    await pending.promise;
+  });
+  expect(fixture.notify).not.toHaveBeenCalled();
+});
+
+it('ends old polls and ignores late success when the management session closes', async () => {
+  const pending = deferredResult<{ status: string }>();
+  fixture.getAuthStatus.mockReturnValueOnce(pending.promise);
+  const { view } = await startCodex();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000);
+  });
+  fixture.notify.mockClear();
+  await act(async () => {
+    fixture.session.abort();
+    pending.resolve({ status: 'ok' });
+    await pending.promise;
+    await vi.advanceTimersByTimeAsync(6100);
+  });
+  expect(fixture.getAuthStatus).toHaveBeenCalledOnce();
+  expect(fixture.notify).not.toHaveBeenCalled();
+  view.unmount();
+});
+it('never posts a cancellation notice after the keyed page left', async () => {
+  const pending = deferredResult<{ cancelled: boolean }>();
+  fixture.cancelAuth.mockReturnValueOnce(pending.promise);
+  const view = mount();
+  const provider = row('auth_login.codex_oauth_title');
+  fireEvent.click(provider.getByRole('button', { name: 'auth_login.codex_oauth_title' }));
+  fireEvent.change(provider.getByLabelText('oauth_proxy.url'), { target: { value: 'direct' } });
+  await act(async () => {
+    fireEvent.click(provider.getByRole('button', { name: 'auth_login.codex_oauth_button' }));
+  });
+  fireEvent.click(provider.getByRole('button', { name: 'common.cancel' }));
+  expect(fixture.cancelAuth).toHaveBeenCalledOnce();
+  view.unmount();
+  fixture.notify.mockClear();
+  await act(async () => {
+    pending.resolve({ cancelled: true });
+    await pending.promise;
+  });
+  expect(fixture.notify).not.toHaveBeenCalled();
 });

@@ -232,6 +232,7 @@ function ProviderProgress({
                 ? 'auth_login.devin_callback_hint'
                 : 'auth_login.oauth_callback_hint'
             )}
+            disabled={state.callbackSubmitting || state.cancelling}
             value={state.callbackUrl || ''}
             onChange={(e) =>
               updateProviderState(provider.id, {
@@ -386,7 +387,12 @@ export function VertexImportRow({
       icon={iconVertex}
       summary={
         <div className={styles.filePicker}>
-          <Button variant="secondary" size="sm" onClick={handleVertexFilePick}>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={vertexState.loading}
+            onClick={handleVertexFilePick}
+          >
             {t('vertex_import.choose_file')}
           </Button>
           <span className={styles.fileName} role="status" title={vertexState.fileName || undefined}>
@@ -394,6 +400,7 @@ export function VertexImportRow({
           </span>
           <input
             ref={vertexFileInputRef}
+            disabled={vertexState.loading}
             type="file"
             accept=".json,application/json"
             aria-label={t('vertex_import.file_label')}
@@ -423,6 +430,7 @@ export function VertexImportRow({
           <Input
             label={t('vertex_import.location_label')}
             hint={t('vertex_import.location_hint')}
+            disabled={vertexState.loading}
             value={vertexState.location}
             onChange={handleLocationChange}
             placeholder={t('vertex_import.location_placeholder')}
