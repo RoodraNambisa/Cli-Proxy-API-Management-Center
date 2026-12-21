@@ -6,6 +6,10 @@ Start with [engineering and ownership](docs/engineering_CN.md). The [console map
 
 Track shared instructions in Git at the root and in the directories they govern. Put project-wide rules here. Use a nested AGENTS.md only for additional local constraints, link to the owning guide or check, and review it with the code it describes. Keep private notes in local excludes and secrets outside documentation.
 
+## Public changes
+
+Write for project users and maintainers. Keep examples reproducible with synthetic data. Exclude private hostnames, emails, machine paths, request data, credentials, personal preferences and task journals. Use `type(scope): summary` for a focused commit. Explain rationale, compatibility and verification in the body for substantive changes. Review the staged patch, all outgoing commits, author identity and release assets using the [publication checklist](docs/engineering_CN.md#公开文档和提交规范).
+
 ## Pick the change owner
 
 - Keep HTTP, transport normalization and remote errors in `src/services/api`. Never import a page, a feature editor or a React store into request code. Shared policy belongs in a UI-independent module. Shared presentation belongs in a reusable component with explicit inputs.
@@ -28,8 +32,8 @@ npm run build
 
 The [package scripts](package.json) cover types, lint, structure, imports, management operations and tests. For UI work also check keyboard access, small screens, loading and error states. Never commit a live credential, raw request, production session or local build.
 
-## Coordinated delivery
+## Coordinated releases
 
-1. [RoodraNambisa/Cli-Proxy-API-Management-Center](https://github.com/RoodraNambisa/Cli-Proxy-API-Management-Center) is the delivery repository. Its server is [RoodraNambisa/CLIProxyAPI](https://github.com/RoodraNambisa/CLIProxyAPI). Check remotes and local changes before publishing.
+1. [RoodraNambisa/Cli-Proxy-API-Management-Center](https://github.com/RoodraNambisa/Cli-Proxy-API-Management-Center) is the project repository. Its server is [RoodraNambisa/CLIProxyAPI](https://github.com/RoodraNambisa/CLIProxyAPI). Check remotes and local changes before publishing.
 2. Follow the [management contract](docs/management-contract_CN.md). During development run `npm run check:api -- /path/to/CLIProxyAPI`. For a joint release, publish the server commit first, record it in [server-revision.txt](scripts/contracts/server-revision.txt), then run `npm run check:pair -- /path/to/CLIProxyAPI` on the clean checkout. Inspect changes to public defaults and routes before updating snapshots.
-3. For a requested release, verify main and both CI jobs before creating a new panel tag in the current fork series. The [release workflow](.github/workflows/release.yml) builds `management.html` from the tag. Check its target, release notes and downloaded asset. Deployment and server tagging require their own scope.
+3. For a release, verify main and both CI jobs before creating a new panel tag in the current fork series. The [release workflow](.github/workflows/release.yml) builds `management.html` from the tag. Check its target, release notes and downloaded asset. Deployment and server tagging require their own scope.

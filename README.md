@@ -70,7 +70,7 @@ npm run preview
 
 The build inlines assets in `dist/index.html`. [The release workflow](.github/workflows/release.yml) builds a tagged version as `management.html`. Include reproducible steps, versions and test results when reporting issues. For layout changes, attach redacted desktop and mobile screenshots.
 
-[Contributor guide and source map in Chinese](docs/console_CN.md) · [Architecture and maintenance in Chinese](docs/engineering_CN.md)
+[Contributor guide and source map in Chinese](docs/console_CN.md) · [Architecture and maintenance in Chinese](docs/engineering_CN.md) · [Public contribution checklist in Chinese](docs/engineering_CN.md#公开文档和提交规范)
 
 ## License
 
