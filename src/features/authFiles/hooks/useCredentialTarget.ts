@@ -77,11 +77,9 @@ export function useCredentialTarget(
     setSubmitting(actions);
     setError('');
     try {
-      await authFilesApi.patchFields(
-        file.name,
-        { routing_alias: normalized },
-        file.credential_revision
-      );
+      const patch = { routing_alias: normalized };
+      if (file.credential_revision === undefined) await authFilesApi.patchFields(file.name, patch);
+      else await authFilesApi.patchFields(file.name, patch, file.credential_revision);
       if (!request.current()) return;
       setSavedAlias(normalized);
       setAlias(normalized);

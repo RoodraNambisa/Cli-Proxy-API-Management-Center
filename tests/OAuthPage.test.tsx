@@ -58,7 +58,10 @@ vi.mock('@/utils/clipboard', () => ({
 }));
 
 vi.mock('@/services/api/client', () => ({
-  apiClient: { captureConnection: () => mocks.connection },
+  apiClient: {
+    captureConnection: () => mocks.connection,
+    sessionSignal: new AbortController().signal,
+  },
 }));
 vi.mock('@/stores', () => ({
   useAuthStore: (selector: (state: { connectionGeneration: number }) => unknown) =>
