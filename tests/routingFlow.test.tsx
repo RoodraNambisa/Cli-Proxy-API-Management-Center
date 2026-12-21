@@ -56,6 +56,12 @@ const level = (priority: number) =>
 const ready = async (count = 1) => {
   await waitFor(() => expect(button(review(count)).disabled).toBe(false));
 };
+// A failed edit starts a readback. The alert may already be visible while
+// the refresh action is intentionally unavailable.
+async function retryFailedReview() {
+  const retry = await waitFor(() => button(t('retry'), screen.getByRole('alert')));
+  fireEvent.click(retry);
+}
 const guardActive = () => {
   const unload = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(unload);
@@ -284,7 +290,9 @@ describe('routing diagnostics', () => {
     await screen.findByTitle(delta.name);
     expectDiagnostic({ ...first, page: 551, snapshot: 'overview-1' });
     expect(post.mock.calls).toHaveLength(2);
-    expect(screen.getAllByLabelText(i18n.t('pagination.page_of', { page: 551, total: 1000 })).length).toBe(2);
+    expect(
+      screen.getAllByLabelText(i18n.t('pagination.page_of', { page: 551, total: 1000 })).length
+    ).toBe(2);
   });
   it('keeps pooled model selection distinct from default payload rules', async () => {
     const pooled = layer(10, { tier_applicable: 1, tier_counts: { pool: 1 }, candidates: 1 });
@@ -875,7 +883,7 @@ describe('review and guarded writes', () => {
     });
     expect(guardActive()).toBe(true);
     click(i18n.t('common.cancel'), dialog());
-    click(t('retry'), screen.getByRole('alert'));
+    await retryFailedReview();
     await ready(2);
     expect(patch).toHaveBeenCalledTimes(1);
     expect(transport.getAtConnection).not.toHaveBeenCalled();
@@ -1914,7 +1922,7 @@ describe('routing refresh races', () => {
     click(commit(2), dialog());
     await within(dialog()).findByRole('alert');
     click(i18n.t('common.cancel'), dialog());
-    click(t('retry'), screen.getByRole('alert'));
+    await retryFailedReview();
     await ready(2);
     click(t('adjust_name', { name: atlas.name }));
     change(within(dialog()).getByRole('textbox', { name: t('weight') }), '7');
