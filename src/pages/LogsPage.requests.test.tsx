@@ -646,6 +646,8 @@ test('binds deletion to a validated preview, invalidates edits, re-previews afte
   expect(logsApi.prune).toHaveBeenCalledWith({ ...body, version: 'v1' }, expect.any(AbortSignal));
   expect(screen.queryByRole('button', { name: 'Permanently delete' })).toBeNull();
   vi.mocked(logsApi.previewPrune).mockResolvedValueOnce({ ...preview, version: 'v2' });
+  const refreshed = { ...item, id: 'opaque/2', request_id: 'cafe0002' };
+  vi.mocked(logsApi.requests).mockResolvedValueOnce({ ...page, items: [refreshed] });
   modalClick('Preview cleanup');
   await screen.findByText(/To delete/);
   modalClick('Permanently delete');
@@ -656,6 +658,9 @@ test('binds deletion to a validated preview, invalidates edits, re-previews afte
     expect.any(AbortSignal)
   );
   expect(logsApi.clearLogs).not.toHaveBeenCalled();
+  // The dialog publishes its result before the list's refresh effect runs.
+  await screen.findByText(refreshed.request_id);
+  expect(screen.queryByText(item.request_id)).toBeNull();
   expect(logsApi.requests).toHaveBeenCalledTimes(2);
   expect(logsApi.status).toHaveBeenCalledTimes(2);
 });
