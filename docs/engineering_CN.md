@@ -11,6 +11,16 @@
 | OAuth 别名、排除规则 | [模型配置](../src/features/oauth/useOAuthMappings.ts) | 读取失败与空数据分开。提交前复读正在修改的提供商，有冲突保留草稿 |
 | 模型列表及客户端能力 | [发现与预览](../src/features/providers/modelDiscovery.ts)、[后端目录维护](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/model-catalog_CN.md) | 内置目录由后端按上游版本更新。界面要尊重已连接实例的模型和能力，预设不代表账号权限 |
 
+## 模块和依赖方向
+
+- [业务规则](../src/domain)、[类型](../src/types)和[接口样本](../src/contracts)描述数据和约束。需要服务访问、配置读写或翻译时，由调用方传入值或在外层完成转换。例如[连接池校验](../src/domain/network/settings.ts)可同时供请求适配器和编辑器使用。
+- [服务](../src/services)、[配置读写](../src/configuration)和[通用函数](../src/utils)不引用页面、组件、功能、React 钩子或全局状态。服务只负责传输与协议转换。业务操作的顺序和取消交给调用方。
+- [全局状态](../src/stores)只保存跨功能共享的数据。[渠道草稿](../src/features/providers/drafts)归渠道编辑器所有。同一连接与目标可以由多个路由层共享，最后一个持有者离开后释放。异步回调绑定到发起操作的页面，重新打开同一目标时不得接收旧结果。
+- [功能模块](../src/features)持有各自的操作流程，例如[运行日志](../src/features/logViewer/runtime)管理订阅、解析、筛选和缓冲。[页面](../src/pages)与[路由](../src/router)组装功能。功能不反向引用这些入口。页面和子组件共用的布局放入[视图样式](../src/styles/views)，局部样式留在所属组件旁。
+- [基础组件](../src/components/ui)通过属性与事件交互，不读取服务、全局状态和业务组件。跨功能复用时先找数据的所有者。把纯规则移入业务层，把真正共用的控件和契约交给共享模块。
+
+`npm run check:imports` 分别检查同步运行时导入环和[分层规则](../scripts/import-boundaries.mjs)。后者会沿中间模块寻找下一个功能，检查类型、再导出、静态可识别的动态导入和代码中引用的样式。诊断包含可复查的导入路径。函数拼接生成的模块名、Sass 内部依赖和运行期共享状态需单独审查。规则的正反例见[边界测试](../scripts/import-boundaries.test.mjs)。
+
 ## 请求和草稿的生命周期
 
 1. 在创建请求时保存目标连接和操作对象。连接标识使用登录代次、地址与管理路径。不要把密钥放入组件键、网址、日志或测试快照。
@@ -31,9 +41,9 @@ npm run build
 ```
 
 - [锁文件检查](../scripts/check-lock.mjs)独立于已安装的依赖。更新包时审查版本、来源和完整性差异，确认新增安装脚本是否必要。可联网时另跑 `npm audit`、`npm audit signatures`。记录日期、工具和扫描范围，逐项处理实际受影响的路径。
-- [检查工作流](../.github/workflows/quality.yml)覆盖 PR、主分支和标签发布前检查。`npm run check` 包含类型、Lint、[源代码结构](../scripts/structure.mjs)、[运行时导入环](../scripts/imports.mjs)、[管理接口](management-contract_CN.md)及 Vitest。对高负载下不稳定的用例先核查异步条件、重复渲染、定时器清理和查询范围。
-- 当前检查线是 1,000 行文件、300 行函数、分支分数 80，或函数同时达到 200 行和 40 分。分数来自语法树中的控制流和逻辑运算。遇到告警先识别状态所有者、失败路径和独立策略，再确定拆分位置。减少行数无法证明职责清晰。导入环检查也无法发现通过全局状态产生的隐式耦合。
-- 同时修改服务端时，先在服务端仓库验证实际路由。按[契约说明](management-contract_CN.md)同步清单并额外执行 `npm run check:api -- /path/to/CLIProxyAPI`。路径匹配后还要核对字段、缺省行为、失败码和旧版响应。
+- [检查工作流](../.github/workflows/quality.yml)覆盖 PR、主分支和标签发布前检查。`npm run check` 包含类型、Lint、[源代码结构](../scripts/structure.mjs)、[导入环和模块边界](../scripts/imports.mjs)、[管理接口](management-contract_CN.md)及 Vitest。对高负载下不稳定的用例先核查异步条件、重复渲染、定时器清理和查询范围。
+- TypeScript 与 JavaScript 生产代码的检查线是 1,000 行文件、300 行函数、分支分数 80，或函数同时达到 200 行和 40 分。分数来自语法树中的控制流和逻辑运算。遇到告警先识别状态所有者、失败路径和独立策略，再确定拆分位置。减少行数无法证明职责清晰。导入环检查也无法发现通过全局状态产生的隐式耦合。
+- 同时修改服务端时，先验证实际路由。按[契约说明](management-contract_CN.md)同步清单，服务端提交可公开检出后再更新[配对版本](../scripts/contracts/server-revision.txt)，执行 `npm run check:pair -- /path/to/CLIProxyAPI`。路径匹配后还要核对字段、缺省行为、失败码和旧版响应。
 - 新增界面文案同步四种语言。需要真实浏览器验证时使用独立配置和合成数据，覆盖键盘、窄屏和深浅主题。不得将真实凭证、聊天记录或含密钥的请求导出附进测试资料。
 
 ## 发布和回退

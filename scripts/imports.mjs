@@ -1,9 +1,9 @@
-// Check the imports emitted for the client. Ignore type-only references,
-// code-split imports, styles and workers running in their own module graph.
+// Synchronous runtime cycles and architectural dependencies use different graphs.
 import { readFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { featureGraph, violations } from './import-boundaries.mjs';
 import { isSource } from './structure.mjs';
 
 export function runtimeImports(file, source, options) {
@@ -46,35 +46,107 @@ export function cycles(edges) {
   return found;
 }
 
-function dependencies() {
-  const config = resolve('tsconfig.json');
+export function declaredImports(file, source) {
+  const root = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  const names = new Set();
+  function visit(node) {
+    let specifier;
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      specifier = node.moduleSpecifier;
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      specifier = node.argument.literal;
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      specifier = node.arguments[0];
+    } else if (ts.isExternalModuleReference(node)) {
+      specifier = node.expression;
+    }
+    if (specifier && ts.isStringLiteralLike(specifier)) names.add(specifier.text);
+    ts.forEachChild(node, visit);
+  }
+  visit(root);
+  return names;
+}
+
+export function dependencies(root = process.cwd()) {
+  const config = resolve(root, 'tsconfig.json');
   const { config: raw, error } = ts.readConfigFile(config, ts.sys.readFile);
   if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
-  const { options, fileNames, errors } = ts.parseJsonConfigFileContent(
-    raw,
-    ts.sys,
-    dirname(config)
-  );
+  const { options, fileNames, errors } = ts.parseJsonConfigFileContent(raw, ts.sys, root);
   if (errors.length) throw new Error(ts.flattenDiagnosticMessageText(errors[0].messageText, '\n'));
   const files = new Set(fileNames.filter(isSource));
-  const cache = ts.createModuleResolutionCache(process.cwd(), (name) => name, options);
-  const graph = new Map();
+  if (!files.size) throw new Error('No production modules found');
+  const cache = ts.createModuleResolutionCache(root, (name) => name, options);
+  const path = (file) => relative(root, file).split(sep).join('/');
+  const runtime = new Map();
+  const all = new Map();
   for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    const emitted = new Set(runtimeImports(file, text, options));
+    const declared = declaredImports(file, text);
     const links = new Set();
-    for (const id of runtimeImports(file, readFileSync(file, 'utf8'), options)) {
-      const resolved = ts.resolveModuleName(id, file, options, ts.sys, cache).resolvedModule;
-      if (files.has(resolved?.resolvedFileName)) links.add(resolved.resolvedFileName);
+    const loaded = new Set();
+    for (const id of new Set([...emitted, ...declared])) {
+      const target = ts.resolveModuleName(id, file, options, ts.sys, cache).resolvedModule;
+      if (target && files.has(target.resolvedFileName)) {
+        const name = path(target.resolvedFileName);
+        if (emitted.has(id)) loaded.add(name);
+        links.add(name);
+      } else if (id.startsWith('.') || id.startsWith('@/')) {
+        // Style and asset imports can also point back into a page.
+        links.add(
+          path(id.startsWith('@/') ? resolve(root, 'src', id.slice(2)) : resolve(dirname(file), id))
+        );
+      } else {
+        links.add(id);
+      }
     }
-    graph.set(file, links);
+    runtime.set(path(file), loaded);
+    all.set(path(file), links);
   }
-  if (!graph.size) throw new Error('No production modules found');
-  return graph;
+  return { runtime, all };
+}
+
+export function analyze({ runtime, all }) {
+  const { edges, witnesses } = featureGraph(all);
+  const circular = cycles(runtime);
+  const loops = cycles(edges);
+  const issues = violations(all);
+  for (const path of circular) issues.push('Runtime cycle: ' + path.join(' -> '));
+  for (const loop of loops) {
+    issues.push('Feature cycle: ' + loop.join(' -> '));
+    for (let i = 1; i < loop.length; i++) {
+      issues.push(
+        '  ' +
+          witnesses
+            .get(loop[i - 1])
+            .get(loop[i])
+            .join(' -> ')
+      );
+    }
+  }
+  return {
+    modules: all.size,
+    features: edges.size,
+    runtimeCycles: circular.length,
+    featureCycles: loops.length,
+    issues,
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const graph = dependencies();
-  const found = cycles(graph);
-  console.log(`${graph.size} modules, ${found.length} circular import paths`);
-  for (const path of found) console.error(path.map((f) => relative('.', f)).join(' -> '));
-  if (found.length) process.exitCode = 1;
+  const { modules, features, runtimeCycles, featureCycles, issues } = analyze(dependencies());
+  console.log(
+    modules +
+      ' modules, ' +
+      features +
+      ' features, ' +
+      runtimeCycles +
+      ' runtime cycles, ' +
+      featureCycles +
+      ' feature cycles, ' +
+      issues.length +
+      ' diagnostics'
+  );
+  for (const issue of issues) console.error(issue);
+  if (issues.length) process.exitCode = 1;
 }
