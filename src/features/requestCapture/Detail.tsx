@@ -8,7 +8,7 @@ import { statusOf, type CaptureApi } from './api';
 import { bytes, reason, useMessages, type Message } from './messages';
 import { selectedKeyLabels, useCredentialLabels } from './options';
 import { PartViewer, type Side } from './PartViewer';
-import { partKind } from './settings';
+import { partKind } from '@/domain/requestCapture/settings';
 import { issue } from './useCapture';
 import { useRead, type Invalidate } from './useRead';
 import {

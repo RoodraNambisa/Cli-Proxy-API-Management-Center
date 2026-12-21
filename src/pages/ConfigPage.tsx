@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { resolveConfigSection } from '@/components/config/configCatalog';
 import { ConfigDraftGuard } from '@/features/config/ConfigDraftGuard';
-import { KeyGroupSession } from '@/features/config/keyGroupSession';
+import { KeyGroupSession } from '@/components/config/KeyGroupSession';
 import { useConfigPanels } from '@/features/config/useConfigPanels';
 import { useEditorDraft, type EditorDraft } from '@/features/config/editor/useEditorDraft';
 import { useEditorRequests } from '@/features/config/editor/useEditorRequests';

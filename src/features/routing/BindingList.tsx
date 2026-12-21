@@ -11,7 +11,7 @@ import {
   type BindingPage,
   type BindingQuery,
 } from './bindings';
-import { Pager } from './Pager';
+import { Pager } from '@/components/ui/Pager';
 import type { Binding } from '@/domain/routing/types';
 import styles from './BindingList.module.scss';
 

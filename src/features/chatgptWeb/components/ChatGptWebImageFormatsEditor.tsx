@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { IconChevronDown } from '@/components/ui/icons';
-import { StringListEditor } from '@/components/config/VisualConfigEditorBlocks';
+import { StringListEditor } from '@/components/config/ConfigListEditors';
 import { useChatGptWebImageFormats } from '../useChatGptWebImageFormats';
 import {
   aliasKey,

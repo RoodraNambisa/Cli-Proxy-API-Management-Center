@@ -7412,6 +7412,12 @@
     "unknown_hint": "The previous grant may already have been used. Restore the latest credential from the instance that renewed it or sign in again with the original account and workspace.",
     "stale": "Refresh the credential list to confirm the authorization result. Reauthorization for this credential is paused until the list updates."
   },
+  "pagination": {
+    "previous": "Previous page",
+    "next": "Next page",
+    "page_of": "Page {{page}} of {{total}}",
+    "jump_page": "Go to page"
+  },
   "route_board": {
     "language": "en",
     "title": "Routing",
@@ -7552,8 +7558,6 @@
     "overrides": "Priority overrides",
     "limit_settings": "Concurrency and queue",
     "waiting": "{{count}} waiting",
-    "next": "Next page",
-    "previous": "Previous page",
     "loading": "Loading routing state…",
     "refresh_page": "Refresh routing state",
     "no_results": "No matching credentials.",
@@ -7629,8 +7633,6 @@
     "no_weight": "Channels without keys support priority changes only.",
     "outside": "Also saving {{count}} changes outside this filter.",
     "restart": "Saved. Restart the server to apply.",
-    "page_of": "Page {{page}} of {{total}}",
-    "jump_page": "Go to page",
     "criteria_count": "Conditions · {{count}}",
     "scope_name": "Priority {{priority}} credentials",
     "candidate_count": "Eligible candidates · {{count}}",

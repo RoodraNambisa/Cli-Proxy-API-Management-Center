@@ -1,26 +1,9 @@
 import type { StorageDefaults } from '@/domain/config/observabilityDefaults';
-import { createContext } from 'react';
-import {
-  apiKeysApi,
-  type createGroupUpdates,
-  type RunKeyGroupUpdate,
-} from '@/services/api/apiKeys';
+import type { RunKeyGroupUpdate } from '@/services/api/apiKeys';
 import { apiClient } from '@/services/api/client';
 import { readConfigDocument, overlapsVisualEdits } from './document/snapshot';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { ConfigWriteVersion } from '@/services/api/configVersion';
-
-// These failures have already been handled by the parent (one sticky
-// conflict notice, or a connection change). Child rows skip a second alert.
-export class KeyUpdateInterrupted extends Error {}
-
-export const KeyGroupSession = createContext<{
-  pending: number;
-  setPending?: (count: number) => void;
-  revision: number;
-  conflict?: boolean;
-  updates: ReturnType<typeof createGroupUpdates>;
-}>({ pending: 0, revision: 0, updates: apiKeysApi });
 
 type Document = Awaited<ReturnType<typeof readConfigDocument>>;
 

@@ -1,4 +1,4 @@
-import { KeyGroupSession, KeyUpdateInterrupted } from '@/features/config/keyGroupSession';
+import { KeyGroupSession, KeyUpdateInterrupted } from '@/components/config/KeyGroupSession';
 import { ConfigHelp } from '@/components/config/ConfigHelp';
 import { useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';

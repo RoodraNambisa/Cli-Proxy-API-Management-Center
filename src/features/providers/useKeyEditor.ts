@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { providersApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import type { ProviderKeyConfig } from '@/types';
-import { persistGeminiSubmission } from '@/features/providerEditors/gemini/geminiEditForm';
+import { persistGeminiSubmission } from '@/features/providers/geminiSubmission';
 import { nativeKeyChanges } from './editorChanges';
 import {
   DraftConflict,

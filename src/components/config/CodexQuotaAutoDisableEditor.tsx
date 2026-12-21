@@ -15,7 +15,7 @@ import { makeClientId } from '@/types/visualConfig';
 import { ConfigHelp } from './ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
 import { SettingsDisclosure } from './SettingsDisclosure';
-import { TagListEditor } from './VisualConfigEditorBlocks';
+import { TagListEditor } from './ConfigListEditors';
 import styles from './CodexQuotaAutoDisableEditor.module.scss';
 
 export function CodexQuotaAutoDisableEditor({

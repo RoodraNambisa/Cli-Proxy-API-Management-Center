@@ -12,10 +12,10 @@ import {
   geminiBaseline,
   geminiEditForm,
   mergeGeminiModels,
-  persistGeminiSubmission,
   prepareGeminiSubmission,
   useGeminiDirty,
 } from './geminiEditForm';
+import { persistGeminiSubmission } from '@/features/providers/geminiSubmission';
 
 type TestDialogProps = Omit<
   ComponentProps<typeof ModelDiscoveryDialog>,

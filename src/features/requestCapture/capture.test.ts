@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { compare, type CompareInput } from './compare';
-import { defaults, invalidField, prefill, presets, startRequest } from './settings';
+import { defaults, invalidField, prefill, presets, startRequest } from '@/domain/requestCapture/settings';
 
 const maxima = {
   max_duration_seconds: 900,

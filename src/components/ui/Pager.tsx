@@ -1,13 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import { IconChevronLeft, IconChevronRight } from '@/components/ui/icons';
-import styles from './RoutingPage.module.scss';
+import styles from '@/components/ui/Pager.module.scss';
 
 export function Pager({
   page,
   size,
   total,
   onPage,
+  className,
 }: {
+  className?: string;
   page: number;
   size: number;
   total: number;
@@ -18,14 +20,14 @@ export function Pager({
   if (last === 1 && page === 1) return null;
   return (
     <div
-      className={styles.pager}
+      className={[styles.pager, className].filter(Boolean).join(' ')}
       role="group"
-      aria-label={t('route_board.page_of', { page, total: last })}
+      aria-label={t('pagination.page_of', { page, total: last })}
     >
       <button
         type="button"
         className={styles.iconButton}
-        aria-label={t('route_board.previous')}
+        aria-label={t('pagination.previous')}
         disabled={page <= 1}
         onClick={() => onPage(Math.max(1, Math.min(last, page - 1)))}
       >
@@ -39,7 +41,7 @@ export function Pager({
             inputMode="numeric"
             autoComplete="off"
             maxLength={String(last).length}
-            aria-label={t('route_board.jump_page')}
+            aria-label={t('pagination.jump_page')}
             defaultValue={page}
             style={{ width: Math.max(3, String(last).length + 1) + 'ch' }}
             onFocus={(e) => e.currentTarget.select()}
@@ -75,7 +77,7 @@ export function Pager({
       <button
         type="button"
         className={styles.iconButton}
-        aria-label={t('route_board.next')}
+        aria-label={t('pagination.next')}
         disabled={page >= last}
         onClick={() => onPage(page + 1)}
       >

@@ -22,7 +22,7 @@ import type {
   Scope,
 } from '@/domain/routing/types';
 import styles from './RoutingPage.module.scss';
-import { Pager } from './Pager';
+import { Pager } from '@/components/ui/Pager';
 import { fitsQuery } from '@/domain/routing/contract';
 import { CredentialDetails, CapacityNote } from './LayerDetails';
 
@@ -140,7 +140,7 @@ export function LayerCredentials({
               </div>
             )}
             {page && (
-              <Pager page={page.page} size={page.page_size} total={page.total} onPage={goToPage} />
+              <Pager className={styles.pager} page={page.page} size={page.page_size} total={page.total} onPage={goToPage} />
             )}
           </div>
           {!view.snapshot && (

@@ -1,12 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SystemMetricsSnapshot } from '@/types';
-import {
-  formatBytes,
-  formatMetricUtilization,
-  metricPressureState,
-  metricUtilizationPercent,
-} from './format';
+import { formatBytes } from '@/utils/format';
+import { formatMetricUtilization, metricPressureState, metricUtilizationPercent } from './format';
 import { ImageResources } from './ImageResources';
 import { ImageDetails, ImageDiagnostics } from './ImageDiagnostics';
 import styles from './SystemMetrics.module.scss';

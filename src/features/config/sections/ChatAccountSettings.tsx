@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { chatGptWebApi } from '@/services/api/chatgptWeb';
-import { TagListEditor } from '@/components/config/VisualConfigEditorBlocks';
+import { TagListEditor } from '@/components/config/ConfigListEditors';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
 import { ToggleRow, SectionGrid, SectionStack, FieldShell } from '@/features/config/SettingsLayout';

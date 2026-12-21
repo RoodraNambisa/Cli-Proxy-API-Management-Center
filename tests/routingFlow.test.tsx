@@ -271,7 +271,7 @@ describe('routing diagnostics', () => {
     );
     mount('?priority=10');
     await screen.findByTitle(atlas.name);
-    const box = screen.getAllByLabelText(t('jump_page'))[0];
+    const box = screen.getAllByLabelText(i18n.t('pagination.jump_page'))[0];
     change(box, '1.2');
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(post.mock.calls).toHaveLength(1);
@@ -284,7 +284,7 @@ describe('routing diagnostics', () => {
     await screen.findByTitle(delta.name);
     expectDiagnostic({ ...first, page: 551, snapshot: 'overview-1' });
     expect(post.mock.calls).toHaveLength(2);
-    expect(screen.getAllByLabelText(t('page_of', { page: 551, total: 1000 })).length).toBe(2);
+    expect(screen.getAllByLabelText(i18n.t('pagination.page_of', { page: 551, total: 1000 })).length).toBe(2);
   });
   it('keeps pooled model selection distinct from default payload rules', async () => {
     const pooled = layer(10, { tier_applicable: 1, tier_counts: { pool: 1 }, candidates: 1 });
@@ -489,7 +489,7 @@ describe('routing snapshots and request scope', () => {
     click('Clear account filter', dialog());
     expect(pending.signal.aborted).toBe(true);
     await picker.findByText('1 / 2');
-    click(t('next'), dialog());
+    click(i18n.t('pagination.next'), dialog());
     await picker.findByText('Team · beta.json');
     expect(get.mock.lastCall?.[2].params).toEqual({ page: 2, page_size: 12, search: '#42' });
     await act(async () => delayed.resolve(scoped));
@@ -648,13 +648,13 @@ describe('routing drafts', () => {
     fireEvent.click(selectPage());
     fireEvent.click(select(atlas));
     expect(selectPage().indeterminate).toBe(true);
-    fireEvent.click(screen.getAllByRole('button', { name: t('next') })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('pagination.next') })[0]);
     await screen.findByTitle(delta.name);
     expectDiagnostic({ ...first, snapshot: 'overview-1', page: 2 });
     expect(screen.queryByTitle(atlas.name)).toBeNull();
     expect(selectPage().checked).toBe(false);
     fireEvent.click(select(delta));
-    fireEvent.click(screen.getAllByRole('button', { name: t('previous') })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('pagination.previous') })[0]);
     await screen.findByTitle(atlas.name);
     expect(select(atlas).checked).toBe(true);
     expect(selectPage().indeterminate).toBe(true);
@@ -1100,7 +1100,7 @@ describe('routing safety limits', () => {
       await screen.findByTitle(inventory[(n - 1) * 25].name);
       fireEvent.click(screen.getByLabelText(t('select_page')));
       post.mockResolvedValueOnce({ snapshot: 'overview-1', page: getPage(n + 1) });
-      fireEvent.click(screen.getAllByLabelText(t('next'))[0]);
+      fireEvent.click(screen.getAllByLabelText(i18n.t('pagination.next'))[0]);
     }
     const extra = inventory[200];
     await screen.findByTitle(extra.name);
@@ -1822,7 +1822,7 @@ describe('routing scope, capacity and channel identity', () => {
       snapshot: snapshot.snapshot,
       page: page([b], { page: 2, total: 26 }),
     });
-    fireEvent.click(screen.getAllByRole('button', { name: t('next') })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('pagination.next') })[0]);
     const distinct = (row: Credential) => row.name + ' · ' + row.auth_index.slice(0, 4) + '…3344';
     const check = await screen.findByRole('checkbox', { name: t('select', { name: distinct(b) }) });
     expect(document.body.textContent).not.toContain(b.auth_index);
@@ -1858,7 +1858,7 @@ describe('routing scope, capacity and channel identity', () => {
       if (!snapshot) expect(screen.getByRole('note').textContent).toBe(t('page_only'));
       else post.mockRejectedValueOnce({ status: 409, data: { code: 'routing_snapshot_expired' } });
       post.mockResolvedValueOnce({ ...overview1, page: page([delta], { page: 2, total: 160001 }) });
-      fireEvent.click(screen.getAllByRole('button', { name: t('next') })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: i18n.t('pagination.next') })[0]);
       await screen.findByTitle(delta.name);
       expect(screen.getByText(t('selection_reset', { count: 1 }))).toBeTruthy();
       expect(screen.queryByRole('button', { name: t('selected', { count: 1 }) })).toBeNull();

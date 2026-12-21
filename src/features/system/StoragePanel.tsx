@@ -8,7 +8,8 @@ import { supportsUsageMemoryRetention, usageMemoryFields } from '@/domain/config
 import { LogPruneDialog } from '@/features/logViewer/LogPruneDialog';
 import { useConfigStore } from '@/stores/useConfigStore';
 import type { HistoryPruneRequest } from '@/types';
-import { formatBytes, formatDate } from './format';
+import { formatBytes } from '@/utils/format';
+import { formatDate } from './format';
 import {
   pruneTask,
   type PruneTask,

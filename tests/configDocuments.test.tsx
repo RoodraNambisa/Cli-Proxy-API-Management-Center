@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useContext } from 'react';
-import { KeyGroupSession } from '@/features/config/keyGroupSession';
+import { KeyGroupSession } from '@/components/config/KeyGroupSession';
 import { MemoryRouter } from 'react-router-dom';
 import { AxiosHeaders } from 'axios';
 import { beforeEach, expect, it, vi } from 'vitest';

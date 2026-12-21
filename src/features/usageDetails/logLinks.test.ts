@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { prefill } from '@/features/requestCapture/settings';
+import { prefill } from '@/domain/requestCapture/settings';
 import { credentialCapturePath, modelCapturePath, requestLogPaths } from './logLinks';
 
 test('round trips exact references through the capture form parser', () => {

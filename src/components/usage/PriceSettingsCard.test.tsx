@@ -485,7 +485,7 @@ it('only requests visible rule names and lets the picker add a single channel by
   expect(post.mock.calls[0].slice(1, 3)).toEqual([
     '/routing/credential-options', { indexes: ids.slice(0, 10) },
   ]);
-  fireEvent.click(button(cn.route_board.next));
+  fireEvent.click(button(cn.pagination.next));
   await waitFor(() => expect(post.mock.calls[1]?.[2]).toEqual({ indexes: [ids[10]] }));
   post.mockResolvedValue({ names: { zz: channel }, indexes: ['zz'], total: 1 });
   fireEvent.click(button(text.billing_pick));

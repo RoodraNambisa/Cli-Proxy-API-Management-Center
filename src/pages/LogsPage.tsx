@@ -10,7 +10,7 @@ import { RequestLogs } from '@/features/logViewer/RequestLogs';
 import { RuntimeLogs } from '@/features/logViewer/RuntimeLogs';
 import { probeLogs, useLogResource } from '@/features/logViewer/logData';
 import { useLogMessages } from '@/features/logViewer/logMessages';
-import { validRequestId } from '@/features/requestCapture/settings';
+import { validRequestId } from '@/domain/requestCapture/settings';
 import { RequestCapturePanel } from '@/features/requestCapture/RequestCapturePanel';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import type { LogPruneKind } from '@/services/api/logs';

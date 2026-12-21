@@ -5,7 +5,7 @@ import { IconChevronDown } from '@/components/ui/icons';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { CredentialPicker, credentialText, useCredentialNames } from '@/features/credentialNames';
 import { displayNames, lookupUrl, type Directory } from '@/features/credentialNames/names';
-import { Pager } from '@/features/routing/Pager';
+import { Pager } from '@/components/ui/Pager';
 import { apiClient } from '@/services/api/client';
 import type { UsageBilling, UsageBillingUpdate, UsageBillingSwitches } from '@/types';
 import {

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { credentialText, useCredentialNames } from '@/features/credentialNames';
-import { validCredential } from '@/features/requestCapture/settings';
+import { validCredential } from '@/domain/requestCapture/settings';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { normalizeAuthIndex } from '@/utils/usage';
 

@@ -20,7 +20,7 @@ import {
   type FormValues,
   type NumberField,
   type Prefill,
-} from './settings';
+} from '@/domain/requestCapture/settings';
 import { directions, type Kind, type Maxima, type Start } from '@/domain/requestCapture/types';
 import styles from './Capture.module.scss';
 

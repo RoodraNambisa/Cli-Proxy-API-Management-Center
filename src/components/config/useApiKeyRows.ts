@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo } from 'react';
 import type { TFunction } from 'i18next';
-import { KeyGroupSession } from '@/features/config/keyGroupSession';
+import { KeyGroupSession } from '@/components/config/KeyGroupSession';
 import { useTrafficBatch } from '@/features/traffic/useTraffic';
 import { useChannelProviders } from '@/hooks/useChannelProviders';
 import type { ClientApiKeyGroup } from '@/types/config';

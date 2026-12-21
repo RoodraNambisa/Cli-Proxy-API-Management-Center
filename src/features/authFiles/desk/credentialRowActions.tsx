@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { AuthFileItem } from '@/types';
 import type { CredentialQuotaSource } from '@/domain/traffic/types';
-import { ProviderCredentialCard } from '@/features/providerCredentials/ProviderCredentialCard';
+import { ProviderCredentialCard } from '@/features/authFiles/components/ProviderCredentialCard';
 import { normalizeAuthIndex } from '@/utils/usage';
 import type { ResolvedTheme } from '../constants';
 import { AuthFileCard } from '../components/AuthFileCard';

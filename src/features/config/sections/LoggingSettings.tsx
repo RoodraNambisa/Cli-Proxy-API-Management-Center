@@ -10,7 +10,7 @@ import { FieldShell, SettingInput, ToggleRow } from '@/features/config/SettingsL
 import { supportsRequestCapture } from '@/domain/config/requestCapture';
 import { getValidationMessage } from '@/features/config/settingsFields';
 import type { SettingsSectionProps } from '@/features/config/settingsTypes';
-import { formatBytes } from '@/features/system/format';
+import { formatBytes } from '@/utils/format';
 import { managementConnectionKey } from '@/utils/managementConnectionKey';
 import { historyStorageApi } from '@/services/api/historyStorage';
 import type { LogStatus } from '@/services/api/logs';

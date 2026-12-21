@@ -84,7 +84,6 @@
 .detailLinks,
 .reasonFilters,
 .policyLine,
-.pager,
 .dock,
 .dockGroup,
 .targets,
@@ -108,7 +107,6 @@ time,
 .footLinks,
 .headline > span,
 .policyLine,
-.pager,
 .muted,
 .detailLinks,
 .notice,
@@ -547,27 +545,6 @@ time,
   outline-offset: 2px;
   border-radius: 8px;
 }
-.pageNumber {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  input {
-    border: 1px solid var(--border-color);
-    background: var(--bg-secondary);
-    border-radius: 6px;
-    text-align: center;
-    color: var(--text-primary);
-    font: inherit;
-    height: 29px;
-    box-sizing: content-box;
-    padding: 0 3px;
-    &:focus-visible {
-      outline: 2px solid var(--primary-color);
-      outline-offset: 1px;
-    }
-  }
-}
 .filters > button[aria-expanded='true'] svg:last-child {
   transform: rotate(180deg);
 }
@@ -608,7 +585,6 @@ time,
   background: var(--bg-secondary);
 }
 .ledger,
-.pager,
 .pageBottom {
   font-size: 13px;
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StringListEditor } from '@/components/config/VisualConfigEditorBlocks';
+import { StringListEditor } from '@/components/config/ConfigListEditors';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { Button } from '@/components/ui/Button';
 import { useCodexImageDefaults } from '../useCodexImageDefaults';

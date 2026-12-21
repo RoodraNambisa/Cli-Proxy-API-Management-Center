@@ -2,13 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import type { SystemFilesystemSnapshot, SystemMetricsSnapshot } from '@/types';
-import {
-  formatBytes,
-  formatBytesPerSecond,
-  formatCyclesPerSecond,
-  formatDate,
-  formatPercent,
-} from './format';
+import { formatBytes } from '@/utils/format';
+import { formatBytesPerSecond, formatCyclesPerSecond, formatDate, formatPercent } from './format';
 import { ImageRuntime } from './ImageRuntime';
 import { ImageTasks } from './ImageTasks';
 import { useSystemMetrics } from './useSystemMetrics';

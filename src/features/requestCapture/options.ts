@@ -3,7 +3,7 @@ import { credentialText, useCredentialNames } from '@/features/credentialNames';
 import { createBoardApi } from '@/services/api/routing';
 import { defaultQuery } from '@/domain/routing/types';
 import type { CaptureApi } from './api';
-import { validCredential, validKeyRef } from './settings';
+import { validCredential, validKeyRef } from '@/domain/requestCapture/settings';
 
 type Labels = ReadonlyMap<string, string>;
 
