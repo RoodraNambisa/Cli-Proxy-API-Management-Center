@@ -57,6 +57,8 @@ function sameTarget(row: AuthFileItem, target: AuthFileItem, original?: AuthFile
   if (provider && expected && provider !== expected) return false;
   if (isRuntimeOnlyAuthFile(row)) return false;
   if (row === target) return true;
+  if (target.credential_revision !== undefined)
+    return row.credential_revision === target.credential_revision;
   const reference = fileHasIdentity(target) ? target : (original ?? target);
   if (reference.config_ref) return false;
   // With a name-only descriptor, match only the pre-write list. A fresh

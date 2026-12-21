@@ -6,6 +6,7 @@ export const credentialIdentity = (file: AuthFileItem) => {
   // Keep only the account claim from the management summary.
   const claims = file.id_token as { chatgpt_account_id?: string } | undefined;
   const account = [
+    file.credential_revision,
     file.credential_id,
     file.fill_order?.record_id,
     file.credential_uid,

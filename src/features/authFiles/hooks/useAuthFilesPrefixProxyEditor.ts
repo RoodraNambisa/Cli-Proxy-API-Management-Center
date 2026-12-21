@@ -263,7 +263,15 @@ async function saveEditor(
   }
 
   if (editor.sourceEdited) {
-    await authFilesApi.replaceContent(name, original, nextJson, connection);
+    if (editor.credentialRevision !== undefined)
+      await authFilesApi.replaceContent(
+        name,
+        original,
+        nextJson,
+        connection,
+        editor.credentialRevision
+      );
+    else await authFilesApi.replaceContent(name, original, nextJson, connection);
     return;
   }
   const fieldsPatch = buildAuthFileFieldsPatch(
@@ -275,15 +283,19 @@ async function saveEditor(
     editor.isVertexFile
   );
   const result =
-    fieldsPatch.model_aliases !== undefined ||
-    fieldsPatch.stream_function_call_arguments !== undefined ||
-    fieldsPatch['service-tier-policy'] !== undefined ||
-    fieldsPatch['service-tier-models'] !== undefined ||
-    fieldsPatch[CODEX_IMAGE_FIELD] !== undefined ||
-    fieldsPatch.codex_time_context !== undefined ||
-    fieldsPatch.chatgpt_web_browser_region !== undefined
-      ? await authFilesApi.patchFieldsBatch([name], fieldsPatch, connection)
-      : await authFilesApi.patchFieldsBatch([name], fieldsPatch);
+    editor.credentialRevision !== undefined
+      ? await authFilesApi.patchFieldsBatch([name], fieldsPatch, connection, {
+          [name]: editor.credentialRevision,
+        })
+      : fieldsPatch.model_aliases !== undefined ||
+          fieldsPatch.stream_function_call_arguments !== undefined ||
+          fieldsPatch['service-tier-policy'] !== undefined ||
+          fieldsPatch['service-tier-models'] !== undefined ||
+          fieldsPatch[CODEX_IMAGE_FIELD] !== undefined ||
+          fieldsPatch.codex_time_context !== undefined ||
+          fieldsPatch.chatgpt_web_browser_region !== undefined
+        ? await authFilesApi.patchFieldsBatch([name], fieldsPatch, connection)
+        : await authFilesApi.patchFieldsBatch([name], fieldsPatch);
   if (result.failed.length > 0 || result.updated !== 1) {
     throw new Error(result.failed[0]?.error || t('notification.upload_failed'));
   }

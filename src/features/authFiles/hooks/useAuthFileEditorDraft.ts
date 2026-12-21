@@ -79,6 +79,7 @@ export type PrefixProxyEditorState = {
   webRegionText?: string;
   proxyRegionText?: string;
   fileName: string;
+  credentialRevision?: string;
   fileInfoText: string;
   fileDisabled?: boolean;
   isVertexFile?: boolean;
@@ -272,7 +273,8 @@ export function createEditorDraft(
     proxyBindingText: '',
     proxyBindingError: null,
     fileName: name,
-    fileInfoText: JSON.stringify(file, null, 2),
+    credentialRevision: file.credential_revision,
+    fileInfoText: JSON.stringify({ ...file, credential_revision: undefined }, null, 2),
     fileDisabled: file.disabled === true,
     isVertexFile: [normalizedType, normalizedProvider].includes('vertex'),
     tierSupported,

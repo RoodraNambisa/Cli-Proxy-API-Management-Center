@@ -89,7 +89,9 @@ function useXaiFields(
       setXaiFieldsUpdating(pending.current);
       updateField(value);
       try {
-        await authFilesApi.patchFields(name, { [field]: value });
+        if (item.credential_revision !== undefined)
+          await authFilesApi.patchFields(name, { [field]: value }, item.credential_revision);
+        else await authFilesApi.patchFields(name, { [field]: value });
       } catch (err) {
         // A newer list may contain a different account under this name.
         if (isCurrentSnapshot() && isCurrentScope()) updateField(previousValue);
@@ -107,6 +109,7 @@ function useXaiFields(
         }
       }
 
+      if (!canReportWrite()) return;
       try {
         await loadFiles({ background: true });
       } catch (err: unknown) {

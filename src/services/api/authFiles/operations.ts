@@ -67,6 +67,10 @@ export const isAuthFileInvalidJsonObjectError = (err: unknown): boolean =>
 
 const AUTH_FILE_UPLOAD_CONCURRENCY = 4;
 
+const editCondition = (revision?: string) =>
+  revision === undefined ? {} : { credential_revision: revision };
+const selectionCondition = (revisions?: Record<string, string>) =>
+  revisions === undefined ? {} : { credential_revisions: revisions };
 export const authFilesApi = {
   ...codexRenewal,
   list: async (
@@ -131,26 +135,37 @@ export const authFilesApi = {
       })
     ),
 
-  setStatus: (name: string, disabled: boolean) =>
-    apiClient.patch<AuthFileStatusResponse>('/auth-files/status', { name, disabled }),
+  setStatus: (name: string, disabled: boolean, revision?: string) =>
+    apiClient.patch<AuthFileStatusResponse>('/auth-files/status', {
+      name,
+      disabled,
+      ...editCondition(revision),
+    }),
 
-  patchFields: (name: string, fields: AuthFileFieldsPatch) =>
+  patchFields: (name: string, fields: AuthFileFieldsPatch, revision?: string) =>
     apiClient.patch<AuthFileFieldsPatchResponse>('/auth-files/fields', {
       name,
       ...serializeAuthFileFields(fields),
+      ...editCondition(revision),
     }),
 
   patchFieldsBatch: async (
     names: string[],
     fields: AuthFileFieldsPatch,
-    connection?: ApiClientConnectionSnapshot
+    connection?: ApiClientConnectionSnapshot,
+    revisions?: Record<string, string>
   ): Promise<AuthFileFieldsBatchResult> => {
     const requestedNames = normalizeRequestedAuthFileNames(names);
+    const payload = {
+      names: requestedNames,
+      fields: serializeAuthFileFields(fields),
+      ...selectionCondition(revisions),
+    };
     if (connection) {
       const data = await apiClient.patchAtConnection<AuthFileFieldsBatchResponse>(
         connection,
         '/auth-files/fields',
-        { names: requestedNames, fields: serializeAuthFileFields(fields) },
+        payload,
         {
           timeout: AUTH_FILE_BATCH_UPDATE_TIMEOUT_MS,
           validateStatus: (status) => status === 200 || status === 207,
@@ -161,7 +176,7 @@ export const authFilesApi = {
     const response = await apiClient.requestRaw({
       url: '/auth-files/fields',
       method: 'PATCH',
-      data: { names: requestedNames, fields: serializeAuthFileFields(fields) },
+      data: payload,
       timeout: AUTH_FILE_BATCH_UPDATE_TIMEOUT_MS,
       validateStatus: (status) => status === 200 || status === 207,
     });
@@ -211,7 +226,8 @@ export const authFilesApi = {
 
   deleteFiles: async (
     names: string[],
-    dependencyAction: AuthFileDependencyAction = 'retain'
+    dependencyAction: AuthFileDependencyAction = 'retain',
+    revisions?: Record<string, string>
   ): Promise<AuthFileBatchDeleteResult> => {
     const requestedNames = normalizeRequestedAuthFileNames(names);
     if (requestedNames.length === 0) {
@@ -229,7 +245,7 @@ export const authFilesApi = {
       url: '/auth-files',
       method: 'DELETE',
       params: { dependency_action: dependencyAction },
-      data: { names: requestedNames },
+      data: { names: requestedNames, ...selectionCondition(revisions) },
       validateStatus: (status) => status === 200 || status === 202 || status === 207,
     });
     return normalizeBatchDeleteResponse(
@@ -316,12 +332,14 @@ export const authFilesApi = {
     name: string,
     original: Record<string, unknown>,
     content: Record<string, unknown>,
-    connection: ApiClientConnectionSnapshot
+    connection: ApiClientConnectionSnapshot,
+    revision?: string
   ) =>
     apiClient.putAtConnection<{ status: string }>(connection, '/auth-files/content', {
       name,
       original,
       content,
+      ...editCondition(revision),
     }),
 
   saveJsonObject: (name: string, json: Record<string, unknown>) =>

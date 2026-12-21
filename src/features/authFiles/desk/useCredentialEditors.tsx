@@ -1,3 +1,5 @@
+import { credentialIdentity } from '@/utils/credentialIdentity';
+import { useManagementRequest } from '@/hooks/useManagementRequest';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ProviderCredentialEditor } from '@/features/providerCredentials/ProviderCredentialEditor';
 import type { AuthFileItem } from '@/types';
@@ -63,9 +65,15 @@ export function useCredentialEditors({
     setReorderFile(null);
   }
 
+  const clipboard = useManagementRequest();
+  const currentTarget =
+    targetCredential && files.find((file) => file.name === targetCredential.name);
   const copyTextWithNotification = useCallback(
     async (text: string) => {
-      const copied = await copyToClipboard(text);
+      const operation = clipboard.begin();
+      if (!operation) return;
+      const copied = await copyToClipboard(text).catch(() => false);
+      if (!operation.finish()) return;
       showNotification(
         copied
           ? t('notification.link_copied', { defaultValue: 'Copied to clipboard' })
@@ -73,7 +81,7 @@ export function useCredentialEditors({
         copied ? 'success' : 'error'
       );
     },
-    [showNotification, t]
+    [clipboard, showNotification, t]
   );
 
   const apiDialog = apiEditor && (
@@ -99,6 +107,10 @@ export function useCredentialEditors({
         <CredentialTargetModal
           key={`${targetCredential.name}:${connectionGenerationKey}`}
           file={targetCredential}
+          changedTarget={
+            !currentTarget ||
+            credentialIdentity(currentTarget) !== credentialIdentity(targetCredential)
+          }
           onClose={() => setTargetCredential(null)}
           onSaved={reload}
         />
