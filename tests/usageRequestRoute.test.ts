@@ -3,7 +3,7 @@ import { normalizeUsageDetail, useUsageStatsStore } from '@/stores/useUsageStats
 import { collectUsageDetailsWithEndpoint } from '@/utils/usage';
 import { normalizeUsageRequestRoute } from '@/utils/usage/requestRoute';
 import { buildUsageDetailsQuery } from '@/components/usage/requestDetailsQuery';
-import { isTraceableRequestPath } from '@/pages/hooks/useTraceResolver';
+import { isTraceableRequestPath } from '@/features/logViewer/runtime/useTraceResolver';
 import { usageApi } from '@/services/api/usage';
 
 afterEach(() => vi.restoreAllMocks());

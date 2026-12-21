@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { useBeforeUnload, useLocation, useNavigate } from 'react-router-dom';
-import { onManualNavigation } from '@/router/manualHash';
+import { onManualNavigation } from '@/hooks/manualHash';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 

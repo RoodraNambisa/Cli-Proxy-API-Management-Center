@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LiveLogQuery } from '@/services/api/liveLogs';
-import type { ParsedLogLine } from '@/pages/hooks/logTypes';
-import type { emptyLiveFilters } from '@/pages/hooks/useLogFilters';
+import type { ParsedLogLine } from '@/features/logViewer/runtime/logTypes';
+import type { emptyLiveFilters } from '@/features/logViewer/runtime/useLogFilters';
 
 type Fields = typeof emptyLiveFilters;
 const levels = new Set(['panic', 'fatal', 'error', 'warn', 'info', 'debug', 'trace']);
