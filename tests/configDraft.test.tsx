@@ -309,6 +309,39 @@ test('request-body drafts survive language and category switches, and invalid in
   expect(screen.queryByTestId('pending')).toBeNull();
 });
 
+test('saving two request panels shares one refresh and preserves the version sequence', async () => {
+  localStorage.setItem('config-management:request-body-release-expanded', 'true');
+  localStorage.setItem('config-management:request-body-audit-expanded', 'true');
+  const writes: [string, string][] = [];
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockImplementation(async (_conn, opts) => {
+    writes.push([opts.url as string, String(opts.headers?.['If-Match'])]);
+    tag = '"' + writes.length + '"';
+    return { headers: { etag: tag }, data: { status: 'ok' } } as never;
+  });
+  vi.mocked(apiClient.getAtConnection).mockImplementation(async (_conn, path) =>
+    path === '/request-body-release' ? { 'after-seconds': 35 } : { 'max-body-bytes': 64 }
+  );
+  await mount('visual', 'global-request');
+  const release = document.getElementById('request-body-release-after-seconds') as HTMLInputElement;
+  const audit = document.getElementById('request-body-audit-max-body-bytes') as HTMLInputElement;
+  await waitFor(() => expect(release.value).toBe('1'));
+  await waitFor(() => expect(audit.disabled).toBe(false));
+  const fetch = vi.mocked(useConfigStore.getState().fetchConfig);
+  fetch.mockClear();
+  edit(release, '35');
+  edit(audit, '64');
+  fireEvent.click(button('save'));
+  await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  expect(writes).toEqual([
+    ['/request-body-release', '"before"'],
+    ['/request-body-audit', '"1"'],
+  ]);
+  expect(configFileApi.saveConfigYaml).not.toHaveBeenCalled();
+  await waitFor(() => expect(button('save').disabled).toBe(true));
+  expect(release.value).toBe('35');
+  expect(audit.value).toBe('64');
+});
+
 test('a missing optional panel never changes the current target or blocks an unrelated save', async () => {
   vi.mocked(configApi.getRequestBodyAudit).mockRejectedValue(
     Object.assign(new Error('old server'), { status: 404 })

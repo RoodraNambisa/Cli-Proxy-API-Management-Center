@@ -5,7 +5,10 @@ import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import { chatGptWebApi } from '@/services/api';
 import type { ChatGptWebSentinelConfigPatch, ChatGptWebSentinelSnapshot } from '@/types';
 import { usePanelDraft, type PanelAdapter } from './usePanelDraft';
-import { useChatGptWebPanelDisclosure, usePanelFeedback } from './useChatGptWebPanelDisclosure';
+import {
+  useConfigPanelDisclosure,
+  usePanelFeedback,
+} from '@/components/config/useConfigPanelDisclosure';
 import {
   DEFAULT_DRAFT,
   buildPatch,
@@ -58,8 +61,8 @@ export function useSentinelSettings(
   ref: ForwardedRef<ChatGptWebSentinelPanelHandle>
 ) {
   const { t } = useTranslation();
-  const { expanded, setExpanded, onExpandedChange } = useChatGptWebPanelDisclosure(
-    'sentinel',
+  const { expanded, setExpanded, onExpandedChange } = useConfigPanelDisclosure(
+    'config-chatgpt-web-sentinel',
     focusTarget
   );
   const {

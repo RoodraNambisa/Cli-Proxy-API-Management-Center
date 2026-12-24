@@ -3289,6 +3289,7 @@
     "upgrade_required_desc": "The current server version does not support the logs viewing feature. Please upgrade to the latest version of CLI Proxy API to use this feature."
   },
   "config_management": {
+    "panel_saved_refresh_failed": "Settings saved. Reload to confirm the values used by the server.",
     "grok": {
       "officialBuild": "Official Build default headers",
       "officialBuild_hint": "Use grok-shell and headless/interactive for the CLI gateway. Explicit headers retain priority. Public APIs and custom endpoints receive no automatic CLI identity headers.",

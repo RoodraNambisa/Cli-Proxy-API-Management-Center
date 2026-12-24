@@ -10,7 +10,7 @@ import type {
 import { getChatGptWebErrorMessage } from '@/utils/chatgptWeb';
 import type { AccountInfoConnection } from './useAccountInfoConnection';
 import type { AccountInfoMessages } from './useAccountInfoMessages';
-import { useStoredDisclosure } from './useChatGptWebPanelDisclosure';
+import { useStoredDisclosure } from '@/components/config/useConfigPanelDisclosure';
 
 type RecordSnapshot =
   | ChatGptWebAccountInfoDiagnosticsSnapshot

@@ -2,7 +2,10 @@ import type { ConfigPanelHandle } from '@/components/config/panelHandle';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import { forwardRef, useCallback, useImperativeHandle, useMemo } from 'react';
 import { usePanelDraft, type PanelAdapter } from './usePanelDraft';
-import { usePanelFeedback, useChatGptWebPanelDisclosure } from './useChatGptWebPanelDisclosure';
+import {
+  usePanelFeedback,
+  useConfigPanelDisclosure,
+} from '@/components/config/useConfigPanelDisclosure';
 import { useTranslation } from 'react-i18next';
 import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';
 import { Button } from '@/components/ui/Button';
@@ -455,7 +458,7 @@ function useLoginProxySettings(
     expanded,
     setExpanded,
     onExpandedChange: handleExpandedChange,
-  } = useChatGptWebPanelDisclosure('login-proxy', focusTarget);
+  } = useConfigPanelDisclosure('config-chatgpt-web-login-proxy', focusTarget);
   const {
     unsupported,
     draft,

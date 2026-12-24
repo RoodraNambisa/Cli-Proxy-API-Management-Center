@@ -3337,6 +3337,7 @@
     "upgrade_required_desc": "Текущая версия сервера не поддерживает просмотр журналов. Обновите CLI Proxy API до последней версии, чтобы использовать эту функцию."
   },
   "config_management": {
+    "panel_saved_refresh_failed": "Настройки сохранены. Обновите данные, чтобы проверить значения на сервере.",
     "grok": {
       "officialBuild": "Official Build default headers",
       "officialBuild_hint": "Use grok-shell and headless/interactive for the CLI gateway. Explicit headers retain priority. Public APIs and custom endpoints receive no automatic CLI identity headers.",

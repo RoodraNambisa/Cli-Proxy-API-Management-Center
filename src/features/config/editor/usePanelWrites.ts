@@ -21,7 +21,11 @@ export function usePanelWrites(
     handleTabChange,
     verifyDocumentTail,
   }: Pick<EditorDraft, 'revealFailedPanel' | 'handleTabChange' | 'verifyDocumentTail'>,
-  { revision, refreshSavedSnapshots }: Pick<ConfigSnapshots, 'revision' | 'refreshSavedSnapshots'>,
+  {
+    revision,
+    refreshSavedSnapshots,
+    refreshSharedConfig,
+  }: Pick<ConfigSnapshots, 'revision' | 'refreshSavedSnapshots' | 'refreshSharedConfig'>,
   { t, showNotification }: EditorFeedback
 ) {
   const navigate = useNavigate();
@@ -79,7 +83,9 @@ export function usePanelWrites(
     if (multiple) await requireYamlDocumentSupport(connection, signal);
     const result = await save(version, signal, expected);
     if (result.succeeded.length > 0) {
-      await refreshSavedSnapshots({ version, expected });
+      const verified = await refreshSavedSnapshots({ version, expected });
+      assertNotAborted(signal);
+      if (verified) await refreshSharedConfig();
     }
     assertNotAborted(signal);
     summarize(result, false);

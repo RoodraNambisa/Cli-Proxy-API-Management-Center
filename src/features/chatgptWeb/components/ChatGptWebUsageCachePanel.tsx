@@ -8,7 +8,10 @@ import {
   type ImageUsageProfilesDraft,
 } from './ChatGptWebImageUsageProfiles';
 
-import { useChatGptWebPanelDisclosure, usePanelFeedback } from './useChatGptWebPanelDisclosure';
+import {
+  useConfigPanelDisclosure,
+  usePanelFeedback,
+} from '@/components/config/useConfigPanelDisclosure';
 import { useUsageCachePanel } from './useUsageCachePanel';
 import { UsageCacheSettings } from './UsageCacheSettings';
 import { UsageCacheStatus } from './UsageCacheStatus';
@@ -44,8 +47,8 @@ export const ChatGptWebUsageCachePanel = forwardRef<
   ref
 ) {
   const { t } = useTranslation();
-  const { id, expanded, setExpanded, onExpandedChange } = useChatGptWebPanelDisclosure(
-    'usage-cache',
+  const { id, expanded, setExpanded, onExpandedChange } = useConfigPanelDisclosure(
+    'config-chatgpt-web-usage-cache',
     focusTarget
   );
   const {

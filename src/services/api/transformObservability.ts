@@ -10,7 +10,9 @@ import * as scalars from './transformScalars';
 const { isRecord, normalizeBoolean, normalizeNumber, normalizeString, normalizeStringArray } =
   scalars;
 
-const normalizeRequestBodyAudit = (value: unknown): Config['requestBodyAudit'] | undefined => {
+export const normalizeRequestBodyAudit = (
+  value: unknown
+): Config['requestBodyAudit'] | undefined => {
   if (!isRecord(value)) return undefined;
   const error = isRecord(value.error) ? value.error : {};
   const statusCode = normalizeNumber(error['status-code'] ?? error.statusCode);
@@ -38,7 +40,9 @@ const normalizeRequestBodyAudit = (value: unknown): Config['requestBodyAudit'] |
   };
 };
 
-const normalizeRequestBodyRelease = (value: unknown): Config['requestBodyRelease'] | undefined => {
+export const normalizeRequestBodyRelease = (
+  value: unknown
+): Config['requestBodyRelease'] | undefined => {
   if (!isRecord(value)) return undefined;
   const afterSeconds = normalizeNumber(value['after-seconds'] ?? value.afterSeconds);
   const minBodyBytes = normalizeNumber(value['min-body-bytes'] ?? value.minBodyBytes);

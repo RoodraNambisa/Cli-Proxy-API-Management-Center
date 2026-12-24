@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { usePanelFeedback } from './useChatGptWebPanelDisclosure';
+import { usePanelFeedback } from '@/components/config/useConfigPanelDisclosure';
 import { useBrowserRegionPreview } from './useBrowserRegionPreview';
 import { useTranslation } from 'react-i18next';
 import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';

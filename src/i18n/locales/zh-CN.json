@@ -3289,6 +3289,7 @@
     "upgrade_required_desc": "当前服务器版本不支持日志查看功能，请升级到最新版本的 CLI Proxy API 以使用此功能。"
   },
   "config_management": {
+    "panel_saved_refresh_failed": "设置已保存。请重新加载以确认服务器采用的值。",
     "grok": {
       "officialBuild": "使用官方 Build 风格默认请求头",
       "officialBuild_hint": "CLI 网关使用 grok-shell 用户代理与 headless／interactive 模式。显式请求头仍优先；公共 API 和自定义地址不自动添加 CLI 身份头。",

@@ -15,7 +15,10 @@ import { useAccountInfoDraft } from './useAccountInfoDraft';
 import { useAccountInfoMessages } from './useAccountInfoMessages';
 import { useAccountInfoRecords } from './useAccountInfoRecords';
 import { useAccountInfoSave, useAccountInfoSnapshot } from './useAccountInfoRequests';
-import { useChatGptWebPanelDisclosure, usePanelFeedback } from './useChatGptWebPanelDisclosure';
+import {
+  useConfigPanelDisclosure,
+  usePanelFeedback,
+} from '@/components/config/useConfigPanelDisclosure';
 import styles from './ChatGptWebSentinelPanel.module.scss';
 
 export type ChatGptWebAccountInfoPanelHandle = ConfigPanelHandle;
@@ -221,8 +224,8 @@ export const ChatGptWebAccountInfoPanel = forwardRef<
   },
   ref
 ) {
-  const { id, expanded, setExpanded, onExpandedChange } = useChatGptWebPanelDisclosure(
-    'account-info',
+  const { id, expanded, setExpanded, onExpandedChange } = useConfigPanelDisclosure(
+    'config-chatgpt-web-account-info',
     focusTarget
   );
   const {

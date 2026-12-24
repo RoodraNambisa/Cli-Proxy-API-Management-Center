@@ -1,6 +1,6 @@
 import type { ConfigPanelHandle } from '@/components/config/panelHandle';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -9,9 +9,9 @@ import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { IconPlus, IconRefreshCw, IconTrash2 } from '@/components/ui/icons';
 import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';
 import { configApi } from '@/services/api';
-import { useRequestBodyLoad } from './useRequestBodyLoad';
+import { useConfigPanelDisclosure, usePanelFeedback } from './useConfigPanelDisclosure';
+import { useRequestBodySettings } from './useRequestBodySettings';
 import type { RequestBodyAuditConfig } from '@/types';
-import { useConfigStore, useNotificationStore } from '@/stores';
 import styles from './RequestBodyAuditCard.module.scss';
 
 type RequestBodyAuditDraft = {
@@ -40,8 +40,6 @@ type RequestBodyAuditCardProps = {
   embedded?: boolean;
   focusTarget?: string;
 };
-
-const DISCLOSURE_STORAGE_KEY = 'config-management:request-body-audit-expanded';
 
 type KeywordListProps = {
   title: string;
@@ -402,8 +400,8 @@ export const RequestBodyAuditCard = forwardRef<
               variant="secondary"
               size="sm"
               loading={loading}
-              disabled={disabled || saving || externalSaving}
-              onClick={() => void loadAuditConfig({ manual: true })}
+              disabled={disabled || saving || externalSaving || dirty}
+              onClick={() => void loadAuditConfig('preserve', true)}
             >
               <IconRefreshCw size={14} />
               {t('common.refresh')}
@@ -449,68 +447,52 @@ function useRequestBodyAuditDraft(
   ref: React.ForwardedRef<RequestBodyAuditCardHandle>
 ) {
   const { t } = useTranslation();
-  const showNotification = useNotificationStore((state) => state.showNotification);
-  const clearConfigCache = useConfigStore((state) => state.clearCache);
-  const fetchConfig = useConfigStore((state) => state.fetchConfig);
-
   const [draft, setDraft] = useState<RequestBodyAuditDraft>(() => defaultDraft());
   const [baseline, setBaseline] = useState<RequestBodyAuditDraft>(() => defaultDraft());
-  const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<DraftErrors>({});
-  const [expanded, setExpanded] = useState(
-    () => localStorage.getItem(DISCLOSURE_STORAGE_KEY) === 'true'
-  );
-
   const {
-    loading,
-    loadError,
-    reload: loadAuditConfig,
-  } = useRequestBodyLoad({
-    active,
-    disabled,
-    embedded,
-    prefix: 'request_body_audit',
-    read: configApi.getRequestBodyAudit,
-    apply: (config) => {
-      const nextDraft = toDraft(config);
-      setDraft(nextDraft);
-      setBaseline(nextDraft);
-      setErrors({});
-    },
-  });
+    expanded,
+    setExpanded,
+    onExpandedChange: handleExpandedChange,
+  } = useConfigPanelDisclosure('request-body-audit', focusTarget);
 
-  const isBusy = loading || saving;
-  const controlsDisabled = disabled || isBusy || externalSaving || Boolean(loadError);
   const dirty = useMemo(
     () => stableConfigString(draft) !== stableConfigString(baseline),
     [baseline, draft]
   );
+  const {
+    loading,
+    saving,
+    loadError,
+    reload: loadAuditConfig,
+    save,
+  } = useRequestBodySettings({
+    active,
+    disabled,
+    embedded,
+    draft,
+    dirty,
+    section: 'request-body-audit',
+    read: configApi.getRequestBodyAudit,
+    write: configApi.updateRequestBodyAudit,
+    apply: (config, replace) => {
+      const nextDraft = toDraft(config);
+      setBaseline(nextDraft);
+      if (replace) {
+        setDraft(nextDraft);
+        setErrors({});
+      }
+    },
+  });
 
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-    return () => onDirtyChange?.(false);
-  }, [dirty, onDirtyChange]);
+  const controlsDisabled = disabled || loading || saving || externalSaving || Boolean(loadError);
 
-  useEffect(() => {
-    onErrorCountChange?.(dirty ? Object.keys(errors).length : 0);
-  }, [dirty, errors, onErrorCountChange]);
-
-  useEffect(() => {
-    if (!focusTarget?.startsWith('request-body-audit')) return;
-    setExpanded(true);
-    const timer = window.setTimeout(() => {
-      const target =
-        document.getElementById(focusTarget) ?? document.getElementById('request-body-audit');
-      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [focusTarget]);
-
-  const handleExpandedChange = useCallback((nextExpanded: boolean) => {
-    setExpanded(nextExpanded);
-    localStorage.setItem(DISCLOSURE_STORAGE_KEY, String(nextExpanded));
-  }, []);
+  usePanelFeedback(
+    dirty,
+    dirty ? Object.keys(errors).length : 0,
+    onDirtyChange,
+    onErrorCountChange
+  );
 
   const validateDraft = useCallback((): DraftErrors => {
     const nextErrors: DraftErrors = {};
@@ -528,40 +510,11 @@ function useRequestBodyAuditDraft(
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) setExpanded(true);
     return Object.keys(nextErrors).length === 0;
-  }, [validateDraft]);
+  }, [validateDraft, setExpanded]);
 
   const handleSave = useCallback(
-    async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
-      if (!runValidation()) return false;
-
-      setSaving(true);
-      try {
-        const updated = await configApi.updateRequestBodyAudit(toConfig(draft), ...version);
-        const nextDraft = toDraft(updated);
-        setDraft(nextDraft);
-        setBaseline(nextDraft);
-        setErrors({});
-        clearConfigCache('request-body-audit');
-        try {
-          await fetchConfig(undefined, true);
-        } catch {
-          // The local card has already saved and reloaded its own endpoint.
-        }
-        showNotification(t('config_management.request_body_audit.save_success'), 'success');
-        return true;
-      } catch (error: unknown) {
-        const message =
-          error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-        showNotification(
-          `${t('config_management.request_body_audit.save_failed')}${message ? `: ${message}` : ''}`,
-          'error'
-        );
-        return false;
-      } finally {
-        setSaving(false);
-      }
-    },
-    [clearConfigCache, draft, fetchConfig, runValidation, showNotification, t]
+    async (version?: ConfigWriteVersion) => runValidation() && save(toConfig(draft), version),
+    [draft, runValidation, save]
   );
 
   const handleReset = useCallback(() => {
@@ -573,7 +526,7 @@ function useRequestBodyAuditDraft(
     ref,
     () => ({
       save: handleSave,
-      reload: () => loadAuditConfig(),
+      reload: loadAuditConfig,
       reset: handleReset,
       validate: runValidation,
     }),
