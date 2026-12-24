@@ -1,7 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import { chatGptWebApi } from './chatgptWeb';
 
-const client = vi.hoisted(() => ({ getRaw: vi.fn(), requestRaw: vi.fn() }));
+const client = vi.hoisted(() => ({
+  getRaw: vi.fn(),
+  requestRaw: vi.fn(),
+  getAtConnection: vi.fn(),
+}));
 vi.mock('./client', () => ({ apiClient: client }));
 
 it('keeps a strong config version outside the writable solver settings', async () => {
@@ -33,4 +37,13 @@ it('keeps legacy servers writable without inventing a version', async () => {
   expect(draft.etag).toBeUndefined();
   await chatGptWebApi.patchSentinelSolver(draft.config, draft.etag);
   expect(client.requestRaw.mock.lastCall?.[0].headers).toBeUndefined();
+});
+
+it('reads the embedded Web settings at the original connection with a cancel signal', async () => {
+  const connection = { apiBase: '/fixture', managementKey: '', timeout: 1200, generation: 1 };
+  const signal = new AbortController().signal;
+  await chatGptWebApi.getSentinel(connection, signal);
+  expect(client.getAtConnection).toHaveBeenCalledWith(connection, '/chatgpt-web/sentinel', {
+    signal,
+  });
 });

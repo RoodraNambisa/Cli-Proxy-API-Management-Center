@@ -449,7 +449,12 @@ export const chatGptWebApi = {
     });
   },
 
-  getSentinel(): Promise<ChatGptWebSentinelSnapshot> {
+  getSentinel(
+    connection?: ApiClientConnectionSnapshot,
+    signal?: AbortSignal
+  ): Promise<ChatGptWebSentinelSnapshot> {
+    if (connection)
+      return apiClient.getAtConnection(connection, '/chatgpt-web/sentinel', { signal });
     return apiClient.get('/chatgpt-web/sentinel');
   },
 

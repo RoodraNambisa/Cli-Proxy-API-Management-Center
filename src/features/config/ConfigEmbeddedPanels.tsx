@@ -62,7 +62,7 @@ export function ChatGptWebPanels({
           onChange,
         }}
       />
-      <ChatGptWebSentinelPanel {...bindings.sentinel} {...shared} embedded />
+      <ChatGptWebSentinelPanel {...bindings.sentinel} {...scoped} embedded />
     </>
   );
 }

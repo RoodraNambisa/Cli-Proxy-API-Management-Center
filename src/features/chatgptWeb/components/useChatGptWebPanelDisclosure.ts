@@ -14,7 +14,7 @@ export function useStoredDisclosure(storageKey: string) {
 }
 
 export function useChatGptWebPanelDisclosure(
-  section: 'account-info' | 'usage-cache' | 'login-proxy' | 'import',
+  section: 'account-info' | 'usage-cache' | 'login-proxy' | 'import' | 'sentinel',
   focusTarget?: string
 ) {
   const id = `config-chatgpt-web-${section}`;

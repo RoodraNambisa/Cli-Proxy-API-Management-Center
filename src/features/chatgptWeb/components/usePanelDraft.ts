@@ -9,12 +9,14 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
+import { isCurrentManagementConnection } from '@/services/api/connection';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import { useNotificationStore } from '@/stores';
 import { getChatGptWebErrorMessage } from '@/utils/chatgptWeb';
 
 export type PanelAdapter<Snapshot, Draft, Config> = {
-  section: 'login_proxy' | 'usage_cache' | 'import';
+  section: 'login_proxy' | 'usage_cache' | 'import' | 'sentinel';
+  equal?: (a: Draft, b: Draft) => boolean;
   initial: Draft;
   project: (snapshot: Snapshot) => Draft;
   read: (connection: ApiClientConnectionSnapshot, signal: AbortSignal) => Promise<Snapshot>;
@@ -37,7 +39,7 @@ type Options = {
 };
 type Owner = { connection: ApiClientConnectionSnapshot; key: string };
 type Lifetime = { owner: Owner; started: boolean; reading?: AbortController; writing: boolean };
-type ReadOptions = { notify?: boolean; background?: boolean; afterSave?: boolean };
+type ReadOptions = { notify?: boolean; background?: boolean; purpose?: 'reload' | 'save' };
 type State<S, D> = {
   owner: Owner;
   snapshot: S | null;
@@ -74,17 +76,25 @@ function fieldsEqual<D extends object>(a: D, b: D) {
   return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
 }
 
-function dirtyDraft<S, D extends object>(state: State<S, D>) {
+type Compare<D> = (left: D, right: D) => boolean;
+
+function dirtyDraft<S, D extends object>(state: State<S, D>, equal: Compare<D>) {
   return (
     state.connectionConflict ||
     state.serverConfigConflict ||
-    (state.baseline !== null && !fieldsEqual(state.draft, state.baseline))
+    (state.baseline !== null && !equal(state.draft, state.baseline))
   );
 }
 
-function received<S, D extends object>(state: State<S, D>, snapshot: S, next: D, saved: boolean) {
-  const keep = !saved && dirtyDraft(state);
-  const changed = state.baseline !== null && !fieldsEqual(state.baseline, next);
+function received<S, D extends object>(
+  state: State<S, D>,
+  snapshot: S,
+  next: D,
+  replaceDraft: boolean,
+  equal: Compare<D>
+) {
+  const keep = !replaceDraft && dirtyDraft(state, equal);
+  const changed = keep && state.baseline !== null && !equal(state.baseline, next);
   return {
     ...state,
     snapshot,
@@ -109,7 +119,8 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
   );
   const lifetime = useRef<Lifetime | null>(null);
   const [state, setState] = useState(() => initialState<S, D>(owner, adapter.initial));
-  const dirty = dirtyDraft(state);
+  const equal = adapter.equal ?? fieldsEqual;
+  const dirty = dirtyDraft(state, equal);
   if (state.owner !== owner) {
     const keep = dirty && !adapter.discardOnSwitch;
     setState(initialState(owner, keep ? state.draft : adapter.initial, keep));
@@ -150,7 +161,8 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
     async (options: ReadOptions = {}) => {
       const session = lifetime.current;
       if (!session || session.owner !== owner || disabled) return null;
-      if (session.writing && !options.afterSave) return null;
+      if (session.writing && options.purpose !== 'save') return null;
+      if (!isCurrentManagementConnection(owner.connection)) return null;
       if (options.background && session.reading) return null;
       session.started = true;
       session.reading?.abort();
@@ -160,14 +172,14 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
       if (!options.background) update((prev) => ({ ...prev, loading: true }));
       try {
         const snapshot = await adapter.read(owner.connection, controller.signal);
-        if (!current()) return null;
+        if (!current() || !isCurrentManagementConnection(owner.connection)) return null;
         // Normalize before entering React's state updater so bad responses
         // follow the same error handling path as a failed read.
         const baseline = adapter.project(snapshot);
-        update((prev) => received(prev, snapshot, baseline, !!options.afterSave));
+        update((prev) => received(prev, snapshot, baseline, !!options.purpose, equal));
         return snapshot;
       } catch (error) {
-        if (!current()) return null;
+        if (!current() || !isCurrentManagementConnection(owner.connection)) return null;
         const unsupported = adapter.unsupported?.(error) ?? false;
         const message = unsupported ? '' : getChatGptWebErrorMessage(error, t);
         update((prev) => ({ ...prev, unsupported, loadError: message }));
@@ -181,7 +193,7 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
         }
       }
     },
-    [adapter, disabled, notify, owner, t, update]
+    [adapter, disabled, equal, notify, owner, t, update]
   );
 
   useEffect(() => {
@@ -202,13 +214,14 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
   }, [active, disabled, load, pollMs]);
 
   const reload = useCallback(async () => {
-    if (active || lifetime.current?.started) await load({ notify: false });
+    if (active || lifetime.current?.started) await load({ notify: false, purpose: 'reload' });
   }, [active, load]);
 
   const save = useCallback(
     async (config: C | null, ...version: [ConfigWriteVersion?]) => {
       const session = lifetime.current;
       if (!session || session.owner !== owner || disabled || session.writing) return false;
+      if (!isCurrentManagementConnection(owner.connection)) return false;
       if (!dirty) return true;
       const { snapshot, connectionConflict, serverConfigConflict, unsupported } = state;
       if (
@@ -226,19 +239,21 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
       update((prev) => ({ ...prev, saving: true }));
       try {
         await adapter.write(snapshot, config, ...version);
-        if (session !== lifetime.current) return false;
-        const result = await load({ notify: false, afterSave: true });
-        if (session !== lifetime.current) return false;
+        if (session !== lifetime.current || !isCurrentManagementConnection(owner.connection))
+          return false;
+        const result = await load({ notify: false, purpose: 'save' });
+        if (session !== lifetime.current || !isCurrentManagementConnection(owner.connection))
+          return false;
         if (!result) {
           const fallback = adapter.afterWrite(snapshot, config);
           const baseline = adapter.project(fallback);
-          update((prev) => received(prev, fallback, baseline, true));
+          update((prev) => received(prev, fallback, baseline, true, equal));
           notify(t('chatgpt_web.' + adapter.section + '.saved_refresh_failed'), 'warning');
         } else if (adapter.notifySaved)
           notify(t('chatgpt_web.' + adapter.section + '.save_success'), 'success');
         return true;
       } catch (error) {
-        if (session === lifetime.current)
+        if (session === lifetime.current && isCurrentManagementConnection(owner.connection))
           notify(
             t('chatgpt_web.' + adapter.section + '.save_failed') +
               ': ' +
@@ -253,7 +268,7 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
         }
       }
     },
-    [adapter, dirty, disabled, load, notify, owner, state, t, update]
+    [adapter, dirty, disabled, equal, load, notify, owner, state, t, update]
   );
   const {
     snapshot,
