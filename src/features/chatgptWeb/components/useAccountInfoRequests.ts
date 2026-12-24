@@ -76,7 +76,8 @@ export function useAccountInfoSnapshot(
     ): Promise<Snapshot | null> => {
       const background = options.background === true;
       const preserveDirty = options.preserveDirty ?? background;
-      const { generation } = readConnection();
+      const { generation, mounted, disabled, active } = readConnection();
+      if (!mounted || disabled) return null;
       if (!canLoad(generation.key, options.retryUnsupported)) return null;
       const captured = apiClient.captureConnection();
       // A foreground reload that discards edits must wait for a preserving read, then fetch again.
@@ -90,13 +91,22 @@ export function useAccountInfoSnapshot(
           return inFlight.promise;
         }
         await inFlight.promise;
-        if (generation !== readConnection().generation) return null;
+        const owner = readConnection();
+        if (
+          !owner.mounted ||
+          owner.disabled ||
+          owner.generation !== generation ||
+          inFlight.abortController.signal.aborted ||
+          (active && !owner.active)
+        )
+          return null;
       }
 
       const abortController = new AbortController();
       const request = (async (): Promise<Snapshot | null> => {
         const requestSequence = ++requestSequenceRef.current;
         const isCurrent = () =>
+          readConnection().mounted &&
           requestSequence === requestSequenceRef.current &&
           generation === readConnection().generation;
         if (!background) {
@@ -160,7 +170,7 @@ export function useAccountInfoSnapshot(
 type SnapshotRequests = ReturnType<typeof useAccountInfoSnapshot>;
 
 export function useAccountInfoSave(
-  { readConnection }: AccountInfoConnection,
+  { readConnection, generation }: AccountInfoConnection,
   {
     dirty,
     preparePatch,
@@ -177,8 +187,9 @@ export function useAccountInfoSave(
   { t, showNotification }: Pick<AccountInfoMessages, 't' | 'showNotification'>
 ) {
   const saveRefreshAbortRef = useRef<AbortController | null>(null);
-  const savingRef = useRef(false);
-  const [saving, setSaving] = useState(false);
+  const writer = useRef<ConnectionGeneration | null>(null);
+  const [pendingOwner, setPendingOwner] = useState<ConnectionGeneration | null>(null);
+  const isSaving = useCallback((owner: ConnectionGeneration) => writer.current === owner, []);
 
   const abortSaveRefresh = useCallback(() => {
     const abortController = saveRefreshAbortRef.current;
@@ -189,18 +200,20 @@ export function useAccountInfoSave(
 
   const save = useCallback(
     async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
+      const live = readConnection();
+      if (!live.mounted || live.generation !== generation || live.disabled || isSaving(generation))
+        return false;
       if (!dirty) return true;
-      const { generation, mounted, disabled } = readConnection();
       const captured = apiClient.captureConnection();
-      const patch = mounted && !disabled && !saving ? preparePatch(generation) : null;
+      const patch = preparePatch(generation);
       if (!patch) {
         setExpanded(true);
         return false;
       }
       if (Object.keys(patch).length === 0) return true;
 
-      savingRef.current = true;
-      setSaving(true);
+      writer.current = generation;
+      setPendingOwner(generation);
       const canCommit = () =>
         readConnection().mounted &&
         !readConnection().disabled &&
@@ -222,7 +235,7 @@ export function useAccountInfoSave(
       try {
         const pending = pendingSnapshot(generation);
         if (pending) await pending;
-        if (readConnection().generation !== generation || !canSaveDraft(generation)) return false;
+        if (!canCommit() || !canSaveDraft(generation)) return false;
         await chatGptWebApi.patchAccountInfo(patch, captured, ...version);
         if (!canCommit()) return false;
         if (!readConnection().active) return commitPatchedSnapshot();
@@ -244,20 +257,24 @@ export function useAccountInfoSave(
         }
         return true;
       } catch (error) {
-        if (readConnection().generation !== generation) return false;
+        if (!canCommit()) return false;
         showNotification(
           `${t('chatgpt_web.account_info.save_failed')}: ${getChatGptWebErrorMessage(error, t)}`,
           'error'
         );
         return false;
       } finally {
-        savingRef.current = false;
-        if (readConnection().mounted) setSaving(false);
+        // A previous server can finish after a second writer has taken the slot.
+        if (isSaving(generation)) {
+          writer.current = null;
+          if (readConnection().mounted) setPendingOwner(null);
+        }
       }
     },
     [
       abortSaveRefresh,
       canSaveDraft,
+      isSaving,
       commitSnapshot,
       readConnection,
       dirty,
@@ -266,12 +283,12 @@ export function useAccountInfoSave(
       preparePatch,
       readSnapshot,
       refreshFailed,
-      saving,
+      generation,
       setExpanded,
       showNotification,
       t,
     ]
   );
 
-  return { save, saving, savingRef, abortSaveRefresh };
+  return { save, saving: pendingOwner === generation, isSaving, abortSaveRefresh };
 }

@@ -230,4 +230,118 @@ describe('account information panel', () => {
     expect(api.patchAccountInfo).toHaveBeenCalledTimes(1);
     expect(api.getAccountInfo).toHaveBeenCalledTimes(2);
   });
+
+  it('restarts an interrupted first read on returning to the same connection', async () => {
+    let finish!: (snapshot: ChatGptWebAccountInfoSnapshot) => void;
+    api.getAccountInfo.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const view = render(<ChatGptWebAccountInfoPanel />);
+    await waitFor(() => expect(api.getAccountInfo).toHaveBeenCalledTimes(1));
+    view.rerender(<ChatGptWebAccountInfoPanel active={false} />);
+    expect(api.getAccountInfo.mock.calls[0][1]?.aborted).toBe(true);
+    view.rerender(<ChatGptWebAccountInfoPanel />);
+    await waitFor(() => expect(api.getAccountInfo).toHaveBeenCalledTimes(2));
+    await act(async () =>
+      finish({ ...snapshot, config: { ...snapshot.config, 'refresh-workers': 12 } })
+    );
+    expect(screen.getByText('1 / 4')).toBeTruthy();
+  });
+
+  it('accepts only one save before React commits the busy state', async () => {
+    const ref = createRef<ChatGptWebAccountInfoPanelHandle>();
+    render(<ChatGptWebAccountInfoPanel ref={ref} />);
+    await screen.findByText('1 / 4');
+    fireEvent.change(screen.getByDisplayValue('4'), { target: { value: '8' } });
+    const save = ref.current!.save;
+    await act(async () => {
+      const results = await Promise.all([save(), save()]);
+      expect(api.patchAccountInfo).toHaveBeenCalledTimes(1);
+      expect(results).toEqual([true, false]);
+    });
+  });
+
+  it('retains edits when an explicit reload has no replacement snapshot', async () => {
+    const ref = createRef<ChatGptWebAccountInfoPanelHandle>();
+    render(<ChatGptWebAccountInfoPanel ref={ref} />);
+    await screen.findByText('1 / 4');
+    fireEvent.change(screen.getByDisplayValue('4'), { target: { value: '8' } });
+    api.getAccountInfo.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => ref.current!.reload());
+    expect(screen.getByDisplayValue('8')).toBeTruthy();
+  });
+
+  it('suppresses a late write failure after the owner unmounts', async () => {
+    let fail!: (error: Error) => void;
+    api.patchAccountInfo.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      })
+    );
+    const ref = createRef<ChatGptWebAccountInfoPanelHandle>();
+    const view = render(<ChatGptWebAccountInfoPanel ref={ref} />);
+    await screen.findByText('1 / 4');
+    fireEvent.change(screen.getByDisplayValue('4'), { target: { value: '8' } });
+    let saving!: Promise<boolean>;
+    await act(async () => {
+      saving = ref.current!.save();
+    });
+    expect(api.patchAccountInfo).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await act(async () => {
+      fail(new Error('offline'));
+      expect(await saving).toBe(false);
+    });
+    expect(notifications.showNotification).not.toHaveBeenCalled();
+  });
+
+  it('lets a new connection save its confirmed draft while the previous write is outstanding', async () => {
+    const ref = createRef<ChatGptWebAccountInfoPanelHandle>();
+    const panel = (key: string) => (
+      <ChatGptWebAccountInfoPanel ref={ref} connectionGenerationKey={key} />
+    );
+    const view = render(panel('first'));
+    await screen.findByText('1 / 4');
+    fireEvent.change(screen.getByDisplayValue('4'), { target: { value: '8' } });
+    let finishOld!: (data: unknown) => void;
+    let finishNew!: (data: unknown) => void;
+    api.patchAccountInfo
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishOld = resolve;
+        })
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishNew = resolve;
+        })
+      );
+    const saveOld = ref.current!.save;
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    await act(async () => {
+      first = saveOld();
+    });
+    await act(async () => view.rerender(panel('second')));
+    const confirm = screen.getByRole('button', { name: key('confirm_draft') }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(false);
+    fireEvent.click(confirm);
+    expect(await saveOld()).toBe(false);
+    await act(async () => {
+      second = ref.current!.save();
+    });
+    expect(api.patchAccountInfo).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      finishOld({});
+      expect(await first).toBe(false);
+    });
+    expect((screen.getByDisplayValue('8') as HTMLInputElement).disabled).toBe(true);
+    await act(async () => {
+      finishNew({});
+      expect(await second).toBe(true);
+    });
+    expect(api.getAccountInfo).toHaveBeenCalledTimes(3);
+  });
 });

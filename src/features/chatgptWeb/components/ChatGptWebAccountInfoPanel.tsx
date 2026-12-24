@@ -51,7 +51,7 @@ function useAccountInfoPanel(
   const messages = useAccountInfoMessages();
 
   const editor = useAccountInfoDraft(connection, setExpanded, messages);
-  const { snapshot, generationReady, changeConnection, hasEdits, reset } = editor;
+  const { snapshot, generationReady, changeConnection, hasEdits } = editor;
   const { diagnostics, rawQuota, stopRecords, resetRecords, syncRecords } = useAccountInfoRecords(
     connection,
     snapshot,
@@ -70,7 +70,7 @@ function useAccountInfoPanel(
     resetStatus,
     synchronizeUnsupported,
   } = requests;
-  const { save, saving, savingRef, abortSaveRefresh } = useAccountInfoSave(
+  const { save, saving, isSaving, abortSaveRefresh } = useAccountInfoSave(
     connection,
     editor,
     requests,
@@ -85,7 +85,8 @@ function useAccountInfoPanel(
   }, [abortSaveRefresh, stopRecords, stopSnapshot]);
 
   useEffect(() => {
-    const connectionChanged = previousGenerationRef.current !== generation;
+    const previous = previousGenerationRef.current;
+    const connectionChanged = previous !== generation;
     previousGenerationRef.current = generation;
     if (connectionChanged) {
       stopSnapshot();
@@ -93,9 +94,11 @@ function useAccountInfoPanel(
       resetRecords();
       hasLoadedRef.current = false;
       resetStatus(generation.key);
-      changeConnection(savingRef.current);
+      changeConnection(isSaving(previous));
     }
     if (!active || disabled) {
+      // No baseline was received if the initial read is still pending.
+      if (!generationReady && pendingSnapshot(generation)) hasLoadedRef.current = false;
       stopRequests();
       return;
     }
@@ -113,11 +116,13 @@ function useAccountInfoPanel(
     changeConnection,
     disabled,
     generation,
+    generationReady,
+    pendingSnapshot,
     hasEdits,
     loadSnapshot,
     resetRecords,
     resetStatus,
-    savingRef,
+    isSaving,
     stopRequests,
     stopSnapshot,
   ]);
@@ -134,7 +139,7 @@ function useAccountInfoPanel(
     )
       return;
     const timer = window.setInterval(() => {
-      if (savingRef.current || pendingSnapshot()) return;
+      if (isSaving(generation) || pendingSnapshot()) return;
       void loadSnapshot({ notify: false, background: true });
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
@@ -142,11 +147,12 @@ function useAccountInfoPanel(
     active,
     disabled,
     expanded,
+    generation,
     generationReady,
     loadError,
     loadSnapshot,
     pendingSnapshot,
-    savingRef,
+    isSaving,
     unsupported,
   ]);
 
@@ -170,15 +176,17 @@ function useAccountInfoPanel(
   }, [readConnection, stopRequests, synchronizeUnsupported]);
 
   const reload = useCallback(async () => {
-    if (disabled || (!active && !hasLoadedRef.current && !hasEdits())) return;
+    const live = readConnection();
+    if (!live.mounted || live.generation !== generation || live.disabled || isSaving(generation))
+      return;
+    if (!live.active && !hasLoadedRef.current && !hasEdits()) return;
     hasLoadedRef.current = true;
-    const loaded = await loadSnapshot({
+    await loadSnapshot({
       notify: false,
       preserveDirty: false,
       retryUnsupported: true,
     });
-    if (!loaded && hasEdits()) reset();
-  }, [active, disabled, hasEdits, loadSnapshot, reset]);
+  }, [generation, hasEdits, loadSnapshot, readConnection, isSaving]);
 
   const refresh = useCallback(() => {
     void loadSnapshot();
