@@ -3,25 +3,13 @@
  */
 
 import { useTranslation } from 'react-i18next';
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import type { QuotaStatusState } from '@/types/quota';
+import type { QuotaProgressBarProps, QuotaRenderHelpers } from './renderTypes';
 import type { TFunction } from 'i18next';
 import type { AuthFileItem, CodexRateLimitResetCredit } from '@/types';
 import { IconRefreshCw } from '@/components/ui/icons';
 import styles from '@/styles/views/QuotaPage.module.scss';
-
-type QuotaStatus = 'idle' | 'loading' | 'success' | 'error';
-
-export interface QuotaStatusState {
-  status: QuotaStatus;
-  error?: string;
-  errorStatus?: number;
-}
-
-export interface QuotaProgressBarProps {
-  percent: number | null;
-  highThreshold: number;
-  mediumThreshold: number;
-}
 
 export function QuotaProgressBar({
   percent,
@@ -48,12 +36,6 @@ export function QuotaProgressBar({
       />
     </div>
   );
-}
-
-export interface QuotaRenderHelpers {
-  styles: typeof styles;
-  QuotaProgressBar: (props: QuotaProgressBarProps) => ReactElement;
-  renderResetCreditAction?: (credit: CodexRateLimitResetCredit) => ReactNode;
 }
 
 interface QuotaCardProps<TState extends QuotaStatusState> {

@@ -326,9 +326,6 @@ function useVisualConfigNavigation({
   const { pending, revision } = useContext(KeyGroupSession);
 
   const issues = useSettingsIssues({
-    values,
-    baselineValues,
-    onChange,
     validationErrors,
     codexCustomModelValidationErrors,
     requestBodyErrorCount,

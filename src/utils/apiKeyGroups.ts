@@ -1,5 +1,7 @@
 import type { ClientApiKeyGroup } from '@/types/config';
 
+export type ApiKeyPriorityField = 'allowedPriorities' | 'excludedPriorities';
+
 export const API_KEY_PRIORITY_LIMIT = Number.MAX_SAFE_INTEGER;
 export const API_KEY_NAME_LIMIT = 100;
 

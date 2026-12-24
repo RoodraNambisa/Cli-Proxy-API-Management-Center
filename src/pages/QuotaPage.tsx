@@ -18,7 +18,7 @@ import {
   XAI_CONFIG,
   type QuotaConfig,
 } from '@/components/quota';
-import type { QuotaStatusState } from '@/components/quota/QuotaCard';
+import type { QuotaStatusState } from '@/types/quota';
 import type { QuotaSectionProps } from '@/components/quota/QuotaSection';
 import { GOOGLE_ULTRA_CONFIG } from '@/features/quota/providers/googleUltra/data';
 import { GoogleUltraQuotaSection } from '@/features/quota/providers/googleUltra/GoogleUltraQuotaSection';

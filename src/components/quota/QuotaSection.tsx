@@ -10,7 +10,7 @@ import { Modal } from '@/components/ui/Modal';
 import { useResetCreditConfirmation } from './useResetCreditConfirmation';
 import type { AuthFileItem, CodexRateLimitResetCredit } from '@/types';
 import { QuotaCard } from './QuotaCard';
-import type { QuotaStatusState } from './QuotaCard';
+import type { QuotaStatusState } from '@/types/quota';
 import { useQuotaLoader } from './useQuotaLoader';
 import type { QuotaConfig } from './quotaConfigs';
 import { useGridColumns } from './useGridColumns';

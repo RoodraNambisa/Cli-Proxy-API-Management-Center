@@ -19,7 +19,7 @@ import {
   isDisabledAuthFile,
 } from '@/utils/quota';
 import { getApiCallErrorMessage } from '@/services/api';
-import type { QuotaRenderHelpers } from '../QuotaCard';
+import type { QuotaRenderHelpers } from '../renderTypes';
 import React from 'react';
 import type { ReactNode } from 'react';
 import styles from '@/styles/views/QuotaPage.module.scss';

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
-import type { QuotaStatusState } from '@/components/quota/QuotaCard';
+import type { QuotaStatusState } from '@/types/quota';
 import { useCredentialQuotaRequest, type QuotaAction } from '../hooks/useCredentialQuotaRefresh';
 import {
   ANTIGRAVITY_CONFIG,

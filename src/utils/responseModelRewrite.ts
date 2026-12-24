@@ -98,23 +98,4 @@ export function writeResponseModelRewrite(doc: Document, value: ResponseModelRew
   });
 }
 
-export interface ResponseModelRewriteSummary {
-  guard_enabled?: boolean;
-  blocked?: number;
-  observed?: number;
-  enabled: boolean;
-  conditional: boolean;
-  total: number;
-  since: string;
-  last_at?: string;
-  rules: Array<{ rule: number; models: string[] | null }>;
-  recent?: Array<{
-    validation?: import('./codexResponseGuard').GuardRecord;
-    at: string;
-    requested_model: string;
-    original_model: string;
-    response_model: string;
-    rule: number;
-    stream: boolean;
-  }>;
-}
+export type { ResponseModelRewriteSummary } from '@/types/responseDiagnostics';

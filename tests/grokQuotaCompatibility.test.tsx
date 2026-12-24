@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import type { TFunction } from 'i18next';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { XAI_CONFIG } from '@/components/quota/quotaConfigs';
-import type { QuotaRenderHelpers } from '@/components/quota/QuotaCard';
+import type { QuotaRenderHelpers } from '@/components/quota/renderTypes';
 import { apiCallApi, type ApiCallResult } from '@/services/api/apiCall';
 import {
   buildXaiBillingSummary,

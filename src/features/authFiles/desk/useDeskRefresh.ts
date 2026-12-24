@@ -7,7 +7,6 @@ import { useInterval } from '@/hooks/useInterval';
 import type { AuthFileItem } from '@/types';
 import { normalizeAuthIndex } from '@/utils/usage';
 import type { UseAuthFilesDataResult } from '../hooks/useAuthFilesData';
-import type { UseAuthFilesOauthResult } from '../hooks/useAuthFilesOauth';
 import { CREDENTIAL_COST_REFRESH_MS, type useAuthFilesStats } from '../hooks/useAuthFilesStats';
 import { useAuthFilesStatusBarCache } from '../hooks/useAuthFilesStatusBarCache';
 import { useAuthFilesUsageSummary } from '../hooks/useAuthFilesUsageSummary';
@@ -17,7 +16,7 @@ type RefreshSession = Pick<DeskSession, 'connectionGenerationKey' | 'isCurrentLa
 type RefreshOptions = {
   session: RefreshSession;
   data: Pick<UseAuthFilesDataResult, 'loadFiles' | 'refreshCodexPlanTypeRefreshStatus'>;
-  oauth: Pick<UseAuthFilesOauthResult, 'loadExcluded' | 'loadModelAlias'>;
+  oauth: { loadExcluded: () => Promise<void>; loadModelAlias: () => Promise<void> };
   queryPending: boolean;
   showCost: boolean;
   refreshKeyStats: () => Promise<void>;

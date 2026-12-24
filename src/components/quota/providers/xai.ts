@@ -23,7 +23,7 @@ import {
 } from './shared';
 import type { TFunction } from 'i18next';
 import { normalizeAuthIndex } from '@/utils/usage';
-import type { QuotaRenderHelpers } from '../QuotaCard';
+import type { QuotaRenderHelpers } from '../renderTypes';
 import React from 'react';
 import type { ReactNode } from 'react';
 import styles from '@/styles/views/QuotaPage.module.scss';

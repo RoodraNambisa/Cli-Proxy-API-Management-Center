@@ -1,4 +1,18 @@
-import type { ChatGptWebSentinelCompatibility } from './chatgptWeb';
+export type SentinelPropertyType = 'string' | 'boolean' | 'number' | 'null' | 'undefined';
+
+export interface ChatGptWebSentinelProperty {
+  path: string;
+  type: SentinelPropertyType;
+  value?: string | boolean | number | null;
+  enumerable: boolean;
+}
+
+export interface ChatGptWebSentinelCompatibility {
+  enabled: boolean;
+  'observer-state-auto-extend': boolean;
+  'writable-window-properties': string[];
+  'environment-properties': ChatGptWebSentinelProperty[];
+}
 
 export type SentinelScope = 'images' | 'chat' | 'login';
 export interface SentinelNode {

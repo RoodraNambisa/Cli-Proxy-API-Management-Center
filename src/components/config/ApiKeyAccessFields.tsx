@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { ToggleRow } from '@/features/config/SettingsLayout';
 import type { ClientApiKeyGroup } from '@/types/config';
-import { ApiKeyPriorityFields, type ApiKeyPriorityField } from './ApiKeyPriorityFields';
+import { ApiKeyPriorityFields } from './ApiKeyPriorityFields';
+import type { ApiKeyPriorityField } from '@/utils/apiKeyGroups';
 import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import styles from './ApiKeysCardEditor.module.scss';
 

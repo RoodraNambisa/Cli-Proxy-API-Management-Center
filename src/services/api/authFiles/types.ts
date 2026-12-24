@@ -110,7 +110,7 @@ export type ModelProbeResult = {
     region: import('@/types/proxyRegion').RegionSnapshot;
   }[];
   xai_diagnostics?: import('@/types/grokDiagnostics').GrokTransmission[];
-  codex_response_guard?: import('@/utils/codexResponseGuard').GuardRecord;
+  codex_response_guard?: import('@/types/responseDiagnostics').GuardRecord;
   codex_cookie?: {
     mode: string;
     source: string;

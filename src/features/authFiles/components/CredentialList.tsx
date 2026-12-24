@@ -15,7 +15,7 @@ import type { CredentialQuotaSource, TrafficSnapshot } from '@/domain/traffic/ty
 import type { ResolvedTheme } from '../constants';
 import { describeCredentials } from '../credentialPresentation';
 import { credentialHints, credentialLabel, readableName } from '@/domain/credentials/labels';
-import type { CodexRenewalActions } from './CodexRenewal';
+import type { CodexRenewalActions } from '../card/types';
 import renewalStyles from './CodexRenewal.module.scss';
 import styles from '@/styles/views/AuthFilesPage.module.scss';
 import summaryStyles from './CredentialSummary.module.scss';

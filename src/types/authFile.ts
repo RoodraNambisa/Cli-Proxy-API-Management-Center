@@ -262,7 +262,7 @@ export interface AuthFileItem extends CodexRenewalFields {
   fill_order?: { record_id: string; joined_sequence: string; position: string };
   fill_order_revision?: string;
   error_history?: AuthErrorHistorySummary;
-  response_model_rewrite?: import('@/utils/responseModelRewrite').ResponseModelRewriteSummary;
+  response_model_rewrite?: import('@/types/responseDiagnostics').ResponseModelRewriteSummary;
   /** Opaque record identity for conditional edits. Do not persist it across logins. */
   credential_revision?: string;
   routing_alias?: string;

@@ -2,10 +2,8 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
-import { API_KEY_PRIORITY_LIMIT } from '@/utils/apiKeyGroups';
+import { API_KEY_PRIORITY_LIMIT, type ApiKeyPriorityField } from '@/utils/apiKeyGroups';
 import styles from './VisualConfigEditor.module.scss';
-
-export type ApiKeyPriorityField = 'allowedPriorities' | 'excludedPriorities';
 
 type Props = {
   options: number[];

@@ -136,7 +136,13 @@ export interface ClaudeProfileResponse {
   };
 }
 
-interface QuotaSnapshot {
+export interface QuotaStatusState {
+  status: 'idle' | 'loading' | 'success' | 'error';
+  error?: string;
+  errorStatus?: number;
+}
+
+interface QuotaSnapshot extends QuotaStatusState {
   observedAtMs?: number;
 }
 
@@ -150,12 +156,9 @@ export interface ClaudeQuotaWindow {
 }
 
 export interface ClaudeQuotaState extends QuotaSnapshot {
-  status: 'idle' | 'loading' | 'success' | 'error';
   windows: ClaudeQuotaWindow[];
   extraUsage?: ClaudeExtraUsage | null;
   planType?: string | null;
-  error?: string;
-  errorStatus?: number;
 }
 
 // Quota state types
@@ -169,10 +172,7 @@ export interface AntigravityQuotaGroup {
 }
 
 export interface AntigravityQuotaState extends QuotaSnapshot {
-  status: 'idle' | 'loading' | 'success' | 'error';
   groups: AntigravityQuotaGroup[];
-  error?: string;
-  errorStatus?: number;
 }
 
 export interface GoogleUltraQuotaGroup {
@@ -188,10 +188,7 @@ export interface GoogleUltraQuotaGroup {
 }
 
 export interface GoogleUltraQuotaState extends QuotaSnapshot {
-  status: 'idle' | 'loading' | 'success' | 'error';
   groups: GoogleUltraQuotaGroup[];
-  error?: string;
-  errorStatus?: number;
 }
 
 export interface CodexQuotaWindow {
@@ -207,14 +204,11 @@ export interface CodexQuotaWindow {
 }
 
 export interface CodexQuotaState extends QuotaSnapshot {
-  status: 'idle' | 'loading' | 'success' | 'error';
   windows: CodexQuotaWindow[];
   planType?: string | null;
   resetCreditsAvailableCount?: number | null;
   resetCredits?: CodexRateLimitResetCredit[];
   resetCreditsError?: string;
-  error?: string;
-  errorStatus?: number;
 }
 
 // Kimi API payload types
@@ -274,10 +268,7 @@ export interface KimiQuotaRow {
 }
 
 export interface KimiQuotaState extends QuotaSnapshot {
-  status: 'idle' | 'loading' | 'success' | 'error';
   rows: KimiQuotaRow[];
-  error?: string;
-  errorStatus?: number;
 }
 
 // xAI/Grok API payload types
@@ -360,8 +351,5 @@ export interface XaiBillingSummary {
 }
 
 export interface XaiQuotaState extends QuotaSnapshot {
-  status: 'idle' | 'loading' | 'success' | 'error';
   billing: XaiBillingSummary | null;
-  error?: string;
-  errorStatus?: number;
 }

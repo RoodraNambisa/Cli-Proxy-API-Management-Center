@@ -1,22 +1,9 @@
 import { isAlias, isMap, type Document } from 'yaml';
-import type { PayloadModelEntry } from '@/types/visualConfig';
+import type { ReplacementRule, ReplaceRole } from '@/types/payload';
+export type { ReplacementRule, ReplaceRole, ReplacementStep } from '@/types/payload';
 import { detachErrorRuleAliases, readMergedYamlField } from './requestScopedErrorsYaml';
 
 type Raw = Record<string, unknown>;
-export type ReplaceRole = 'system' | 'developer' | 'user' | 'paths';
-export type ReplacementStep = { id: string; regex: boolean; source: string; replacement: string };
-export type ReplacementRule = {
-  id: string;
-  models: (PayloadModelEntry & { extra?: Raw })[];
-  role: ReplaceRole;
-  all: boolean;
-  positions: string;
-  paths: string;
-  steps: ReplacementStep[];
-  extra?: Raw;
-  targetExtra?: Raw;
-};
-
 const record = (value: unknown): Raw => {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Invalid payload.replace mapping');

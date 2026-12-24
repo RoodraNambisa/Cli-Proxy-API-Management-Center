@@ -1,6 +1,6 @@
 import styles from './ResponseGuardDetails.module.scss';
 import { useTranslation } from 'react-i18next';
-import type { GuardRecord } from '@/utils/codexResponseGuard';
+import type { GuardRecord } from '@/types/responseDiagnostics';
 
 export function ResponseGuardDetails({ record }: { record: GuardRecord }) {
   const { t } = useTranslation();

@@ -5,7 +5,7 @@ import { ProviderCredentialCard } from '@/features/authFiles/components/Provider
 import { normalizeAuthIndex } from '@/utils/usage';
 import type { ResolvedTheme } from '../constants';
 import { AuthFileCard } from '../components/AuthFileCard';
-import type { CodexRenewalActions } from '../components/CodexRenewal';
+import type { CodexRenewalActions } from '../card/types';
 import {
   canToggleCredential,
   isBatchSelectableAuthFile,

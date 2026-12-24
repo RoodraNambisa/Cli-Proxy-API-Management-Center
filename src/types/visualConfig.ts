@@ -7,7 +7,8 @@ import {
   type CaptureValues,
 } from '@/domain/config/requestCapture';
 import { usageMemoryMaxDetails, usageMemoryRetentionDays } from '@/domain/config/usageMemory';
-import type { ReplacementRule } from '@/utils/payloadReplace';
+import type { PayloadModelEntry, ReplacementRule } from './payload';
+export type { PayloadModelEntry } from './payload';
 import { defaultClientTools, type CodexClientTools } from '@/utils/codexClientTools';
 import { defaultNetwork, type NetworkSettings } from '@/domain/network/settings';
 import type { CodexIdentityOverride } from './codexIdentity';
@@ -219,13 +220,6 @@ export type PayloadParamEntry = {
   path: string;
   valueType: PayloadParamValueType;
   value: string;
-};
-
-export type PayloadModelEntry = {
-  fromProtocol?: string;
-  id: string;
-  name: string;
-  protocol?: string;
 };
 
 export type PayloadRule = {

@@ -6,7 +6,7 @@ import { quotaIdentity } from '@/stores/useQuotaStore';
 import { mapWithConcurrency } from '@/utils/concurrency';
 import { getStatusFromError } from '@/utils/quota';
 import type { QuotaConfig } from './quotaConfigs';
-import type { QuotaStatusState } from './QuotaCard';
+import type { QuotaStatusState } from '@/types/quota';
 
 const CONCURRENCY = 4;
 type Action =

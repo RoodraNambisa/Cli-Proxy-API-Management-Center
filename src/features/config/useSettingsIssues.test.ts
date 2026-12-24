@@ -8,7 +8,6 @@ import {
 import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
 import { getVisualConfigValidationErrors } from './document/validation';
 import { useSettingsIssues } from './useSettingsIssues';
-import { readVisualDocument } from './document/read';
 
 it('assigns every visual setting and validated path to exactly one page', () => {
   const fields = new Set([
@@ -36,9 +35,6 @@ it('counts only real validation failures on the page containing the control', ()
         'nonRetryableErrors.0.code': undefined,
         'grok.headers': 'grok_headers',
       },
-      baselineValues: readVisualDocument(''),
-      values: DEFAULT_VISUAL_VALUES,
-      onChange: () => {},
     })
   );
   expect(result.current.pageErrorCounts).toMatchObject({

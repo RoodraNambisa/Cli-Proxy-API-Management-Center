@@ -1,3 +1,4 @@
+import type { ChatGptWebSentinelCompatibility } from './sentinelCompute';
 import type { AuthFileItem } from './authFile';
 import type { SystemFilesystemSnapshot } from './systemMetrics';
 
@@ -419,21 +420,11 @@ export interface ChatGptWebSentinelConfig {
   'sdk-cache-versions': number;
 }
 
-export type SentinelPropertyType = 'string' | 'boolean' | 'number' | 'null' | 'undefined';
-
-export interface ChatGptWebSentinelProperty {
-  path: string;
-  type: SentinelPropertyType;
-  value?: string | boolean | number | null;
-  enumerable: boolean;
-}
-
-export interface ChatGptWebSentinelCompatibility {
-  enabled: boolean;
-  'observer-state-auto-extend': boolean;
-  'writable-window-properties': string[];
-  'environment-properties': ChatGptWebSentinelProperty[];
-}
+export type {
+  ChatGptWebSentinelCompatibility,
+  ChatGptWebSentinelProperty,
+  SentinelPropertyType,
+} from './sentinelCompute';
 
 export type ChatGptWebSentinelConfigPatch = Partial<ChatGptWebSentinelConfig>;
 

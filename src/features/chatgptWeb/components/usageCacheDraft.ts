@@ -1,8 +1,21 @@
+import type { ImageUsageMode, ImageUsageModelProfiles } from '@/domain/chatgptWeb/imageUsageProfiles';
 import type {
   ChatGptWebImageUsageQuality,
   ChatGptWebUsageConfig,
   ChatGptWebUsageSnapshot,
 } from '@/types';
+
+export type ImageUsageProfilesDraft = {
+  mode: ImageUsageMode;
+  overrides: ImageUsageModelProfiles;
+  models: string[];
+  legacyModel: string;
+  dirty: boolean;
+  onChange: (patch: {
+    chatgptWebImageUsageProfile?: ImageUsageMode;
+    chatgptWebImageUsageModelProfiles?: ImageUsageModelProfiles;
+  }) => void;
+};
 
 export type UsageDraft = {
   estimate: boolean;

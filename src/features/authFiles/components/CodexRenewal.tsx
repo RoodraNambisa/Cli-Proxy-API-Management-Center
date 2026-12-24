@@ -1,3 +1,4 @@
+import type { CodexRenewalActions } from '../card/types';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconCheck, IconChevronRight, IconRefreshCw } from '@/components/ui/icons';
@@ -13,12 +14,6 @@ import {
   renewalTimestamp,
 } from '@/domain/credentials/codexRenewal';
 import styles from './CodexRenewal.module.scss';
-
-export type CodexRenewalActions = {
-  open: (file: AuthFileItem) => void;
-  refresh: () => Promise<unknown>;
-  disabled: boolean;
-};
 
 function dateText(time: number | undefined, fallback: string, locale: string) {
   return time ? (

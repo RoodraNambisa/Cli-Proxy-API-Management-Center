@@ -10,7 +10,7 @@ import type {
   AuthFileItem,
 } from '@/types';
 import type { TFunction } from 'i18next';
-import type { QuotaRenderHelpers } from '../QuotaCard';
+import type { QuotaRenderHelpers } from '../renderTypes';
 import type { ReactNode } from 'react';
 
 type QuotaUpdater<T> = T | ((prev: T) => T);

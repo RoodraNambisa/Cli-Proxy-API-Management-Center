@@ -1,11 +1,16 @@
 import type { CredentialQuotaSource, TrafficSnapshot } from '@/domain/traffic/types';
-import type { CodexRenewalActions } from '../components/CodexRenewal';
 import type { XaiAuthFileField } from '@/services/api';
 import type { AuthFileItem, CodexAuthMode } from '@/types';
 import type { KeyStats } from '@/utils/usage';
 import type { QuotaProviderType, ResolvedTheme } from '../constants';
 import type { AuthFileStatusBarData } from '@/features/authFiles/hooks/useAuthFilesStatusBarCache';
 import type { AuthFileUsageSummary } from '@/features/authFiles/hooks/useAuthFilesUsageSummary';
+
+export type CodexRenewalActions = {
+  open: (file: AuthFileItem) => void;
+  refresh: () => Promise<unknown>;
+  disabled: boolean;
+};
 
 export type AuthFileCardProps = {
   onReorder?: (file: AuthFileItem) => void;

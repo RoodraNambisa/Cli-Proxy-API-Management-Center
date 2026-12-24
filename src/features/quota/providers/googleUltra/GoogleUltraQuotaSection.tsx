@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { QuotaSection, type QuotaSectionProps } from '@/components/quota/QuotaSection';
-import type { QuotaRenderHelpers } from '@/components/quota/QuotaCard';
+import type { QuotaRenderHelpers } from '@/components/quota/renderTypes';
 import type { QuotaConfig } from '@/components/quota/quotaConfigs';
 import type { GoogleUltraQuotaState } from '@/types';
 import styles from '@/styles/views/QuotaPage.module.scss';

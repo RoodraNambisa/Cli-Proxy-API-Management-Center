@@ -5,9 +5,20 @@ import {
   configPageHasDirtyFields,
   type ConfigPageId,
 } from '@/components/config/configCatalog';
-import type { VisualConfigFieldPath } from '@/types/visualConfig';
+import type {
+  CodexCustomModelValidationErrors,
+  VisualConfigFieldPath,
+  VisualConfigValidationErrors,
+} from '@/types/visualConfig';
 import { getValidationMessage } from '@/features/config/settingsFields';
-import { type VisualConfigEditorProps } from '@/features/config/settingsTypes';
+
+export interface SettingsIssueInputs {
+  validationErrors?: VisualConfigValidationErrors;
+  codexCustomModelValidationErrors?: CodexCustomModelValidationErrors;
+  hasPayloadValidationErrors?: boolean;
+  requestBodyErrorCount?: number;
+  chatGptWebSentinelErrorCount?: number;
+}
 
 export function useSettingsIssues({
   validationErrors,
@@ -15,7 +26,7 @@ export function useSettingsIssues({
   requestBodyErrorCount = 0,
   chatGptWebSentinelErrorCount = 0,
   hasPayloadValidationErrors = false,
-}: VisualConfigEditorProps) {
+}: SettingsIssueInputs) {
   const { t } = useTranslation();
 
   const maxRetryCredentialsError = getValidationMessage(t, validationErrors?.maxRetryCredentials);

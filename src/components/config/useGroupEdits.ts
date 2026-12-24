@@ -4,7 +4,7 @@ import type { useNotificationStore } from '@/stores/useNotificationStore';
 import type { ClientApiKeyGroup } from '@/types/config';
 import { apiKeyStateValue } from './keyGroupState';
 import { KeyGroupSession, KeyUpdateInterrupted } from './KeyGroupSession';
-import type { ApiKeyPriorityField } from './ApiKeyPriorityFields';
+import type { ApiKeyPriorityField } from '@/utils/apiKeyGroups';
 import type { useKeyGroupSnapshot } from './useKeyGroupSnapshot';
 
 type Updates = ContextType<typeof KeyGroupSession>['updates'];

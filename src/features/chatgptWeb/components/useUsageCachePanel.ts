@@ -3,7 +3,6 @@ import { chatGptWebApi } from '@/services/api';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import type { ChatGptWebUsageConfig, ChatGptWebUsageSnapshot } from '@/types';
 import { usePanelDraft, type PanelAdapter } from './usePanelDraft';
-import type { ImageUsageProfilesDraft } from './ChatGptWebImageUsageProfiles';
 import {
   DEFAULT_DRAFT,
   UNKNOWN_SUPPORT,
@@ -11,6 +10,7 @@ import {
   readConfig,
   toDraft,
   type UsageDraft,
+  type ImageUsageProfilesDraft,
 } from './usageCacheDraft';
 
 const POLL_INTERVAL_MS = 5000;

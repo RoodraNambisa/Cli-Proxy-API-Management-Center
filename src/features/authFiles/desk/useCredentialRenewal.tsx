@@ -6,7 +6,7 @@ import { credentialIdentity } from '@/utils/credentialIdentity';
 import { codexTarget } from '@/domain/credentials/codexRenewal';
 import { captureAuthFileSnapshotOrder } from '../snapshotOrder';
 import { CodexReauthorizationDialog } from '../components/CodexReauthorizationDialog';
-import type { CodexRenewalActions } from '../components/CodexRenewal';
+import type { CodexRenewalActions } from '../card/types';
 import type { UseAuthFilesDataResult } from '../hooks/useAuthFilesData';
 import type { DeskSession } from './useDeskSession';
 import styles from '@/styles/views/AuthFilesPage.module.scss';

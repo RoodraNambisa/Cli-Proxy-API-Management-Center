@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CODEX_CONFIG, type QuotaConfig } from '@/components/quota/quotaConfigs';
-import type { QuotaStatusState } from '@/components/quota/QuotaCard';
+import type { QuotaStatusState } from '@/types/quota';
 import { quotaIdentity, useQuotaStore } from '@/stores/useQuotaStore';
 import type { AuthFileItem } from '@/types';
 import { mapWithConcurrency } from '@/utils/concurrency';

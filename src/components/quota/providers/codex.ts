@@ -1,6 +1,6 @@
 import type { CodexQuotaState } from '@/types';
 import type { TFunction } from 'i18next';
-import type { QuotaRenderHelpers } from '../QuotaCard';
+import type { QuotaRenderHelpers } from '../renderTypes';
 import React from 'react';
 import type { ReactNode } from 'react';
 import {

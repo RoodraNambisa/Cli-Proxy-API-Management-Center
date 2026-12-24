@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import type { GuardRecord } from '@/utils/codexResponseGuard';
+import type { GuardRecord } from '@/types/responseDiagnostics';
 import { ResponseGuardDetails } from './ResponseGuardDetails';
 
 vi.mock('react-i18next', async (importOriginal) => ({

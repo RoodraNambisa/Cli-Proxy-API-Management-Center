@@ -190,7 +190,7 @@ export const diagnostics = {
 
   responseModelRewrite(name: string, connection: ApiClientConnectionSnapshot, signal: AbortSignal) {
     return apiClient.getAtConnection<
-      import('@/utils/responseModelRewrite').ResponseModelRewriteSummary
+      import('@/types/responseDiagnostics').ResponseModelRewriteSummary
     >(connection, `/auth-files/response-model-rewrite?name=${encodeURIComponent(name)}`, {
       signal,
     });

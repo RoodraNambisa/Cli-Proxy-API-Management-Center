@@ -27,7 +27,7 @@ import {
   QUOTA_PROGRESS_MEDIUM_THRESHOLD,
   type QuotaConfig,
 } from './shared';
-import type { QuotaRenderHelpers } from '../QuotaCard';
+import type { QuotaRenderHelpers } from '../renderTypes';
 import React from 'react';
 import type { ReactNode } from 'react';
 import styles from '@/styles/views/QuotaPage.module.scss';

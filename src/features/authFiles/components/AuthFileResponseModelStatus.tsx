@@ -1,4 +1,3 @@
-import type { GuardRecord } from '@/utils/codexResponseGuard';
 import { ResponseGuardDetails } from './ResponseGuardDetails';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +9,7 @@ import { apiClient } from '@/services/api/client';
 import { authFilesApi } from '@/services/api/authFiles';
 import { useAuthStore } from '@/stores';
 import type { AuthFileItem } from '@/types/authFile';
-import type { ResponseModelRewriteSummary } from '@/utils/responseModelRewrite';
+import type { GuardRecord, ResponseModelRewriteSummary } from '@/types/responseDiagnostics';
 import { formatDateTime } from '@/utils/format';
 import styles from './AuthFileResponseModelStatus.module.scss';
 
