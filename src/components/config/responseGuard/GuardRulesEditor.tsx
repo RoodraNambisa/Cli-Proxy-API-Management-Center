@@ -1,3 +1,4 @@
+import { makeClientId } from '@/utils/clientId';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
@@ -287,7 +288,7 @@ function ModelOverrides({
           variant="secondary"
           disabled={disabled}
           onClick={() =>
-            onChange([...overrides, { id: crypto.randomUUID(), models: [], settings: {} }])
+            onChange([...overrides, { id: makeClientId(), models: [], settings: {} }])
           }
         >
           {text('add_override')}

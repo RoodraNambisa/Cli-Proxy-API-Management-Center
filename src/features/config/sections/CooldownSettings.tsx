@@ -6,7 +6,7 @@ import { Select } from '@/components/ui/Select';
 import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from '@/components/config/ConfigTable';
 import type { FixedErrorCooldownScope, FixedErrorCooldownVisualEntry } from '@/types/visualConfig';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';
 import { ToggleRow, SectionGrid, PageGroup, FieldShell } from '@/features/config/SettingsLayout';

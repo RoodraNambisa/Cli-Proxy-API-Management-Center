@@ -7,7 +7,7 @@ import { SettingsDisclosure } from '@/components/config/SettingsDisclosure';
 import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from '@/components/config/ConfigTable';
 import type { ErrorResponseRewriteVisualEntry } from '@/types/visualConfig';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import { TagListEditor } from '@/components/config/ConfigListEditors';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import { getValidationMessage, hasDirtyConfigField } from '@/features/config/settingsFields';

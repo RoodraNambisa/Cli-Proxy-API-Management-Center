@@ -13,7 +13,7 @@ import {
 } from '@/components/config/configCatalog';
 import { useVisualConfig, getVisualConfigValidationErrors } from '@/hooks/useVisualConfig';
 import { normalizeConfigResponse } from '@/services/api/transformers';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import {
   readCodexServiceTiers,
   codexServiceTiersError,

@@ -7,10 +7,8 @@ import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from '@/components/config/ConfigTable';
 import { CodexIdentityEditor } from '@/features/codexIdentity/CodexIdentityEditor';
 import { RoutingQueueFields } from './RoutingQueueFields';
-import {
-  makeClientId,
-  type RoutingPriorityOverrideVisualEntry as Rule,
-} from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
+import type { RoutingPriorityOverrideVisualEntry as Rule } from '@/types/visualConfig';
 import styles from '@/components/config/VisualConfigEditor.module.scss';
 import {
   getValidationMessage,

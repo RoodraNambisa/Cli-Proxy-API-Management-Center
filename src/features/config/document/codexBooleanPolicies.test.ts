@@ -6,7 +6,7 @@ import {
 } from '@/components/config/configCatalog';
 import { applyProviderSettings } from '@/services/api/transformCodex';
 import { codexBooleanPolicies } from '@/types/codexBooleanPolicies';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import type { Config } from '@/types/config';
 import { getNextDirtyFields } from './dirty';
 import { readVisualDocument } from './read';

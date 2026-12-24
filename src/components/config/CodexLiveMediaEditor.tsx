@@ -6,7 +6,7 @@ import { SettingInput, ToggleRow } from '@/features/config/SettingsLayout';
 import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
 import type { CodexLiveMediaVisualConfig, CodexLiveICEVisualEntry } from '@/types/codexLiveMedia';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import { codexLiveMediaErrors } from '@/utils/codexLiveMedia';
 import styles from './VisualConfigEditor.module.scss';
 

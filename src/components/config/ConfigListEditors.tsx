@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { IconChevronDown, IconChevronUp, IconPlus, IconSlidersHorizontal, IconTrash2 } from '@/components/ui/icons';
 import styles from './VisualConfigEditor.module.scss';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import { ExpandableInput } from './ExpandableInput';
 
 type TagListSuggestionOption = {

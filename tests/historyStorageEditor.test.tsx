@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, test, vi } from 'vitest';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
-import { DEFAULT_VISUAL_VALUES, type VisualConfigValues } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
+import type { VisualConfigValues } from '@/types/visualConfig';
 
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-i18next')>();

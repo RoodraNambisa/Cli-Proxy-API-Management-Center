@@ -3,7 +3,7 @@ import {
   readImageUsageModelProfiles,
 } from '@/domain/chatgptWeb/imageUsageProfiles';
 import { readTLSTrustAnchors } from '@/domain/chatgptWeb/tlsTrustAnchors';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { asRecord, parseBooleanValue, parseIntegerStringList } from './yaml';
 
 export function readChatGPTWeb(chatgptWeb: Record<string, unknown> | null) {

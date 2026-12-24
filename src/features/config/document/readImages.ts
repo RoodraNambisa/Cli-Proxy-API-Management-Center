@@ -2,7 +2,8 @@ import { readImageRefillRetries, readImageReturnPartial } from '@/domain/chatgpt
 import { readImageAggregationConcurrency } from '@/domain/chatgptWeb/imageAggregation';
 import { readGIFRatioException, readGIFRatioTolerance } from '@/domain/chatgptWeb/gifAspectRatio';
 import { readModelOutputFormats } from '@/domain/chatgptWeb/imageOutputFormats';
-import { DEFAULT_VISUAL_VALUES, type ImagesVisualConfig } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
+import type { ImagesVisualConfig } from '@/types/visualConfig';
 import { parseNativeImagesConfig, parseChatGPTWebRemoteImageDownloadMode } from './images';
 import { readFlushInterval, readFlushMinBytes } from './readStreaming';
 import { parseBooleanValue, parseStringList } from './yaml';

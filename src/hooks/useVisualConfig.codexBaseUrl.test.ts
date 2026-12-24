@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { normalizeConfigResponse } from '@/services/api/transformers';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { normalizeCodexBaseUrl } from '@/utils/codexUpstream';
 import { getVisualConfigValidationErrors, useVisualConfig } from './useVisualConfig';
 

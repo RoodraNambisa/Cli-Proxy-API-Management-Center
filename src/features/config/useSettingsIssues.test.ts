@@ -5,7 +5,7 @@ import {
   CONFIG_PAGE_DEFINITIONS,
   configPageHasDirtyFields,
 } from '@/components/config/configCatalog';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { getVisualConfigValidationErrors } from './document/validation';
 import { useSettingsIssues } from './useSettingsIssues';
 

@@ -5,7 +5,8 @@ import { parse as parseYaml } from 'yaml';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
 import { getVisualConfigValidationErrors, useVisualConfig } from '@/hooks/useVisualConfig';
 import { normalizeConfigResponse } from '@/services/api/transformers';
-import { DEFAULT_VISUAL_VALUES, type VisualConfigValues } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
+import type { VisualConfigValues } from '@/types/visualConfig';
 
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-i18next')>();

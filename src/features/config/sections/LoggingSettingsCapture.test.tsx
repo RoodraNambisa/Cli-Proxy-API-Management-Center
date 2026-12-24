@@ -10,7 +10,7 @@ import { settingsSearch, type SettingsCapabilities } from '@/features/config/fin
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import i18n from '@/i18n';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { LoggingSettings } from './LoggingSettings';
 
 const initial = useConfigStore.getState();

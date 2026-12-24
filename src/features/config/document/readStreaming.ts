@@ -1,4 +1,5 @@
-import { DEFAULT_VISUAL_VALUES, type StreamingConfig } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
+import type { StreamingConfig } from '@/types/visualConfig';
 import { asRecord } from './yaml';
 
 // A present null leaves the field empty. Only an absent setting takes the default.

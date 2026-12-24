@@ -3,7 +3,7 @@ import { readTierPolicy } from '@/utils/serviceTierPolicy';
 import { emptyQueue, type QueueSettings } from '@/domain/traffic/types';
 import { readCredentialUsageCost, readTrafficVisibility } from '@/domain/traffic/visibility';
 import { readCooldownMap } from '@/utils/routingYaml';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { COOLDOWN_STATUS_PATH, normalizeCooldownStatusCode } from '@/types/config';
 import { logPolicyNode, readLogInteger } from '@/configuration/yaml/logPolicy';
 import { normalizeRoutingPriorityOverrideStrategy, parseRoutingPriorityOverrides } from './routing';

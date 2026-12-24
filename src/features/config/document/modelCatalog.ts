@@ -2,7 +2,7 @@ import type {
   CodexCustomModelValidationErrors,
   CodexCustomModelVisualEntry,
 } from '@/types/visualConfig';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import { CODEX_CUSTOM_MODEL_GROUPS, type CodexCustomModelGroup } from '@/types/config';
 import { asRecord } from '@/features/config/document/yaml';
 

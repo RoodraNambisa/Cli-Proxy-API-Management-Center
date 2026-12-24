@@ -12,7 +12,7 @@ import {
   normalizeStartupStatus,
   normalizeUsagePruneTask,
 } from '@/services/api/historyStorage';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { startupMutationsBlocked } from '@/stores/useStartupStatusStore';
 import enLocale from '@/i18n/locales/en.json';
 import ruLocale from '@/i18n/locales/ru.json';

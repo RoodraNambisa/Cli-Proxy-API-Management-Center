@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { CONFIG_SEARCH_DEFINITIONS } from '@/components/config/configCatalog';
 import { matchConfigSearch } from '@/components/config/configSearch';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { CodexImageModelList } from './CodexImageModelList';
 
 vi.mock('react-i18next', async (load) => ({

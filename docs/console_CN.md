@@ -28,7 +28,7 @@
 
 ## 例子　给优先级覆盖增加一个字段
 
-1. 在[表单类型](../src/types/visualConfig.ts)定义默认值，用[配置读取](../src/features/config/document/read.ts)和[路由规则](../src/features/config/document/routing.ts)解析已存值。需要区分继承和显式关闭的选项，保留缺省、`false` 与 `0` 的差别。
+1. 在[表单类型](../src/types/visualConfig.ts)声明字段，在[表单默认值](../src/configuration/visualDefaults.ts)组装初始值，用[配置读取](../src/features/config/document/read.ts)和[路由规则](../src/features/config/document/routing.ts)解析已存值。需要区分继承和显式关闭的选项，保留缺省、`false` 与 `0` 的差别。
 2. 在[优先级表单](../src/features/config/sections/PrioritySettings.tsx)使用现有控件。新增后端依赖时，把能力判断放在[分区能力](../src/features/config/useSettingsCapabilities.ts)中。控件、摘要和搜索结果使用相同条件。
 3. 在[目录](../src/components/config/configCatalog.ts)登记字段路径、别名和定位目标。中文选项、完整 YAML 路径和具体优先级应跳到同一个编辑器。示例链接是 `#/config?section=config-routing-priority-overrides&priority=5&field=tier`。
 4. 在[校验](../src/features/config/document/validation.ts)、[变更判断](../src/features/config/document/dirty.ts)和[按字段写回](../src/features/config/document/writeRouting.ts)中覆盖修改与恢复继承。子规则用[节点保留逻辑](../src/utils/routingYaml.ts)关联原始 YAML。仅修改一个字段时，检查相邻规则、注释、别名和扩展值仍然存在。

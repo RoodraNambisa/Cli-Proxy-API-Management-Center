@@ -1,3 +1,4 @@
+import { makeClientId } from '@/utils/clientId';
 import type { GuardVerdict } from '@/types/responseDiagnostics';
 export type { GuardRecord, GuardVerdict } from '@/types/responseDiagnostics';
 import type { Document } from 'yaml';
@@ -82,7 +83,7 @@ export function readResponseGuard(raw: unknown): CodexResponseGuard {
 export const responseGuardEqual = (a: CodexResponseGuard, b: CodexResponseGuard) =>
   JSON.stringify(a) === JSON.stringify(b);
 export const newGuardRule = (): GuardRule => ({
-  id: crypto.randomUUID(),
+  id: makeClientId(),
   enabled: true,
   settings: {},
 });

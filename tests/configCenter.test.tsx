@@ -27,7 +27,8 @@ import {
   FRONTEND_FEATURE_VISIBILITY_STORAGE_KEY,
   useFrontendFeatureStore,
 } from '@/stores';
-import { DEFAULT_VISUAL_VALUES, type VisualConfigValues } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
+import type { VisualConfigValues } from '@/types/visualConfig';
 
 const translations: Record<string, string> = {
   'config_management.settings_center.nav': 'Configuration categories',

@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { PoolEditor } from '@/features/network/PoolEditor';
 import { networkErrors, defaultNetwork, validPool } from '@/domain/network/settings';
 import en from '@/i18n/locales/en.json';

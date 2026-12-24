@@ -5,7 +5,7 @@ import { parse } from 'yaml';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
 import { CONFIG_SEARCH_DEFINITIONS } from '@/components/config/configCatalog';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { configApi } from '@/services/api/config';
 import { apiClient } from '@/services/api/client';
 import en from '@/i18n/locales/en.json';

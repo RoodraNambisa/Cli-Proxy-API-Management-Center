@@ -8,7 +8,7 @@ import {
 } from '@/domain/config/observabilityDefaults';
 import type { VisualDocumentValues, VisualDraft } from './read';
 import type { VisualConfigValues } from '@/types/visualConfig';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { deepClone } from '@/features/config/document/yaml';
 import { apiKeyRowOrigins, splitApiKeysText } from './apiKeys';
 import { getNextDirtyFields } from '@/features/config/document/dirty';

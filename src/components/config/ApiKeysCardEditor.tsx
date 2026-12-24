@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { KeyAdmissionEditor } from '@/features/traffic/KeyAdmissionEditor';
 import { TrafficSummary } from '@/features/traffic/TrafficSummary';
 import { useNotificationStore } from '@/stores';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import { normalizeApiKeyName } from '@/utils/apiKeyGroups';
 import { copyToClipboard } from '@/utils/clipboard';
 import { isValidApiKeyCharset } from '@/utils/validation';

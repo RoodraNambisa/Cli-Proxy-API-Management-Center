@@ -12,7 +12,8 @@ import enLocale from '@/i18n/locales/en.json';
 import ruLocale from '@/i18n/locales/ru.json';
 import zhCNLocale from '@/i18n/locales/zh-CN.json';
 import zhTWLocale from '@/i18n/locales/zh-TW.json';
-import { DEFAULT_VISUAL_VALUES, type VisualConfigValues } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
+import type { VisualConfigValues } from '@/types/visualConfig';
 import { apiClient } from '@/services/api/client';
 
 vi.mock('react-i18next', async (importOriginal) => {

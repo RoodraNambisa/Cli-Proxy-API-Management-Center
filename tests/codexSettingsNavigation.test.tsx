@@ -6,7 +6,7 @@ import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
 import { AiProvidersPage } from '@/pages/AiProvidersPage';
 import { AiProvidersCodexEditPage } from '@/pages/AiProvidersCodexEditPage';
 import { useConfigFieldFocus } from '@/hooks/useConfigFieldFocus';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { useAuthStore, useConfigStore } from '@/stores';
 import { apiClient } from '@/services/api/client';
 

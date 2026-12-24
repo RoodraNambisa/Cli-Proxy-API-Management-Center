@@ -7,7 +7,7 @@ import { CONFIG_SEARCH_DEFINITIONS } from '@/components/config/configCatalog';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { normalizeConfigResponse } from '@/services/api/transformers';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { validCodexStreamTimeout } from '@/utils/codexStreamTimeout';
 
 vi.mock('react-i18next', async (original) => ({

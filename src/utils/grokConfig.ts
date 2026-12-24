@@ -5,7 +5,8 @@ import {
   serializeGrokModelRoutes,
 } from './grokModelRouting';
 import { isAlias, isMap, type Document } from 'yaml';
-import { DEFAULT_GROK_CONFIG, GROK_DEFAULT_KEYS, type GrokVisualConfig } from '@/types/grok';
+import { DEFAULT_GROK_CONFIG } from '@/domain/config/grokDefaults';
+import { GROK_DEFAULT_KEYS, type GrokVisualConfig } from '@/types/grok';
 import type { VisualConfigValidationErrors } from '@/types/visualConfig';
 import { detachErrorRuleAliases, readMergedYamlField } from './requestScopedErrorsYaml';
 import { GROK_UPSTREAM_MODES, type GrokUpstreamMode } from './grokUpstream';

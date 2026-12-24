@@ -1,6 +1,6 @@
 import { authImagePriorityScope } from '@/utils/authModelExclusions';
 import type { AuthModelExclusionVisualEntry } from '@/types/visualConfig';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import {
   normalizeAuthModelExclusionModels,
   normalizeAuthModelExclusionProviders,

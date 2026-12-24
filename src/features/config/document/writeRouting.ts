@@ -5,7 +5,7 @@ import { isMap, isAlias, isScalar, isSeq } from 'yaml';
 import { logPolicyNode } from '@/configuration/yaml/logPolicy';
 import { defaultRoutingAdmission } from '@/domain/traffic/types';
 import { COOLDOWN_STATUS_PATH, normalizeCooldownStatusCode } from '@/types/config';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import {
   asRecord,
   ensureMapInDoc,

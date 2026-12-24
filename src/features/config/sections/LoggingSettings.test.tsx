@@ -5,7 +5,7 @@ import i18n from '@/i18n';
 import { historyStorageApi, normalizeStorageHistory } from '@/services/api/historyStorage';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { LoggingSettings } from './LoggingSettings';
 
 const auth = useAuthStore.getState();

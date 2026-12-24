@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import styles from './VisualConfigEditor.module.scss';
 import type { CodexCustomModelValidationErrors, CodexCustomModelVisualEntry } from '@/types/visualConfig';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import { CODEX_CUSTOM_MODEL_GROUPS, type CodexCustomModelGroup } from '@/types/config';
 import { getCodexCustomModelValidationErrors } from '@/hooks/useVisualConfig';
 import { ConfigTable, ConfigTableRow } from './ConfigTable';

@@ -12,7 +12,7 @@ import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from '@/components/config/ConfigTable';
 import { OAuthSettingsEditor } from '@/components/config/OAuthSettingsEditor';
 import type { AuthModelExclusionVisualEntry } from '@/types/visualConfig';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import {
   isAuthModelExclusionAllMode,
   normalizeAuthModelExclusionModels,

@@ -6,7 +6,7 @@ import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
 import { CONFIG_PAGE_DEFINITIONS, CONFIG_SEARCH_DEFINITIONS, configPageHasDirtyFields } from '@/components/config/configCatalog';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { normalizeConfigResponse } from '@/services/api/transformers';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import en from '@/i18n/locales/en.json';
 import ru from '@/i18n/locales/ru.json';
 import zhCN from '@/i18n/locales/zh-CN.json';

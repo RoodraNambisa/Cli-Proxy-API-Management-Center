@@ -7,7 +7,7 @@ import type {
   RoutingPriorityOverrideVisualEntry,
   RoutingSubscriptionOverrideVisualEntry,
 } from '@/types/visualConfig';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import {
   asRecord,
   parseStringList,

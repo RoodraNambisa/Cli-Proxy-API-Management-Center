@@ -11,7 +11,7 @@ import {
   quotaThresholdError,
   creditsBalanceError,
 } from '@/utils/codexQuotaAutoDisable';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
 import { SettingsDisclosure } from './SettingsDisclosure';

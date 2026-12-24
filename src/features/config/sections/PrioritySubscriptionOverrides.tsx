@@ -5,10 +5,10 @@ import { ConfigSummary, ConfigTable, ConfigTableRow } from '@/components/config/
 import { RoutingCredentialPicker } from '@/components/config/RoutingCredentialPicker';
 import { TagListEditor } from '@/components/config/ConfigListEditors';
 import { Button } from '@/components/ui/Button';
-import {
-  makeClientId,
-  type RoutingPriorityOverrideVisualEntry,
-  type RoutingSubscriptionOverrideVisualEntry,
+import { makeClientId } from '@/utils/clientId';
+import type {
+  RoutingPriorityOverrideVisualEntry,
+  RoutingSubscriptionOverrideVisualEntry,
 } from '@/types/visualConfig';
 import { FieldShell, SettingInput, SectionGrid } from '@/features/config/SettingsLayout';
 import { getValidationMessage, limitOverrideSummary } from '@/features/config/settingsFields';

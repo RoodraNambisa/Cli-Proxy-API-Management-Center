@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { DEFAULT_GROK_CONFIG } from '@/types/grok';
+import { DEFAULT_GROK_CONFIG } from '@/domain/config/grokDefaults';
 import { authFilesApi } from '@/services/api/authFiles';
 import { apiClient } from '@/services/api/client';
 import { GrokHeadersPreview } from './GrokHeadersPreview';

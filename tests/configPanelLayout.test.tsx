@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { parse } from 'yaml';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { prioritySection, tierSection } from '@/features/config/findSettings';
 import cn from '@/i18n/locales/zh-CN.json';

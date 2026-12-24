@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, useNavigate, useRoutes, useSearchParams, typ
 import { beforeEach, expect, test, vi } from 'vitest';
 import { PageTransition } from '@/components/common/PageTransition';
 import { VisualConfigEditor } from '@/components/config/VisualConfigEditor';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 
 const animation = vi.hoisted(() => vi.fn(() => ({ finished: Promise.resolve(), stop: vi.fn() })));
 vi.mock('motion/mini', () => ({ animate: animation }));

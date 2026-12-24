@@ -4,7 +4,7 @@ import type {
   NativeImageEndpointVisualConfig,
   NativeImagesVisualConfig,
 } from '@/types/visualConfig';
-import { DEFAULT_VISUAL_VALUES } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
 import {
   asRecord,
   type YamlDocument,

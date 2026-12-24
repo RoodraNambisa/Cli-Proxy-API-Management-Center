@@ -1,7 +1,8 @@
 import { readOAuthSettings } from '@/utils/oauthSettings';
 import { readResponseModelRewrite } from '@/utils/responseModelRewrite';
 import { readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
-import { DEFAULT_VISUAL_VALUES, type VisualConfigValues } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
+import type { VisualConfigValues } from '@/types/visualConfig';
 import {
   parseFixedErrorCooldowns,
   parseNonRetryableErrors,

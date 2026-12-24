@@ -5,7 +5,7 @@ import { Select } from '@/components/ui/Select';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { IconChevronDown, IconChevronUp } from '@/components/ui/icons';
 import { VISUAL_CONFIG_PROTOCOL_OPTIONS } from '@/hooks/useVisualConfig';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId } from '@/utils/clientId';
 import { invalidReplacement, type ReplacementRule, type ReplaceRole } from '@/utils/payloadReplace';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
 import styles from './VisualConfigEditor.module.scss';

@@ -3,7 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { GrokConfigEditor } from '@/components/config/GrokConfigEditor';
 import { ConfigFocusContext } from '@/components/config/configFocus';
-import { DEFAULT_GROK_CONFIG, type GrokVisualConfig } from '@/types/grok';
+import { DEFAULT_GROK_CONFIG } from '@/domain/config/grokDefaults';
+import type { GrokVisualConfig } from '@/types/grok';
 
 vi.mock('react-i18next', async (original) => ({
   ...(await original<typeof import('react-i18next')>()),

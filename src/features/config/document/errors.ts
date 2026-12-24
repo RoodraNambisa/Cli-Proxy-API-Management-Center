@@ -5,7 +5,8 @@ import type {
   FixedErrorCooldownVisualEntry,
   NonRetryableErrorVisualEntry,
 } from '@/types/visualConfig';
-import { DEFAULT_VISUAL_VALUES, makeClientId } from '@/types/visualConfig';
+import { DEFAULT_VISUAL_VALUES } from '@/configuration/visualDefaults';
+import { makeClientId } from '@/utils/clientId';
 import {
   asRecord,
   parseStringList,
