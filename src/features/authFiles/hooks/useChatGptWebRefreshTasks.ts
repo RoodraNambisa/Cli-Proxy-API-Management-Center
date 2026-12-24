@@ -1,3 +1,4 @@
+import { managementErrorStatus } from '@/utils/managementError';
 import { useCallback, useRef } from 'react';
 import {
   accountInfoRefreshSummary,
@@ -25,12 +26,6 @@ export type RefreshTaskControl = {
   setUnsupported: (value: boolean) => void;
 };
 
-export const getErrorStatus = (error: unknown): number | undefined => {
-  if (error === null || typeof error !== 'object') return undefined;
-  const status = (error as { status?: unknown }).status;
-  return typeof status === 'number' ? status : undefined;
-};
-
 async function cancelRefreshTask(control: RefreshTaskControl) {
   const task = control.task;
   control.task = undefined;
@@ -44,7 +39,7 @@ async function cancelRefreshTask(control: RefreshTaskControl) {
   } catch (error) {
     // A lost DELETE response may hide a completed refresh. Recheck once, only
     // while the run is still active. Never re-submit or follow a retired page.
-    if (!control.isCurrent() || getErrorStatus(error) === 404) return;
+    if (!control.isCurrent() || managementErrorStatus(error) === 404) return;
     try {
       const latest = await chatGptWebApi.getAccountInfoRefreshTask(
         task.id,
@@ -152,7 +147,7 @@ async function pollTask(
       control.task = summary;
     } catch (error) {
       if (!control.isCurrent()) return task;
-      if (getErrorStatus(error) === 404) {
+      if (managementErrorStatus(error) === 404) {
         return createFailedRefreshTask(summary.id, batchNames, REFRESH_TASK_NOT_FOUND_ERROR);
       }
       if (error instanceof ManagementTaskError && error.code === 'invalid_task_response') {
@@ -228,7 +223,7 @@ export function useChatGptWebRefreshTasks(reloadFiles: () => Promise<unknown>) {
               if (control.isCurrent()) control.setUnsupported(false);
             } catch (error) {
               if (!control.isCurrent()) break;
-              if (getErrorStatus(error) === 404) control.setUnsupported(true);
+              if (managementErrorStatus(error) === 404) control.setUnsupported(true);
               throw error;
             }
             if (!control.isCurrent()) break;
@@ -269,7 +264,7 @@ export function useChatGptWebRefreshTasks(reloadFiles: () => Promise<unknown>) {
             );
           } catch (error) {
             if (!control.isCurrent()) break;
-            if (getErrorStatus(error) === 404) control.setUnsupported(true);
+            if (managementErrorStatus(error) === 404) control.setUnsupported(true);
             throw error;
           }
           try {

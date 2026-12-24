@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useTaskPolling } from '@/hooks/useTaskPolling';
+import { isTaskUnavailable } from '@/utils/managementError';
 import { useTranslation } from 'react-i18next';
 import { useManagementRequest } from '@/hooks/useManagementRequest';
 import { useNotificationStore } from '@/stores/useNotificationStore';
 import type { ChatGptWebLoginTaskState } from '@/types';
 import { getChatGptWebErrorMessage } from '@/utils/chatgptWeb';
 
-const pollInterval = 1500;
 type Operation = 'start' | 'refresh' | 'cancel' | 'poll';
 type Task = { id: string; state: ChatGptWebLoginTaskState };
 export type TaskAdapter<T extends Task> = {
@@ -85,7 +86,13 @@ export function useAccountTask<T extends Task>(adapter: TaskAdapter<T>) {
         if (op === 'cancel') notify(t(`${prefix}_cancel_requested`), 'info');
       } catch (error) {
         if (!request.current()) return;
-        if (op === 'poll' && (adapter.kind === 'login' || state.warned)) return;
+        if (op !== 'start' && isTaskUnavailable(error)) {
+          state.task = null;
+          setTask(null);
+          notify(t('auth_files.task_unavailable'), 'warning');
+          return;
+        }
+        if (op === 'poll' && state.warned) return;
         const action = op === 'poll' ? 'refresh' : op;
         notify(
           `${t(`${prefix}_${action}_failed`)}: ${getChatGptWebErrorMessage(error, t)}`,
@@ -106,20 +113,9 @@ export function useAccountTask<T extends Task>(adapter: TaskAdapter<T>) {
     (id: string) => run('refresh', id, (signal) => adapter.read(id, signal)),
     [adapter, run]
   );
-  const id = task?.id;
-  useEffect(() => {
-    if (!id || !active || busy) return;
-    let stopped = false;
-    const poll = async () => {
-      await run('poll', id, (signal) => adapter.read(id, signal));
-      if (!stopped) timer = window.setTimeout(poll, pollInterval);
-    };
-    let timer = window.setTimeout(poll, pollInterval);
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-    };
-  }, [adapter, id, active, busy, run]);
+  useTaskPolling(active && !busy ? task?.id : undefined, (id) =>
+    run('poll', id, (signal) => adapter.read(id, signal))
+  );
 
   return {
     active,

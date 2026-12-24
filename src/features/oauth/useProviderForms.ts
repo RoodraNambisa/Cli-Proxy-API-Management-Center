@@ -1,13 +1,8 @@
+import { managementErrorStatus } from '@/utils/managementError';
 import { useState } from 'react';
 import { oauthApi, type OAuthProvider } from '@/services/api/oauth';
 import { getAuthKey } from './oauthProviderLabels';
-import {
-  deviceFlow,
-  getErrorMessage,
-  getErrorStatus,
-  type Feedback,
-  type OAuthSession,
-} from './oauthFlow';
+import { deviceFlow, getErrorMessage, type Feedback, type OAuthSession } from './oauthFlow';
 import { useProviderProgress } from './useProviderProgress';
 export function useProviderForms(
   session: OAuthSession,
@@ -99,7 +94,7 @@ export function useProviderForms(
     } catch (err: unknown) {
       if (!current(attempt)) return;
       attempt.callback = 'idle';
-      const status = getErrorStatus(err);
+      const status = managementErrorStatus(err);
       const message = getErrorMessage(err);
       const errorMessage =
         status === 404

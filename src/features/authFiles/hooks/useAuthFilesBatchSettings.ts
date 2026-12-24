@@ -629,7 +629,8 @@ function useBatchConversion(
     cancelRequested: conversionTask?.state === 'canceling',
     prefix: 'auth_files.chatgpt_web_conversion',
     isCurrent,
-    read: (id) => chatGptWebApi.getConversionTask(id),
+    read: (id, signal) => chatGptWebApi.getConversionTask(id, signal),
+    onUnavailable: resetConversion,
     requestCancel: (id) => chatGptWebApi.cancelConversionTask(id),
     onTask: applyConversionTask,
   });

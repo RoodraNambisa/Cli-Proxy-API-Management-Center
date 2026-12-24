@@ -1633,6 +1633,7 @@
     "model_filter_empty": "暂无可筛选模型"
   },
   "auth_files": {
+    "task_unavailable": "无法再查询此任务。重试前请先核对凭证列表。",
     "quota_source_refresh": "主动刷新",
     "filter_copilot": "GitHub Copilot",
     "filter_devin": "Devin",

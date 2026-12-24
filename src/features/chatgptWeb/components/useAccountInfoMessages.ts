@@ -1,3 +1,4 @@
+import { managementErrorStatus } from '@/utils/managementError';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotificationStore } from '@/stores';
@@ -20,12 +21,6 @@ export function useAccountInfoMessages() {
 }
 
 export type AccountInfoMessages = ReturnType<typeof useAccountInfoMessages>;
-
-export const getErrorStatus = (error: unknown): number | undefined => {
-  if (error === null || typeof error !== 'object') return undefined;
-  const status = (error as { status?: unknown }).status;
-  return typeof status === 'number' ? status : undefined;
-};
 
 export function useSnapshotStatus(
   { generation, readConnection }: AccountInfoConnection,
@@ -89,7 +84,7 @@ export function useSnapshotStatus(
 
   const loadFailed = useCallback(
     (error: unknown, notify: boolean) => {
-      if (getErrorStatus(error) === 404) {
+      if (managementErrorStatus(error) === 404) {
         setUnsupportedState(true);
         setLoadError('');
         announce(
@@ -118,7 +113,7 @@ export function useSnapshotStatus(
   const refreshFailed = useCallback(
     (error: unknown) => {
       setLoadError(getChatGptWebErrorMessage(error, t));
-      if (getErrorStatus(error) === 404) setUnsupportedState(true);
+      if (managementErrorStatus(error) === 404) setUnsupportedState(true);
       const message = t('chatgpt_web.account_info.saved_refresh_failed');
       announce([message, t('chatgpt_web.account_info.stale')].join(' '));
       showNotification(message, 'warning');

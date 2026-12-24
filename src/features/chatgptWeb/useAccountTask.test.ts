@@ -125,3 +125,32 @@ it('stops observing on an instance warning without leaving the next task busy', 
     useAuthStore.setState(saved);
   }
 });
+
+it.each([404, 410])(
+  'retires unavailable tasks on %i without retrying or auto-starting',
+  async (status) => {
+    const api = adapter();
+    const view = renderHook(() => useAccountTask(api));
+    const start = vi.fn(async () => running);
+    await act(async () => {
+      await view.result.current.start(start, vi.fn());
+    });
+    vi.mocked(api.read).mockRejectedValue({ status });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(view.result.current.active).toBe(false);
+    expect(view.result.current.task).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12000);
+    });
+    expect(api.read).toHaveBeenCalledOnce();
+    expect(start).toHaveBeenCalledOnce();
+    expect(api.cancel).not.toHaveBeenCalled();
+    await act(async () => {
+      await view.result.current.start(start, vi.fn());
+    });
+    expect(start).toHaveBeenCalledTimes(2);
+    view.unmount();
+  }
+);

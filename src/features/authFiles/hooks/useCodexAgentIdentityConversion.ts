@@ -244,7 +244,12 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
     cancelRequested: state.task?.status === 'canceling',
     prefix: 'auth_files.codex_identity',
     isCurrent,
-    read: (id) => codexAgentIdentityApi.getTask(id),
+    read: (id, signal) => codexAgentIdentityApi.getTask(id, signal),
+    onUnavailable: () => {
+      taskRef.current = null;
+      handledTaskIdRef.current = '';
+      setState(createInitialState());
+    },
     requestCancel: (id) => codexAgentIdentityApi.cancelTask(id),
     onTask: applyTask,
   });

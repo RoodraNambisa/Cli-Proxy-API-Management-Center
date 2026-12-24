@@ -280,8 +280,9 @@ export const chatGptWebApi = {
     });
   },
 
-  getConversionTask(id: string): Promise<ChatGptWebMutationTask> {
-    return apiClient.get(`/chatgpt-web/conversion-tasks/${encodeURIComponent(id)}`);
+  getConversionTask(id: string, signal?: AbortSignal): Promise<ChatGptWebMutationTask> {
+    const path = `/chatgpt-web/conversion-tasks/${encodeURIComponent(id)}`;
+    return signal ? apiClient.get(path, { signal }) : apiClient.get(path);
   },
 
   cancelConversionTask(id: string): Promise<ChatGptWebMutationTask> {

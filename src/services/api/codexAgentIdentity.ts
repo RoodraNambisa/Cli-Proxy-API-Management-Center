@@ -37,8 +37,9 @@ export const codexAgentIdentityApi = {
     });
   },
 
-  getTask(id: string): Promise<CodexAgentIdentityTask> {
-    return apiClient.get(`${CODEX_AGENT_IDENTITY_TASKS_ENDPOINT}/${encodeURIComponent(id)}`);
+  getTask(id: string, signal?: AbortSignal): Promise<CodexAgentIdentityTask> {
+    const path = `${CODEX_AGENT_IDENTITY_TASKS_ENDPOINT}/${encodeURIComponent(id)}`;
+    return signal ? apiClient.get(path, { signal }) : apiClient.get(path);
   },
 
   cancelTask(id: string): Promise<CodexAgentIdentityTask> {

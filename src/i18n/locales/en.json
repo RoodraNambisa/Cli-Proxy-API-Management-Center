@@ -1633,6 +1633,7 @@
     "model_filter_empty": "No models to filter"
   },
   "auth_files": {
+    "task_unavailable": "This task is no longer available. Check the credential list before retrying.",
     "quota_source_refresh": "Manual refresh",
     "filter_copilot": "GitHub Copilot",
     "filter_devin": "Devin",

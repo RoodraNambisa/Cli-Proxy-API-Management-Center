@@ -18,11 +18,6 @@ export function getErrorMessage(error: unknown): string {
   return typeof error === 'string' ? error : '';
 }
 
-export function getErrorStatus(error: unknown): number | undefined {
-  if (!isRecord(error)) return undefined;
-  return typeof error.status === 'number' ? error.status : undefined;
-}
-
 export interface ProviderState {
   loginProxy?: string;
   saveProxy?: boolean;

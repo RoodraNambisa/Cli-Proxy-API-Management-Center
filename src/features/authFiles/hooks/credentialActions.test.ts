@@ -159,7 +159,7 @@ it('a cancellation retires the in-flight read and a second cancel does not submi
   const task = { id: 'sample', state: 'running' };
   let finish!: (v: typeof task) => void;
   const read = vi.fn(
-    () =>
+    (_id: string, _signal: AbortSignal) =>
       new Promise<typeof task>((resolve) => {
         finish = resolve;
       })
@@ -176,6 +176,7 @@ it('a cancellation retires the in-flight read and a second cancel does not submi
       read,
       requestCancel,
       onTask,
+      onUnavailable: vi.fn(),
       isCurrent: () => true,
     })
   );
@@ -190,6 +191,7 @@ it('a cancellation retires the in-flight read and a second cancel does not submi
     finish(task);
     await refresh;
   });
+  expect(read.mock.calls[0][1].aborted).toBe(true);
   expect(requestCancel).toHaveBeenCalledOnce();
   expect(onTask).toHaveBeenCalledExactlyOnceWith(canceled);
   expect(result.current.refreshing || result.current.canceling).toBe(false);
@@ -216,6 +218,7 @@ it('polls through rerenders but never overlaps reads or updates an old task', as
           read: (taskId) => read(taskId),
           requestCancel: vi.fn(),
           onTask,
+          onUnavailable: vi.fn(),
           isCurrent: () => true,
         }),
       { initialProps: 'first' }
@@ -251,3 +254,38 @@ it('blocks a legacy DELETE fallback if switching servers during the initial PATC
   expect(patch).toHaveBeenCalledOnce();
   expect(remove).not.toHaveBeenCalled();
 });
+
+it.each(['auth_files.chatgpt_web_conversion', 'auth_files.codex_identity'] as const)(
+  'stops watching a retired %s task after a transient error',
+  async (prefix) => {
+    const missing = vi.fn();
+    const read = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValueOnce({ status: 404 });
+    const onTask = vi.fn();
+    const view = renderHook(() =>
+      useCredentialTask({
+        task: { id: 'fixture' },
+        terminal: false,
+        cancelRequested: false,
+        prefix,
+        read,
+        requestCancel: vi.fn(),
+        onTask,
+        onUnavailable: missing,
+        isCurrent: () => true,
+      })
+    );
+    await act(async () => {
+      await view.result.current.refresh();
+    });
+    expect(missing).not.toHaveBeenCalled();
+    await act(async () => {
+      await view.result.current.refresh();
+    });
+    expect(missing).toHaveBeenCalledOnce();
+    expect(onTask).not.toHaveBeenCalled();
+    view.unmount();
+  }
+);

@@ -32,5 +32,5 @@ it('keeps legacy servers writable without inventing a version', async () => {
   const draft = await chatGptWebApi.getSentinelSolver();
   expect(draft.etag).toBeUndefined();
   await chatGptWebApi.patchSentinelSolver(draft.config, draft.etag);
-  expect(client.requestRaw.mock.calls.at(-1)?.[0].headers).toBeUndefined();
+  expect(client.requestRaw.mock.lastCall?.[0].headers).toBeUndefined();
 });

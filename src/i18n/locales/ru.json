@@ -1681,6 +1681,7 @@
     "model_filter_empty": "Нет моделей для фильтра"
   },
   "auth_files": {
+    "task_unavailable": "Задача больше недоступна. Перед повтором проверьте список учётных данных.",
     "quota_source_refresh": "Ручное обновление",
     "filter_copilot": "GitHub Copilot",
     "filter_devin": "Devin",

@@ -1681,6 +1681,7 @@
     "model_filter_empty": "暫無可篩選模型"
   },
   "auth_files": {
+    "task_unavailable": "無法再查詢此工作。重試前請先核對憑證清單。",
     "quota_source_refresh": "手動重新整理",
     "filter_copilot": "GitHub Copilot",
     "filter_devin": "Devin",

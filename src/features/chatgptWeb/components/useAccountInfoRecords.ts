@@ -1,3 +1,4 @@
+import { managementErrorStatus } from '@/utils/managementError';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, chatGptWebApi } from '@/services/api';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
@@ -8,7 +9,7 @@ import type {
 } from '@/types';
 import { getChatGptWebErrorMessage } from '@/utils/chatgptWeb';
 import type { AccountInfoConnection } from './useAccountInfoConnection';
-import { getErrorStatus, type AccountInfoMessages } from './useAccountInfoMessages';
+import type { AccountInfoMessages } from './useAccountInfoMessages';
 import { useStoredDisclosure } from './useChatGptWebPanelDisclosure';
 
 type RecordSnapshot =
@@ -119,7 +120,7 @@ function useRecordSource<T extends RecordSnapshot>(
         announce(t(`${prefix}.loaded`));
       } catch (error) {
         if (controller.signal.aborted || generation !== readConnection().generation) return;
-        if (source.isUnsupported(getErrorStatus(error))) {
+        if (source.isUnsupported(managementErrorStatus(error))) {
           setUnsupported(true);
           setError('');
           return;

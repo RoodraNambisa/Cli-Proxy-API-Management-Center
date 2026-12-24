@@ -1,3 +1,4 @@
+import { managementErrorStatus } from '@/utils/managementError';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -11,11 +12,7 @@ import {
   markChatGptWebAccountInfoUnsupported,
   subscribeChatGptWebAccountInfoCapability,
 } from '@/features/chatgptWeb/accountInfoCapability';
-import {
-  getErrorStatus,
-  useChatGptWebRefreshTasks,
-  type RefreshTaskControl,
-} from './useChatGptWebRefreshTasks';
+import { useChatGptWebRefreshTasks, type RefreshTaskControl } from './useChatGptWebRefreshTasks';
 
 const AUTO_REFRESH_DEBOUNCE_MS = 300;
 
@@ -168,7 +165,7 @@ function useRefreshLifecycle(
         if (isCurrent() && activeRef.current && !disabledRef.current) updateCapability(false);
       })
       .catch((error) => {
-        if (getErrorStatus(error) === 404 && isCurrent()) updateCapability(true);
+        if (managementErrorStatus(error) === 404 && isCurrent()) updateCapability(true);
       });
     return () => probeController.abort();
   }, [
