@@ -27,6 +27,28 @@ vi.mock('react-i18next', async (importOriginal) => {
   };
 });
 
+// Follow the disclosure's accessible relation to the edited row. Unrelated
+// settings can have buttons with the same label and are expensive to traverse.
+function editRow(sectionId: string, name: RegExp, tableLabel?: string) {
+  const section = document.getElementById(sectionId)!;
+  fireEvent.click(section.querySelector<HTMLButtonElement>('button[aria-expanded]')!);
+  const table = tableLabel ? within(section).getByRole('table', { name: tableLabel }) : section;
+  const edit = within(table).getByRole('button', { name });
+  fireEvent.click(edit);
+  const target = edit.getAttribute('aria-controls');
+  expect(target).toBeTruthy();
+  return within(document.getElementById(target!)!);
+}
+
+async function chooseSuggestions(scope: ReturnType<typeof within>, field: string, names: string[]) {
+  fireEvent.click(scope.getByRole('button', { name: field + '_choose' }));
+  const dialog = screen.getByRole('dialog', { name: field + '_choose_title' });
+  const modal = within(dialog);
+  for (const name of names) fireEvent.click(modal.getByRole('checkbox', { name }));
+  fireEvent.click(modal.getByRole('button', { name: 'common.confirm' }));
+  await waitFor(() => expect(dialog.isConnected).toBe(false));
+}
+
 const initialYaml = `routing:
   strategy: random
   fill-first-per-auth-rpm: 10
@@ -379,24 +401,15 @@ describe('routing request limits and error response rewrites', () => {
       JSON.parse(screen.getByTestId('routing-values').textContent ?? '{}') as VisualConfigValues;
 
     render(<Harness />);
-    fireEvent.click(
-      document.querySelector(
-        '#config-routing-priority-overrides button[aria-expanded]'
-      ) as HTMLButtonElement
+    const editor = editRow(
+      'config-routing-priority-overrides',
+      /common.edit:.*priority_overrides_rule/
     );
-    fireEvent.click(screen.getByRole('button', { name: /common.edit:.*priority_overrides_rule/ }));
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: 'config_management.visual.sections.network.priority_subscription_overrides_add',
-      })
-    );
-
-    const planTypesInput = screen.getByRole('textbox', {
-      name: 'config_management.visual.sections.network.priority_subscription_overrides_plan_types',
-    });
-    const providersInput = screen.getByRole('textbox', {
-      name: 'config_management.visual.sections.network.priority_subscription_overrides_providers',
-    });
+    const section = 'config_management.visual.sections.network.priority_subscription_overrides';
+    fireEvent.click(editor.getByRole('button', { name: section + '_add' }));
+    const card = within(editor.getByRole('table', { name: section }));
+    const planTypesInput = card.getByRole('textbox', { name: section + '_plan_types' });
+    const providersInput = card.getByRole('textbox', { name: section + '_providers' });
     const describedBy = planTypesInput.getAttribute('aria-describedby')?.split(/\s+/) ?? [];
     expect(planTypesInput.id).not.toBe('');
     expect(planTypesInput.getAttribute('aria-invalid')).toBe('true');
@@ -406,49 +419,19 @@ describe('routing request limits and error response rewrites', () => {
     fireEvent.change(planTypesInput, { target: { value: 'custom-plan' } });
     fireEvent.keyDown(planTypesInput, { key: 'Enter', code: 'Enter' });
     expect(planTypesInput.getAttribute('aria-invalid')).toBeNull();
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: 'config_management.visual.sections.network.priority_subscription_overrides_plan_types_choose',
-      })
-    );
-    fireEvent.click(
-      screen.getByRole('checkbox', {
-        name: 'config_management.visual.sections.network.priority_subscription_overrides_plan_type_plus (plus)',
-      })
-    );
-    fireEvent.click(
-      screen.getByRole('checkbox', {
-        name: 'config_management.visual.sections.network.priority_subscription_overrides_plan_type_pro (pro)',
-      })
-    );
-    fireEvent.click(
-      screen.getByRole('checkbox', {
-        name: 'config_management.visual.sections.network.priority_subscription_overrides_plan_type_k12 (k12)',
-      })
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'common.confirm' }));
-    await waitFor(() =>
-      expect(
-        screen.queryByText(
-          'config_management.visual.sections.network.priority_subscription_overrides_plan_types_choose_title'
-        )
-      ).toBeNull()
-    );
+    await chooseSuggestions(card, section + '_plan_types', [
+      section + '_plan_type_plus (plus)',
+      section + '_plan_type_pro (pro)',
+      section + '_plan_type_k12 (k12)',
+    ]);
 
     fireEvent.change(providersInput, { target: { value: 'custom-runtime' } });
     fireEvent.keyDown(providersInput, { key: 'Enter', code: 'Enter' });
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: 'config_management.visual.sections.network.priority_subscription_overrides_providers_choose',
-      })
-    );
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Codex (codex)' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'ChatGPT Web (chatgpt-web)' }));
-    fireEvent.click(screen.getByRole('button', { name: 'common.confirm' }));
+    await chooseSuggestions(card, section + '_providers', [
+      'Codex (codex)',
+      'ChatGPT Web (chatgpt-web)',
+    ]);
 
-    const card = within(screen.getByRole('table', {
-      name: 'config_management.visual.sections.network.priority_subscription_overrides',
-    }));
     fireEvent.change(
       card.getByRole('spinbutton', {
         name: 'config_management.visual.sections.network.priority_subscription_overrides_limit',
@@ -507,39 +490,14 @@ describe('routing request limits and error response rewrites', () => {
       JSON.parse(screen.getByTestId('rewrite-values').textContent ?? '{}') as VisualConfigValues;
 
     render(<Harness />);
-    fireEvent.click(
-      document.querySelector(
-        '#config-error-response-rewrites button[aria-expanded]'
-      ) as HTMLButtonElement
-    );
-
-    fireEvent.click(within(screen.getByRole('table', {
-      name: 'config_management.visual.sections.network.error_response_rewrites',
-    })).getByRole('button', { name: /common.edit:/ }));
-    const sourceInput = screen.getByRole('textbox', {
-      name: 'config_management.visual.sections.network.error_response_rewrites_sources',
-    });
+    const section = 'config_management.visual.sections.network.error_response_rewrites';
+    const editor = editRow('config-error-response-rewrites', /common.edit:/, section);
+    const sourceInput = editor.getByRole('textbox', { name: section + '_sources' });
     fireEvent.change(sourceInput, { target: { value: 'custom-provider' } });
     fireEvent.keyDown(sourceInput, { key: 'Enter', code: 'Enter' });
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: 'config_management.visual.sections.network.error_response_rewrites_sources_choose',
-      })
-    );
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Local (local)' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Codex (codex)' }));
-    fireEvent.click(screen.getByRole('button', { name: 'common.confirm' }));
-    await waitFor(() =>
-      expect(
-        screen.queryByText(
-          'config_management.visual.sections.network.error_response_rewrites_sources_choose_title'
-        )
-      ).toBeNull()
-    );
+    await chooseSuggestions(editor, section + '_sources', ['Local (local)', 'Codex (codex)']);
 
-    const priorityInput = screen.getByRole('textbox', {
-      name: 'config_management.visual.sections.network.error_response_rewrites_auth_priorities',
-    });
+    const priorityInput = editor.getByRole('textbox', { name: section + '_auth_priorities' });
     fireEvent.change(priorityInput, { target: { value: '0,-1' } });
     fireEvent.keyDown(priorityInput, { key: 'Enter', code: 'Enter' });
 
