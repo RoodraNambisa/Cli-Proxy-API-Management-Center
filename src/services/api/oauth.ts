@@ -4,7 +4,7 @@
 
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 
-import type { OAuthProvider } from '@/types/oauth';
+import { usesBrowserCallback, type OAuthProvider } from '@/types/oauth';
 
 export type { OAuthProvider };
 
@@ -26,14 +26,6 @@ export interface OAuthCancelResponse {
   cancelled: boolean;
 }
 
-const WEBUI_SUPPORTED: OAuthProvider[] = [
-  'codex',
-  'anthropic',
-  'antigravity',
-  'google-ultra',
-  'devin',
-];
-
 export interface OAuthLoginProxy {
   proxy_url: string;
   save_proxy: boolean;
@@ -53,7 +45,7 @@ export const oauthApi = {
   ) => {
     const params: Record<string, string | boolean> = {};
     if (provider === 'xai' && flow) params.flow = flow;
-    if (WEBUI_SUPPORTED.includes(provider)) {
+    if (usesBrowserCallback(provider)) {
       params.is_webui = true;
     }
     if (proxy?.proxy_url.trim()) {
@@ -71,12 +63,17 @@ export const oauthApi = {
     });
   },
 
-  getAuthStatus: (state: string, connection = apiClient.captureConnection()) =>
+  getAuthStatus: (
+    state: string,
+    connection = apiClient.captureConnection(),
+    signal?: AbortSignal
+  ) =>
     apiClient.getAtConnection<{ status: 'ok' | 'wait' | 'error'; error?: string }>(
       connection,
       `/get-auth-status`,
       {
         params: { state },
+        signal,
       }
     ),
 

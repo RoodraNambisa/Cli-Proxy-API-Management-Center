@@ -7,7 +7,8 @@ import { OAuthProviderCard, VertexImportRow } from '@/features/oauth/OAuthFormVi
 import { PROVIDERS } from '@/features/oauth/oauthProviderLabels';
 import { useProviderForms } from '@/features/oauth/useProviderForms';
 import { useVertexImportForm } from '@/features/oauth/useVertexImportForm';
-import { CALLBACK_SUPPORTED, cancellable, deviceFlow } from '@/features/oauth/oauthFlow';
+import { usesBrowserCallback } from '@/types/oauth';
+import { deviceFlow } from '@/features/oauth/oauthFlow';
 import { useOperationSlot } from '@/hooks/useOperationSlot';
 import { apiClient } from '@/services/api/client';
 import { useAuthStore, useConfigStore, useNotificationStore, useThemeStore } from '@/stores';
@@ -93,9 +94,10 @@ function OAuthLoginPage() {
           if (!supports(provider.id)) return null;
           const state = states[provider.id] || {};
           const canSubmitCallback =
-            (CALLBACK_SUPPORTED.includes(provider.id) ||
+            (usesBrowserCallback(provider.id) ||
               (provider.id === 'xai' && state.flow === 'pkce')) &&
-            Boolean(state.url);
+            state.status === 'waiting' &&
+            Boolean(state.url && state.state);
 
           return (
             <OAuthProviderCard
@@ -111,7 +113,6 @@ function OAuthLoginPage() {
               }
               actions={actions}
               device={deviceFlow(provider.id)}
-              canCancel={Boolean(cancellable(provider.id) || state.proxied)}
               canSubmitCallback={canSubmitCallback}
             />
           );

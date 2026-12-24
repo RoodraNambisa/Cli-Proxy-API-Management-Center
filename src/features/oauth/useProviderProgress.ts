@@ -1,40 +1,17 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { authFilesApi } from '@/services/api/authFiles';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { oauthApi, type OAuthProvider } from '@/services/api/oauth';
 import { getAuthKey } from './oauthProviderLabels';
-import type { ProviderState } from './OAuthFormViews';
-import { cancellable, getErrorMessage, type Feedback, type OAuthSession } from './oauthFlow';
-const SUCCESS_RESET_DELAY_MS = 5000;
+import { getErrorMessage, type Feedback, type OAuthSession, type ProviderState } from './oauthFlow';
+import { ProviderAttempt } from './providerAttempt';
 
-// Owned by the keyed page, independent of which provider rows are expanded.
+// The keyed page owns one independent attempt per provider, even when folded.
 export function useProviderProgress(
   { connection, signal }: OAuthSession,
   { t, showNotification }: Feedback
 ) {
+  const [states, setStates] = useState<Partial<Record<OAuthProvider, ProviderState>>>({});
   const mounted = useRef(false);
-  const [states, setStates] = useState<Record<OAuthProvider, ProviderState>>(
-    {} as Record<OAuthProvider, ProviderState>
-  );
-  const pollingTimers = useRef<Partial<Record<OAuthProvider, number>>>({});
-  const countdownTimers = useRef<Partial<Record<OAuthProvider, number>>>({});
-  const successResetTimers = useRef<Partial<Record<OAuthProvider, number>>>({});
-  const attempts = useRef<Partial<Record<OAuthProvider, symbol>>>({});
-  const activeSessions = useRef<Partial<Record<OAuthProvider, string>>>({});
-
-  const clearTimers = useCallback(() => {
-    Object.values(pollingTimers.current).forEach((timer) => {
-      if (timer !== undefined) window.clearInterval(timer);
-    });
-    Object.values(successResetTimers.current).forEach((timer) => {
-      if (timer !== undefined) window.clearTimeout(timer);
-    });
-    Object.values(countdownTimers.current).forEach((timer) => {
-      if (timer !== undefined) window.clearInterval(timer);
-    });
-    pollingTimers.current = {};
-    countdownTimers.current = {};
-    successResetTimers.current = {};
-  }, []);
+  const attempts = useRef(new Map<OAuthProvider, ProviderAttempt>());
 
   useLayoutEffect(() => {
     if (signal.aborted) return;
@@ -42,185 +19,125 @@ export function useProviderProgress(
     const retire = () => {
       if (!mounted.current) return;
       mounted.current = false;
-      clearTimers();
-      const pendingStates = Object.values(activeSessions.current).filter((state): state is string =>
-        Boolean(state)
-      );
-      activeSessions.current = {};
-      attempts.current = {};
-      if (signal.aborted) return;
-      pendingStates.forEach((state) => {
-        void oauthApi.cancelAuth(state, connection).catch(() => {});
-      });
+      for (const attempt of attempts.current.values()) {
+        const { state, cancelling } = attempt;
+        attempt.dispose();
+        if (state && !cancelling && !signal.aborted)
+          void oauthApi.cancelAuth(state, connection).catch(() => {});
+      }
+      attempts.current.clear();
     };
     signal.addEventListener('abort', retire, { once: true });
     return () => {
       signal.removeEventListener('abort', retire);
       retire();
     };
-  }, [clearTimers, connection, signal]);
+  }, [connection, signal]);
 
+  const replace = (provider: OAuthProvider, next: ProviderState) => {
+    setStates((prev) => ({ ...prev, [provider]: next }));
+  };
   const updateProviderState = (provider: OAuthProvider, next: Partial<ProviderState>) => {
-    setStates((prev) => ({
-      ...prev,
-      [provider]: { ...(prev[provider] ?? {}), ...next },
-    }));
+    setStates((prev) => ({ ...prev, [provider]: { ...prev[provider], ...next } }));
+  };
+  const owns = (attempt: ProviderAttempt) =>
+    mounted.current && !signal.aborted && attempts.current.get(attempt.provider) === attempt;
+  const current = (attempt: ProviderAttempt) => owns(attempt) && !attempt.settled;
+  const begin = (provider: OAuthProvider, proxied: boolean) => {
+    const previous = attempts.current.get(provider);
+    if (!mounted.current || signal.aborted || (previous && !previous.settled)) return;
+    previous?.dispose();
+    const attempt = new ProviderAttempt(provider);
+    attempts.current.set(provider, attempt);
+    replace(provider, { status: 'waiting', polling: true, proxied });
+    return attempt;
   };
 
-  const clearPollingTimer = (provider: OAuthProvider) => {
-    const timer = pollingTimers.current[provider];
-    if (timer !== undefined) {
-      window.clearInterval(timer);
-      delete pollingTimers.current[provider];
-    }
+  const reset = (attempt: ProviderAttempt) => {
+    if (!owns(attempt)) return;
+    attempt.dispose();
+    attempts.current.delete(attempt.provider);
+    replace(attempt.provider, {});
+  };
+  const fail = (attempt: ProviderAttempt, message: string, cancelPending = false) => {
+    if (!current(attempt)) return;
+    const { provider, state } = attempt;
+    reset(attempt);
+    replace(provider, { status: 'error', error: message });
+    if (cancelPending && state) void oauthApi.cancelAuth(state, connection).catch(() => {});
+  };
+  const complete = (attempt: ProviderAttempt) => {
+    attempt.showSuccess(() => reset(attempt));
+    replace(attempt.provider, { status: 'success' });
+    showNotification(t(getAuthKey(attempt.provider, 'oauth_status_success')), 'success');
   };
 
-  const clearSuccessResetTimer = (provider: OAuthProvider) => {
-    const timer = successResetTimers.current[provider];
-    if (timer !== undefined) {
-      window.clearTimeout(timer);
-      delete successResetTimers.current[provider];
-    }
-  };
-
-  const clearCountdownTimer = (provider: OAuthProvider) => {
-    const timer = countdownTimers.current[provider];
-    if (timer !== undefined) {
-      window.clearInterval(timer);
-      delete countdownTimers.current[provider];
-    }
-  };
-
-  const clearProviderTimers = (provider: OAuthProvider) => {
-    clearPollingTimer(provider);
-    clearCountdownTimer(provider);
-    clearSuccessResetTimer(provider);
-  };
-
-  const resetProviderAttempt = (provider: OAuthProvider) => {
-    clearProviderTimers(provider);
-    setStates((prev) => ({ ...prev, [provider]: {} }));
-  };
-
-  const completeProviderAuth = (provider: OAuthProvider) => {
-    delete attempts.current[provider];
-    delete activeSessions.current[provider];
-    clearPollingTimer(provider);
-    clearCountdownTimer(provider);
-    clearSuccessResetTimer(provider);
-    updateProviderState(provider, {
-      url: undefined,
-      state: undefined,
-      status: 'success',
-      error: undefined,
-      polling: false,
-      callbackUrl: '',
-      callbackSubmitting: false,
-      callbackStatus: undefined,
-      callbackError: undefined,
-      flow: undefined,
-      userCode: undefined,
-      remainingSeconds: undefined,
-      cancelling: false,
-    });
-    if (cancellable(provider)) {
-      void authFilesApi.list().catch(() => {});
-    }
-    successResetTimers.current[provider] = window.setTimeout(() => {
-      resetProviderAttempt(provider);
-    }, SUCCESS_RESET_DELAY_MS);
-  };
-
-  const failProviderAuth = (
-    provider: OAuthProvider,
-    message: string,
-    options?: { cancelPending?: boolean }
-  ) => {
-    const pendingState = activeSessions.current[provider];
-    delete attempts.current[provider];
-    delete activeSessions.current[provider];
-    clearProviderTimers(provider);
-    updateProviderState(provider, {
-      status: 'error',
-      error: message,
-      callbackSubmitting: false,
-      polling: false,
-      remainingSeconds: undefined,
-      cancelling: false,
-    });
-    if (options?.cancelPending && pendingState) {
-      void oauthApi.cancelAuth(pendingState, connection).catch(() => {});
-    }
-  };
-
-  const startCountdown = (provider: OAuthProvider, state: string, expiresIn?: number) => {
-    clearCountdownTimer(provider);
-    const durationSeconds = Number(expiresIn);
-    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return;
-
-    const safeDuration = Math.max(1, Math.floor(durationSeconds));
-    let remainingSeconds = safeDuration;
-    updateProviderState(provider, { remainingSeconds: safeDuration });
-
-    countdownTimers.current[provider] = window.setInterval(() => {
-      remainingSeconds = Math.max(0, remainingSeconds - 1);
-      if (activeSessions.current[provider] !== state) {
-        clearCountdownTimer(provider);
-        return;
-      }
-      if (remainingSeconds > 0) {
-        updateProviderState(provider, { remainingSeconds });
-        return;
-      }
-
-      failProviderAuth(provider, t(getAuthKey(provider, 'oauth_timeout')), { cancelPending: true });
-      showNotification(t(getAuthKey(provider, 'oauth_timeout')), 'error');
-    }, 1000);
-  };
-
-  const startPolling = (provider: OAuthProvider, state: string) => {
-    clearPollingTimer(provider);
-    let reading = false;
-    const timer = window.setInterval(async () => {
-      if (reading) return;
-      reading = true;
-      try {
-        const res = await oauthApi.getAuthStatus(state, connection);
-        if (!mounted.current || pollingTimers.current[provider] !== timer) return;
-        if (cancellable(provider) && activeSessions.current[provider] !== state) return;
-        if (res.status === 'ok') {
-          completeProviderAuth(provider);
-          showNotification(t(getAuthKey(provider, 'oauth_status_success')), 'success');
-        } else if (res.status === 'error') {
-          const message = res.error || t(getAuthKey(provider, 'oauth_status_error'));
-          failProviderAuth(provider, message);
-          showNotification(
-            `${t(getAuthKey(provider, 'oauth_status_error'))} ${res.error || ''}`,
-            'error'
-          );
+  const monitor = (attempt: ProviderAttempt, state: string) => {
+    const { provider } = attempt;
+    attempt.state = state;
+    attempt.watch(
+      async (readSignal) => {
+        try {
+          const res = await oauthApi.getAuthStatus(state, connection, readSignal);
+          if (readSignal.aborted || !current(attempt)) return;
+          if (res.status === 'ok') {
+            complete(attempt);
+          } else if (res.status === 'error') {
+            const label = t(getAuthKey(provider, 'oauth_status_error'));
+            fail(attempt, res.error || label);
+            showNotification(res.error ? label + ' ' + res.error : label, 'error');
+          }
+        } catch (err) {
+          if (readSignal.aborted || !current(attempt)) return;
+          const label = t(getAuthKey(provider, 'oauth_polling_error'));
+          const message = getErrorMessage(err);
+          fail(attempt, message || label, true);
+          showNotification(message ? label + ' ' + message : label, 'error');
         }
-      } catch (err: unknown) {
-        if (!mounted.current || pollingTimers.current[provider] !== timer) return;
-        if (cancellable(provider) && activeSessions.current[provider] !== state) return;
-        const message = getErrorMessage(err) || t(getAuthKey(provider, 'oauth_polling_error'));
-        failProviderAuth(provider, message, { cancelPending: true });
-        showNotification(`${t(getAuthKey(provider, 'oauth_polling_error'))} ${message}`, 'error');
-      } finally {
-        reading = false;
+      },
+      (remainingSeconds) => {
+        if (!current(attempt)) return;
+        if (remainingSeconds > 0) {
+          updateProviderState(provider, { remainingSeconds });
+        } else {
+          const message = t(getAuthKey(provider, 'oauth_timeout'));
+          fail(attempt, message, true);
+          showNotification(message, 'error');
+        }
       }
-    }, 3000);
-    pollingTimers.current[provider] = timer;
+    );
   };
 
-  return {
-    states,
-    updateProviderState,
-    mounted,
-    attempts,
-    activeSessions,
-    clearProviderTimers,
-    resetProviderAttempt,
-    startCountdown,
-    startPolling,
+  const cancelAuth = async (provider: OAuthProvider) => {
+    const attempt = attempts.current.get(provider);
+    if (!attempt?.state || attempt.cancelling || !current(attempt)) return;
+    const { state } = attempt;
+    attempt.cancelling = true;
+    attempt.pause();
+    updateProviderState(provider, { cancelling: true });
+    try {
+      const res = await oauthApi.cancelAuth(state, connection);
+      if (!current(attempt)) return;
+      if (res.cancelled) {
+        reset(attempt);
+        showNotification(t('oauth_proxy.cancelled'), 'success');
+        return;
+      }
+      // The save may have won the race. Only status polling can confirm it.
+      attempt.expiresAt = undefined;
+      showNotification(t('oauth_proxy.cancel_pending'), 'info');
+    } catch {
+      if (!current(attempt)) return;
+      showNotification(t('oauth_proxy.cancel_failed'), 'error');
+    }
+    attempt.cancelling = false;
+    updateProviderState(provider, { cancelling: false, remainingSeconds: undefined });
+    monitor(attempt, state);
   };
+
+  const pending = (provider: OAuthProvider) => {
+    const attempt = attempts.current.get(provider);
+    return attempt?.state && current(attempt) && !attempt.cancelling ? attempt : undefined;
+  };
+  return { states, updateProviderState, begin, current, monitor, pending, fail, cancelAuth };
 }

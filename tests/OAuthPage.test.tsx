@@ -228,7 +228,8 @@ describe('OAuth provider sessions', () => {
     await act(async () =>
       fireEvent.click(row.getByRole('button', { name: 'vertex_import.import_button' }))
     );
-    expect(mocks.importCredential).toHaveBeenCalledWith(json, 'us-east1');
+    expect(mocks.importCredential).toHaveBeenCalledWith(json, 'us-east1', expect.any(AbortSignal));
+    expect(row.queryByText(json.name)).toBeNull();
     for (const value of ['demo-project', 'example@demo.invalid', 'us-east1', 'saved.json']) {
       expect(row.getByText(value).closest('[hidden]')).toBeNull();
     }
@@ -265,7 +266,7 @@ describe('OAuth provider sessions', () => {
       await vi.advanceTimersByTimeAsync(3000);
     });
     expect(mocks.getAuthStatus).toHaveBeenCalledTimes(2);
-    expect(mocks.listAuthFiles).toHaveBeenCalledTimes(1);
+    expect(mocks.listAuthFiles).not.toHaveBeenCalled();
     expect(screen.getByText('auth_login.xai_oauth_status_success')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'oauth_workspace.another_account' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'oauth_workspace.view_files' })).toBeTruthy();
@@ -334,7 +335,11 @@ describe('OAuth provider sessions', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3000);
       });
-      expect(mocks.getAuthStatus).toHaveBeenCalledWith(state, mocks.connection);
+      expect(mocks.getAuthStatus).toHaveBeenCalledWith(
+        state,
+        mocks.connection,
+        expect.any(AbortSignal)
+      );
       await act(async () => {
         fireEvent.click(screen.getByText('common.cancel'));
       });
@@ -383,6 +388,61 @@ describe('OAuth provider sessions', () => {
       await vi.advanceTimersByTimeAsync(6000);
     });
     expect(mocks.getAuthStatus).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['codex', 'anthropic', 'antigravity', 'kimi'])(
+    'owns a direct %s login and cancels on leaving the page',
+    async (provider) => {
+      mocks.startAuth.mockResolvedValue({ state: 'direct', url: 'https://login.invalid/direct' });
+      const view = renderPage();
+      await act(async () => {
+        fireEvent.click(loginButton(provider));
+      });
+      expect(screen.queryByRole('button', { name: 'common.cancel' })).not.toBeNull();
+      view.unmount();
+      expect(mocks.cancelAuth).toHaveBeenCalledWith('direct', mocks.connection);
+    }
+  );
+
+  test('keeps checking the actual result when cancellation loses to a save', async () => {
+    mocks.cancelAuth.mockResolvedValue({ cancelled: false });
+    mocks.getAuthStatus
+      .mockResolvedValueOnce({ status: 'wait' })
+      .mockResolvedValueOnce({ status: 'ok' });
+    renderPage();
+    await startXaiLogin();
+    await act(async () => {
+      fireEvent.click(screen.getByText('auth_login.xai_oauth_cancel'));
+    });
+    expect(mocks.showNotification).not.toHaveBeenCalledWith('oauth_proxy.cancelled', 'success');
+    expect(screen.queryByText('auth_login.xai_oauth_status_success')).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6500);
+    });
+    expect(screen.queryByText('auth_login.xai_oauth_status_success')).not.toBeNull();
+    expect(mocks.cancelAuth).toHaveBeenCalledTimes(1);
+  });
+
+  test('clears an accepted callback and prevents a second submission', async () => {
+    mocks.startAuth.mockResolvedValue({ state: 'pending', url: 'https://login.invalid/' });
+    mocks.submitCallback.mockResolvedValue({ status: 'ok' });
+    renderPage();
+    await act(async () => {
+      fireEvent.click(loginButton('codex'));
+    });
+    const field = screen.getByLabelText('auth_login.oauth_callback_label');
+    fireEvent.change(field, {
+      target: { value: 'https://login.invalid/callback?state=pending&code=fixture' },
+    });
+    const button = screen.getByRole('button', { name: 'auth_login.oauth_callback_button' });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(field).toHaveProperty('value', '');
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(mocks.submitCallback).toHaveBeenCalledTimes(1);
   });
 
   test('cancels the backend session from the UI', async () => {

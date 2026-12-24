@@ -11,39 +11,7 @@ import styles from '@/styles/views/OAuthPage.module.scss';
 import { OAuthRow } from './OAuthRow';
 import { formatCountdown, getAuthKey, getIcon, type ProviderLabel } from './oauthProviderLabels';
 
-export interface ProviderState {
-  loginProxy?: string;
-  saveProxy?: boolean;
-  proxied?: boolean;
-  url?: string;
-  state?: string;
-  status?: 'idle' | 'waiting' | 'success' | 'error';
-  error?: string;
-  polling?: boolean;
-  callbackUrl?: string;
-  callbackSubmitting?: boolean;
-  callbackStatus?: 'success' | 'error';
-  callbackError?: string;
-  flow?: string;
-  userCode?: string;
-  remainingSeconds?: number;
-  cancelling?: boolean;
-}
-
-export interface VertexImportResult {
-  projectId?: string;
-  email?: string;
-  location?: string;
-  authFile?: string;
-}
-
-export interface VertexImportFields {
-  fileName: string;
-  location: string;
-  loading: boolean;
-  error?: string;
-  result?: VertexImportResult;
-}
+import type { ProviderState, VertexImportFields } from './oauthFlow';
 
 type ProviderOptions = {
   loginProxySupported: boolean;
@@ -71,7 +39,6 @@ type ProviderProps = {
   options: ProviderOptions;
   actions: ProviderActions;
   device: boolean;
-  canCancel: boolean;
   canSubmitCallback: boolean;
 };
 
@@ -141,7 +108,7 @@ function ProviderOptionsFields({
 
 type ProgressProps = Pick<
   ProviderProps,
-  'provider' | 'state' | 't' | 'actions' | 'device' | 'canCancel' | 'canSubmitCallback'
+  'provider' | 'state' | 't' | 'actions' | 'device' | 'canSubmitCallback'
 > & { statusLabel: string };
 
 function ProviderProgress({
@@ -150,7 +117,6 @@ function ProviderProgress({
   t,
   actions,
   device,
-  canCancel,
   canSubmitCallback,
   statusLabel,
 }: ProgressProps) {
@@ -186,7 +152,7 @@ function ProviderProgress({
             >
               {t(getAuthKey(provider.id, 'open_link'))}
             </Button>
-            {canCancel && state.status === 'waiting' && (
+            {state.state && state.status === 'waiting' && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -232,7 +198,9 @@ function ProviderProgress({
                 ? 'auth_login.devin_callback_hint'
                 : 'auth_login.oauth_callback_hint'
             )}
-            disabled={state.callbackSubmitting || state.cancelling}
+            disabled={
+              state.callbackSubmitting || state.cancelling || state.callbackStatus === 'success'
+            }
             value={state.callbackUrl || ''}
             onChange={(e) =>
               updateProviderState(provider.id, {
@@ -253,6 +221,9 @@ function ProviderProgress({
               size="sm"
               onClick={() => submitCallback(provider.id)}
               loading={state.callbackSubmitting}
+              disabled={
+                state.cancelling || state.callbackStatus === 'success' || !state.callbackUrl?.trim()
+              }
             >
               {t('auth_login.oauth_callback_button')}
             </Button>
@@ -281,17 +252,7 @@ function ProviderProgress({
 }
 
 export function OAuthProviderCard(props: ProviderProps) {
-  const {
-    provider,
-    state,
-    t,
-    resolvedTheme,
-    options,
-    actions,
-    device,
-    canCancel,
-    canSubmitCallback,
-  } = props;
+  const { provider, state, t, resolvedTheme, options, actions, device, canSubmitCallback } = props;
   const { ultraReady, xaiFlow, loginProxySupported } = options;
   const { startAuth, updateProviderState } = actions;
   const loginButtonLabel =
@@ -353,7 +314,6 @@ export function OAuthProviderCard(props: ProviderProps) {
         state={state}
         actions={actions}
         device={device}
-        canCancel={canCancel}
         canSubmitCallback={canSubmitCallback}
         statusLabel={statusLabel}
       />

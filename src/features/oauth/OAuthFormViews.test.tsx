@@ -238,7 +238,10 @@ it('does not notify after leaving during an import', async () => {
   });
   fireEvent.click(vertex.getByRole('button', { name: 'vertex_import.import_button' }));
   expect(fixture.importCredential).toHaveBeenCalledOnce();
+  const signal = fixture.importCredential.mock.calls[0][2] as AbortSignal;
+  expect(signal.aborted).toBe(false);
   view.unmount();
+  expect(signal.aborted).toBe(true);
   fixture.notify.mockClear();
   await act(async () => {
     pending.resolve({ status: 'ok' });

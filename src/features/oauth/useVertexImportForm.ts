@@ -1,8 +1,12 @@
 import { useState, useRef, type ChangeEvent } from 'react';
 import { useOperationSlot } from '@/hooks/useOperationSlot';
 import { vertexApi, type VertexImportResponse } from '@/services/api/vertex';
-import type { VertexImportFields, VertexImportResult } from './OAuthFormViews';
-import { getErrorMessage, type Feedback } from './oauthFlow';
+import {
+  getErrorMessage,
+  type Feedback,
+  type VertexImportFields,
+  type VertexImportResult,
+} from './oauthFlow';
 export function useVertexImportForm({ t, showNotification }: Feedback, signal: AbortSignal) {
   const requests = useOperationSlot(signal);
   const [vertexState, setVertexState] = useState<VertexImportFields & { file?: File }>({
@@ -47,7 +51,8 @@ export function useVertexImportForm({ t, showNotification }: Feedback, signal: A
     try {
       const res: VertexImportResponse = await vertexApi.importCredential(
         vertexState.file,
-        location || undefined
+        location || undefined,
+        operation.signal
       );
       if (!operation.current()) return;
       const result: VertexImportResult = {
@@ -56,7 +61,13 @@ export function useVertexImportForm({ t, showNotification }: Feedback, signal: A
         location: res.location,
         authFile: res['auth-file'] ?? res.auth_file,
       };
-      setVertexState((prev) => ({ ...prev, loading: false, result }));
+      setVertexState((prev) => ({
+        ...prev,
+        file: undefined,
+        fileName: '',
+        loading: false,
+        result,
+      }));
       showNotification(t('vertex_import.success'), 'success');
     } catch (err: unknown) {
       if (!operation.current()) return;

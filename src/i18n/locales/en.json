@@ -510,6 +510,7 @@
     "save": "Save for inference and token refresh on this credential after login",
     "failure": "Proxy login failed. Check the proxy and server support.",
     "cancelled": "Login cancelled",
+    "cancel_pending": "Cancellation was not confirmed. Checking the login result.",
     "cancel_failed": "Could not cancel login"
   },
   "credential_recovery": {

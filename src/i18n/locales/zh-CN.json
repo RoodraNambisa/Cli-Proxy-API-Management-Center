@@ -510,6 +510,7 @@
     "save": "登录成功后保存为该凭证的推理和刷新代理",
     "failure": "代理登录失败，请检查代理地址与后端支持。",
     "cancelled": "已取消登录",
+    "cancel_pending": "未确认取消，正在查询登录结果。",
     "cancel_failed": "无法取消登录"
   },
   "credential_recovery": {

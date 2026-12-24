@@ -15,6 +15,17 @@ export type OAuthProvider =
   | 'devin'
   | 'meta';
 
+const browserCallbackProviders: readonly OAuthProvider[] = [
+  'codex',
+  'anthropic',
+  'antigravity',
+  'google-ultra',
+  'devin',
+];
+
+export const usesBrowserCallback = (provider: OAuthProvider) =>
+  browserCallbackProviders.includes(provider);
+
 // OAuth 流程状态
 export interface OAuthFlow {
   provider: OAuthProvider;
