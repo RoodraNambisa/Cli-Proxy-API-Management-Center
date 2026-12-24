@@ -1,7 +1,7 @@
+import type { ConfigPanelHandle, PanelReloadIntent } from '@/components/config/panelHandle';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';
 import { Button } from '@/components/ui/Button';
-import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import {
   isChatGptWebAccountInfoUnsupported,
   subscribeChatGptWebAccountInfoCapability,
@@ -18,12 +18,7 @@ import { useAccountInfoSave, useAccountInfoSnapshot } from './useAccountInfoRequ
 import { useChatGptWebPanelDisclosure, usePanelFeedback } from './useChatGptWebPanelDisclosure';
 import styles from './ChatGptWebSentinelPanel.module.scss';
 
-export type ChatGptWebAccountInfoPanelHandle = {
-  save: (version?: ConfigWriteVersion) => Promise<boolean>;
-  reload: () => Promise<void>;
-  reset: () => void;
-  validate: () => boolean;
-};
+export type ChatGptWebAccountInfoPanelHandle = ConfigPanelHandle;
 
 type ChatGptWebAccountInfoPanelProps = {
   active?: boolean;
@@ -175,18 +170,21 @@ function useAccountInfoPanel(
     return subscribeChatGptWebAccountInfoCapability(sync);
   }, [readConnection, stopRequests, synchronizeUnsupported]);
 
-  const reload = useCallback(async () => {
-    const live = readConnection();
-    if (!live.mounted || live.generation !== generation || live.disabled || isSaving(generation))
-      return;
-    if (!live.active && !hasLoadedRef.current && !hasEdits()) return;
-    hasLoadedRef.current = true;
-    await loadSnapshot({
-      notify: false,
-      preserveDirty: false,
-      retryUnsupported: true,
-    });
-  }, [generation, hasEdits, loadSnapshot, readConnection, isSaving]);
+  const reload = useCallback(
+    async (intent: PanelReloadIntent = 'discard') => {
+      const live = readConnection();
+      if (!live.mounted || live.generation !== generation || live.disabled || isSaving(generation))
+        return;
+      if (!live.active && !hasLoadedRef.current && !hasEdits()) return;
+      hasLoadedRef.current = true;
+      await loadSnapshot({
+        notify: false,
+        preserveDirty: intent === 'preserve',
+        retryUnsupported: true,
+      });
+    },
+    [generation, hasEdits, loadSnapshot, readConnection, isSaving]
+  );
 
   const refresh = useCallback(() => {
     void loadSnapshot();

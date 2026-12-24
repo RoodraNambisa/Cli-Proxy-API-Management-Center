@@ -1,3 +1,4 @@
+import type { ConfigPanelHandle } from '@/components/config/panelHandle';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,12 +23,7 @@ type RequestBodyReleaseDraft = {
 
 type DraftErrors = Partial<Record<'afterSeconds' | 'minBodyBytes', string>>;
 
-export type RequestBodyReleaseCardHandle = {
-  save: (version?: ConfigWriteVersion) => Promise<boolean>;
-  reload: () => Promise<void>;
-  reset: () => void;
-  validate: () => boolean;
-};
+export type RequestBodyReleaseCardHandle = ConfigPanelHandle;
 
 type RequestBodyReleaseCardProps = {
   active?: boolean;

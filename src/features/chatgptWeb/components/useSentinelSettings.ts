@@ -1,3 +1,4 @@
+import type { ConfigPanelHandle } from '@/components/config/panelHandle';
 import { useCallback, useImperativeHandle, useMemo, type ForwardedRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
@@ -13,12 +14,7 @@ import {
   type SentinelDraft,
 } from './sentinelSettingsDraft';
 
-export type ChatGptWebSentinelPanelHandle = {
-  save: (version?: ConfigWriteVersion) => Promise<boolean>;
-  reload: () => Promise<void>;
-  reset: () => void;
-  validate: () => boolean;
-};
+export type ChatGptWebSentinelPanelHandle = ConfigPanelHandle;
 
 export type ChatGptWebSentinelPanelProps = {
   active?: boolean;
@@ -74,6 +70,7 @@ export function useSentinelSettings(
     saving,
     loadError,
     dirty,
+    serverConfigConflict,
     save,
     reset,
     refresh,
@@ -84,11 +81,13 @@ export function useSentinelSettings(
     connectionGenerationKey,
   });
   const parsedDraft = useMemo(() => readConfig(draft), [draft]);
-  const errorCount = (parsedDraft.errorKey ? 1 : 0) + (loadError ? 1 : 0);
+  const errorCount =
+    (parsedDraft.errorKey ? 1 : 0) + (loadError ? 1 : 0) + (serverConfigConflict ? 1 : 0);
   usePanelFeedback(dirty, errorCount, onDirtyChange, onErrorCountChange);
 
   const handleSave = useCallback(
     async (...version: [ConfigWriteVersion?]): Promise<boolean> => {
+      if (serverConfigConflict) return false;
       if (!snapshot || !parsedDraft.config) return !dirty;
       const patch = buildPatch(snapshot, parsedDraft.config);
       if (Object.keys(patch).length === 0) {
@@ -97,7 +96,7 @@ export function useSentinelSettings(
       }
       return save(patch, ...version);
     },
-    [snapshot, parsedDraft.config, dirty, reset, save]
+    [snapshot, parsedDraft.config, dirty, reset, save, serverConfigConflict]
   );
 
   useImperativeHandle(
@@ -107,11 +106,11 @@ export function useSentinelSettings(
       reload,
       reset,
       validate() {
-        if (!parsedDraft.config) setExpanded(true);
-        return parsedDraft.config !== null;
+        if (!parsedDraft.config || serverConfigConflict) setExpanded(true);
+        return parsedDraft.config !== null && !serverConfigConflict;
       },
     }),
-    [handleSave, reload, reset, parsedDraft.config, setExpanded]
+    [handleSave, reload, reset, parsedDraft.config, setExpanded, serverConfigConflict]
   );
 
   return {
@@ -122,6 +121,7 @@ export function useSentinelSettings(
     parsedDraft,
     controlsDisabled: disabled || externalSaving || loading || saving || !snapshot,
     loadSnapshot: refresh,
+    serverConfigConflict,
     loading,
     disabled,
     externalSaving,

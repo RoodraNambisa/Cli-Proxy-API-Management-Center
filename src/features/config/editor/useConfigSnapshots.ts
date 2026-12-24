@@ -95,7 +95,10 @@ export function useConfigSnapshots(
   function handleReload(hasUnsavedChanges: boolean, discard: () => void) {
     const refresh = async () => {
       if (!requests.current()) return;
-      await Promise.all([loadConfig(discard), panels.reload()]);
+      await Promise.all([
+        loadConfig(discard),
+        panels.reload([], hasUnsavedChanges ? 'discard' : 'preserve'),
+      ]);
     };
     if (!hasUnsavedChanges) {
       void refresh();

@@ -1,3 +1,4 @@
+import type { ConfigPanelHandle, PanelReloadIntent } from '@/components/config/panelHandle';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import {
   forwardRef,
@@ -29,12 +30,7 @@ import {
 } from '@/domain/chatgptWeb/browserRegion';
 import styles from './ChatGptWebBrowserRegionPanel.module.scss';
 
-export type ChatGptWebBrowserRegionPanelHandle = {
-  save: (version?: ConfigWriteVersion) => Promise<boolean>;
-  reload: () => Promise<void>;
-  reset: () => void;
-  validate: () => boolean;
-};
+export type ChatGptWebBrowserRegionPanelHandle = ConfigPanelHandle;
 type Props = {
   active?: boolean;
   disabled?: boolean;
@@ -210,7 +206,7 @@ export const ChatGptWebBrowserRegionPanel = forwardRef<ChatGptWebBrowserRegionPa
           <div className={styles.actions}>
             <Button
               variant="secondary"
-              disabled={disabled || externalSaving || loading || saving}
+              disabled={disabled || externalSaving || loading || saving || dirty}
               onClick={() => void reload()}
             >
               {label('reload')}
@@ -252,6 +248,10 @@ function useBrowserRegionSettings(
   const [draft, setDraft] = useState<BrowserRegionDraft>(() =>
     regionToDraft(browserRegionDefaults)
   );
+  const draftRef = useRef(draft);
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
   const [unsupported, setUnsupported] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -292,39 +292,45 @@ function useBrowserRegionSettings(
     },
     [t]
   );
-  const reload = useCallback(async () => {
-    if (!isCurrent() || saveInFlight.current || disabled) return;
-    const version = ++loadVersion.current;
-    const abort = newRequest();
-    setLoading(true);
-    setError('');
-    try {
-      const config = await browserRegionApi.get(connection.api, abort.signal);
-      if (!isCurrent() || abort.signal.aborted || version !== loadVersion.current) return;
-      if (
-        !config ||
-        !Object.entries(browserRegionDefaults).every(([key, defaultValue]) => {
-          const value = config[key as keyof BrowserRegionConfig];
-          if (key === 'timezone-offset-minutes')
-            return value === null || (typeof value === 'number' && Number.isFinite(value));
-          return typeof value === typeof defaultValue;
-        })
-      ) {
-        setUnsupported(true);
-        return;
+  const reload = useCallback(
+    async (intent: PanelReloadIntent = 'preserve') => {
+      if (!isCurrent() || saveInFlight.current || disabled) return;
+      const replacing = loadedConnection.current === connection ? draftRef.current : null;
+      if (replacing && dirty && intent === 'preserve') return;
+      const version = ++loadVersion.current;
+      const abort = newRequest();
+      setLoading(true);
+      setError('');
+      try {
+        const config = await browserRegionApi.get(connection.api, abort.signal);
+        if (!isCurrent() || abort.signal.aborted || version !== loadVersion.current) return;
+        if (replacing && draftRef.current !== replacing) return;
+        if (
+          !config ||
+          !Object.entries(browserRegionDefaults).every(([key, defaultValue]) => {
+            const value = config[key as keyof BrowserRegionConfig];
+            if (key === 'timezone-offset-minutes')
+              return value === null || (typeof value === 'number' && Number.isFinite(value));
+            return typeof value === typeof defaultValue;
+          })
+        ) {
+          setUnsupported(true);
+          return;
+        }
+        setBaseline(config);
+        setDraft(regionToDraft(config));
+        setUnsupported(false);
+        loadedConnection.current = connection;
+      } catch (err) {
+        if (isCurrent() && !abort.signal.aborted && version === loadVersion.current)
+          reportError(err, true);
+      } finally {
+        requests.current.delete(abort);
+        if (isCurrent() && version === loadVersion.current) setLoading(false);
       }
-      setBaseline(config);
-      setDraft(regionToDraft(config));
-      setUnsupported(false);
-      loadedConnection.current = connection;
-    } catch (err) {
-      if (isCurrent() && !abort.signal.aborted && version === loadVersion.current)
-        reportError(err, true);
-    } finally {
-      requests.current.delete(abort);
-      if (isCurrent() && version === loadVersion.current) setLoading(false);
-    }
-  }, [connection, disabled, isCurrent, newRequest, reportError]);
+    },
+    [connection, dirty, disabled, isCurrent, newRequest, reportError]
+  );
   useLayoutEffect(() => {
     current.current = connection;
     const pending = requests.current;
@@ -380,6 +386,7 @@ function useBrowserRegionSettings(
         setDraft(regionToDraft(parsed));
         return true;
       }
+      const savingDraft = draftRef.current;
       const abort = newRequest();
       saveInFlight.current = abort;
       setSaving(true);
@@ -388,7 +395,7 @@ function useBrowserRegionSettings(
         await browserRegionApi.save(connection.api, patch, abort.signal, ...version);
         if (!isCurrent() || abort.signal.aborted) return false;
         setBaseline(parsed);
-        setDraft(regionToDraft(parsed));
+        if (draftRef.current === savingDraft) setDraft(regionToDraft(parsed));
         notify(t('config_management.save_success'), 'success');
         return true;
       } catch (err) {

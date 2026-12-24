@@ -7,6 +7,7 @@ import {
   useState,
   type SetStateAction,
 } from 'react';
+import type { PanelReloadIntent } from '@/components/config/panelHandle';
 import { useTranslation } from 'react-i18next';
 import { apiClient, type ApiClientConnectionSnapshot } from '@/services/api/client';
 import { isCurrentManagementConnection } from '@/services/api/connection';
@@ -39,7 +40,12 @@ type Options = {
 };
 type Owner = { connection: ApiClientConnectionSnapshot; key: string };
 type Lifetime = { owner: Owner; started: boolean; reading?: AbortController; writing: boolean };
-type ReadOptions = { notify?: boolean; background?: boolean; purpose?: 'reload' | 'save' };
+type ReadOptions<D> = {
+  notify?: boolean;
+  background?: boolean;
+  afterSave?: boolean;
+  replace?: D;
+};
 type State<S, D> = {
   owner: Owner;
   snapshot: S | null;
@@ -158,10 +164,10 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
   }, [update]);
 
   const load = useCallback(
-    async (options: ReadOptions = {}) => {
+    async (options: ReadOptions<D> = {}) => {
       const session = lifetime.current;
       if (!session || session.owner !== owner || disabled) return null;
-      if (session.writing && options.purpose !== 'save') return null;
+      if (session.writing && !options.afterSave) return null;
       if (!isCurrentManagementConnection(owner.connection)) return null;
       if (options.background && session.reading) return null;
       session.started = true;
@@ -176,7 +182,8 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
         // Normalize before entering React's state updater so bad responses
         // follow the same error handling path as a failed read.
         const baseline = adapter.project(snapshot);
-        update((prev) => received(prev, snapshot, baseline, !!options.purpose, equal));
+        // Discard applies only to the exact draft present at confirmation.
+        update((prev) => received(prev, snapshot, baseline, prev.draft === options.replace, equal));
         return snapshot;
       } catch (error) {
         if (!current() || !isCurrentManagementConnection(owner.connection)) return null;
@@ -213,9 +220,13 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
     };
   }, [active, disabled, load, pollMs]);
 
-  const reload = useCallback(async () => {
-    if (active || lifetime.current?.started) await load({ notify: false, purpose: 'reload' });
-  }, [active, load]);
+  const reload = useCallback(
+    async (intent: PanelReloadIntent = 'preserve') => {
+      if (active || lifetime.current?.started)
+        await load({ notify: false, replace: intent === 'discard' ? state.draft : undefined });
+    },
+    [active, load, state.draft]
+  );
 
   const save = useCallback(
     async (config: C | null, ...version: [ConfigWriteVersion?]) => {
@@ -241,13 +252,13 @@ export function usePanelDraft<S extends object, D extends object, C extends obje
         await adapter.write(snapshot, config, ...version);
         if (session !== lifetime.current || !isCurrentManagementConnection(owner.connection))
           return false;
-        const result = await load({ notify: false, purpose: 'save' });
+        const result = await load({ notify: false, afterSave: true, replace: state.draft });
         if (session !== lifetime.current || !isCurrentManagementConnection(owner.connection))
           return false;
         if (!result) {
           const fallback = adapter.afterWrite(snapshot, config);
           const baseline = adapter.project(fallback);
-          update((prev) => received(prev, fallback, baseline, true, equal));
+          update((prev) => received(prev, fallback, baseline, prev.draft === state.draft, equal));
           notify(t('chatgpt_web.' + adapter.section + '.saved_refresh_failed'), 'warning');
         } else if (adapter.notifySaved)
           notify(t('chatgpt_web.' + adapter.section + '.save_success'), 'success');

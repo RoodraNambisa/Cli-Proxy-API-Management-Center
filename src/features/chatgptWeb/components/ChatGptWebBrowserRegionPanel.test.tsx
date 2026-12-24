@@ -81,6 +81,21 @@ describe('ChatGPT Web region panel', () => {
     });
     expect(notify).toHaveBeenCalledTimes(1);
   });
+  it('requires explicit discard to replace an edited region', async () => {
+    const ref = createRef<ChatGptWebBrowserRegionPanelHandle>();
+    render(<ChatGptWebBrowserRegionPanel ref={ref} />);
+    await open();
+    const language = screen.getByLabelText(key('fixed_language')) as HTMLInputElement;
+    fireEvent.change(language, { target: { value: 'ja-JP' } });
+    expect(
+      (screen.getByRole('button', { name: key('reload') }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    await act(async () => ref.current!.reload('preserve'));
+    expect(language.value).toBe('ja-JP');
+    await act(async () => ref.current!.reload('discard'));
+    expect(language.value).toBe('');
+  });
+
   it('waits for the refresh acknowledgement before reloading the preview', async () => {
     let finish!: (result: unknown) => void;
     api.refresh.mockReturnValueOnce(

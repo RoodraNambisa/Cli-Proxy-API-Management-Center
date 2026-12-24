@@ -273,6 +273,29 @@ describe('account information panel', () => {
     expect(screen.getByDisplayValue('8')).toBeTruthy();
   });
 
+  it('retains changes made during a confirmed reload', async () => {
+    const ref = createRef<ChatGptWebAccountInfoPanelHandle>();
+    render(<ChatGptWebAccountInfoPanel ref={ref} />);
+    await screen.findByText('1 / 4');
+    fireEvent.change(screen.getByDisplayValue('4'), { target: { value: '8' } });
+    let finish!: (snapshot: ChatGptWebAccountInfoSnapshot) => void;
+    api.getAccountInfo.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    let pending!: Promise<void>;
+    act(() => {
+      pending = ref.current!.reload('discard');
+    });
+    fireEvent.change(screen.getByDisplayValue('8'), { target: { value: '12' } });
+    await act(async () => {
+      finish(snapshot);
+      await pending;
+    });
+    expect(screen.getByDisplayValue('12')).toBeTruthy();
+  });
+
   it('suppresses a late write failure after the owner unmounts', async () => {
     let fail!: (error: Error) => void;
     api.patchAccountInfo.mockReturnValueOnce(

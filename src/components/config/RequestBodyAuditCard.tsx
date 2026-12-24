@@ -1,3 +1,4 @@
+import type { ConfigPanelHandle } from '@/components/config/panelHandle';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -28,12 +29,7 @@ type RequestBodyAuditDraft = {
 
 type DraftErrors = Partial<Record<'maxBodyBytes' | 'errorStatusCode', string>>;
 
-export type RequestBodyAuditCardHandle = {
-  save: (version?: ConfigWriteVersion) => Promise<boolean>;
-  reload: () => Promise<void>;
-  reset: () => void;
-  validate: () => boolean;
-};
+export type RequestBodyAuditCardHandle = ConfigPanelHandle;
 
 type RequestBodyAuditCardProps = {
   active?: boolean;

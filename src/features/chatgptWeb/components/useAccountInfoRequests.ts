@@ -12,7 +12,11 @@ type Snapshot = ChatGptWebAccountInfoSnapshot;
 
 export function useAccountInfoSnapshot(
   connection: AccountInfoConnection,
-  { readSnapshot, applySnapshot }: Pick<Draft, 'readSnapshot' | 'applySnapshot'>,
+  {
+    readSnapshot,
+    applySnapshot,
+    editIdentity,
+  }: Pick<Draft, 'readSnapshot' | 'applySnapshot' | 'editIdentity'>,
   syncRecords: (next: Snapshot) => void,
   messages: AccountInfoMessages
 ) {
@@ -76,6 +80,7 @@ export function useAccountInfoSnapshot(
     ): Promise<Snapshot | null> => {
       const background = options.background === true;
       const preserveDirty = options.preserveDirty ?? background;
+      const edits = editIdentity();
       const { generation, mounted, disabled, active } = readConnection();
       if (!mounted || disabled) return null;
       if (!canLoad(generation.key, options.retryUnsupported)) return null;
@@ -115,7 +120,11 @@ export function useAccountInfoSnapshot(
         }
         try {
           const next = await chatGptWebApi.getAccountInfo(captured, abortController.signal);
-          if (!isCurrent() || !commitSnapshot(next, generation, preserveDirty)) return null;
+          if (
+            !isCurrent() ||
+            !commitSnapshot(next, generation, preserveDirty || edits !== editIdentity())
+          )
+            return null;
           loaded(background);
           return next;
         } catch (error) {
@@ -142,7 +151,17 @@ export function useAccountInfoSnapshot(
         }
       }
     },
-    [abortSnapshotRequest, announce, canLoad, commitSnapshot, readConnection, loadFailed, loaded, t]
+    [
+      abortSnapshotRequest,
+      announce,
+      canLoad,
+      commitSnapshot,
+      editIdentity,
+      readConnection,
+      loadFailed,
+      loaded,
+      t,
+    ]
   );
 
   const pendingSnapshot = useCallback((generation?: ConnectionGeneration) => {

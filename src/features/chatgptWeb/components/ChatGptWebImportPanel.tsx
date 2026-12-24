@@ -1,3 +1,4 @@
+import type { ConfigPanelHandle } from '@/components/config/panelHandle';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import { forwardRef, useCallback, useImperativeHandle, useMemo } from 'react';
 import { usePanelDraft, type PanelAdapter } from './usePanelDraft';
@@ -17,12 +18,7 @@ import type {
 import { readChatGptWebImportConfig, type ChatGptWebImportDraft } from '../chatGptWebImportConfig';
 import styles from './ChatGptWebImportPanel.module.scss';
 
-export type ChatGptWebImportPanelHandle = {
-  save: (version?: ConfigWriteVersion) => Promise<boolean>;
-  reload: () => Promise<void>;
-  reset: () => void;
-  validate: () => boolean;
-};
+export type ChatGptWebImportPanelHandle = ConfigPanelHandle;
 
 type ChatGptWebImportPanelProps = {
   active?: boolean;

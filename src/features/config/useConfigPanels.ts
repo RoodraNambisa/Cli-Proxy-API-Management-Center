@@ -1,5 +1,6 @@
 import { assertNotAborted } from '@/services/api/requestSignal';
 import { createRef, useCallback, useState, type RefObject } from 'react';
+import type { ConfigPanelHandle, PanelReloadIntent } from '@/components/config/panelHandle';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 
 // Entries are saved sequentially in this order. Each successful write
@@ -16,14 +17,8 @@ const panels = {
 } as const;
 type Name = keyof typeof panels;
 type PanelId = (typeof panels)[Name];
-type Handle = {
-  validate: () => boolean;
-  save: (version?: ConfigWriteVersion) => Promise<boolean>;
-  reload: () => Promise<void>;
-  reset: () => void;
-};
 type Binding = {
-  ref: RefObject<Handle | null>;
+  ref: RefObject<ConfigPanelHandle | null>;
   onDirtyChange: (dirty: boolean) => void;
   onErrorCountChange: (errors: number) => void;
 };
@@ -69,7 +64,7 @@ export function useConfigPanels() {
         );
       };
       controls[name] = {
-        ref: createRef<Handle>(),
+        ref: createRef<ConfigPanelHandle>(),
         onDirtyChange: (dirty) => patch('dirty', dirty),
         onErrorCountChange: (errors) => patch('errors', errors),
       };
@@ -77,11 +72,11 @@ export function useConfigPanels() {
     return controls;
   });
   const reload = useCallback(
-    async (exclude: Panel[] = []) => {
+    async (exclude: Panel[] = [], intent: PanelReloadIntent = 'preserve') => {
       await Promise.all(
         names.map((name) => {
           if (exclude.some((panel) => panel.id === panels[name])) return;
-          return bindings[name].ref.current?.reload();
+          return bindings[name].ref.current?.reload(intent);
         })
       );
     },

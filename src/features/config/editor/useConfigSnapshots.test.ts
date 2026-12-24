@@ -118,3 +118,14 @@ it('retiring a session cancels both channels and makes an outstanding reload con
   expect(read).toHaveBeenCalledOnce();
   expect(panels.reload).not.toHaveBeenCalled();
 });
+
+it('passes discard intent only after confirming an editor reload', async () => {
+  const { result, panels } = await mount();
+  const discard = vi.fn();
+  act(() => result.current.snapshots.handleReload(true, discard));
+  expect(panels.reload).not.toHaveBeenCalled();
+  const confirmation = store.showConfirmation.mock.calls[0][0];
+  await act(async () => confirmation.onConfirm());
+  expect(panels.reload).toHaveBeenCalledWith([], 'discard');
+  expect(discard).toHaveBeenCalledOnce();
+});

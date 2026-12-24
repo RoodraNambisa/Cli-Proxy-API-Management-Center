@@ -1,8 +1,8 @@
+import type { ConfigPanelHandle } from '@/components/config/panelHandle';
 import { forwardRef, useImperativeHandle } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfigDisclosure } from '@/components/config/ConfigDisclosure';
 import { Button } from '@/components/ui/Button';
-import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import {
   ChatGptWebImageUsageProfiles,
   type ImageUsageProfilesDraft,
@@ -14,12 +14,7 @@ import { UsageCacheSettings } from './UsageCacheSettings';
 import { UsageCacheStatus } from './UsageCacheStatus';
 import styles from './ChatGptWebUsageCachePanel.module.scss';
 
-export type ChatGptWebUsageCachePanelHandle = {
-  save: (version?: ConfigWriteVersion) => Promise<boolean>;
-  reload: () => Promise<void>;
-  reset: () => void;
-  validate: () => boolean;
-};
+export type ChatGptWebUsageCachePanelHandle = ConfigPanelHandle;
 
 type ChatGptWebUsageCachePanelProps = {
   imageProfiles?: ImageUsageProfilesDraft;

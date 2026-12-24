@@ -29,6 +29,7 @@ export const ChatGptWebSentinelPanel = forwardRef<
     setDraft,
     parsedDraft,
     loadSnapshot,
+    serverConfigConflict,
     loading,
     disabled,
     externalSaving,
@@ -128,6 +129,11 @@ export const ChatGptWebSentinelPanel = forwardRef<
         supported={!!snapshot?.['go-vm-compatibility']}
       />
 
+      {serverConfigConflict && (
+        <p className={styles.validationError} role="alert">
+          {t('config_management.version_conflict')}
+        </p>
+      )}
       {parsedDraft.errorKey ? (
         <p className={styles.validationError} role="alert">
           {t(parsedDraft.errorKey)}
@@ -224,7 +230,7 @@ export const ChatGptWebSentinelPanel = forwardRef<
         <Button
           onClick={() => void handleSave()}
           loading={saving}
-          disabled={controlsDisabled || !dirty || !parsedDraft.config}
+          disabled={controlsDisabled || !dirty || !parsedDraft.config || serverConfigConflict}
         >
           {t('common.save')}
         </Button>

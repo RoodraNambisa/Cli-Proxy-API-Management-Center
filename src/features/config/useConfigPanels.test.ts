@@ -41,8 +41,12 @@ test('orders independent writes, reports partial success and reloads only untouc
   expect(output).toEqual({ succeeded: ['request-body-release'], failed: ['request-body-audit'] });
   await result.current.reload(snapshot);
   expect(other.reload).toHaveBeenCalledOnce();
+  expect(other.reload).toHaveBeenCalledWith('preserve');
   expect(release.reload).not.toHaveBeenCalled();
   expect(audit.reload).not.toHaveBeenCalled();
+  await result.current.reload([], 'discard');
+  expect(audit.reload).toHaveBeenCalledWith('discard');
+  expect(release.reload).toHaveBeenCalledWith('discard');
 });
 test('cancellation prevents the next panel from writing to a new connection', async () => {
   const { result } = renderHook(useConfigPanels);

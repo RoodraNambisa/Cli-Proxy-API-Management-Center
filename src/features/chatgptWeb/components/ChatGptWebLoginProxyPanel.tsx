@@ -1,3 +1,4 @@
+import type { ConfigPanelHandle } from '@/components/config/panelHandle';
 import type { ConfigWriteVersion } from '@/services/api/configVersion';
 import { forwardRef, useCallback, useImperativeHandle, useMemo } from 'react';
 import { usePanelDraft, type PanelAdapter } from './usePanelDraft';
@@ -25,12 +26,7 @@ type LoginProxyDraft = {
   acquisitionTimeoutSeconds: string;
 };
 
-export type ChatGptWebLoginProxyPanelHandle = {
-  save: (version?: ConfigWriteVersion) => Promise<boolean>;
-  reload: () => Promise<void>;
-  reset: () => void;
-  validate: () => boolean;
-};
+export type ChatGptWebLoginProxyPanelHandle = ConfigPanelHandle;
 
 type ChatGptWebLoginProxyPanelProps = {
   active?: boolean;

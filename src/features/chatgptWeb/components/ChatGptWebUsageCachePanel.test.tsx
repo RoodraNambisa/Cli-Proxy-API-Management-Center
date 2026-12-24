@@ -182,6 +182,31 @@ describe('usage cache panel', () => {
     expect(input('max-disk').value).toBe('128');
     expect(input('max-disk').disabled).toBe(false);
   });
+  it('only replaces the draft approved for discard, keeping any newer edit', async () => {
+    const ref = createRef<ChatGptWebUsageCachePanelHandle>();
+    render(<ChatGptWebUsageCachePanel ref={ref} />);
+    await screen.findByText(key('resource_pressure'));
+    fireEvent.change(input('max-disk'), { target: { value: '220' } });
+    let resolve!: (value: ChatGptWebUsageSnapshot) => void;
+    api.getUsageCache.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      })
+    );
+    let pending!: Promise<void>;
+    act(() => {
+      pending = ref.current!.reload('discard');
+    });
+    fireEvent.change(input('max-disk'), { target: { value: '240' } });
+    await act(async () => {
+      resolve(snapshot);
+      await pending;
+    });
+    expect(input('max-disk').value).toBe('240');
+    await act(async () => ref.current!.reload('discard'));
+    expect(input('max-disk').value).toBe('128');
+  });
+
   it('uses inclusive guard limits and updates the capacity indicator from the editable disk size', async () => {
     render(<ChatGptWebUsageCachePanel />);
     await screen.findByText(key('resource_pressure'));

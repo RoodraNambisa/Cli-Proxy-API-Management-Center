@@ -207,9 +207,9 @@ describe('Sentinel compatibility panel saving', () => {
     await openEditor();
     fireEvent.change(screen.getByDisplayValue('32'), { target: { value: '38' } });
     api.getSentinel.mockRejectedValueOnce(new Error('offline'));
-    await act(async () => ref.current!.reload());
+    await act(async () => ref.current!.reload('discard'));
     expect(screen.getByDisplayValue('38')).toBeTruthy();
-    await act(async () => ref.current!.reload());
+    await act(async () => ref.current!.reload('discard'));
     expect(screen.getByDisplayValue('32')).toBeTruthy();
     expect(saveButton().disabled).toBe(true);
     expect(api.patchSentinel).not.toHaveBeenCalled();

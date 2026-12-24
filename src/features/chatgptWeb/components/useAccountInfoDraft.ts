@@ -61,7 +61,8 @@ export function useAccountInfoDraft(
       setSnapshot(next);
       setSnapshotGeneration(generation);
       if (preserveDirty && dirtyFieldsRef.current.size > 0) {
-        setDraft((current) => mergeDraft(current, nextDraft, dirtyFieldsRef.current));
+        const fields = dirtyFieldsRef.current;
+        setDraft((current) => mergeDraft(current, nextDraft, fields));
       } else {
         replaceDraft(nextDraft);
       }
@@ -156,6 +157,8 @@ export function useAccountInfoDraft(
     if (generation && snapshotGenerationRef.current !== generation) return null;
     return snapshotRef.current;
   }, []);
+  // Every edit installs a new set, including edits to a previously changed field.
+  const editIdentity = useCallback((): object => dirtyFieldsRef.current, []);
   const hasEdits = useCallback(() => dirtyFieldsRef.current.size > 0, []);
 
   return {
@@ -170,6 +173,7 @@ export function useAccountInfoDraft(
     validate,
     reset,
     readSnapshot,
+    editIdentity,
     hasEdits,
     changeConnection,
     applySnapshot,
