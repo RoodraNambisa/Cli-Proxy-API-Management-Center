@@ -1,0 +1,36 @@
+import { expect, it, vi } from 'vitest';
+import { chatGptWebApi } from './chatgptWeb';
+
+const client = vi.hoisted(() => ({ getRaw: vi.fn(), requestRaw: vi.fn() }));
+vi.mock('./client', () => ({ apiClient: client }));
+
+it('keeps a strong config version outside the writable solver settings', async () => {
+  const signal = new AbortController().signal;
+  const config = { enabled: false };
+  client.getRaw.mockResolvedValue({ data: { config, status: null }, headers: { etag: '"first"' } });
+  client.requestRaw.mockResolvedValue({ headers: { etag: '"next"' } });
+  const draft = await chatGptWebApi.getSentinelSolver(signal);
+  expect(draft.etag).toBe('"first"');
+  expect(client.getRaw).toHaveBeenCalledWith('/sentinel-solver', { signal });
+  const updated = await chatGptWebApi.patchSentinelSolver(draft.config, draft.etag, signal);
+  expect(client.requestRaw).toHaveBeenCalledWith({
+    method: 'PATCH',
+    url: '/sentinel-solver',
+    data: config,
+    headers: { 'If-Match': '"first"' },
+    signal,
+  });
+  expect(updated).toBe('"next"');
+});
+
+it('keeps legacy servers writable without inventing a version', async () => {
+  client.getRaw.mockResolvedValue({
+    data: { config: { enabled: false }, status: null },
+    headers: {},
+  });
+  client.requestRaw.mockResolvedValue({ headers: {} });
+  const draft = await chatGptWebApi.getSentinelSolver();
+  expect(draft.etag).toBeUndefined();
+  await chatGptWebApi.patchSentinelSolver(draft.config, draft.etag);
+  expect(client.requestRaw.mock.calls.at(-1)?.[0].headers).toBeUndefined();
+});

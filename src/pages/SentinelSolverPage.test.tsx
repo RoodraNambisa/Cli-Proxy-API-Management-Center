@@ -170,3 +170,48 @@ it('lets a save supersede a status read, then ignores the stale failure', async 
   expect(screen.queryByText('sentinel_compute.load_failed')).toBeNull();
   expect(save().disabled).toBe(true);
 });
+
+it('restarts the initial settings read when React replays effects', async () => {
+  api.getSentinelSolver.mockReset().mockResolvedValue({
+    config: { enabled: false, 'access-path': '/fixture', 'sdk-fallback-enabled': false },
+    status: null,
+  });
+  render(<SentinelSolverPage />, { reactStrictMode: true });
+  expect(await screen.findByLabelText('sentinel_compute.access_path')).toHaveProperty(
+    'value',
+    '/fixture'
+  );
+  expect(api.getSentinelSolver.mock.calls[0][0].aborted).toBe(true);
+  expect(save().disabled).toBe(true);
+});
+
+it('keeps the original settings version across status reads and preserves the draft on conflict', async () => {
+  const settings = {
+    config: { enabled: false, 'access-path': '/first', 'sdk-fallback-enabled': false },
+    status: null,
+  };
+  api.getSentinelSolver
+    .mockReset()
+    .mockResolvedValueOnce({ ...settings, etag: '"initial"' })
+    .mockResolvedValue({ ...settings, etag: '"new"' });
+  api.patchSentinelSolver.mockReset().mockRejectedValueOnce({ status: 412 });
+  render(<SentinelSolverPage />);
+  const field = await screen.findByLabelText('sentinel_compute.access_path');
+  fireEvent.change(field, { target: { value: '/local' } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'sentinel_compute.refresh' }));
+  });
+  await act(async () => {
+    fireEvent.click(save());
+  });
+  expect(api.patchSentinelSolver.mock.calls[0][1]).toBe('"initial"');
+  expect(field).toHaveProperty('value', '/local');
+  expect(screen.queryByText('config_management.version_conflict')).not.toBeNull();
+  expect(save().disabled).toBe(true);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'sentinel_compute.reload' }));
+  });
+  expect(field).toHaveProperty('value', '/first');
+  fireEvent.change(field, { target: { value: '/next' } });
+  expect(save().disabled).toBe(false);
+});

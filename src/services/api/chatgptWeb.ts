@@ -1,4 +1,4 @@
-import type { ConfigWriteVersion } from './configVersion';
+import { strongConfigETag, type ConfigWriteVersion } from './configVersion';
 import type {
   ChatGptWebAccountInfoConfig,
   ChatGptWebAccountInfoConfigPatch,
@@ -452,15 +452,25 @@ export const chatGptWebApi = {
     return apiClient.get('/chatgpt-web/sentinel');
   },
 
-  getSentinelSolver(
+  async getSentinelSolver(
     signal?: AbortSignal
   ): Promise<import('@/types/sentinelCompute').SentinelSolverSnapshot> {
-    return apiClient.get('/sentinel-solver', { signal });
+    const response = await apiClient.getRaw('/sentinel-solver', { signal });
+    return { ...response.data, etag: strongConfigETag(response.headers) };
   },
-  patchSentinelSolver(
-    config: Partial<import('@/types/sentinelCompute').SentinelSolverConfig>
-  ): Promise<unknown> {
-    return apiClient.patch('/sentinel-solver', config);
+  async patchSentinelSolver(
+    config: Partial<import('@/types/sentinelCompute').SentinelSolverConfig>,
+    etag?: string,
+    signal?: AbortSignal
+  ): Promise<string | undefined> {
+    const response = await apiClient.requestRaw({
+      url: '/sentinel-solver',
+      method: 'PATCH',
+      data: config,
+      headers: etag ? { 'If-Match': etag } : undefined,
+      signal,
+    });
+    return strongConfigETag(response.headers);
   },
   testSentinelNode(node: import('@/types/sentinelCompute').SentinelNode): Promise<unknown> {
     return apiClient.post('/sentinel-solver/test-node', node);

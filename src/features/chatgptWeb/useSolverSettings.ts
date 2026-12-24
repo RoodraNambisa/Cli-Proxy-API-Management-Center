@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { chatGptWebApi } from '@/services/api';
+import { isConfigConflict } from '@/services/api/configVersion';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { useManagementRequest } from '@/hooks/useManagementRequest';
 import { validSentinelAccessPath } from './sentinelRemote';
@@ -26,12 +27,20 @@ const normalize = (config: SentinelSolverConfig): SentinelSolverConfig => ({
 
 type Action =
   | { kind: 'load' | 'status' }
-  | { kind: 'save'; config: SentinelSolverConfig; baseline: string };
+  | { kind: 'save'; etag?: string; config: SentinelSolverConfig; baseline: string };
 
 export function useSolverSettings() {
   const requests = useManagementRequest();
   const activeEdit = useRef<typeof requests | null>(null);
   const initialized = useRef(false);
+  const [etag, setTag] = useState<string>();
+  const [conflict, setConflict] = useState(false);
+  useLayoutEffect(
+    () => () => {
+      if (activeEdit.current === requests) activeEdit.current = null;
+    },
+    [requests]
+  );
   const [status, setStatus] = useState<SentinelSolverSnapshot['status']>();
   const [draft, setDraft] = useState<SentinelSolverConfig | null>(null);
   const [saved, setSaved] = useState('');
@@ -43,6 +52,7 @@ export function useSolverSettings() {
   const dirty = draft !== null && saved !== JSON.stringify({ config: draft, rules });
   const validRules = readCompatibilityDraft(rules);
   const valid =
+    !conflict &&
     draft &&
     validRules &&
     numericFields.every(
@@ -70,9 +80,15 @@ export function useSolverSettings() {
       let accepted = false;
       try {
         if (action.kind === 'save') {
-          await chatGptWebApi.patchSentinelSolver(action.config);
+          const written = await chatGptWebApi.patchSentinelSolver(
+            action.config,
+            action.etag,
+            operation.signal
+          );
           if (!operation.current()) return;
           accepted = true;
+          setTag(written);
+          setConflict(!!action.etag && !written);
           setSaved(action.baseline);
           setMessage('sentinel_compute.saved');
         }
@@ -82,13 +98,20 @@ export function useSolverSettings() {
         if (!reset) return;
         const normalized = normalize(next.config);
         const compatibility = toCompatibilityDraft(next.config['go-vm-compatibility']);
+        setTag(next.etag);
+        setConflict(false);
         setDraft(normalized);
         setRules(compatibility);
         initialized.current = true;
         setSaved(JSON.stringify({ config: normalized, rules: compatibility }));
         if (!accepted) setMessage('');
-      } catch {
+      } catch (error) {
         if (!operation.current()) return;
+        if (action.kind === 'save' && !accepted && isConfigConflict(error)) {
+          setConflict(true);
+          setMessage('config_management.version_conflict');
+          return;
+        }
         if (action.kind !== 'save') setMessage('sentinel_compute.load_failed');
         else
           setMessage(
@@ -112,6 +135,7 @@ export function useSolverSettings() {
     if (!draft || !valid || !dirty || !validRules) return;
     return perform({
       kind: 'save',
+      etag,
       config: { ...draft, 'go-vm-compatibility': validRules },
       baseline: JSON.stringify({ config: draft, rules }),
     });

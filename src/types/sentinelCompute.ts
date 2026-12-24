@@ -44,6 +44,8 @@ export interface SentinelSolverConfig {
   'drain-timeout-seconds'?: number;
 }
 export interface SentinelSolverSnapshot {
+  /** Version of config only. A status refresh must not advance an open draft. */
+  etag?: string;
   config: SentinelSolverConfig;
   status: {
     running: boolean;
