@@ -66,13 +66,14 @@ export const oauthApi = {
   getAuthStatus: (
     state: string,
     connection = apiClient.captureConnection(),
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    requireKnown = false
   ) =>
-    apiClient.getAtConnection<{ status: 'ok' | 'wait' | 'error'; error?: string }>(
+    apiClient.getAtConnection<{ status: 'ok' | 'wait' | 'error'; code?: string; error?: string }>(
       connection,
       `/get-auth-status`,
       {
-        params: { state },
+        params: requireKnown ? { state, require_known: true } : { state },
         signal,
       }
     ),

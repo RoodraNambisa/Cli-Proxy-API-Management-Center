@@ -47,3 +47,17 @@ it.each(['codex', 'anthropic', 'antigravity', 'kimi', 'xai'] as const)(
     );
   }
 );
+
+it('opts into result tracking only for logins on a supporting server', async () => {
+  const signal = new AbortController().signal;
+  await oauthApi.getAuthStatus('sample', undefined, signal);
+  await oauthApi.getAuthStatus('sample', undefined, signal, true);
+  expect(api.getAtConnection.mock.calls).toEqual([
+    [{ apiBase: 'original' }, '/get-auth-status', { params: { state: 'sample' }, signal }],
+    [
+      { apiBase: 'original' },
+      '/get-auth-status',
+      { params: { state: 'sample', require_known: true }, signal },
+    ],
+  ]);
+});

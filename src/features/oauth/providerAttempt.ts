@@ -14,7 +14,7 @@ export class ProviderAttempt {
   private polling?: AbortController;
   private reset?: number;
 
-  constructor(provider: OAuthProvider) {
+  constructor(provider: OAuthProvider, readonly requireKnown = false) {
     this.provider = provider;
   }
 

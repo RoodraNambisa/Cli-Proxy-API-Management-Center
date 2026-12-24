@@ -105,6 +105,8 @@
     "resolved": "Matches {{model}}"
   },
   "oauth_workspace": {
+    "result_unknown": "Unconfirmed",
+    "check_credentials": "The login result is unavailable. Check your credentials before retrying.",
     "another_account": "Another account",
     "view_files": "View credentials",
     "import": "Import",

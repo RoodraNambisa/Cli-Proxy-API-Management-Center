@@ -25,11 +25,10 @@ function OAuthLoginPage() {
     signal: apiClient.sessionSignal,
   }));
   const clipboard = useOperationSlot(session.signal);
-  const loginProxySupported = useConfigStore(
-    (state) => state.config?.raw?.['oauth-login-proxy-supported'] === true
-  );
   const { t } = useTranslation();
   const rawConfig = useConfigStore((state) => state.config?.raw);
+  const loginProxySupported = rawConfig?.['oauth-login-proxy-supported'] === true;
+  const requireKnown = rawConfig?.['oauth-result-tracking-supported'] === true;
   const ultraSupported = rawConfig?.['google-ultra-supported'] === true;
   const ultraReady = rawConfig?.['google-ultra-configured'] === true;
   const navigate = useNavigate();
@@ -41,7 +40,7 @@ function OAuthLoginPage() {
 
   const feedback = { t, showNotification };
   const { states, xaiFlow, setXaiFlow, ...providerActions } = useProviderForms(
-    session,
+    { ...session, requireKnown },
     loginProxySupported,
     feedback
   );

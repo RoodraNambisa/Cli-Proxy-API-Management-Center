@@ -150,10 +150,11 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  &[data-status='waiting'] {
+  &[data-status='waiting'],
+  &[data-status='unknown'] {
     color: var(--text-primary);
   }
-  &:is([data-status='waiting'], [data-status='error'], [data-status='success'])::before {
+  &:is([data-status='waiting'], [data-status='unknown'], [data-status='error'], [data-status='success'])::before {
     content: '';
     width: 7px;
     height: 7px;
@@ -161,7 +162,8 @@
     background: currentColor;
     border-radius: 50%;
   }
-  &[data-status='waiting']::before {
+  &[data-status='waiting']::before,
+  &[data-status='unknown']::before {
     background: var(--quota-medium-color);
   }
 }

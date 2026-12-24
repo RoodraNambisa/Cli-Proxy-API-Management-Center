@@ -338,7 +338,8 @@ describe('OAuth provider sessions', () => {
       expect(mocks.getAuthStatus).toHaveBeenCalledWith(
         state,
         mocks.connection,
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        false
       );
       await act(async () => {
         fireEvent.click(screen.getByText('common.cancel'));
@@ -421,6 +422,24 @@ describe('OAuth provider sessions', () => {
     });
     expect(screen.queryByText('auth_login.xai_oauth_status_success')).not.toBeNull();
     expect(mocks.cancelAuth).toHaveBeenCalledTimes(1);
+  });
+
+  test('distinguishes an unavailable result from a successful or rejected login', async () => {
+    mocks.raw = { 'oauth-result-tracking-supported': true };
+    mocks.getAuthStatus.mockResolvedValue({ status: 'error', code: 'oauth_result_unavailable' });
+    renderPage();
+    await startXaiLogin();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6500);
+    });
+    expect(mocks.getAuthStatus.mock.calls[0][3]).toBe(true);
+    expect(screen.getByText('oauth_workspace.result_unknown')).toBeTruthy();
+    expect(screen.getByText('oauth_workspace.view_files')).toBeTruthy();
+    expect(screen.queryByText('auth_login.xai_oauth_status_success')).toBeNull();
+    expect(screen.queryByText('auth_login.xai_oauth_status_error')).toBeNull();
+    expect(mocks.showNotification).toHaveBeenCalledWith('oauth_workspace.check_credentials', 'warning');
+    expect(mocks.getAuthStatus).toHaveBeenCalledTimes(1);
+    expect(mocks.cancelAuth).not.toHaveBeenCalled();
   });
 
   test('clears an accepted callback and prevents a second submission', async () => {
@@ -674,9 +693,11 @@ test('all four locales cover the compact OAuth row labels', async () => {
     expect(Object.keys(fields).sort()).toEqual([
       'another_account',
       'browser',
+      'check_credentials',
       'configure_client',
       'device',
       'import',
+      'result_unknown',
       'view_files',
     ]);
     expect(Object.values(fields).every((value) => value.trim().length > 0)).toBe(true);

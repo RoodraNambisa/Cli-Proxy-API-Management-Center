@@ -6,7 +6,7 @@ import { ProviderAttempt } from './providerAttempt';
 
 // The keyed page owns one independent attempt per provider, even when folded.
 export function useProviderProgress(
-  { connection, signal }: OAuthSession,
+  { connection, signal, requireKnown }: OAuthSession,
   { t, showNotification }: Feedback
 ) {
   const [states, setStates] = useState<Partial<Record<OAuthProvider, ProviderState>>>({});
@@ -47,7 +47,7 @@ export function useProviderProgress(
     const previous = attempts.current.get(provider);
     if (!mounted.current || signal.aborted || (previous && !previous.settled)) return;
     previous?.dispose();
-    const attempt = new ProviderAttempt(provider);
+    const attempt = new ProviderAttempt(provider, requireKnown);
     attempts.current.set(provider, attempt);
     replace(provider, { status: 'waiting', polling: true, proxied });
     return attempt;
@@ -78,10 +78,19 @@ export function useProviderProgress(
     attempt.watch(
       async (readSignal) => {
         try {
-          const res = await oauthApi.getAuthStatus(state, connection, readSignal);
+          const res = await oauthApi.getAuthStatus(
+            state,
+            connection,
+            readSignal,
+            attempt.requireKnown
+          );
           if (readSignal.aborted || !current(attempt)) return;
           if (res.status === 'ok') {
             complete(attempt);
+          } else if (res.status === 'error' && res.code === 'oauth_result_unavailable') {
+            reset(attempt);
+            replace(provider, { status: 'unknown' });
+            showNotification(t('oauth_workspace.check_credentials'), 'warning');
           } else if (res.status === 'error') {
             const label = t(getAuthKey(provider, 'oauth_status_error'));
             fail(attempt, res.error || label);

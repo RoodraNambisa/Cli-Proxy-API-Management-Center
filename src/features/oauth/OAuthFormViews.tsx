@@ -240,7 +240,7 @@ function ProviderProgress({
           )}
         </div>
       )}
-      {state.status === 'success' && (
+      {(state.status === 'success' || state.status === 'unknown') && (
         <div className={styles.successActions}>
           <Button variant="secondary" size="sm" onClick={viewFiles}>
             {t('oauth_workspace.view_files')}
@@ -270,7 +270,12 @@ export function OAuthProviderCard(props: ProviderProps) {
   const hasProxy =
     loginProxySupported &&
     (state.loginProxy?.trim() || (state.proxied && state.status === 'waiting'));
-  const statusLabel = active ? t(getAuthKey(provider.id, 'oauth_status_' + state.status)) : method;
+  const statusLabel =
+    state.status === 'unknown'
+      ? t('oauth_workspace.result_unknown')
+      : active
+        ? t(getAuthKey(provider.id, 'oauth_status_' + state.status))
+        : method;
   return (
     <OAuthRow
       id={`oauth-provider-${provider.id}`}

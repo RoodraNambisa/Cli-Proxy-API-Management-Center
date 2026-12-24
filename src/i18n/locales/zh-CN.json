@@ -105,6 +105,8 @@
     "resolved": "按 {{model}} 匹配"
   },
   "oauth_workspace": {
+    "result_unknown": "结果未确认",
+    "check_credentials": "无法确认登录结果。请先查看凭证列表，再决定是否重试。",
     "another_account": "登录其他账号",
     "view_files": "查看凭证",
     "import": "导入",

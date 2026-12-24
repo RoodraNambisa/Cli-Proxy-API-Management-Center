@@ -10,6 +10,12 @@
 
 若服务端返回 HTTP 400 和 `inactive_credential_conflict`，本次修改可能使原先被忽略的重复凭证重新生效。面板保留草稿，提示先检查 YAML 中的重复或未启用条目。核对文件后重新读取渠道，避免按旧版配置提交。
 
+## OAuth 登录
+
+[登录页](../src/pages/OAuthPage.tsx)按连接创建会话。每个提供商有自己的[登录尝试](../src/features/oauth/providerAttempt.ts)，包含正在读取的状态、计时和回调提交状态。把开始、提交、查询和取消都发送到发起登录的实例。取消响应中的 `cancelled` 为假时继续核对保存结果。
+
+普通登录在 `/config` 声明 `oauth-result-tracking-supported: true` 时，给 `GET /get-auth-status` 附加 `require_known=true`。遇到 `oauth_result_unavailable` 时停止轮询，显示“结果未确认”并提供“查看凭证”。先核对列表再决定是否重试。旧服务端缺少这个标记时沿用原查询格式，可能无法区分保存成功和状态丢失。Codex 凭证重新授权保留独立的保存、运行时采用与验证证据。
+
 ## 文件凭证与异步任务
 
 [文件凭证操作](../src/services/api/authFiles/operations.ts)使用列表或跨页选择返回的 `credential_revision`。把它与用户选中的目标一起保存，不要在提交前悄悄替换成最新版本。单项修改发送原版本。批量修改和按名称删除使用 `credential_revisions`，按文件名提供完整映射。整文件修改仍需原内容。服务端的[凭证管理契约](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/credentials.openapi.yaml)列出了字段与状态码。

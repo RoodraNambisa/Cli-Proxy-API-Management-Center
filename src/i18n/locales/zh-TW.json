@@ -105,6 +105,8 @@
     "resolved": "以 {{model}} 比對"
   },
   "oauth_workspace": {
+    "result_unknown": "結果未確認",
+    "check_credentials": "無法確認登入結果。請先查看憑證清單，再決定是否重試。",
     "another_account": "登入其他帳號",
     "view_files": "檢視憑證",
     "import": "匯入",

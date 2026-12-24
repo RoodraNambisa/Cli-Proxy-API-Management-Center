@@ -2,7 +2,11 @@ import type { TFunction } from 'i18next';
 import type { useNotificationStore } from '@/stores/useNotificationStore';
 import type { ApiClientConnectionSnapshot } from '@/services/api/client';
 import type { OAuthProvider } from '@/services/api/oauth';
-export type OAuthSession = { connection: ApiClientConnectionSnapshot; signal: AbortSignal };
+export type OAuthSession = {
+  connection: ApiClientConnectionSnapshot;
+  signal: AbortSignal;
+  requireKnown?: boolean;
+};
 export type Feedback = {
   t: TFunction;
   showNotification: ReturnType<typeof useNotificationStore.getState>['showNotification'];
@@ -24,7 +28,7 @@ export interface ProviderState {
   proxied?: boolean;
   url?: string;
   state?: string;
-  status?: 'idle' | 'waiting' | 'success' | 'error';
+  status?: 'idle' | 'waiting' | 'success' | 'error' | 'unknown';
   error?: string;
   polling?: boolean;
   callbackUrl?: string;
