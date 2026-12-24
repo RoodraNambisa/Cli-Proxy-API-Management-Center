@@ -102,10 +102,26 @@ test('allows local type cycles, shared helpers and tests importing a page', () =
     'pages/editor.ts': "import '@/features/a/type';",
   });
   expect(result.modules).toBe(4);
+  expect(result.declaredCycles).toHaveLength(1);
   expect(result.issues).toEqual([]);
 });
 
+test('type declarations may import a shape without executing the implementation', () => {
+  const result = inspect({
+    'types/form.ts': "import type { Form } from '@/utils/editor'; export type Draft = Form;",
+    'types/row.ts': "export { nextRow } from '@/utils/editor';",
+    'utils/editor.ts': 'export type Form = string; export const nextRow = () => 1;',
+  });
+  expect(result.issues).toEqual([
+    'Type module loads implementation: src/types/row.ts -> src/utils/editor.ts',
+  ]);
+});
+
 test.each([
+  ['components/quota/providers/items.ts', 'components/quota/Card.tsx'],
+  ['features/config/document/form.ts', 'features/config/Editor.tsx'],
+  ['features/auth/hooks/useCredentials.ts', 'features/auth/Card.tsx'],
+  ['features/editor/rowDraft.ts', 'features/editor/Field.tsx'],
   ['services/api/client.ts', 'features/auth/session.ts'],
   ['stores/things.ts', 'pages/Page.tsx'],
   ['features/data/rows.ts', 'router/routes.tsx'],

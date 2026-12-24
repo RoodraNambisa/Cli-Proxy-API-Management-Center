@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { ProviderFormState } from '@/components/providers';
+import type { ProviderFormState } from '@/components/providers/types';
 import { excludedModelsToText, parseExcludedModels } from '@/components/providers/utils';
 import {
   entriesToModels,

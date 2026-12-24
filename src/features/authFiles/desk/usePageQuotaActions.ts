@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { CODEX_CONFIG } from '@/components/quota';
+import { CODEX_CONFIG } from '@/components/quota/quotaConfigs';
 import type { AuthFileItem } from '@/types';
 import { isRuntimeOnlyAuthFile } from '../constants';
 import { useCredentialQuotaRefresh } from '../hooks/useCredentialQuotaRefresh';

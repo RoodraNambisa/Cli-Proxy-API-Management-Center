@@ -110,7 +110,7 @@ export function analyze({ runtime, all }) {
   const { edges, witnesses } = featureGraph(all);
   const circular = cycles(runtime);
   const loops = cycles(edges);
-  const issues = violations(all);
+  const issues = violations(all, runtime);
   for (const path of circular) issues.push('Runtime cycle: ' + path.join(' -> '));
   for (const loop of loops) {
     issues.push('Feature cycle: ' + loop.join(' -> '));
@@ -128,13 +128,16 @@ export function analyze({ runtime, all }) {
     modules: all.size,
     features: edges.size,
     runtimeCycles: circular.length,
+    // Informational. Local type-only and lazy cycles can be intentional.
+    declaredCycles: cycles(all),
     featureCycles: loops.length,
     issues,
   };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { modules, features, runtimeCycles, featureCycles, issues } = analyze(dependencies());
+  const { modules, features, runtimeCycles, declaredCycles, featureCycles, issues } =
+    analyze(dependencies());
   console.log(
     modules +
       ' modules, ' +
@@ -142,11 +145,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ' features, ' +
       runtimeCycles +
       ' runtime cycles, ' +
+      declaredCycles.length +
+      ' cycles including types and lazy imports, ' +
       featureCycles +
       ' feature cycles, ' +
       issues.length +
       ' diagnostics'
   );
+  for (const cycle of declaredCycles) console.log('Declared cycle: ' + cycle.join(' -> '));
   for (const issue of issues) console.error(issue);
   if (issues.length) process.exitCode = 1;
 }

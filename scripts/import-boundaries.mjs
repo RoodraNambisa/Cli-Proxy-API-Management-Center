@@ -49,7 +49,13 @@ const screen = /^src\/(?:features|components|hooks|pages|router)\/|^src\/(?:App|
 const data = /^src\/(?:contracts|types|domain|utils|configuration|services)\//;
 const framework = /^(?:react(?:-dom|-router|-router-dom|-i18next)?|zustand)(?:\/|$)/;
 
+// State, editor documents and provider adapters consume data contracts. A
+// component may own a JSX hook, but should not supply the types for these modules.
+const logic =
+  /^src\/(?:(?:components|features|hooks)\/(?:.*\/)?(?:use[A-Z][^/]*|[^/]+Draft)|components\/quota\/providers\/.+|features\/config\/document\/.+)\.ts$/;
+
 const boundaries = [
+  ['State and document logic', logic, (path) => /^src\/.*\.tsx$/.test(path)],
   [
     'Session policy and task data',
     /^src\/services\/api\/(?:managementSession|serverIdentity|requestSignal|taskAdapter)\.ts$/,
@@ -79,13 +85,21 @@ const boundaries = [
   ],
 ];
 
-export function violations(graph) {
+export function violations(graph, runtime = new Map()) {
   const files = [...graph.keys()];
   const failures = [];
   for (const [name, scope, blocked] of boundaries) {
     const starts = files.filter((file) => scope.test(file));
     for (const path of firstPaths(graph, starts, blocked)) {
       failures.push(name + ' dependency: ' + path.join(' -> '));
+    }
+  }
+  for (const [file, imports] of runtime) {
+    if (!file.startsWith('src/types/')) continue;
+    for (const id of imports) {
+      if (!id.startsWith('src/types/')) {
+        failures.push('Type module loads implementation: ' + file + ' -> ' + id);
+      }
     }
   }
   // The application i18n adapter installs its own React plugin. Check direct

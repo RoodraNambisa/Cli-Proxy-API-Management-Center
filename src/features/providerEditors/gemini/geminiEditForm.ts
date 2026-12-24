@@ -1,6 +1,6 @@
 import { mergeModelEntries } from '@/features/providerEditors/shared/modelSelection';
 import { useMemo } from 'react';
-import type { GeminiFormState } from '@/components/providers';
+import type { GeminiFormState } from '@/components/providers/types';
 import { excludedModelsToText, parseExcludedModels } from '@/components/providers/utils';
 import {
   entriesToModels,

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { credentialText, useCredentialNames } from '@/features/credentialNames';
+import { credentialText, useCredentialNames } from '@/features/credentialNames/names';
 import { createBoardApi } from '@/services/api/routing';
 import { defaultQuery } from '@/domain/routing/types';
 import type { CaptureApi } from './api';
