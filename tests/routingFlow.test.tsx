@@ -239,12 +239,32 @@ beforeEach(async () => {
   });
   useConfigStore.setState({ config: { raw: capabilities } });
   transport.getAtConnection.mockResolvedValue({ ...capabilities, 'management-ui': {} });
+  field.mockImplementation(async (_connection, request) => {
+    if (request.method !== 'GET' || request.url !== '/config') {
+      throw new Error('Unexpected config request');
+    }
+    return {
+      status: 200,
+      data: { ...capabilities, 'management-ui': {} },
+      headers: { etag: '"reloaded"' },
+    };
+  });
 });
 afterEach(() => {
   router?.dispose();
   useNotificationStore.getState().clearAll();
   useNotificationStore.getState().hideConfirmation();
 });
+
+function expectConfigReload(calls: number) {
+  expect(field).toHaveBeenCalledTimes(calls);
+  expect(field).toHaveBeenLastCalledWith(connection, {
+    method: 'GET',
+    url: '/config',
+    signal: expect.any(AbortSignal),
+  });
+  expect(useConfigStore.getState().config?.sourceETag).toBe('"reloaded"');
+}
 
 describe('routing diagnostics', () => {
   it('navigates priorities from the keyboard without changing the draft or fetching closed rows', async () => {
@@ -918,9 +938,7 @@ describe('review and guarded writes', () => {
       kind: 'file',
       changes: [atlas, delta].map((row) => ({ ...revision(row), weight: 4 })),
     });
-    expect(transport.getAtConnection).toHaveBeenCalledWith(connection, '/config', {
-      signal: expect.any(AbortSignal),
-    });
+    expectConfigReload(1);
     const remaining = [{ ...revision(delta), weight: 4 }];
     expectDiagnostic({ ...query, ...first, draft: remaining });
     expect(guardActive()).toBe(true);
@@ -1042,7 +1060,8 @@ describe('global routing strategy', () => {
     );
     fireEvent.click(save);
     await screen.findByRole('button', { name: t('global') + ' ' + t('strategy.random') });
-    expect(field).toHaveBeenLastCalledWith(
+    expect(field).toHaveBeenNthCalledWith(
+      3,
       connection,
       expect.objectContaining({
         method: 'PUT',
@@ -1051,9 +1070,7 @@ describe('global routing strategy', () => {
         data: JSON.stringify('random'),
       })
     );
-    expect(transport.getAtConnection).toHaveBeenCalledWith(connection, '/config', {
-      signal: expect.any(AbortSignal),
-    });
+    expectConfigReload(4);
     expectDiagnostic(query);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(patch).not.toHaveBeenCalled();
@@ -1748,7 +1765,8 @@ describe('routing scope, capacity and channel identity', () => {
     await waitFor(() => expect(submit.disabled).toBe(false));
     fireEvent.click(submit);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(field).toHaveBeenLastCalledWith(
+    expect(field).toHaveBeenNthCalledWith(
+      3,
       connection,
       expect.objectContaining({
         url: '/config/routing/strategy',
@@ -1757,6 +1775,7 @@ describe('routing scope, capacity and channel identity', () => {
         headers: expect.objectContaining({ 'If-Match': etag }),
       })
     );
+    expectConfigReload(4);
   });
 
   it.each([
