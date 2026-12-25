@@ -18,7 +18,7 @@ export function SentinelSolverPage() {
     setRules,
     busy,
     valid,
-    dirty,
+    canSave,
     update,
     status,
     message,
@@ -146,7 +146,7 @@ export function SentinelSolverPage() {
             <Button variant="secondary" disabled={busy} onClick={reload}>
               {t('sentinel_compute.reload')}
             </Button>
-            <Button disabled={busy || !dirty || !valid} onClick={save}>
+            <Button disabled={!canSave} onClick={save}>
               {t('common.save')}
             </Button>
           </div>

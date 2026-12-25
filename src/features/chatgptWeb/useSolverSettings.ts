@@ -34,7 +34,10 @@ export function useSolverSettings() {
   const activeEdit = useRef<typeof requests | null>(null);
   const initialized = useRef(false);
   const [etag, setTag] = useState<string>();
-  const [conflict, setConflict] = useState(false);
+  const versioned = useRef(false);
+  const [saveBlock, setSaveBlock] = useState<
+    '' | 'config_management.version_conflict' | 'config_management.panel_saved_refresh_failed'
+  >('');
   useLayoutEffect(
     () => () => {
       if (activeEdit.current === requests) activeEdit.current = null;
@@ -52,7 +55,6 @@ export function useSolverSettings() {
   const dirty = draft !== null && saved !== JSON.stringify({ config: draft, rules });
   const validRules = readCompatibilityDraft(rules);
   const valid =
-    !conflict &&
     draft &&
     validRules &&
     numericFields.every(
@@ -62,6 +64,7 @@ export function useSolverSettings() {
     (!draft.enabled ||
       (draft['api-keys']?.length && draft['api-keys'].every((key) => key.trim()))) &&
     validSentinelAccessPath(draft['access-path'] ?? '');
+  const canSave = !busy && dirty && !!valid && !saveBlock;
   const update = (patch: Partial<SentinelSolverConfig>) =>
     setDraft((current) => (current ? { ...current, ...patch } : current));
 
@@ -87,8 +90,11 @@ export function useSolverSettings() {
           );
           if (!operation.current()) return;
           accepted = true;
+          versioned.current ||= !!written;
           setTag(written);
-          setConflict(!!action.etag && !written);
+          setSaveBlock(
+            versioned.current && !written ? 'config_management.panel_saved_refresh_failed' : ''
+          );
           setSaved(action.baseline);
           setMessage('sentinel_compute.saved');
         }
@@ -96,10 +102,18 @@ export function useSolverSettings() {
         if (!operation.current()) return;
         setStatus(next.status);
         if (!reset) return;
+        // A status-only read cannot clear a conflict. Once this login has
+        // received a version, never replace the draft with an untagged read.
+        if (versioned.current && !next.etag) {
+          if (accepted) setSaveBlock('config_management.panel_saved_refresh_failed');
+          else setMessage('sentinel_compute.load_failed');
+          return;
+        }
+        versioned.current ||= !!next.etag;
         const normalized = normalize(next.config);
         const compatibility = toCompatibilityDraft(next.config['go-vm-compatibility']);
         setTag(next.etag);
-        setConflict(false);
+        setSaveBlock('');
         setDraft(normalized);
         setRules(compatibility);
         initialized.current = true;
@@ -108,8 +122,7 @@ export function useSolverSettings() {
       } catch (error) {
         if (!operation.current()) return;
         if (action.kind === 'save' && !accepted && isConfigConflict(error)) {
-          setConflict(true);
-          setMessage('config_management.version_conflict');
+          setSaveBlock('config_management.version_conflict');
           return;
         }
         if (action.kind !== 'save') setMessage('sentinel_compute.load_failed');
@@ -132,7 +145,7 @@ export function useSolverSettings() {
   }, [refresh]);
   useHeaderRefresh(refresh, !busy);
   const save = () => {
-    if (!draft || !valid || !dirty || !validRules) return;
+    if (!draft || !canSave || !validRules) return;
     return perform({
       kind: 'save',
       etag,
@@ -146,10 +159,10 @@ export function useSolverSettings() {
     setRules,
     busy,
     valid,
-    dirty,
+    canSave,
     update,
     status,
-    message,
+    message: saveBlock || message,
     refresh,
     save,
     reload: () => perform({ kind: 'load' }),

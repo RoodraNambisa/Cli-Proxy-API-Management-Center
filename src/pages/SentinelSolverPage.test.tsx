@@ -207,6 +207,13 @@ it('keeps the original settings version across status reads and preserves the dr
   expect(api.patchSentinelSolver.mock.calls[0][1]).toBe('"initial"');
   expect(field).toHaveProperty('value', '/local');
   expect(screen.queryByText('config_management.version_conflict')).not.toBeNull();
+  expect(screen.queryByText('sentinel_compute.invalid')).toBeNull();
+  api.getSentinelSolver.mockRejectedValueOnce(new Error('status temporarily unavailable'));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'sentinel_compute.refresh' }));
+  });
+  expect(screen.queryByText('config_management.version_conflict')).not.toBeNull();
+  expect(field).toHaveProperty('value', '/local');
   expect(save().disabled).toBe(true);
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'sentinel_compute.reload' }));
@@ -214,4 +221,41 @@ it('keeps the original settings version across status reads and preserves the dr
   expect(field).toHaveProperty('value', '/first');
   fireEvent.change(field, { target: { value: '/next' } });
   expect(save().disabled).toBe(false);
+});
+
+it('keeps a versioned save read-only when the response and the readback lose their tags', async () => {
+  const settings = {
+    config: { enabled: false, 'access-path': '/first', 'sdk-fallback-enabled': false },
+    status: null,
+  };
+  api.getSentinelSolver
+    .mockReset()
+    .mockResolvedValueOnce({ ...settings, etag: '"initial"' })
+    .mockResolvedValueOnce(settings)
+    .mockResolvedValue({ ...settings, etag: '"fresh"' });
+  api.patchSentinelSolver.mockReset().mockResolvedValue(undefined);
+  render(<SentinelSolverPage />);
+  const field = await screen.findByLabelText('sentinel_compute.access_path');
+  fireEvent.change(field, { target: { value: '/new' } });
+  await act(async () => {
+    fireEvent.click(save());
+  });
+  expect(field).toHaveProperty('value', '/new');
+  expect(screen.queryByText('config_management.panel_saved_refresh_failed')).not.toBeNull();
+  expect(screen.queryByText('sentinel_compute.invalid')).toBeNull();
+  fireEvent.change(field, { target: { value: '/again' } });
+  expect(save().disabled).toBe(true);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'sentinel_compute.refresh' }));
+  });
+  expect(save().disabled).toBe(true);
+  expect(field).toHaveProperty('value', '/again');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'sentinel_compute.reload' }));
+  });
+  fireEvent.change(field, { target: { value: '/next' } });
+  await act(async () => {
+    fireEvent.click(save());
+  });
+  expect(api.patchSentinelSolver.mock.calls[1][1]).toBe('"fresh"');
 });
