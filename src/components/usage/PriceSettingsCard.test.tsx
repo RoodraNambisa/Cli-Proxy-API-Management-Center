@@ -350,9 +350,14 @@ it('switches catalogs, preserves the search and identifies both kinds of Standar
 });
 
 it('edits independent priority and credential overrides, removes rules and submits the current revision', async () => {
-  const directory = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({
-    names: { a: { name: 'Fixture A', priority: 5, provider: 'test' } },
-  });
+  const directory = vi
+    .spyOn(apiClient, 'postAtConnection')
+    .mockResolvedValueOnce({
+      names: { a: { name: 'Fixture A', priority: 5, provider: 'test' } },
+    })
+    .mockResolvedValue({
+      names: { a: { name: 'Fixture A updated', priority: 5, provider: 'test' } },
+    });
   const initial = {
     ...billing,
     priorities: { 5: { accelerated: true }, 8: { 'long-context': false } },
@@ -396,10 +401,12 @@ it('edits independent priority and credential overrides, removes rules and submi
   );
   expect(useUsageStatsStore.getState().authsRefreshedAt).toBeNull();
   expect(read).toHaveBeenCalledOnce();
+  // The saved rules render before the effect loads the new directory.
+  // Wait for evidence from that read, even when the index is unchanged.
+  await screen.findByText('Fixture A updated');
   expect(directory).toHaveBeenCalledTimes(2);
   for (const call of directory.mock.calls) expect(call[2]).toEqual({ indexes: ['a'] });
-  await screen.findByText('Fixture A');
-  fireEvent.click(group('Fixture A').getByText(text.billing_remove));
+  fireEvent.click(group('Fixture A updated').getByText(text.billing_remove));
   fireEvent.click(button(text.billing_save));
   await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
   expect(put.mock.calls[1][2]).toEqual({
