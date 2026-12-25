@@ -163,6 +163,7 @@ export function useSolverSettings() {
     update,
     status,
     message: saveBlock || message,
+    blocked: !!saveBlock,
     refresh,
     save,
     reload: () => perform({ kind: 'load' }),

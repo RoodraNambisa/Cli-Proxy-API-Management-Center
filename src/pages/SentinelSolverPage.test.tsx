@@ -206,7 +206,7 @@ it('keeps the original settings version across status reads and preserves the dr
   });
   expect(api.patchSentinelSolver.mock.calls[0][1]).toBe('"initial"');
   expect(field).toHaveProperty('value', '/local');
-  expect(screen.queryByText('config_management.version_conflict')).not.toBeNull();
+  expect(screen.getByRole('alert').textContent).toBe('config_management.version_conflict');
   expect(screen.queryByText('sentinel_compute.invalid')).toBeNull();
   api.getSentinelSolver.mockRejectedValueOnce(new Error('status temporarily unavailable'));
   await act(async () => {

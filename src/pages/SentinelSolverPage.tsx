@@ -22,10 +22,16 @@ export function SentinelSolverPage() {
     update,
     status,
     message,
+    blocked,
     refresh,
     save,
     reload,
   } = useSolverSettings();
+  const notice = message && (
+    <p className={blocked ? styles.validationError : undefined} role={blocked ? 'alert' : 'status'}>
+      {t(message)}
+    </p>
+  );
   return (
     <div className={styles.panel}>
       <div className={styles.heading}>
@@ -34,7 +40,7 @@ export function SentinelSolverPage() {
           <p>{t('sentinel_compute.server_hint')}</p>
         </div>
       </div>
-      {message && <p role="status">{t(message)}</p>}
+      {!draft && notice}
       {draft && (
         <>
           <Card title={t('sentinel_compute.listener')}>
@@ -141,6 +147,7 @@ export function SentinelSolverPage() {
               supported
             />
           </Card>
+          {notice}
           {!valid && <p className={styles.validationError}>{t('sentinel_compute.invalid')}</p>}
           <div className={styles.footerActions}>
             <Button variant="secondary" disabled={busy} onClick={reload}>
