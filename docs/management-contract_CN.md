@@ -16,6 +16,10 @@
 
 普通登录在 `/config` 声明 `oauth-result-tracking-supported: true` 时，给 `GET /get-auth-status` 附加 `require_known=true`。遇到 `oauth_result_unavailable` 时停止轮询，显示“结果未确认”并提供“查看凭证”。先核对列表再决定是否重试。旧服务端缺少这个标记时沿用原查询格式，可能无法区分保存成功和状态丢失。Codex 凭证重新授权保留独立的保存、运行时采用与验证证据。
 
+## Sentinel 设置
+
+`GET /sentinel-solver` 的强 `ETag` 对应完整配置。保存时[使用原版本](../src/features/chatgptWeb/useSolverSettings.ts)提交 `PATCH` 和 `If-Match`。412 时保留输入并暂停保存，刷新状态不会清除冲突。核对差异并重新载入配置后才能继续。同一登录曾收到版本标记，后续读取缺少标记时不能切回无条件写入。始终没有版本标记的旧服务仍可使用原接口。
+
 ## 文件凭证与异步任务
 
 [文件凭证操作](../src/services/api/authFiles/operations.ts)使用列表或跨页选择返回的 `credential_revision`。把它与用户选中的目标一起保存，不要在提交前悄悄替换成最新版本。单项修改发送原版本。批量修改和按名称删除使用 `credential_revisions`，按文件名提供完整映射。整文件修改仍需原内容。服务端的[凭证管理契约](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/credentials.openapi.yaml)列出了字段与状态码。
@@ -24,6 +28,7 @@
 - 恢复时随名称发送版本，清除冷却时在每个 `items` 项目上携带版本。重新登录使用 `X-CPA-Credential-Revision` 请求头。两种按文件名启动的转换任务用 `credential_revisions`，并逐项检查任务结果。
 - 旧服务整批都没有版本字段时保留原接口。选择中只有部分文件带版本时，请刷新并重新选择。
 - 409 表示本次操作发生冲突。[错误分类](../src/features/authFiles/credentialChange.ts)只在同时收到 `credential_changed` 时提示刷新并重新选择凭证，保留未提交的编辑。其他冲突仍显示具体原因。207 需要逐项检查结果，成功项不能再次提交。删除前按[确认时的目标](../src/features/authFiles/hooks/confirmedDeletion.ts)核对选择。
+- 手动刷新 Web 账号时，若 `GET /chatgpt-web/account-info` 返回 `supports_credential_revisions: true`，向 `POST /chatgpt-web/account-info/refresh-tasks` 发送仅覆盖当前批次的 `credential_revisions`。初始选择缺版本、后续批次丢失能力或返回 `account_info_credential_changed` 时停止。旧服务按原格式提交。用[通用任务接口](../src/services/api/managementTasks.ts)时由调用方判断能力并传入版本映射，任务摘要不保留映射。
 - [刷新任务](../src/services/api/taskRequests.ts)按登录记录最多 128 条编号绑定，完成或确认丢失时释放。新登录、编号冲突和超出保留范围后，不凭编号猜测服务器。页面应保留任务句柄或明确的原连接。不同服务使用相同任务编号时也应分别跟进。
 - [套餐刷新](../src/services/api/authFiles/codexPlans.ts)返回 409 时，若有任务状态就显示服务端当前进度。只有凭证冲突信息时，提示重新选择目标。两种响应都不能当作成功启动新任务。
 - 暂停、继续、仅重试失败和关闭使用原快照的 `task_id`。关闭确认框保留打开时的目标。旧服务缺少任务编号时，面板只能通过已收到的开始时间识别任务更换，无法阻止服务端在发送操作后切换目标。退出页面会停止状态查询，已经受理的批次继续执行。

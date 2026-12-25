@@ -43,6 +43,7 @@
 - [密钥权限和限额](../src/components/config/ApiKeyAccessFields.tsx)通过[密钥配置会话](../src/features/config/keyGroupSession.ts)提交。`PATCH /api-key-groups` 与整份 YAML 共用版本。只用当前写入确认的版本更新编辑基线。旧服务在操作前复核原文，操作后检查与表单草稿重叠的字段。切换分区时仅保留有待保存限额的密钥编辑器，并暂停轮询。
 - [配置文件接口](../src/services/api/configFile.ts)复核能力和连接。使用[版本对象](../src/services/api/configVersion.ts)传递服务端强 `ETag`。旧服务可用原文复核降低并发覆盖风险。
 - [独立设置区](../src/features/config/useConfigPanels.ts)按登记顺序保存有变更的面板。[面板组件](../src/features/config/ConfigEmbeddedPanels.tsx)统一传递实例、焦点和保存状态。各接口独立提交。部分成功时保留失败项，版本冲突或切换连接时停止后续写入。
+- [请求体审计与释放](../src/components/config/useRequestBodySettings.ts)共用读取、写入与取消逻辑。切换设置区后，已编辑的卡片仍可参与统一保存。已保存但刷新失败时，先核实服务器配置，避免重复提交。
 - [路由保护](../src/features/config/ConfigDraftGuard.tsx)覆盖离开页面、手动修改地址和退出。仅切换设置分区时保留同一份草稿。
 - [渠道草稿](../src/features/providers/editorDraft.ts)处理稳定标识、版本和旧列表复读。[OAuth 模型配置](../src/features/oauth/useOAuthMappings.ts)在读取失败时允许重试，保存前核对相应提供商的状态。
 
@@ -51,6 +52,8 @@
 调用方可单独使用[只读接口](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/management-inspection.openapi.yaml)检查服务档位与实时流量。[任务接口](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/management-tasks.openapi.yaml)还包含写入和清理操作。
 
 按 `task_summary.id` 与原管理连接查进度。`terminal` 决定是否停止轮询，`cancelable` 决定是否显示取消。总数为 `null` 时只展示已处理数量。用 `code` 区分任务冲突和配置冲突，已有任务运行时跟进原任务。遇到未确认的提交结果，先查询状态。
+
+手动刷新 ChatGPT Web 账号信息时，[刷新流程](../src/features/authFiles/hooks/useChatGptWebRefreshTasks.ts)按可用容量分批。凭证被替换、任务记录丢失或目标服务发生变化时停止剩余批次。先检查已经完成的项目，再重新选择需要刷新的账号。
 
 凭证列表链接可组合 `provider`、`source` 和 `priority`。例如 `#/auth-files?provider=codex&source=api&priority=5`。批量统计只发送当前页的非敏感查询标识。后台标签页、收起的密钥面板和不可见页面应暂停实时轮询。
 
