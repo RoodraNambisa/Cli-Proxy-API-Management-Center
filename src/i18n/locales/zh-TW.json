@@ -591,6 +591,7 @@
     "hint": "將影像模型加入指定清單。實際可用性取決於上游帳號。"
   },
   "google_ultra": {
+    "reload_failed": "無法重新載入用戶端設定，請檢查連線後再試。",
     "settings": "OAuth 用戶端設定",
     "id": "用戶端 ID",
     "secret": "用戶端密鑰",

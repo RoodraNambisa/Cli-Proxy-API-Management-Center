@@ -32,11 +32,18 @@ export interface OAuthLoginProxy {
 }
 
 export const oauthApi = {
-  saveGoogleUltra: (settings: {
-    'client-id': string;
-    'client-secret'?: string;
-    'client-version': string;
-  }) => apiClient.patch('/google-ultra', settings),
+  saveGoogleUltra: (
+    settings: {
+      'client-id': string;
+      'client-secret'?: string;
+      'client-version': string;
+    },
+    target: { connection: ApiClientConnectionSnapshot; signal: AbortSignal; etag?: string }
+  ) =>
+    apiClient.patchAtConnection(target.connection, '/google-ultra', settings, {
+      signal: target.signal,
+      headers: target.etag ? { 'If-Match': target.etag } : undefined,
+    }),
   startAuth: async (
     provider: OAuthProvider,
     flow?: 'device' | 'pkce',

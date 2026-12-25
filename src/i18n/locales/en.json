@@ -591,6 +591,7 @@
     "hint": "Adds the image model to the selected list. Availability depends on the upstream account."
   },
   "google_ultra": {
+    "reload_failed": "Unable to reload the client settings. Check the connection and try again.",
     "settings": "OAuth client settings",
     "id": "Client ID",
     "secret": "Client secret",

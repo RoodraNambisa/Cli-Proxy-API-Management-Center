@@ -16,6 +16,12 @@
 
 普通登录在 `/config` 声明 `oauth-result-tracking-supported: true` 时，给 `GET /get-auth-status` 附加 `require_known=true`。遇到 `oauth_result_unavailable` 时停止轮询，显示“结果未确认”并提供“查看凭证”。先核对列表再决定是否重试。旧服务端缺少这个标记时沿用原查询格式，可能无法区分保存成功和状态丢失。Codex 凭证重新授权保留独立的保存、运行时采用与验证证据。
 
+### Google AI Ultra 客户端设置
+
+[客户端编辑器](../src/features/googleUltra/useGoogleUltraSettings.ts)在首次修改时保留客户端 ID、版本、密钥是否已配置和 `GET /config` 返回的强 `ETag`。用原连接发出 `PATCH /google-ultra`，有版本时携带 `If-Match`。旧服务未返回版本时沿用旧协议。在已有版本的编辑过程中丢失标记，或收到 412 时，保留输入并重新读取配置，避免无条件重试。
+
+密钥只在本次输入时提交。客户端 ID 不变且原密钥已配置时可以留空。写入成功即清除本地密钥输入。回读失败时只重读配置。切换连接会终止本地等待，已提交的内容应在原连接核对。
+
 ## Sentinel 设置
 
 `GET /sentinel-solver` 的强 `ETag` 对应完整配置。保存时[使用原版本](../src/features/chatgptWeb/useSolverSettings.ts)提交 `PATCH` 和 `If-Match`。412 时保留输入并暂停保存，刷新状态不会清除冲突。核对差异并重新载入配置后才能继续。同一登录曾收到版本标记，后续读取缺少标记时不能切回无条件写入。始终没有版本标记的旧服务仍可使用原接口。

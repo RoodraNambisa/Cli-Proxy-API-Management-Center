@@ -3,6 +3,7 @@ const api = vi.hoisted(() => ({
   captureConnection: () => ({ apiBase: 'original' }),
   getAtConnection: vi.fn(),
   postAtConnection: vi.fn(),
+  patchAtConnection: vi.fn(),
   deleteAtConnection: vi.fn(),
 }));
 vi.mock('./client', () => ({ apiClient: api }));
@@ -61,3 +62,22 @@ it('opts into result tracking only for logins on a supporting server', async () 
     ],
   ]);
 });
+
+it.each([undefined, '"settings-version"'])(
+  'pins a Google Ultra write to the original login and version %s',
+  async (etag) => {
+    const connection = { apiBase: 'https://panel.invalid', managementKey: '', timeout: 1000 };
+    const { signal } = new AbortController();
+    const settings = { 'client-id': 'fixture', 'client-version': 'example' };
+    await oauthApi.saveGoogleUltra(settings, { connection, signal, etag });
+    expect(api.patchAtConnection).toHaveBeenCalledExactlyOnceWith(
+      connection,
+      '/google-ultra',
+      settings,
+      {
+        signal,
+        headers: etag ? { 'If-Match': etag } : undefined,
+      }
+    );
+  }
+);

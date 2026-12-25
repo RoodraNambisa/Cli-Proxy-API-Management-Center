@@ -591,6 +591,7 @@
     "hint": "将图像模型加入指定列表。实际可用性取决于上游账号。"
   },
   "google_ultra": {
+    "reload_failed": "无法重新加载客户端设置，请检查连接后重试。",
     "settings": "OAuth 客户端设置",
     "id": "客户端 ID",
     "secret": "客户端密钥",

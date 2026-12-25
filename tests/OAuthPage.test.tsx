@@ -70,6 +70,7 @@ vi.mock('@/stores', () => ({
     select({
       config: { raw: { ...mocks.raw, 'oauth-login-proxy-supported': mocks.proxySupported } },
       fetchConfig: vi.fn(),
+      clearCache: vi.fn(),
     }),
   useNotificationStore: () => ({ showNotification: mocks.showNotification }),
   useThemeStore: (selector: (state: { resolvedTheme: 'light' }) => unknown) =>
@@ -437,7 +438,10 @@ describe('OAuth provider sessions', () => {
     expect(screen.getByText('oauth_workspace.view_files')).toBeTruthy();
     expect(screen.queryByText('auth_login.xai_oauth_status_success')).toBeNull();
     expect(screen.queryByText('auth_login.xai_oauth_status_error')).toBeNull();
-    expect(mocks.showNotification).toHaveBeenCalledWith('oauth_workspace.check_credentials', 'warning');
+    expect(mocks.showNotification).toHaveBeenCalledWith(
+      'oauth_workspace.check_credentials',
+      'warning'
+    );
     expect(mocks.getAuthStatus).toHaveBeenCalledTimes(1);
     expect(mocks.cancelAuth).not.toHaveBeenCalled();
   });
@@ -652,11 +656,14 @@ test('Google Ultra waits for client configuration and cancels pending logins', a
   await act(async () => {
     fireEvent.click(screen.getByText('common.save'));
   });
-  expect(mocks.saveGoogleUltra).toHaveBeenCalledWith({
-    'client-id': 'fixture',
-    'client-secret': 'example-secret',
-    'client-version': 'test/1',
-  });
+  expect(mocks.saveGoogleUltra).toHaveBeenCalledWith(
+    {
+      'client-id': 'fixture',
+      'client-secret': 'example-secret',
+      'client-version': 'test/1',
+    },
+    { connection: mocks.connection, signal: expect.any(AbortSignal), etag: undefined }
+  );
   disabled.unmount();
   mocks.raw = { 'google-ultra-supported': true, 'google-ultra-configured': true };
   mocks.startAuth.mockResolvedValue({
