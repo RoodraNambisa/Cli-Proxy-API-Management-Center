@@ -956,6 +956,8 @@
     "session-idle-seconds": "Idle session lease (seconds)",
     "drain-timeout-seconds": "Drain grace (seconds)",
     "status": "Runtime status",
+    "capabilities": "Supported capabilities",
+    "status_unavailable": "Runtime status is unavailable.",
     "running": "Solver running",
     "active": "Active computations",
     "queued": "Queued",

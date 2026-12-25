@@ -49,6 +49,8 @@
 
 ## 管理任务与监控
 
+[Sentinel 运行状态](../src/features/chatgptWeb/components/SolverRuntimeStatus.tsx)只显示已定义的指标。零值表示已有统计且数量为零，缺失字段显示横线。服务端未返回能力列表时省略该项，刷新状态不会覆盖设置草稿。
+
 调用方可单独使用[只读接口](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/management-inspection.openapi.yaml)检查服务档位与实时流量。[任务接口](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/management-tasks.openapi.yaml)还包含写入和清理操作。
 
 按 `task_summary.id` 与原管理连接查进度。`terminal` 决定是否停止轮询，`cancelable` 决定是否显示取消。总数为 `null` 时只展示已处理数量。用 `code` 区分任务冲突和配置冲突，已有任务运行时跟进原任务。遇到未确认的提交结果，先查询状态。

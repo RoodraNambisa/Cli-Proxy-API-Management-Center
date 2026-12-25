@@ -29,6 +29,44 @@ describe('solver endpoint settings', () => {
       snapshot.config = { ...snapshot.config, ...patch };
     });
   });
+  it('renders known runtime fields without leaking null or unrecognized response fields', async () => {
+    const runtime = {
+      enabled: false,
+      draining: true,
+      active: 0,
+      queued: 0,
+      sessions: 0,
+      reserved_bytes: 0,
+      go_success: 0,
+      sdk_success: 0,
+      failures: 0,
+      rules_hash: '',
+      capabilities: null,
+      internal_notes: 'synthetic-private-value',
+    };
+    snapshot.status = {
+      running: false,
+      access_path: '/status-test',
+      restart_required: false,
+      address: '',
+      runtime,
+    };
+    render(<SentinelSolverPage />);
+    await screen.findByText('sentinel_compute.running');
+    const value = (key: string) =>
+      screen.getByText('sentinel_compute.' + key).nextElementSibling?.textContent;
+    expect(value('running')).toBe('common.no');
+    expect(value('draining')).toBe('common.yes');
+    expect(value('sessions')).toBe('0');
+    expect(screen.queryByText('sentinel_compute.capabilities')).toBeNull();
+    expect(screen.queryByText(/synthetic-private-value|null|\[object Object\]/)).toBeNull();
+    snapshot.status.runtime.capabilities = ['sample-a', 'sample-b'];
+    fireEvent.click(screen.getByRole('button', { name: 'sentinel_compute.refresh' }));
+    await screen.findByText('sentinel_compute.capabilities');
+    expect(value('capabilities')).toContain('sample-a');
+    expect(value('capabilities')).toContain('sample-b');
+  });
+
   it('uses only the main port and saves the complete, case-sensitive path', async () => {
     render(<SentinelSolverPage />);
     const input = (await screen.findByLabelText(

@@ -1004,6 +1004,8 @@
     "session-idle-seconds": "會話閒置租約（秒）",
     "drain-timeout-seconds": "排空等候上限（秒）",
     "status": "執行狀態",
+    "capabilities": "支援的能力",
+    "status_unavailable": "暫時無法取得執行狀態。",
     "running": "求解服務執行中",
     "active": "正在計算",
     "queued": "排隊",

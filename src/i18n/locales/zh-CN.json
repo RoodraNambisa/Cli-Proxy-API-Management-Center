@@ -956,6 +956,8 @@
     "session-idle-seconds": "会话空闲租约（秒）",
     "drain-timeout-seconds": "排空等待上限（秒）",
     "status": "运行状态",
+    "capabilities": "支持的能力",
+    "status_unavailable": "暂时无法获取运行状态。",
     "running": "求解服务运行中",
     "active": "正在计算",
     "queued": "排队",

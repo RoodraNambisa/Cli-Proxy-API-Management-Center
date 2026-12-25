@@ -67,6 +67,7 @@ export interface SentinelSolverSnapshot {
     access_path: string;
     restart_required: boolean;
     runtime: {
+      capabilities?: string[] | null;
       enabled: boolean;
       draining: boolean;
       active: number;

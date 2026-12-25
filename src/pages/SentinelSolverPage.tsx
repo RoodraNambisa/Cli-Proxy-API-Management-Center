@@ -4,7 +4,7 @@ import { Card } from '@/components/ui/Card';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useAuthStore } from '@/stores';
 import { sentinelEndpointURL } from '@/features/chatgptWeb/sentinelRemote';
-import type { SentinelSolverSnapshot } from '@/types/sentinelCompute';
+import { SolverRuntimeStatus } from '@/features/chatgptWeb/components/SolverRuntimeStatus';
 import { SentinelCompatibilityEditor } from '@/features/chatgptWeb/components/SentinelCompatibilityEditor';
 import { numericFields, useSolverSettings } from '@/features/chatgptWeb/useSolverSettings';
 import styles from '@/features/chatgptWeb/components/ChatGptWebSentinelPanel.module.scss';
@@ -167,49 +167,8 @@ export function SentinelSolverPage() {
           </Button>
         }
       >
-        <RuntimeStatus status={status} apiBase={apiBase} />
+        <SolverRuntimeStatus status={status} apiBase={apiBase} />
       </Card>
     </div>
-  );
-}
-
-function RuntimeStatus({
-  status,
-  apiBase,
-}: {
-  status: SentinelSolverSnapshot['status'] | undefined;
-  apiBase: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <>
-      {status?.restart_required && <p role="status">{t('sentinel_compute.restart_required')}</p>}
-      {status && (
-        <dl className={styles.statusGrid}>
-          <div>
-            <dt>{t('sentinel_compute.active_endpoint')}</dt>
-            <dd style={{ overflowWrap: 'anywhere' }}>
-              {sentinelEndpointURL(apiBase, status.access_path)}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('sentinel_compute.running')}</dt>
-            <dd>{String(status.running)}</dd>
-          </div>
-          {Object.entries(status.runtime)
-            .filter(([key]) => !['sdk', 'limits', 'instance', 'protocol', 'enabled'].includes(key))
-            .map(([key, value]) => (
-              <div key={key}>
-                <dt>{t(`sentinel_compute.${key}`, { defaultValue: key })}</dt>
-                <dd>{String(value)}</dd>
-              </div>
-            ))}
-          <div>
-            <dt>SDK</dt>
-            <dd>{status.runtime.sdk?.sdk_version || '-'}</dd>
-          </div>
-        </dl>
-      )}
-    </>
   );
 }
