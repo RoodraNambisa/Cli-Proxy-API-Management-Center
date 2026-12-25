@@ -1,3 +1,4 @@
+import { configResponse } from '../../tests/fixtures/configResponse';
 import { configSections, sectionValue, withSection } from './configSections';
 import { beforeEach, afterEach, expect, test, vi } from 'vitest';
 import type { Config } from '@/types';
@@ -52,21 +53,20 @@ test('a connection reset retires both the full read and joined section callers',
 });
 
 test('no YAML fallback starts on a retired connection', async () => {
-  let done!: (value: unknown) => void;
-  const read = vi
-    .spyOn(apiClient, 'getAtConnection')
-    .mockReturnValueOnce(
-      new Promise((resolve) => {
-        done = resolve;
-      })
-    )
-    .mockResolvedValue('');
+  let done!: () => void;
+  const read = vi.spyOn(apiClient, 'requestRawAtConnection').mockReturnValueOnce(
+    new Promise((resolve) => {
+      done = () => resolve(configResponse({ debug: true }));
+    })
+  );
+  const yaml = vi.spyOn(apiClient, 'getAtConnection');
   const result = Promise.allSettled([store().fetchConfig()]);
   store().clearCache();
-  done({ debug: true });
+  done();
   await result;
   expect(read).toHaveBeenCalledOnce();
-  expect(read.mock.calls[0][2]?.signal?.aborted).toBe(true);
+  expect(read.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(yaml).not.toHaveBeenCalled();
 });
 
 test('an optimistic change invalidates old reads and publishes config and cache atomically', async () => {
@@ -115,16 +115,16 @@ test('subscribers joining a loading notification share one network read', async 
 
 test('clearing while the YAML fallback is outstanding invalidates both responses', async () => {
   let done!: (value: string) => void;
-  const read = vi
-    .spyOn(apiClient, 'getAtConnection')
-    .mockResolvedValueOnce({ debug: true })
-    .mockReturnValueOnce(
-      new Promise((resolve) => {
-        done = resolve;
-      })
-    );
+  vi.spyOn(apiClient, 'requestRawAtConnection').mockResolvedValueOnce(
+    configResponse({ debug: true })
+  );
+  const read = vi.spyOn(apiClient, 'getAtConnection').mockReturnValueOnce(
+    new Promise((resolve) => {
+      done = resolve;
+    })
+  );
   const result = Promise.allSettled([store().fetchConfig()]);
-  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
   store().clearCache();
   done('management-ui: {api-key-traffic: false}');
   expect(await result).toMatchObject([{ status: 'rejected', reason: { name: 'AbortError' } }]);

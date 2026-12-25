@@ -1,3 +1,4 @@
+import { strongConfigETag } from './configVersion';
 import { requestBodyConfig } from './requestBodyConfig';
 import { assertNotAborted } from './requestSignal';
 import { readCredentialUsageCost, supportsCredentialUsageCost } from '@/domain/traffic/visibility';
@@ -368,11 +369,17 @@ export const configApi = {
   // Resolve display preferences from the same server as the configuration snapshot.
   async getConfig(signal?: AbortSignal): Promise<Config> {
     const connection = apiClient.captureConnection();
-    const raw = signal
-      ? await apiClient.getAtConnection(connection, '/config', { signal })
-      : await apiClient.getAtConnection(connection, '/config');
+    const { data, headers } = await apiClient.requestRawAtConnection(connection, {
+      url: '/config',
+      method: 'GET',
+      signal,
+    });
     assertNotAborted(signal);
-    const config = normalizeConfigResponse(raw);
+    const config = normalizeConfigResponse(data);
+    // Only the same response can authorize an edit. A later YAML read
+    // supplies display preferences, never a new version for this snapshot.
+    const tag = strongConfigETag(headers);
+    if (tag) config.sourceETag = tag;
     Object.assign(config, readLogManagementConfig(config.raw));
     if (!Object.prototype.hasOwnProperty.call(config.raw ?? {}, 'management-ui')) {
       try {

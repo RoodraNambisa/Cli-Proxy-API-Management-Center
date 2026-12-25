@@ -404,10 +404,13 @@ export interface Config {
   oauthExcludedModels?: Record<string, string[]>;
   codexCustomModels?: CodexCustomModelConfig[];
   raw?: Record<string, unknown>;
+  /** Strong validator for the original management GET, outside the editable data. */
+  sourceETag?: string;
 }
 
 export type RawConfigSection =
   | 'management-ui'
+  | 'google-ultra'
   | 'debug'
   | 'proxy-url'
   | 'request-retry'

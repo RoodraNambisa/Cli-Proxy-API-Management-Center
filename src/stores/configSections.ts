@@ -59,6 +59,7 @@ const properties = {
   'oauth-excluded-models': 'oauthExcludedModels',
   'codex-custom-models': 'codexCustomModels',
   'management-ui': null,
+  'google-ultra': null,
   streaming: 'streaming',
 } as const satisfies Record<RawConfigSection, Exclude<keyof Config, 'raw'> | null>;
 
