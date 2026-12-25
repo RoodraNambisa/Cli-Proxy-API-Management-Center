@@ -1,4 +1,5 @@
-import { managementErrorStatus } from '@/utils/managementError';
+import { CredentialSelectionChanged } from '@/domain/credentials/selection';
+import { isTaskUnavailable, managementErrorStatus } from '@/utils/managementError';
 import { useCallback, useRef } from 'react';
 import {
   accountInfoRefreshSummary,
@@ -39,7 +40,7 @@ async function cancelRefreshTask(control: RefreshTaskControl) {
   } catch (error) {
     // A lost DELETE response may hide a completed refresh. Recheck once, only
     // while the run is still active. Never re-submit or follow a retired page.
-    if (!control.isCurrent() || managementErrorStatus(error) === 404) return;
+    if (!control.isCurrent() || isTaskUnavailable(error)) return;
     try {
       const latest = await chatGptWebApi.getAccountInfoRefreshTask(
         task.id,
@@ -114,7 +115,7 @@ async function pollTask(
   batchNames: string[],
   control: RefreshTaskControl,
   waitForPoll: () => Promise<void>
-): Promise<ChatGptWebAccountInfoRefreshTask> {
+): Promise<{ task: ChatGptWebAccountInfoRefreshTask; stop?: boolean }> {
   let task = initialTask;
   let summary = accountInfoRefreshSummary(task);
   control.task = summary;
@@ -124,17 +125,17 @@ async function pollTask(
     // Each run owns at most one batch. IDs are only unique within a server.
     if (!control.isCurrent()) {
       void cancelRefreshTask(control);
-      return task;
+      return { task };
     }
     await waitForPoll();
-    if (!control.isCurrent()) return task;
+    if (!control.isCurrent()) return { task };
     try {
       const next = await chatGptWebApi.getAccountInfoRefreshTask(
         summary.id,
         control.abortController.signal,
         control.connection
       );
-      if (!control.isCurrent()) return task;
+      if (!control.isCurrent()) return { task };
       const nextSummary = accountInfoRefreshSummary(next, summary.id);
       consecutiveFailures = 0;
       stalledPolls =
@@ -146,9 +147,13 @@ async function pollTask(
       summary = nextSummary;
       control.task = summary;
     } catch (error) {
-      if (!control.isCurrent()) return task;
-      if (managementErrorStatus(error) === 404) {
-        return createFailedRefreshTask(summary.id, batchNames, REFRESH_TASK_NOT_FOUND_ERROR);
+      if (!control.isCurrent()) return { task };
+      if (isTaskUnavailable(error)) {
+        // The credential directory may have changed. Stop the whole selection.
+        return {
+          task: createFailedRefreshTask(summary.id, batchNames, REFRESH_TASK_NOT_FOUND_ERROR),
+          stop: true,
+        };
       }
       if (error instanceof ManagementTaskError && error.code === 'invalid_task_response') {
         throw error;
@@ -156,15 +161,49 @@ async function pollTask(
       consecutiveFailures += 1;
       if (consecutiveFailures < MAX_TASK_POLL_FAILURES) continue;
       const recovered = await cancelRefreshTask(control);
-      if (recovered) return recovered;
+      if (recovered) return { task: recovered };
       throw error;
     }
     if (stalledPolls >= MAX_TASK_STALL_POLLS && !summary.terminal) {
       const recovered = await cancelRefreshTask(control);
-      return recovered ?? createStalledRefreshTask(task, batchNames);
+      return recovered
+        ? { task: recovered }
+        : { task: createStalledRefreshTask(task, batchNames), stop: true };
     }
   }
-  return task;
+  return { task };
+}
+
+type RefreshRevisions = Readonly<Record<string, string>>;
+type RefreshCapacity = { size: number; conditional: boolean };
+
+// Old servers reject unknown JSON fields. Negotiate during the existing
+// capacity check, then refuse to drop a condition between batches.
+async function refreshCapacity(
+  control: RefreshTaskControl,
+  waitForPoll: () => Promise<void>,
+  revisions: RefreshRevisions | null | undefined,
+  conditional: boolean
+): Promise<RefreshCapacity | undefined> {
+  for (let polls = 1; control.isCurrent(); polls++) {
+    const snapshot = await chatGptWebApi.getAccountInfo(
+      control.connection,
+      control.abortController.signal
+    );
+    if (!control.isCurrent()) return;
+    control.setUnsupported(false);
+    const supported = snapshot.supports_credential_revisions === true;
+    if ((conditional && !supported) || (supported && revisions === null))
+      throw new CredentialSelectionChanged();
+    conditional = supported && !!revisions;
+    const { config, runtime } = snapshot;
+    const available =
+      config['refresh-workers'] + config['refresh-queue-size'] - runtime.busy - runtime.queued;
+    if (Number.isFinite(available) && available >= 1)
+      return { size: Math.min(MAX_REFRESH_TASK_NAMES, Math.floor(available)), conditional };
+    if (polls >= MAX_CAPACITY_WAIT_POLLS) return { size: 0, conditional };
+    await waitForPoll();
+  }
 }
 
 // Each hook instance owns its pending delays and runs. Task IDs can be reused
@@ -205,74 +244,63 @@ export function useChatGptWebRefreshTasks(reloadFiles: () => Promise<unknown>) {
   );
 
   const runRefresh = useCallback(
-    async (names: string[], force: boolean, control: RefreshTaskControl) => {
+    async (
+      names: string[],
+      force: boolean,
+      control: RefreshTaskControl,
+      revisions?: RefreshRevisions | null
+    ) => {
       activeRunsRef.current.add(control);
-      let pendingNames = names;
       const tasks: ChatGptWebAccountInfoRefreshTask[] = [];
-      let capacityWaitPolls = 0;
+      let conditional = false;
+      let offset = 0;
       try {
-        while (control.isCurrent() && pendingNames.length > 0) {
-          let batchSize = Math.min(MAX_REFRESH_TASK_NAMES, pendingNames.length);
-          if (force) {
-            let snapshot;
-            try {
-              snapshot = await chatGptWebApi.getAccountInfo(
-                control.connection,
-                control.abortController.signal
-              );
-              if (control.isCurrent()) control.setUnsupported(false);
-            } catch (error) {
-              if (!control.isCurrent()) break;
-              if (managementErrorStatus(error) === 404) control.setUnsupported(true);
-              throw error;
-            }
-            if (!control.isCurrent()) break;
-            const availableCapacity = Math.max(
-              0,
-              snapshot.config['refresh-workers'] +
-                snapshot.config['refresh-queue-size'] -
-                snapshot.runtime.busy -
-                snapshot.runtime.queued
-            );
-            batchSize = Math.min(batchSize, availableCapacity);
-            if (batchSize === 0) {
-              capacityWaitPolls += 1;
-              if (capacityWaitPolls >= MAX_CAPACITY_WAIT_POLLS) {
-                tasks.push(
-                  createFailedRefreshTask(
-                    'local-refresh-queue-full',
-                    pendingNames,
-                    REFRESH_QUEUE_FULL_ERROR
-                  )
-                );
-                break;
-              }
-              await waitForPoll();
-              if (!control.isCurrent()) break;
-              continue;
-            }
-            capacityWaitPolls = 0;
-          }
-          const batchNames = pendingNames.slice(0, batchSize);
-          pendingNames = pendingNames.slice(batchSize);
-          let task;
+        while (control.isCurrent() && offset < names.length) {
+          let task: ChatGptWebAccountInfoRefreshTask;
+          let batchNames: string[];
           try {
-            task = await chatGptWebApi.startAccountInfoRefreshTask(
-              batchNames,
-              force,
-              control.connection
-            );
+            const capacity: RefreshCapacity | undefined = force
+              ? await refreshCapacity(control, waitForPoll, revisions, conditional)
+              : { size: MAX_REFRESH_TASK_NAMES, conditional: false };
+            if (!capacity || !control.isCurrent()) break;
+            if (capacity.size === 0) {
+              tasks.push(
+                createFailedRefreshTask(
+                  'local-refresh-queue-full',
+                  names.slice(offset),
+                  REFRESH_QUEUE_FULL_ERROR
+                )
+              );
+              break;
+            }
+            batchNames = names.slice(offset, offset + capacity.size);
+            offset += batchNames.length;
+            conditional = capacity.conditional;
+            task =
+              conditional && revisions
+                ? await chatGptWebApi.startAccountInfoRefreshTask(
+                    batchNames,
+                    force,
+                    control.connection,
+                    Object.fromEntries(batchNames.map((name) => [name, revisions[name]]))
+                  )
+                : await chatGptWebApi.startAccountInfoRefreshTask(
+                    batchNames,
+                    force,
+                    control.connection
+                  );
           } catch (error) {
             if (!control.isCurrent()) break;
             if (managementErrorStatus(error) === 404) control.setUnsupported(true);
             throw error;
           }
           try {
-            tasks.push(await pollTask(task, batchNames, control, waitForPoll));
+            const result = await pollTask(task, batchNames, control, waitForPoll);
+            tasks.push(result.task);
+            if (result.stop) break;
           } finally {
             control.task = undefined;
           }
-          if (!control.isCurrent()) break;
         }
       } finally {
         if (control.isCurrent() && tasks.length > 0) {

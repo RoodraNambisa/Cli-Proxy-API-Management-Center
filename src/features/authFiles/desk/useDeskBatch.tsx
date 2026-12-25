@@ -147,6 +147,7 @@ export function useDeskAccountRefresh(
     disabled: disableControls,
     connectionGenerationKey,
     selectedNames,
+    selectedFiles: selected,
     reloadFiles: reload,
   });
   const refreshingNames = useMemo(

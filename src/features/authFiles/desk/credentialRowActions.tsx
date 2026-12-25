@@ -164,7 +164,9 @@ export function credentialRowActions({
         onOpenPrefixProxyEditor={editors.openPrefixProxyEditor}
         onToggleXaiField={data.handleXaiFieldToggle}
         onChatGptWebRelogin={data.handleChatGptWebRelogin}
-        onChatGptWebAccountInfoRefresh={(target) => void account.refreshNames([target.name])}
+        onChatGptWebAccountInfoRefresh={(target) =>
+          void account.refreshNames([target.name], [target])
+        }
         onRestore={data.handleRestore}
         onConvertCodexAuthMode={
           batch.identityVisible

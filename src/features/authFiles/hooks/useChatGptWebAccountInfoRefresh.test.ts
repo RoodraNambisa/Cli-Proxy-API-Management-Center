@@ -314,3 +314,116 @@ it('aborts the capability probe when another connection replaces it and ignores 
   expect(read).toHaveBeenCalledOnce();
   expect(notify).not.toHaveBeenCalled();
 });
+
+it.each([404, 410])(
+  'stops the selection after a task disappears (%i) without disabling refresh',
+  async (status) => {
+    const start = vi
+      .mocked(chatGptWebApi.startAccountInfoRefreshTask)
+      .mockResolvedValueOnce({ id: 'retired', state: 'running' });
+    const read = vi
+      .mocked(chatGptWebApi.getAccountInfoRefreshTask)
+      .mockRejectedValueOnce({ status });
+    const { result } = renderHook(() =>
+      useChatGptWebAccountInfoRefresh({
+        ...options,
+        selectedNames: ['one.json', 'two.json', 'three.json'],
+      })
+    );
+    await act(async () => {
+      const pending = result.current.refreshSelected();
+      await vi.advanceTimersByTimeAsync(5000);
+      await pending;
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(chatGptWebApi.cancelAccountInfoRefreshTask).not.toHaveBeenCalled();
+    expect(result.current.unsupported).toBe(false);
+    expect(reloadFiles).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith('auth_files.chatgpt_web_account_refresh_failed', 'error');
+  }
+);
+
+it('captures selected revisions once and passes only the entries for each conditional batch', async () => {
+  const names = ['a.json', 'b.json', 'c.json'];
+  const files = names.map((name, i) => ({ name, credential_revision: 'version-' + i }));
+  vi.mocked(chatGptWebApi.getAccountInfo).mockResolvedValue({
+    ...snapshot,
+    supports_credential_revisions: true,
+  });
+  const start = vi
+    .mocked(chatGptWebApi.startAccountInfoRefreshTask)
+    .mockImplementationOnce(async (batch) => {
+      files[2].credential_revision = 'replacement';
+      return finished(batch);
+    });
+  const { result } = renderHook(() =>
+    useChatGptWebAccountInfoRefresh({ ...options, selectedNames: names, selectedFiles: files })
+  );
+  await act(async () => {
+    await result.current.refreshSelected();
+  });
+  expect(start.mock.calls).toEqual([
+    [['a.json', 'b.json'], true, connection, { 'a.json': 'version-0', 'b.json': 'version-1' }],
+    [['c.json'], true, connection, { 'c.json': 'version-2' }],
+  ]);
+});
+
+it('stops on a stale row without resubmitting by name', async () => {
+  vi.mocked(chatGptWebApi.getAccountInfo).mockResolvedValue({
+    ...snapshot,
+    supports_credential_revisions: true,
+  });
+  const start = vi
+    .mocked(chatGptWebApi.startAccountInfoRefreshTask)
+    .mockRejectedValueOnce({ status: 409, details: { error_category: 'credential_changed' } });
+  const { result } = renderHook(() => useChatGptWebAccountInfoRefresh(options));
+  const name = 'row.json';
+  await act(async () => {
+    await result.current.refreshNames([name], [{ name, credential_revision: 'original' }]);
+  });
+  expect(start).toHaveBeenCalledExactlyOnceWith([name], true, connection, { [name]: 'original' });
+  expect(notify).toHaveBeenCalledWith('credential_desk.edit_changed', 'warning');
+  expect(result.current.manualRefreshing).toBe(false);
+});
+
+it('sends the original request shape to older servers and does not drop a condition mid-run', async () => {
+  const selectedNames = ['a.json', 'b.json', 'c.json'];
+  const selectedFiles = selectedNames.map((name) => ({ name, credential_revision: 'original' }));
+  const { result } = renderHook(() =>
+    useChatGptWebAccountInfoRefresh({ ...options, selectedNames, selectedFiles })
+  );
+  const start = vi.mocked(chatGptWebApi.startAccountInfoRefreshTask);
+  await act(async () => {
+    await result.current.refreshSelected();
+  });
+  expect(start).toHaveBeenLastCalledWith(['c.json'], true, connection);
+  start.mockClear();
+  vi.mocked(chatGptWebApi.getAccountInfo).mockResolvedValueOnce({
+    ...snapshot,
+    supports_credential_revisions: true,
+  });
+  await act(async () => {
+    await result.current.refreshSelected();
+  });
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(notify).toHaveBeenLastCalledWith('credential_desk.edit_changed', 'warning');
+});
+
+it('rejects missing revisions on a conditional server even for a single stale selection', async () => {
+  vi.mocked(chatGptWebApi.getAccountInfo).mockResolvedValue({
+    ...snapshot,
+    supports_credential_revisions: true,
+  });
+  const { result } = renderHook(() =>
+    useChatGptWebAccountInfoRefresh({
+      ...options,
+      selectedFiles: [{ name: options.selectedNames[0] }],
+    })
+  );
+  await act(async () => {
+    await result.current.refreshSelected();
+  });
+  expect(chatGptWebApi.startAccountInfoRefreshTask).not.toHaveBeenCalled();
+  expect(notify).toHaveBeenCalledWith('credential_desk.edit_changed', 'warning');
+});

@@ -1,3 +1,4 @@
+import { isTaskUnavailable } from '@/utils/managementError';
 import { strongConfigETag, type ConfigWriteVersion } from './configVersion';
 import type {
   ChatGptWebAccountInfoConfig,
@@ -64,7 +65,7 @@ async function accountInfoTaskRequest(
     }
     return task;
   } catch (error) {
-    if (error && typeof error === 'object' && 'status' in error && error.status === 404) release();
+    if (isTaskUnavailable(error)) release();
     throw error;
   } finally {
     // Even a lost DELETE response may mean the server accepted cancellation.
@@ -414,13 +415,15 @@ export const chatGptWebApi = {
   startAccountInfoRefreshTask(
     names: string[],
     force: boolean,
-    connection: ApiClientConnectionSnapshot = apiClient.captureConnection()
+    connection: ApiClientConnectionSnapshot = apiClient.captureConnection(),
+    revisions?: Record<string, string>
   ): Promise<RefreshSnapshot> {
     const owner = taskSession();
     return apiClient
       .postAtConnection<RefreshSnapshot>(connection, '/chatgpt-web/account-info/refresh-tasks', {
         names,
         force,
+        ...(revisions ? { credential_revisions: revisions } : {}),
       })
       .then((task) => {
         assertTaskConnection(connection);

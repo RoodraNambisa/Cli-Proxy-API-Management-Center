@@ -12,6 +12,9 @@ import {
   markChatGptWebAccountInfoUnsupported,
   subscribeChatGptWebAccountInfoCapability,
 } from '@/features/chatgptWeb/accountInfoCapability';
+import { credentialChanged } from '../credentialChange';
+import { CredentialSelectionChanged, selectedRevisions } from '@/domain/credentials/selection';
+import type { AuthFileItem } from '@/types';
 import { useChatGptWebRefreshTasks, type RefreshTaskControl } from './useChatGptWebRefreshTasks';
 
 const AUTO_REFRESH_DEBOUNCE_MS = 300;
@@ -24,6 +27,7 @@ type UseChatGptWebAccountInfoRefreshOptions = {
   visibleScopeKey?: string;
   visibleNames?: string[];
   selectedNames: string[];
+  selectedFiles?: AuthFileItem[];
   reloadFiles: () => Promise<unknown>;
 };
 
@@ -335,6 +339,7 @@ export function useChatGptWebAccountInfoRefresh({
   visibleScopeKey = '',
   visibleNames = [],
   selectedNames,
+  selectedFiles,
   reloadFiles,
 }: UseChatGptWebAccountInfoRefreshOptions) {
   const { t } = useTranslation();
@@ -355,7 +360,7 @@ export function useChatGptWebAccountInfoRefresh({
   useVisibleAccountRefresh(availability, visibleScopeKey, visibleNames, lifecycle);
 
   const refreshNames = useCallback(
-    async (names: string[]) => {
+    async (names: string[], files?: AuthFileItem[]) => {
       const targetNames = uniqueNames(names);
       if (manualRun.current || !active || disabled || isUnsupported() || targetNames.length === 0)
         return;
@@ -364,7 +369,11 @@ export function useChatGptWebAccountInfoRefresh({
       setManualLiveMessage('');
       setManualRefreshingNames(targetNames);
       try {
-        const tasks = await runRefresh(targetNames, true, control);
+        const revisions = files
+          ? (selectedRevisions(targetNames, new Map(files.map((file) => [file.name, file]))) ??
+            null)
+          : undefined;
+        const tasks = await runRefresh(targetNames, true, control, revisions);
         if (!control.isCurrent() || tasks.length === 0) return;
         const feedback = manualRefreshFeedback(targetNames, tasks, t);
         if (feedback) {
@@ -373,6 +382,12 @@ export function useChatGptWebAccountInfoRefresh({
         }
       } catch (error) {
         if (!control.isLifecycleCurrent() || manualRun.current !== control) return;
+        if (credentialChanged(error) || error instanceof CredentialSelectionChanged) {
+          const message = t('credential_desk.edit_changed');
+          setManualLiveMessage(message);
+          showNotification(message, 'warning');
+          return;
+        }
         const routeUnsupported = isUnsupported();
         const message = routeUnsupported
           ? t('auth_files.chatgpt_web_account_refresh_unsupported')
@@ -390,8 +405,8 @@ export function useChatGptWebAccountInfoRefresh({
   );
 
   const refreshSelected = useCallback(async () => {
-    await refreshNames(selectedNames);
-  }, [refreshNames, selectedNames]);
+    await refreshNames(selectedNames, selectedFiles);
+  }, [refreshNames, selectedNames, selectedFiles]);
 
   return {
     manualRefreshing: manualRefreshingNames.length > 0,

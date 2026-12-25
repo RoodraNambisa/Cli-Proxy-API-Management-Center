@@ -139,3 +139,22 @@ it('keeps only the version and public settings of managed task origins', () => {
     serverId: conn.serverId,
   });
 });
+
+it('submits a conditional refresh and drops the handle on a retired task', async () => {
+  const connection = connect();
+  const running = { id: 'gone', state: 'running' };
+  const post = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue(running);
+  const revisions = { 'example.json': 'original' };
+  await chatGptWebApi.startAccountInfoRefreshTask(['example.json'], true, connection, revisions);
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    connection,
+    '/chatgpt-web/account-info/refresh-tasks',
+    { names: ['example.json'], force: true, credential_revisions: revisions }
+  );
+  const read = vi.spyOn(apiClient, 'getAtConnection').mockRejectedValue({ status: 410 });
+  await expect(chatGptWebApi.getAccountInfoRefreshTask(running.id)).rejects.toMatchObject({
+    status: 410,
+  });
+  await expect(chatGptWebApi.getAccountInfoRefreshTask(running.id)).rejects.toBeDefined();
+  expect(read).toHaveBeenCalledTimes(1);
+});

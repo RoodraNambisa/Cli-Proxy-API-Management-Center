@@ -208,6 +208,7 @@ export interface ChatGptWebRefreshPersistenceRuntime {
 }
 
 export interface ChatGptWebAccountInfoSnapshot {
+  supports_credential_revisions?: boolean;
   config: ChatGptWebAccountInfoConfig;
   runtime: ChatGptWebAccountInfoRuntime;
   refresh_persistence?: ChatGptWebRefreshPersistenceRuntime;
