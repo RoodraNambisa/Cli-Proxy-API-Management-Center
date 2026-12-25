@@ -2,10 +2,8 @@ import { credentialChanged } from '../credentialChange';
 import { captureTargets, targetsMatch, unchangedNames, retryableSource } from '../selectionTargets';
 import { useCredentialTask } from './useCredentialTask';
 import { useCredentialActionScope } from './useAuthFilesList';
-import {
-  patchCredentialEntries,
-  selectedRevisions,
-} from '@/features/providerCredentials/operations';
+import { patchCredentialEntries } from '@/features/providerCredentials/operations';
+import { selectedRevisions } from '@/domain/credentials/selection';
 import { isValidCredentialWeight } from '@/utils/credentialWeight';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -446,7 +444,8 @@ export function useAuthFilesBatchSettings(
         try {
           const revisions = selectedRevisions(
             conversionNames,
-            new Map(targets.map((f) => [f.name, f]))
+            new Map(targets.map((f) => [f.name, f])),
+            t('codex_renewal.changed')
           );
           nextTask = revisions
             ? await chatGptWebApi.startConversionTask(conversionNames, revisions)

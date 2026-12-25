@@ -1,3 +1,4 @@
+import { selectedRevisions } from '@/domain/credentials/selection';
 import { assertCurrentManagementConnection } from '@/services/api/connection';
 import type { AuthFileItem } from '@/types/authFile';
 import { authFilesApi, type AuthFileDependencyAction } from '@/services/api/authFiles';
@@ -40,18 +41,6 @@ export async function setCredentialStatus(
   return { status: 'ok', disabled };
 }
 
-// Keep the original selection, including off-page rows. A partial set of
-// revisions cannot safely be converted to an unconditional legacy request.
-export function selectedRevisions(names: string[], byName: ReadonlyMap<string, AuthFileItem>) {
-  const entries = names.map((name) => [name, byName.get(name)?.credential_revision] as const);
-  if (entries.every(([, revision]) => revision === undefined)) return;
-  const revisions = entries.flatMap(([name, revision]) =>
-    typeof revision === 'string' && revision.trim() ? [[name, revision] as const] : []
-  );
-  if (revisions.length !== entries.length) throw new Error(i18n.t('codex_renewal.changed'));
-  return Object.fromEntries(revisions);
-}
-
 export async function deleteCredentialEntries(
   names: string[],
   files: AuthFileItem[],
@@ -61,7 +50,7 @@ export async function deleteCredentialEntries(
   const byName = new Map(files.map((file) => [file.name, file]));
   const apiNames = names.filter((name) => byName.get(name)?.config_ref);
   const fileNames = names.filter((name) => !byName.get(name)?.config_ref);
-  const revisions = selectedRevisions(fileNames, byName);
+  const revisions = selectedRevisions(fileNames, byName, i18n.t('codex_renewal.changed'));
   const result = revisions
     ? await authFilesApi.deleteFiles(fileNames, action, revisions)
     : action
@@ -89,7 +78,7 @@ export async function patchCredentialEntries(
   const connection = apiClient.captureConnection();
   const byName = new Map(files.map((file) => [file.name, file]));
   const fileNames = names.filter((name) => !byName.get(name)?.config_ref);
-  const revisions = selectedRevisions(fileNames, byName);
+  const revisions = selectedRevisions(fileNames, byName, i18n.t('codex_renewal.changed'));
   const result = revisions
     ? await authFilesApi.patchFieldsBatch(fileNames, patch, undefined, revisions)
     : fileNames.length

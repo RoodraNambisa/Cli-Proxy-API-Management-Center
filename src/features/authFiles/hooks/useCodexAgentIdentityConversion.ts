@@ -6,7 +6,7 @@ import {
   unchangedNames,
   retryableSource,
 } from '../selectionTargets';
-import { selectedRevisions } from '@/features/providerCredentials/operations';
+import { selectedRevisions } from '@/domain/credentials/selection';
 import { useCredentialTask } from './useCredentialTask';
 import { useCredentialActionScope } from './useAuthFilesList';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -207,7 +207,11 @@ export function useCodexAgentIdentityConversion(options: UseCodexAgentIdentityCo
     setState((current) => ({ ...current, starting: true }));
     try {
       const revisions = targets.length
-        ? selectedRevisions(names, new Map(targets.map((f) => [f.name, f])))
+        ? selectedRevisions(
+            names,
+            new Map(targets.map((f) => [f.name, f])),
+            t('codex_renewal.changed')
+          )
         : undefined;
       const task =
         state.source === 'names'
