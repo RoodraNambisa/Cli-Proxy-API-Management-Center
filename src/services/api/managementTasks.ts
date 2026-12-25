@@ -63,7 +63,8 @@ export const managementTasksApi = {
           chatGptWebApi.startAccountInfoRefreshTask(
             request.names,
             request.force ?? false,
-            connection
+            connection,
+            request.credential_revisions
           )
         );
       case 'proxy_pool_check':

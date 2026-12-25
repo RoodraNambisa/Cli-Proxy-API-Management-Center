@@ -7,7 +7,12 @@ export type ManagementTaskTarget =
   | { kind: 'usage_prune' };
 
 export type ManagementTaskRequest =
-  | { kind: 'account_info_refresh'; names: string[]; force?: boolean }
+  | {
+      kind: 'account_info_refresh';
+      names: string[];
+      force?: boolean;
+      credential_revisions?: Record<string, string>;
+    }
   | { kind: 'proxy_pool_check'; pool: string; sample?: number }
   | ({ kind: 'usage_prune' } & HistoryPruneRequest);
 

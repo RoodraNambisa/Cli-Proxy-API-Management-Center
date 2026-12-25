@@ -182,7 +182,7 @@ type RefreshCapacity = { size: number; conditional: boolean };
 async function refreshCapacity(
   control: RefreshTaskControl,
   waitForPoll: () => Promise<void>,
-  revisions: RefreshRevisions | null | undefined,
+  revisions: RefreshRevisions | undefined,
   conditional: boolean
 ): Promise<RefreshCapacity | undefined> {
   for (let polls = 1; control.isCurrent(); polls++) {
@@ -193,7 +193,7 @@ async function refreshCapacity(
     if (!control.isCurrent()) return;
     control.setUnsupported(false);
     const supported = snapshot.supports_credential_revisions === true;
-    if ((conditional && !supported) || (supported && revisions === null))
+    if ((conditional && !supported) || (supported && !revisions))
       throw new CredentialSelectionChanged();
     conditional = supported && !!revisions;
     const { config, runtime } = snapshot;
@@ -248,7 +248,7 @@ export function useChatGptWebRefreshTasks(reloadFiles: () => Promise<unknown>) {
       names: string[],
       force: boolean,
       control: RefreshTaskControl,
-      revisions?: RefreshRevisions | null
+      revisions?: RefreshRevisions
     ) => {
       activeRunsRef.current.add(control);
       const tasks: ChatGptWebAccountInfoRefreshTask[] = [];

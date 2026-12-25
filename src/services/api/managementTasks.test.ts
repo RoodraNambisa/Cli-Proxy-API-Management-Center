@@ -28,6 +28,27 @@ const activeSummary = {
 const notFound = { status: 404, data: { code: 'usage_prune_task_not_found', error: 'not found' } };
 
 describe('management task contract', () => {
+  it('forwards the selected credential revisions without retaining them in the task', async () => {
+    const post = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({
+      id: 'account/revisions',
+      state: 'completed',
+      total: 1,
+      processed: 1,
+    });
+    const batch = {
+      names: ['selected.json'],
+      force: true,
+      credential_revisions: { 'selected.json': 'original-version' },
+    };
+    const task = await managementTasksApi.submit({ ...account, ...batch });
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      '/chatgpt-web/account-info/refresh-tasks',
+      batch
+    );
+    expect(JSON.stringify(task)).not.toMatch(/selected.json|original-version/);
+  });
+
   it('uses the same submit/get/cancel API for refresh and waits for canceling to finish', async () => {
     const start = vi.spyOn(apiClient, 'postAtConnection').mockResolvedValue({
       id: 'account/1',

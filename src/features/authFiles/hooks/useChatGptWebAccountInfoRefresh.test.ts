@@ -410,6 +410,19 @@ it('sends the original request shape to older servers and does not drop a condit
   expect(notify).toHaveBeenLastCalledWith('credential_desk.edit_changed', 'warning');
 });
 
+it('rejects a name-only manual call when the server supports credential revisions', async () => {
+  vi.mocked(chatGptWebApi.getAccountInfo).mockResolvedValue({
+    ...snapshot,
+    supports_credential_revisions: true,
+  });
+  const { result } = renderHook(() => useChatGptWebAccountInfoRefresh(options));
+  await act(async () => {
+    await result.current.refreshNames(['original.json']);
+  });
+  expect(chatGptWebApi.startAccountInfoRefreshTask).not.toHaveBeenCalled();
+  expect(notify).toHaveBeenCalledWith('credential_desk.edit_changed', 'warning');
+});
+
 it('rejects missing revisions on a conditional server even for a single stale selection', async () => {
   vi.mocked(chatGptWebApi.getAccountInfo).mockResolvedValue({
     ...snapshot,

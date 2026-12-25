@@ -370,8 +370,7 @@ export function useChatGptWebAccountInfoRefresh({
       setManualRefreshingNames(targetNames);
       try {
         const revisions = files
-          ? (selectedRevisions(targetNames, new Map(files.map((file) => [file.name, file]))) ??
-            null)
+          ? selectedRevisions(targetNames, new Map(files.map((file) => [file.name, file])))
           : undefined;
         const tasks = await runRefresh(targetNames, true, control, revisions);
         if (!control.isCurrent() || tasks.length === 0) return;
