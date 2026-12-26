@@ -9,6 +9,7 @@
 | 目标 | 起点 | 继续查找 |
 | --- | --- | --- |
 | 改请求明细 | [列表与详情](../src/features/usageDetails/RequestHistory.tsx) · [筛选栏](../src/features/usageDetails/RequestFilters.tsx) · [搜索候选](../src/features/usageDetails/useFilterOptions.ts) | [组装查询](../src/features/usageDetails/requestDetailsQuery.ts) · [翻页和能力判断](../src/features/usageDetails/useDetailPage.ts) · [搜索联动测试](../src/features/usageDetails/RequestSearch.test.tsx) |
+| 改 Web 资料库清理 | [确认与进度](../src/components/config/ChatGptWebLibraryCleanup.tsx) · [跨页选择](../src/components/config/useLibraryCleanupSelection.ts) | [版本核对](management-contract_CN.md#web-资料库清理) · [管理请求](../src/services/api/chatgptWebLibrary.ts) |
 | 改凭证操作或渠道编辑 | [列表数据](../src/features/authFiles/hooks/useAuthFilesData.ts) · [渠道编辑](../src/features/providerEditors) | [选择状态](../src/features/authFiles/hooks/useAuthFilesSelection.ts) · [启停](../src/features/authFiles/hooks/useAuthFilesStatus.ts) · [表单读写](../src/features/config/document) |
 | 改侧栏分组、页面名称和旧名称检索 | [导航定义](../src/components/layout/navigation.ts) · [路由](../src/router/MainRoutes.tsx) | [顶栏](../src/components/layout/ConsoleHeader.tsx) · [侧栏](../src/components/layout/ConsoleNavigation.tsx) |
 | 增加一个可搜索的配置 | [分区和字段目录](../src/components/config/configCatalog.ts) | [匹配与排序](../src/features/config/findSettings.ts) · [链接](../src/features/config/searchNavigation.ts) · [能力判断](../src/features/config/useSettingsCapabilities.ts) |

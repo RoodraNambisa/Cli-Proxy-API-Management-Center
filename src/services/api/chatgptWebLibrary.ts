@@ -1,5 +1,7 @@
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
 
+export const LIBRARY_PAGE_SIZE = 25;
+
 export type LibraryUsage = {
   used_bytes: number;
   allowed_bytes: number;
@@ -47,12 +49,36 @@ export const parseLibraryConcurrency = (value: string): number | null => {
 };
 
 const path = '/chatgpt-web/library-cleanup';
-type Response = { task: LibraryCleanupTask | null };
+export type LibraryCleanupSelection =
+  | { names: string[]; credential_revisions?: Record<string, string> }
+  | { all: true; selection_revision?: string };
+
+type Response = {
+  task: LibraryCleanupTask | null;
+  supports_credential_revisions?: boolean;
+  selection_revision?: string;
+};
+
+// Older servers reject unknown request fields. Capability and membership
+// are advertised together on GET. A malformed pair must never downgrade
+// the next deletion to a name-only operation.
+function selectionSupport(value: object): Omit<Response, 'task'> {
+  const supported =
+    'supports_credential_revisions' in value ? value.supports_credential_revisions : undefined;
+  const selection = 'selection_revision' in value ? value.selection_revision : undefined;
+  if (supported === true && typeof selection === 'string' && selection.trim()) {
+    return { supports_credential_revisions: true, selection_revision: selection };
+  }
+  if ((supported !== undefined && supported !== false) || selection !== undefined)
+    throw new Error('Invalid cleanup selection capability');
+  return {};
+}
 
 export const readLibraryCleanupResponse = (value: unknown): Response => {
   if (!value || typeof value !== 'object' || !('task' in value))
     throw new Error('Invalid cleanup status');
-  if (value.task === null) return { task: null };
+  const support = selectionSupport(value);
+  if (value.task === null) return { task: null, ...support };
   const task = value.task as LibraryCleanupTask;
   if (
     !task ||
@@ -92,7 +118,7 @@ export const readLibraryCleanupResponse = (value: unknown): Response => {
     task.page < 1
   )
     throw new Error('Invalid cleanup totals');
-  return { task };
+  return { task, ...support };
 };
 
 export const chatGptWebLibraryApi = {
@@ -102,7 +128,7 @@ export const chatGptWebLibraryApi = {
       .then(readLibraryCleanupResponse),
   start: (
     connection: ApiClientConnectionSnapshot,
-    selection: { names: string[] } | { all: true },
+    selection: LibraryCleanupSelection,
     concurrency: number
   ) =>
     apiClient

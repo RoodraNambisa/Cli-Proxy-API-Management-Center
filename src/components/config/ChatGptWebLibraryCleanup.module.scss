@@ -9,12 +9,29 @@
   background: rgba(191, 89, 69, 0.08);
   line-height: 1.6;
 }
+.actionAlert {
+  align-self: center;
+  margin: 0;
+  margin-inline-end: auto;
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--danger-color, #bf5945);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+
+  @media (max-width: $breakpoint-mobile) {
+    order: 1;
+    align-self: stretch;
+  }
+}
 .hint {
   margin: 0;
   color: var(--text-secondary);
   line-height: 1.6;
 }
 .controls {
+  min-width: 0;
   display: grid;
   gap: 12px;
   border: 1px solid var(--border-color);
@@ -99,5 +116,6 @@
   padding: 4px;
 }
 .targetList span {
+  min-width: 0;
   overflow-wrap: anywhere;
 }

@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { authFilesApi } from '@/services/api/authFiles';
+import { credentialChanged } from '@/domain/credentials/selection';
+import { useLibraryCleanupSelection } from './useLibraryCleanupSelection';
 import { apiClient } from '@/services/api/client';
 import {
+  LIBRARY_PAGE_SIZE as PAGE_SIZE,
   chatGptWebLibraryApi,
   isLibraryCleanupActive,
   parseLibraryConcurrency,
@@ -13,96 +15,75 @@ import {
 } from '@/services/api/chatgptWebLibrary';
 import styles from './ChatGptWebLibraryCleanup.module.scss';
 
-const PAGE_SIZE = 25;
-
 export function ChatGptWebLibraryCleanup({ disabled = false }: { disabled?: boolean }) {
   const { t } = useTranslation();
   const {
     task,
-    setLoaded,
-    setConfirmed,
-    setSelectedNames,
-    setTargetPage,
-    setOpen,
     active,
     open,
+    openDialog,
+    closeDialog,
     pending,
     loaded,
     mutate,
-    confirmed,
+    canSubmit,
     limit,
-    selection,
-    selectedNames,
-    setSelection,
-    targetsError,
-    targetsLoaded,
-    targetNames,
-    targetPages,
-    targetPage,
     concurrency,
     setConcurrency,
     error,
-    setPage,
+    showPage,
+    choice,
   } = useLibraryCleanupTask(disabled, t);
+  const {
+    changed,
+    scope: selection,
+    confirmed,
+    picked,
+    targetsError,
+    targetsLoaded,
+    targets,
+    targetPages,
+    targetPage,
+  } = choice;
   const label = (key: string) => t(`library_cleanup.${key}`, { defaultValue: key });
 
   return (
     <>
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={disabled}
-        onClick={() => {
-          setLoaded(false);
-          setConfirmed(false);
-          setSelectedNames([]);
-          setTargetPage(1);
-          setOpen(true);
-        }}
-      >
+      <Button variant="secondary" size="sm" disabled={disabled} onClick={openDialog}>
         {t(active ? 'library_cleanup.view_progress' : 'library_cleanup.title')}
       </Button>
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={closeDialog}
         title={t('library_cleanup.title')}
         width={960}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>
+            {error || changed ? (
+              <p role="alert" className={styles.actionAlert}>
+                {error || t('library_cleanup.selection_changed')}
+              </p>
+            ) : null}
+            <Button variant="secondary" onClick={closeDialog}>
               {t('common.close')}
             </Button>
-            {active ? (
-              <Button
-                variant="danger"
-                disabled={disabled || pending || !loaded || task?.state === 'canceling'}
-                onClick={() => void mutate(true)}
-              >
-                {t('library_cleanup.cancel')}
-              </Button>
-            ) : (
-              <Button
-                variant="danger"
-                loading={pending}
-                disabled={
-                  disabled ||
-                  pending ||
-                  !loaded ||
-                  !confirmed ||
-                  limit === null ||
-                  (selection === 'selected' && selectedNames.length === 0)
-                }
-                onClick={() => void mutate(false)}
-              >
-                {t('library_cleanup.start')}
-              </Button>
-            )}
+            <Button
+              variant="danger"
+              loading={pending}
+              disabled={!canSubmit}
+              onClick={() => void mutate()}
+            >
+              {t(active ? 'library_cleanup.cancel' : 'library_cleanup.start')}
+            </Button>
           </>
         }
       >
         <div className={styles.body}>
           <p className={styles.warning}>{t('library_cleanup.warning')}</p>
           <p className={styles.hint}>{t('library_cleanup.background')}</p>
+          {loaded && !active && !choice.revision && (
+            <p className={styles.hint}>{t('library_cleanup.legacy')}</p>
+          )}
           <fieldset disabled={active || pending || disabled} className={styles.controls}>
             <legend>{t('library_cleanup.scope')}</legend>
             <label>
@@ -110,22 +91,16 @@ export function ChatGptWebLibraryCleanup({ disabled = false }: { disabled?: bool
                 type="radio"
                 name="library-cleanup-scope"
                 checked={selection === 'selected'}
-                onChange={() => {
-                  setSelection('selected');
-                  setConfirmed(false);
-                }}
+                onChange={() => choice.changeScope('selected')}
               />
-              {t('library_cleanup.selected', { count: selectedNames.length })}
+              {t('library_cleanup.selected', { count: picked.size })}
             </label>
             <label>
               <input
                 type="radio"
                 name="library-cleanup-scope"
                 checked={selection === 'all'}
-                onChange={() => {
-                  setSelection('all');
-                  setConfirmed(false);
-                }}
+                onChange={() => choice.changeScope('all')}
               />
               {t('library_cleanup.all')}
             </label>
@@ -137,24 +112,16 @@ export function ChatGptWebLibraryCleanup({ disabled = false }: { disabled?: bool
                   <p role="status">{t('common.loading')}</p>
                 ) : (
                   <>
-                    {targetNames.length === 0 && <p>{t('library_cleanup.no_targets')}</p>}
+                    {targets.length === 0 && <p>{t('library_cleanup.no_targets')}</p>}
                     <div className={styles.targetList}>
-                      {targetNames.map((name) => (
-                        <label key={name}>
+                      {targets.map((target) => (
+                        <label key={target.name}>
                           <input
                             type="checkbox"
-                            checked={selectedNames.includes(name)}
-                            onChange={(event) => {
-                              const checked = event.target.checked;
-                              setSelectedNames((previous) =>
-                                checked
-                                  ? [...previous, name]
-                                  : previous.filter((value) => value !== name)
-                              );
-                              setConfirmed(false);
-                            }}
+                            checked={picked.has(target.name)}
+                            onChange={(event) => choice.toggle(target, event.target.checked)}
                           />
-                          <span>{name}</span>
+                          <span>{target.name}</span>
                         </label>
                       ))}
                     </div>
@@ -166,7 +133,7 @@ export function ChatGptWebLibraryCleanup({ disabled = false }: { disabled?: bool
                       variant="secondary"
                       size="sm"
                       disabled={!targetsLoaded || targetPage === 1}
-                      onClick={() => setTargetPage((value) => value - 1)}
+                      onClick={() => choice.setTargetPage(targetPage - 1)}
                     >
                       {t('auth_files.pagination_prev')}
                     </Button>
@@ -177,7 +144,7 @@ export function ChatGptWebLibraryCleanup({ disabled = false }: { disabled?: bool
                       variant="secondary"
                       size="sm"
                       disabled={!targetsLoaded || targetPage >= targetPages}
-                      onClick={() => setTargetPage((value) => value + 1)}
+                      onClick={() => choice.setTargetPage(targetPage + 1)}
                     >
                       {t('auth_files.pagination_next')}
                     </Button>
@@ -198,27 +165,20 @@ export function ChatGptWebLibraryCleanup({ disabled = false }: { disabled?: bool
             <label className={styles.confirm}>
               <input
                 type="checkbox"
-                checked={confirmed}
-                onChange={(event) => setConfirmed(event.target.checked)}
+                checked={Boolean(confirmed)}
+                disabled={!loaded || (selection === 'selected' && (!targetsLoaded || !picked.size))}
+                onChange={(event) => choice.setConfirmed(event.target.checked)}
               />
               {t('library_cleanup.confirm')}
             </label>
           </fieldset>
-          {error ? (
-            <p role="alert" className={styles.warning}>
-              {error}
-            </p>
-          ) : null}
           {!loaded && !error ? <p role="status">{t('library_cleanup.loading')}</p> : null}
           {task ? (
             <LibraryCleanupProgress
               task={task}
               label={label}
               loaded={loaded}
-              onPageChange={(page) => {
-                setLoaded(false);
-                setPage(page);
-              }}
+              onPageChange={showPage}
             />
           ) : null}
         </div>
@@ -230,15 +190,10 @@ export function ChatGptWebLibraryCleanup({ disabled = false }: { disabled?: bool
 function useLibraryCleanupTask(disabled: boolean, t: ReturnType<typeof useTranslation>['t']) {
   const [connection] = useState(() => apiClient.captureConnection());
   const [open, setOpen] = useState(false);
-  const [selection, setSelection] = useState<'selected' | 'all'>('selected');
   const [concurrency, setConcurrency] = useState('4');
-  const [confirmed, setConfirmed] = useState(false);
-  const [selectedNames, setSelectedNames] = useState<string[]>([]);
-  const [targetNames, setTargetNames] = useState<string[]>([]);
-  const [targetPage, setTargetPage] = useState(1);
-  const [targetPages, setTargetPages] = useState(1);
-  const [targetsLoaded, setTargetsLoaded] = useState(false);
-  const [targetsError, setTargetsError] = useState(false);
+  const choice = useLibraryCleanupSelection(connection, open && !disabled);
+  const { observe } = choice;
+  const protectedServer = useRef(false);
   const [task, setTask] = useState<LibraryCleanupTask | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
@@ -269,6 +224,10 @@ function useLibraryCleanupTask(disabled: boolean, t: ReturnType<typeof useTransl
         try {
           const result = await chatGptWebLibraryApi.get(connection, abort.signal, page + 1);
           if (!disposed && requestedRevision === revision.current) {
+            if (protectedServer.current && !result.supports_credential_revisions)
+              throw new Error('Missing cleanup revision support');
+            protectedServer.current = result.supports_credential_revisions === true;
+            observe(result.selection_revision, isLibraryCleanupActive(result.task));
             setTask(result.task);
             setLoaded(true);
             setError('');
@@ -288,86 +247,44 @@ function useLibraryCleanupTask(disabled: boolean, t: ReturnType<typeof useTransl
       abort.abort();
       clearTimeout(timer);
     };
-  }, [open, disabled, connection, refresh, page, t]);
+  }, [open, disabled, connection, refresh, page, t, observe]);
 
-  useEffect(() => {
-    if (!open || disabled || selection !== 'selected') return;
-    let disposed = false;
-    const abort = new AbortController();
-    setTargetsLoaded(false);
-    setTargetsError(false);
-    authFilesApi
-      .listPaged(
-        { provider: 'chatgpt-web', page: targetPage, pageSize: PAGE_SIZE },
-        connection,
-        abort.signal
-      )
-      .then((response) => {
-        if (disposed) return;
-        // Filter again for older servers that ignore provider or paging queries.
-        const names = [
-          ...new Set(
-            response.files
-              .filter(
-                (file) =>
-                  String(file.provider ?? file.type ?? '')
-                    .trim()
-                    .toLowerCase() === 'chatgpt-web'
-              )
-              .map((file) => file.name)
-          ),
-        ];
-        const paged = response.pagination?.enabled === true;
-        const total = paged ? (response.total ?? names.length) : names.length;
-        setTargetNames(
-          paged ? names : names.slice((targetPage - 1) * PAGE_SIZE, targetPage * PAGE_SIZE)
-        );
-        setTargetPages(Math.max(1, Math.ceil(total / PAGE_SIZE)));
-        setTargetsLoaded(true);
-      })
-      .catch(() => {
-        if (!disposed) setTargetsError(true);
-      });
-    return () => {
-      disposed = true;
-      abort.abort();
-    };
-  }, [open, disabled, selection, targetPage, connection]);
+  const { confirmed } = choice;
+  const canStart =
+    confirmed !== null && limit !== null && (choice.scope === 'all' || choice.targetsLoaded);
+  const canCancel = !!task && task.state !== 'canceling';
+  const canSubmit = !disabled && !pending && loaded && (active ? canCancel : canStart);
 
-  const mutate = async (cancel: boolean) => {
-    if (operation.current || disabled || !loaded) return;
-    if (
-      !cancel &&
-      (!confirmed ||
-        active ||
-        limit === null ||
-        (selection === 'selected' && !selectedNames.length))
-    )
-      return;
-    if (cancel && (!task || !active || task.state === 'canceling')) return;
+  const mutate = async () => {
+    if (operation.current || !canSubmit) return;
+    const send =
+      active && task
+        ? () => chatGptWebLibraryApi.cancel(connection, task.id)
+        : !active && confirmed && limit !== null
+          ? () => chatGptWebLibraryApi.start(connection, confirmed, limit)
+          : null;
+    if (!send) return;
     operation.current = true;
     revision.current++;
     setPending(true);
     setError('');
     try {
-      const result = cancel
-        ? await chatGptWebLibraryApi.cancel(connection, task!.id)
-        : await chatGptWebLibraryApi.start(
-            connection,
-            selection === 'all' ? { all: true } : { names: [...selectedNames] },
-            limit!
-          );
+      const result = await send();
       if (mounted.current) {
         setTask(result.task);
-        setConfirmed(false);
+        choice.setConfirmed(false);
         setPage(0);
       }
-    } catch {
+    } catch (error) {
       if (mounted.current) {
-        // A lost response is not proof that the server did not start the job.
         setLoaded(false);
-        setConfirmed(false);
-        setError(t('library_cleanup.operation_failed'));
+        if (!active && credentialChanged(error)) {
+          choice.clear(true);
+        } else {
+          // A lost response is not proof that the server did not start the job.
+          choice.setConfirmed(false);
+          setError(t('library_cleanup.operation_failed'));
+        }
       }
     } finally {
       operation.current = false;
@@ -379,31 +296,30 @@ function useLibraryCleanupTask(disabled: boolean, t: ReturnType<typeof useTransl
   };
 
   return {
+    choice,
     task,
-    setLoaded,
-    setConfirmed,
-    setSelectedNames,
-    setTargetPage,
-    setOpen,
     active,
     open,
     pending,
     loaded,
     mutate,
-    confirmed,
+    canSubmit,
     limit,
-    selection,
-    selectedNames,
-    setSelection,
-    targetsError,
-    targetsLoaded,
-    targetNames,
-    targetPages,
-    targetPage,
     concurrency,
     setConcurrency,
     error,
-    setPage,
+    openDialog: () => {
+      choice.clear();
+      setLoaded(false);
+      setError('');
+      setPage(0);
+      setOpen(true);
+    },
+    closeDialog: () => setOpen(false),
+    showPage: (index: number) => {
+      setLoaded(false);
+      setPage(index);
+    },
   };
 }
 

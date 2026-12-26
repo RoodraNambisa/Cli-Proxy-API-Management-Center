@@ -41,6 +41,15 @@
 - [任务状态](../src/features/authFiles/planRefreshState.ts)统一决定轮询、按钮和完成提示。失败项和标有 `credential_changed` 的跳过项可按名称逐页核对。沿用后端的 `can_retry_failed`，旧接口缺少这个字段时按可重试的失败记录推断。原凭证被替换后，刷新列表并启动新任务，以免把旧结果用于新账号。
 - 代理池提交返回已有任务时，按返回的编号跟进，避免再次提交。中断本地读取不代表服务器已经取消任务。参见[冲突与轮询用例](../src/pages/ProxyPoolsPage.workspace.test.tsx)。
 
+### Web 资料库清理
+
+[进度接口](../src/services/api/chatgptWebLibrary.ts)返回 `supports_credential_revisions: true` 和 `selection_revision` 时，[清理范围](../src/components/config/useLibraryCleanupSelection.ts)按以下规则确认。
+
+- 指定账号使用勾选当时的 `credential_revision`，合并到 `credential_revisions`。单个目标缺少版本时重新选择。切换分页不能用同名文件的新版本代替旧选择。
+- 全部账号提交确认时的 `selection_revision`。轮询发现名单改变时撤销确认。
+- 遇到 409 和 `credential_changed`，清空旧选择并重新读取列表。请求结果未知时先读进度，避免重复提交。
+- 旧服务未声明支持时沿用原请求并提示限制。当前连接已声明支持后，能力字段缺失或无效时暂停提交。通过[组件测试](../tests/chatGptWebLibraryCleanup.test.tsx)核对新旧服务和跨页冲突。
+
 ## 本地比对
 
 只改页面或交互时，运行相关测试即可。新增或调整管理调用时，执行 `npm run check:api` 对照本仓库的路由清单。该检查不需要运行服务，也不要求服务端检出目录。
