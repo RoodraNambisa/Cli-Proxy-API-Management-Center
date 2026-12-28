@@ -82,8 +82,9 @@
 - 「使用统计 → 请求明细」可自选持续工作协议、出站模式、上游回报、截止时间和续期状态。「已发送」和「响应参数一致」只能证明相应的传输或回显。详见[持续工作状态](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/persistent-work_CN.md)。
 - 「使用统计 → 模型价格 → 计费规则」默认开启长上下文计费。Fast 与 Ultrafast 共用加速计费开关，默认关闭，按实际出站档位计算。每项设置按单个凭证或 API 渠道、优先级、全局的顺序取值。保存后重算保留历史，旧记录信息不足时显示部分估算。自定义价格会覆盖该模型的分档单价。详见[价格与计算方法](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/usage-model-prices_CN.md)。
 - Codex 配置中的实时模型列表列出转写和翻译的 WebSocket 入口。请求明细区分上游上报时长与按转发音频估算的时长。
-- 在 Codex 设置中开启「项目 API Key · 实时会话」，并在 OpenAI 兼容或 Codex API 渠道声明 `gpt-live-1.2`。服务端支持时，可通过不带查询参数的 `GET /v1/live/sessions` 连接语音 WebSocket。先发送包含 `session.model` 的 `session.start`，收到 `session.started` 后再发送音频。项目会话可能产生费用。Codex OAuth 的 Live 对话仍使用 WebRTC。
-- 在「Codex → WebRTC 媒体传输」选择直连、自动或中继。自动模式下，CPA 在交付 Codex OAuth 直连应答前建立控制连接。若控制连接不可用，确认原通话关闭后再尝试中继。项目 WebRTC 会话在自动模式下只提交一次中继请求。请求明细显示实际路径和用量缺失原因。详见[实时会话指南](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/media_CN.md)。
+- 在「Codex → 项目 API Key · 语音与音频」按需启用 Live、Realtime 和文件音频，在 OpenAI 兼容或 Codex API 渠道填写模型原名。项目请求可能产生费用。共用入口需使用 `X-CPA-Media-Channel: project` 或 `cpa_channel=project`。省略时沿用 Codex OAuth 或原来的 Grok 朗读。
+- 项目 Live 支持 `gpt-live-1.1` 和 `gpt-live-1.2`，视频使用 1.2。通过 `GET /v1/live/sessions` 连接语音 WebSocket。先发送带 `session.model` 的 `session.start`，收到 `session.started` 后再发送音频。Codex OAuth Live 继续使用 WebRTC。临时密钥、委派工具、快速连接和录音保存各自授权，均默认关闭。
+- 在「Codex → WebRTC 媒体传输」选择直连、自动或中继。自动模式优先为 Codex OAuth 建立控制连接，确认原通话关闭后才尝试中继。项目 Live 和 Realtime 语音在支持控制连接的渠道上优先直连，其余预选中继，只提交一次。请求明细显示实际路径和用量缺失原因。详见[实时会话与文件音频指南](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/media_CN.md)。
 
 ### 保存和恢复
 

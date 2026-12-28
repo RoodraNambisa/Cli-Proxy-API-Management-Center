@@ -8,6 +8,10 @@
 
 `codex-realtime-models` 只描述 Codex OAuth。项目 WebSocket 不改变该列表、Responses WebSocket 或 WebRTC 中继设置。面板不为协议提示新增 YAML 字段。
 
+`project-live-models`、`project-media-models` 和 `project-live-extensions` 分别声明项目 Live、Realtime 与文件音频模型和 Live 可选扩展。面板按能力显示对应设置，在提交前核对同一连接返回的能力。仅在服务端同时支持项目 Realtime 和 `multimedia.realtime-client-secrets` 布尔字段时才显示上游临时密钥开关。切换到旧服务后，不改写未知字段。
+
+文件音频的 `media_usage.kind` 可为 `speech` 或 `audio`。时长按分钟计价，Token 依模态分开。旧版语音合成还可用 `input_characters` 和每百万输入字符价格 `character_input` 估算。字符数量不计入 Token 合计。
+
 ## WebRTC 传输策略
 
 `GET /config` 的 `webrtc-modes-supported: true` 表示支持 `codex.live-media-relay.mode`。取值为 `direct`、`auto`、`relay`。没有声明能力时，面板保留旧版 `enabled` 开关，不写入新策略。保存原始 YAML 时也要检查目标服务的能力，未修改策略的旧文件可以继续编辑。

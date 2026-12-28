@@ -1,3 +1,4 @@
+import { projectMediaValues } from '@/domain/config/projectMedia';
 import type { VisualConfigValues } from '@/types/visualConfig';
 import { defaultStorage, storageFields } from '@/domain/config/observabilityDefaults';
 import { DEFAULT_GROK_CONFIG } from '@/domain/config/grokDefaults';
@@ -66,6 +67,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   ...readCodexPolicyValues(null),
   codexLiveEnabled: false,
   multimediaCodexVideo: false,
+  ...projectMediaValues(),
   multimediaLiveSessions: false,
   codexLiveMediaRelay: DEFAULT_CODEX_LIVE_MEDIA,
   codexStreamBootstrapTimeout: '',

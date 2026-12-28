@@ -27,11 +27,16 @@ const priceFields = [
   ...mediaTokenRates.flatMap(([, input, cached, output]) => [input, cached, output]),
   ...mediaMinuteRates,
   'minimum_seconds',
+  'character_input',
 ] as const;
 const nonnegative = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const isMediaKind = (kind: unknown): kind is UsageMediaPrice['kind'] =>
-  kind === 'image' || kind === 'realtime' || kind === 'live' || kind === 'speech';
+  kind === 'image' ||
+  kind === 'realtime' ||
+  kind === 'live' ||
+  kind === 'speech' ||
+  kind === 'audio';
 
 export function readMediaPrice(raw: unknown): UsageMediaPrice | null {
   if (!isRecord(raw) || !isMediaKind(raw.kind)) return null;
@@ -117,7 +122,14 @@ export function normalizeUsageMedia(record: Record<string, unknown>): UsageMedia
       if (nonnegative(seconds)) metrics[field] = seconds;
     }
     if (typeof usage.project === 'boolean') metrics.project = usage.project;
-    if (metrics.kind === 'live' || metrics.kind === 'realtime') readWebRTC(usage, metrics);
+    if (
+      metrics.kind === 'audio' &&
+      nonnegative(usage.input_characters) &&
+      Number.isSafeInteger(usage.input_characters)
+    )
+      metrics.input_characters = usage.input_characters;
+    if (metrics.kind === 'live' || metrics.kind === 'realtime' || metrics.kind === 'speech')
+      readWebRTC(usage, metrics);
     result.media_usage = metrics;
   }
   const cost = record.media_cost;

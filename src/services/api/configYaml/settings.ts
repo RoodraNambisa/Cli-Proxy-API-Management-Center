@@ -1,3 +1,5 @@
+import { projectMediaSupport } from '@/domain/config/projectMedia';
+import { projectMediaFields, type ProjectMediaKey } from '@/types/projectMedia';
 import { assertNotAborted } from '../requestSignal';
 import { isCurrentManagementConnection } from '../connection';
 import { isMap, isScalar, type Document } from 'yaml';
@@ -35,6 +37,11 @@ import type { YamlComparison } from './document';
 // JSON aliases have no effect in server YAML. Point edits at the supported key
 // while allowing unrelated changes to files that already contain these names.
 const mediaYamlNames: Record<string, string> = {
+  ...Object.fromEntries(
+    projectMediaFields
+      .filter(([, key, alias]) => key !== alias)
+      .map(([, key, alias]) => ['multimedia.' + alias, 'multimedia.' + key])
+  ),
   'multimedia.codexVideo': 'multimedia.codex-video',
   'multimedia.liveSessions': 'multimedia.live-sessions',
   'codex.live-media-relay.maxVideoKbps': 'codex.live-media-relay.max-video-kbps',
@@ -47,11 +54,13 @@ const mediaYamlNames: Record<string, string> = {
 function validateMediaSettings(doc: Document, previous?: Document) {
   let changed = false;
   let needsWebRTCModes = false;
+  const projectFields: ProjectMediaKey[] = [];
   readCooldownMap(doc);
   for (const path of [
     ...Object.keys(mediaYamlNames),
     'multimedia.codex-video',
     'multimedia.live-sessions',
+    ...projectMediaFields.map(([, key]) => 'multimedia.' + key),
     'codex.live-media-relay.max-video-kbps',
     'codex.live-media-relay.mode',
     COOLDOWN_STATUS_PATH,
@@ -99,6 +108,8 @@ function validateMediaSettings(doc: Document, previous?: Document) {
       continue;
     }
     changed = true;
+    const project = projectMediaFields.find(([, key]) => 'multimedia.' + key === path);
+    if (project) projectFields.push(project[1]);
     // Clearing a field is still a write, even if the new document omits its parent.
     if (next === undefined) continue;
     if (path === COOLDOWN_STATUS_PATH && isScalar(next) && next.value === null) continue;
@@ -114,7 +125,7 @@ function validateMediaSettings(doc: Document, previous?: Document) {
       throw new Error(path + ' · ' + i18n.t('config_management.visual.validation.' + key));
     }
   }
-  return { needsMediaSettings: changed, needsWebRTCModes };
+  return { needsMediaSettings: changed, needsWebRTCModes, projectFields };
 }
 
 export function requireCurrentConnection(connection: ApiClientConnectionSnapshot, message: string) {
@@ -161,7 +172,7 @@ function checkSettings({ current, previous, needsDocuments, mappingChanged }: Ya
   const needsWindows = merged?.['oauth-settings'] !== undefined;
 
   const { needsCapture, needsLogPolicy } = validateLogPolicyYaml(current.doc, previous?.doc);
-  const { needsMediaSettings, needsWebRTCModes } = validateMediaSettings(
+  const { needsMediaSettings, needsWebRTCModes, projectFields } = validateMediaSettings(
     current.doc,
     previous?.doc
   );
@@ -207,6 +218,7 @@ function checkSettings({ current, previous, needsDocuments, mappingChanged }: Ya
     needsDocuments,
     needsWebRTCModes,
     needsMediaSettings,
+    projectFields,
     needsCapture,
     needsLogPolicy,
     needsUsageMemory,
@@ -230,6 +242,7 @@ async function readCapabilities(
     needsDocuments,
     needsWebRTCModes,
     needsMediaSettings,
+    projectFields,
     needsCapture,
     needsLogPolicy,
     needsUsageMemory,
@@ -248,7 +261,9 @@ async function readCapabilities(
     ) {
       throw new Error(i18n.t('logs.upgrade_required_title'));
     }
+    const project = projectFields.length ? projectMediaSupport(config) : undefined;
     if (
+      projectFields.some((key) => !project?.supported.has(key)) ||
       (needsMediaSettings && config['media-settings-supported'] !== true) ||
       (needsWebRTCModes && config['webrtc-modes-supported'] !== true)
     ) {

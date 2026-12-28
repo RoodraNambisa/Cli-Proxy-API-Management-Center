@@ -11,6 +11,7 @@ import {
   tierSection,
   type SettingsCapabilities,
 } from '@/features/config/findSettings';
+import { projectMediaSupport } from '@/domain/config/projectMedia';
 import { readVisualDocument } from '@/features/config/document/read';
 import { useConfigStore } from '@/stores/useConfigStore';
 import cn from '@/i18n/locales/zh-CN.json';
@@ -468,5 +469,56 @@ test('keeps legacy controls and focuses independent media settings without editi
     expect(screen.getByRole('spinbutton', { name: network.max_retry_interval })).toBeTruthy();
   } finally {
     act(() => useConfigStore.setState({ config: previous }));
+  }
+});
+
+test('shows only advertised project protocols and separates them from subscriptions', async () => {
+  const previous = useConfigStore.getState().config;
+  const raw = {
+    'media-settings-supported': true,
+    'project-live-models': ['gpt-live-1.1', 'gpt-live-1.2'],
+    'project-live-extensions': ['tools', 'attach', 'connections', 'storage'],
+    'project-media-models': [
+      { id: 'gpt-transcribe', realtime: 'transcription', transcription: true },
+      { id: 'gpt-realtime-translate', realtime: 'translation' },
+      { id: 'tts-1', speech: true },
+    ],
+    multimedia: { 'realtime-client-secrets': false },
+  };
+  const labels = cn.config_management.visual.sections.project_media;
+  const supported = {
+    ...caps,
+    mediaSettingsSupported: true,
+    projectMedia: projectMediaSupport(raw),
+  };
+  expect(find('multimedia.live-storage', supported)[0].targetId).toBe(
+    'config-project-live-storage'
+  );
+  expect(
+    find('gpt-transcribe', supported)
+      .map((hit) => hit.targetId)
+      .sort()
+  ).toEqual(['config-project-audio', 'config-project-realtime']);
+  expect(find('/v1/audio/speech', supported)[0].label).toBe(labels.audio);
+  expect(find('multimedia.live-tools', { ...caps, mediaSettingsSupported: true })).toEqual([]);
+  try {
+    useConfigStore.setState({ config: { raw } });
+    const change = renderSettings('/config?section=config-project-audio');
+    const section = within(document.getElementById('config-project-media')!);
+    const box = (name: string) => section.getByRole<HTMLInputElement>('checkbox', { name });
+    expect(box(labels['realtime-client-secrets']).disabled).toBe(true);
+    expect(box(labels['live-storage']).disabled).toBe(true);
+    fireEvent.click(box(labels.audio));
+    expect(change).toHaveBeenCalledWith({ multimediaAudio: true });
+    fireEvent.click(section.getByText(labels.catalog));
+    expect(section.getByText('gpt-live-1.1')).toBeTruthy();
+    expect(section.getByText('/v1/realtime/translations/calls')).toBeTruthy();
+    expect(section.getByText('/v1/audio/speech')).toBeTruthy();
+    act(() => useConfigStore.setState({ config: { raw: { 'media-settings-supported': true } } }));
+    expect(document.getElementById('config-project-media')).toBeNull();
+    fireEvent.click(screen.getByText(cn.config_management.visual.sections.codex_live.media_title));
+    expect(document.getElementById('config-live-sessions')).toBeTruthy();
+  } finally {
+    useConfigStore.setState({ config: previous });
   }
 });

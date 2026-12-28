@@ -1,3 +1,4 @@
+import { projectMediaValues } from '@/domain/config/projectMedia';
 import {
   defaultStorage,
   resolveStorage,
@@ -124,6 +125,7 @@ export function readVisualDraft(yamlContent: string): VisualDraft {
     codexUpstreamRequestCompression: providers.upstreamRequestCompression,
     codexLiveEnabled: providers.liveEnabled,
     multimediaCodexVideo: multimedia.codexVideo,
+    ...projectMediaValues(multimedia),
     multimediaLiveSessions: multimedia.liveSessions,
     codexLiveMediaRelay,
     ...readCodexRuntime(providers),

@@ -20,9 +20,11 @@ export function CodexLiveMediaEditor({
   onChange,
   disabled,
   mediaSettingsSupported,
+  projectControl,
   webRTCModesSupported,
 }: {
   mediaSettingsSupported?: boolean;
+  projectControl?: boolean;
   webRTCModesSupported?: boolean;
   value: CodexLiveMediaVisualConfig;
   onChange: (value: CodexLiveMediaVisualConfig) => void;
@@ -47,7 +49,7 @@ export function CodexLiveMediaEditor({
         <FieldShell
           label={text('mode')}
           htmlFor="config-webrtc-mode"
-          hint={text(`mode_${mode}_hint`)}
+          hint={text(mode === 'auto' && projectControl ? 'mode_auto_project_hint' : `mode_${mode}_hint`)}
           hintId={`${id}-mode-hint`}
         >
           <Select

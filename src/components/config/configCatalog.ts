@@ -1,3 +1,4 @@
+import { projectVisualFields } from '@/types/projectMedia';
 import { codexPolicyFields } from '@/types/codexBooleanPolicies';
 import type { ConfigPageId, ConfigPageDefinition, ConfigSearchDefinition } from './catalog/types';
 import { accessSettings } from './catalog/access';
@@ -133,6 +134,7 @@ export const CONFIG_PAGE_DEFINITIONS: ConfigPageDefinition[] = [
       'codexLiveEnabled',
       'multimediaCodexVideo',
       'multimediaLiveSessions',
+      ...projectVisualFields,
       'codexLiveMediaRelay',
       'codexIdentityConfuse',
       'codexIdentityConfuseRequireSessionAffinity',

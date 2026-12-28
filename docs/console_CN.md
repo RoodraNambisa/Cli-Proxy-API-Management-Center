@@ -8,6 +8,7 @@
 
 | 目标 | 起点 | 继续查找 |
 | --- | --- | --- |
+| 项目语音和文件音频 | [项目协议与开关](../src/features/config/sections/ProjectMediaSettings.tsx) · [项目能力](../src/domain/config/projectMedia.ts) | [字段对应表](../src/types/projectMedia.ts) · [配置校验](../src/services/api/configYaml/settings.ts) · [配置测试](../tests/codexLiveMediaConfig.test.tsx) |
 | 改请求明细 | [列表与详情](../src/features/usageDetails/RequestHistory.tsx) · [筛选栏](../src/features/usageDetails/RequestFilters.tsx) · [搜索候选](../src/features/usageDetails/useFilterOptions.ts) | [组装查询](../src/features/usageDetails/requestDetailsQuery.ts) · [翻页和能力判断](../src/features/usageDetails/useDetailPage.ts) · [搜索联动测试](../src/features/usageDetails/RequestSearch.test.tsx) |
 | 改 Web 资料库清理 | [确认与进度](../src/components/config/ChatGptWebLibraryCleanup.tsx) · [跨页选择](../src/components/config/useLibraryCleanupSelection.ts) | [版本核对](management-contract_CN.md#web-资料库清理) · [管理请求](../src/services/api/chatgptWebLibrary.ts) |
 | 改凭证操作或渠道编辑 | [列表数据](../src/features/authFiles/hooks/useAuthFilesData.ts) · [渠道编辑](../src/features/providerEditors) | [选择状态](../src/features/authFiles/hooks/useAuthFilesSelection.ts) · [启停](../src/features/authFiles/hooks/useAuthFilesStatus.ts) · [表单读写](../src/features/config/document) |

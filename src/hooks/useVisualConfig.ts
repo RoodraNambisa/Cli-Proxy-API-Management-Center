@@ -1,3 +1,5 @@
+import { projectMediaSupport } from '@/domain/config/projectMedia';
+import { projectMediaFields } from '@/types/projectMedia';
 import { storageDefaultsFor } from '@/domain/config/observabilityDefaults';
 import { useShallow } from 'zustand/react/shallow';
 import { captureFields, supportsRequestCapture } from '@/domain/config/requestCapture';
@@ -25,6 +27,8 @@ export function useVisualConfig() {
   const mediaSupported = useConfigStore(
     (s) => s.config?.raw?.['media-settings-supported'] === true
   );
+  const rawConfig = useConfigStore((s) => s.config?.raw);
+  const project = useMemo(() => projectMediaSupport(rawConfig), [rawConfig]);
   const modesSupported = useConfigStore((s) => s.config?.raw?.['webrtc-modes-supported'] === true);
   // Apply the same capability checks to preview, validation and save.
   // Keep other edits (including ICE credentials) intact on an older server.
@@ -41,6 +45,10 @@ export function useVisualConfig() {
       overrides.multimediaCodexVideo = baselineValues.multimediaCodexVideo;
       overrides.multimediaLiveSessions = baselineValues.multimediaLiveSessions;
     }
+    for (const [field, key] of projectMediaFields) {
+      if (dirtyFields.has(field) && !project.supported.has(key))
+        overrides[field] = baselineValues[field];
+    }
     if (dirtyFields.has('codexLiveMediaRelay') && (!mediaSupported || !modesSupported)) {
       const media = { ...visualValues.codexLiveMediaRelay };
       if (!mediaSupported) media.maxVideoKbps = baselineValues.codexLiveMediaRelay.maxVideoKbps;
@@ -50,7 +58,7 @@ export function useVisualConfig() {
     return Object.keys(overrides).length
       ? visualConfigReducer(draft, { type: 'set_values', values: overrides })
       : draft;
-  }, [draft, mediaSupported, modesSupported]);
+  }, [draft, mediaSupported, modesSupported, project]);
   const { visualValues, baselineValues, visualParseError, storageDefaults } = state;
   // A cleared cache is not evidence of an older server. Retain this session's last policy.
   if (policy && policy !== storageDefaults) {

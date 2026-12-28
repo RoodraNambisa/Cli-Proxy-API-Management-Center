@@ -1,3 +1,4 @@
+import { projectVisualFields } from '@/types/projectMedia';
 import { codexPolicyFields } from '@/types/codexBooleanPolicies';
 import { captureFields } from '@/domain/config/requestCapture';
 import { parseUsageMemoryInput, usageMemoryFields } from '@/domain/config/usageMemory';
@@ -77,6 +78,7 @@ const scalarFields = new Set<keyof VisualConfigValues>([
   'codexLiveEnabled',
   'multimediaCodexVideo',
   'multimediaLiveSessions',
+  ...projectVisualFields,
   'codexTurnStatePolicy',
   'codexEnforceSoftwareIdentity',
   'codexFingerprintJA3',

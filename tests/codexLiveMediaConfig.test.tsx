@@ -445,3 +445,40 @@ test.each([
   expect(readCodexLiveMediaYaml(saved)).toMatchObject({ maxVideoKbps: '64', maxSessions: '16' });
   expect(parse(saved, { merge: true }).codex['live-media-relay'].future).toBe('keep');
 });
+
+test('keeps unrelated project YAML, aliases and drafts across a capability downgrade', () => {
+  const raw = {
+    'media-settings-supported': true,
+    'project-media-models': [{ id: 'gpt-transcribe', realtime: 'transcription', transcription: true }],
+    multimedia: { 'realtime-client-secrets': false },
+    'project-live-models': ['gpt-live-1.1'],
+    'project-live-extensions': ['tools', 'storage', 'connections'],
+  };
+  const previous = useConfigStore.getState().config;
+  const source = 'defaults: &m {audio: false}\nmultimedia:\n  <<: *m\n  live-sessions: true\n  future: keep # preserve\n  realtime: false # note\n';
+  try {
+    useConfigStore.setState({config: {raw}});
+    const {result} = renderHook(() => useVisualConfig());
+    act(() => result.current.loadVisualValuesFromYaml(source));
+    act(() => result.current.setVisualValues({
+      multimediaLiveTools:true, multimediaLiveStorage:true, multimediaLiveConnections:true,
+      multimediaRealtime:true, multimediaRealtimeClientSecrets:true, multimediaAudio:true,
+    }));
+    const save = () => result.current.applyVisualChangesToYaml(source, {strict:true});
+    const yaml = save();
+    expect(yaml).toContain('# note');
+    expect(yaml).toContain('future: keep # preserve');
+    expect(parse(yaml,{merge:true})).toMatchObject({
+      defaults:{audio:false},
+      multimedia:{ 'live-tools':true,'live-storage':true,'live-connections':true,
+       realtime:true,'realtime-client-secrets':true,audio:true,'live-sessions':true },
+    });
+    act(() => useConfigStore.setState({config:{ raw:{'media-settings-supported':true}}}));
+    expect(save()).toBe(source);
+    act(() => useConfigStore.setState({config:{raw}}));
+    expect(save()).toBe(yaml);
+    expect(() => normalizeConfigResponse({multimedia:{'live-storage':'yes'}})).toThrow('live-storage');
+  } finally {
+    useConfigStore.setState({config:previous});
+  }
+});

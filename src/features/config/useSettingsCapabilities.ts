@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { projectMediaSupport } from '@/domain/config/projectMedia';
+import { useEffect, useMemo } from 'react';
 import { supportsLogManagementV2 } from '@/services/api/configLogging';
 import { supportsRequestCapture } from '@/domain/config/requestCapture';
 import type { Config } from '@/types';
@@ -50,6 +51,7 @@ export function useCachedSettingsCapabilities(admission?: boolean) {
 
   const clientRaw = useConfigStore((state) => state.config?.raw);
 
+  const projectMedia = useMemo(() => projectMediaSupport(clientRaw), [clientRaw]);
   const showReplacements = clientRaw?.['payload-replace-supported'] === true;
 
   const showToolSearch = clientToolSupported(clientRaw, 'toolSearch');
@@ -85,6 +87,7 @@ export function useCachedSettingsCapabilities(admission?: boolean) {
     spilloverSupported,
     rebindSupported,
     cooldownSupported,
+    projectMedia,
     projectLiveWebsocketSupported: clientRaw?.['project-live-websocket-supported'] === true,
     webRTCModesSupported: clientRaw?.['webrtc-modes-supported'] === true,
     mediaSettingsSupported: clientRaw?.['media-settings-supported'] === true,

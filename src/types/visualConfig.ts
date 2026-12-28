@@ -1,3 +1,4 @@
+import { type ProjectMediaValues } from '@/types/projectMedia';
 import type { CodexPolicyValues } from './codexBooleanPolicies';
 import type { CaptureField, CaptureValues } from '@/domain/config/requestCapture';
 import type { PayloadModelEntry, ReplacementRule } from './payload';
@@ -371,7 +372,7 @@ export type CodexCustomModelValidationErrors = Record<
   }
 >;
 
-export type VisualConfigValues = CaptureValues & CodexPolicyValues & {
+export type VisualConfigValues = CaptureValues & CodexPolicyValues & ProjectMediaValues & {
   videoBindingTTL: string;
   network:NetworkSettings;
   grok: GrokVisualConfig;

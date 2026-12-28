@@ -251,3 +251,27 @@ it.each([
   expect(mocks.get).not.toHaveBeenCalled();
   expect(mocks.put).toHaveBeenCalledWith('/config.yaml', next, expect.anything());
 });
+
+it('validates each project media feature against the same server before saving YAML', async () => {
+  const yaml =
+    'multimedia: {live-tools: true, audio: true, realtime: true, realtime-client-secrets: true}\n';
+  const old = { 'media-settings-supported': true };
+  const support = {
+    ...old,
+    'project-live-extensions': ['tools'],
+    'project-live-models': ['gpt-live-1.2'],
+    'project-media-models': [{ id: 'voice', realtime: 'transcription', transcription: true }],
+  };
+  for (const raw of [old, support]) {
+    mocks.get.mockResolvedValue(raw);
+    await expect(configFileApi.saveConfigYaml(yaml, { previousContent: '{}\n' })).rejects.toThrow(
+      'codex_live.upgrade'
+    );
+    expect(mocks.put).not.toHaveBeenCalled();
+  }
+  vi.clearAllMocks();
+  mocks.get.mockResolvedValue({ ...support, multimedia: { 'realtime-client-secrets': false } });
+  await configFileApi.saveConfigYaml(yaml, { previousContent: '{}\n' });
+  expect(mocks.get).toHaveBeenCalledExactlyOnceWith('/config');
+  expect(mocks.put).toHaveBeenCalledExactlyOnceWith('/config.yaml', yaml);
+});

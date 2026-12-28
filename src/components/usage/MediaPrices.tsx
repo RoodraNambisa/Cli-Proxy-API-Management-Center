@@ -38,8 +38,11 @@ function RateTables({ prices, overrides, query }: Props & { query: string }) {
   // In the read-only catalog a zero means there is no applicable rate.
   // This convention does not apply to custom prices or calculated amounts.
   const minutes = matches.filter(([, price]) => price.kind === 'live' || price.kind === 'speech');
+  const characters = matches.filter(([, price]) => !!price.character_input);
   const tokens = matches
-    .filter(([, price]) => price.kind !== 'live' && price.kind !== 'speech')
+    .filter(
+      ([, price]) => price.kind !== 'live' && price.kind !== 'speech' && !price.character_input
+    )
     .map(([name, price]) => ({
       name,
       price,
@@ -105,6 +108,22 @@ function RateTables({ prices, overrides, query }: Props & { query: string }) {
               )}
             </tbody>
           ))}
+        </table>
+      )}
+      {characters.length > 0 && (
+        <table className={styles.priceTable}>
+          <caption>{t('usage_stats.media_billing.character_unit')}</caption>
+          <thead>
+            <tr>{headers(['model_name', 'media_billing.input_characters'])}</tr>
+          </thead>
+          <tbody>
+            {characters.map(([name, price]) => (
+              <tr key={name}>
+                {model(name, price)}
+                {cells(['media_billing.input_characters'], [price.character_input])}
+              </tr>
+            ))}
+          </tbody>
         </table>
       )}
       {minutes.length > 0 && (

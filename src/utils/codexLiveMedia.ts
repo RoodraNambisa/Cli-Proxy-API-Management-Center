@@ -1,3 +1,4 @@
+import { projectMediaFields, type ProjectMediaSettings } from '@/types/projectMedia';
 import { parseDocument, type Document } from 'yaml';
 import { readYamlInteger } from '@/utils/yamlScalar';
 import {
@@ -24,7 +25,12 @@ export function normalizeMultimedia(value: unknown, format: 'json' | 'yaml' = 'j
     if (raw != null && typeof raw !== 'boolean') throw new Error(`multimedia.${name} must be a boolean`);
     return raw ?? false;
   };
+  const project: ProjectMediaSettings = {};
+  for (const [, key, alias] of projectMediaFields) {
+    if (key in source || (format === 'json' && alias in source)) project[alias] = flag(key, alias);
+  }
   return {
+    ...project,
     codexVideo: flag('codex-video', 'codexVideo'),
     liveSessions: flag('live-sessions', 'liveSessions'),
   };

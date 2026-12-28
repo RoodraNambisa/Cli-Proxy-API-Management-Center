@@ -442,6 +442,7 @@ export interface UsageCostCoverage {
 export type UsageMediaStatus = 'reported' | 'estimated' | 'partial' | 'unknown';
 
 export interface UsageMediaMetrics {
+  input_characters?: number;
   webrtc_mode?: 'direct' | 'auto' | 'relay';
   webrtc_transport?: 'direct' | 'relay';
   webrtc_control?: 'none' | 'automatic' | 'client' | 'shared';
@@ -548,7 +549,8 @@ export type UsageModelPrices = Record<string, UsageModelPriceConfig>;
 
 /** Read-only server rates. Token prices are per million, time prices per minute. */
 export interface UsageMediaPrice {
-  kind: 'image' | 'realtime' | 'live' | 'speech';
+  kind: 'image' | 'realtime' | 'live' | 'speech' | 'audio';
+  character_input?: number;
   reference?: boolean;
   text_input?: number;
   cached_text?: number;

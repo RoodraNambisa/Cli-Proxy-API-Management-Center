@@ -239,7 +239,15 @@ function MediaBilling({ row }: { row: RequestEventRow }) {
             ];
           }),
           [
-            t('usage_stats.media_billing.project'),
+            t('usage_stats.media_billing.input_characters'),
+            usage?.input_characters !== undefined && number.format(usage.input_characters),
+          ],
+          [
+            t(
+              usage?.kind === 'live' && row.transport !== 'websocket'
+                ? 'usage_stats.media_billing.project'
+                : 'usage_stats.media_billing.project_key'
+            ),
             usage?.project !== undefined && t(usage.project ? 'common.yes' : 'common.no'),
           ],
           [t('usage_stats.media_billing.basis'), cost && mediaCostLabel(cost, t)],

@@ -10,6 +10,7 @@ import { CodexLiveMediaEditor } from '@/components/config/CodexLiveMediaEditor';
 import { hasDirtyConfigField } from '@/features/config/settingsFields';
 import { ToggleRow, SectionGrid, PageGroup } from '@/features/config/SettingsLayout';
 import { type SettingsSectionProps } from '@/features/config/settingsTypes';
+import { ProjectMediaSettings } from './ProjectMediaSettings';
 import { useCodexRealtimeModels } from '../useCodexRealtimeModels';
 
 const liveKey = 'config_management.visual.sections.codex_live.';
@@ -69,6 +70,7 @@ export function CodexLiveSettings({
   webRTCModesSupported,
   codexApiLiveSessionsSupported,
   projectLiveWebsocketSupported,
+  projectMedia,
   disabled,
   dirtyFields,
   onChange,
@@ -82,8 +84,15 @@ export function CodexLiveSettings({
     ? 'sessions_api_channels'
     : 'sessions_channel';
   const projectHelp = codexApiLiveSessionsSupported ? 'sessions_api_desc' : 'sessions_desc';
-  const title = live(mediaSettingsSupported ? 'media_title' : 'title');
-  const description = live(mediaSettingsSupported ? 'media_description' : 'description');
+  const hasProject =
+    mediaSettingsSupported && !!(projectMedia?.live.length || projectMedia?.supported.size);
+  const separateLive = hasProject && projectMedia.live.length > 0;
+  const title = separateLive
+    ? t('config_management.visual.sections.project_media.oauth_title')
+    : live(mediaSettingsSupported ? 'media_title' : 'title');
+  const description = separateLive
+    ? t('config_management.visual.sections.project_media.oauth_hint')
+    : live(mediaSettingsSupported ? 'media_description' : 'description');
 
   return (
     <>
@@ -101,11 +110,15 @@ export function CodexLiveSettings({
             title={title}
             description={description}
             focusTarget={focusTarget}
-            targetIds={['config-codex-live-enabled', 'config-codex-video', 'config-live-sessions']}
+            targetIds={[
+              'config-codex-live-enabled',
+              'config-codex-video',
+              ...(separateLive ? [] : ['config-live-sessions']),
+            ]}
             dirty={hasDirtyConfigField(dirtyFields, [
               'codexLiveEnabled',
               'multimediaCodexVideo',
-              'multimediaLiveSessions',
+              ...(separateLive ? [] : ['multimediaLiveSessions']),
             ])}
             errorCount={0}
           >
@@ -121,25 +134,27 @@ export function CodexLiveSettings({
               />
               {mediaSettingsSupported && (
                 <>
-                  <ToggleRow
-                    id="config-live-sessions"
-                    title={live('sessions')}
-                    notice={live(
-                      projectLiveWebsocketSupported ? 'sessions_ws_channels' : projectChannels
-                    )}
-                    description={
-                      projectLiveWebsocketSupported
-                        ? t(liveKey + 'sessions_ws_desc', {
-                            channels: live(
-                              codexApiLiveSessionsSupported ? 'api_channels' : 'openai_channel'
-                            ),
-                          })
-                        : live(projectHelp)
-                    }
-                    checked={values.multimediaLiveSessions}
-                    disabled={disabled}
-                    onChange={(multimediaLiveSessions) => onChange({ multimediaLiveSessions })}
-                  />
+                  {!separateLive && (
+                    <ToggleRow
+                      id="config-live-sessions"
+                      title={live('sessions')}
+                      notice={live(
+                        projectLiveWebsocketSupported ? 'sessions_ws_channels' : projectChannels
+                      )}
+                      description={
+                        projectLiveWebsocketSupported
+                          ? t(liveKey + 'sessions_ws_desc', {
+                              channels: live(
+                                codexApiLiveSessionsSupported ? 'api_channels' : 'openai_channel'
+                              ),
+                            })
+                          : live(projectHelp)
+                      }
+                      checked={values.multimediaLiveSessions}
+                      disabled={disabled}
+                      onChange={(multimediaLiveSessions) => onChange({ multimediaLiveSessions })}
+                    />
+                  )}
                   <ToggleRow
                     id="config-codex-video"
                     title={live('video')}
@@ -155,6 +170,18 @@ export function CodexLiveSettings({
             <CodexRealtimeModels />
           </SettingsDisclosure>
         </PageGroup>
+        {hasProject && (
+          <PageGroup active={activePageId === 'provider-codex'}>
+            <ProjectMediaSettings
+              projectMedia={projectMedia}
+              values={values}
+              onChange={onChange}
+              disabled={disabled}
+              focusTarget={focusTarget}
+              dirtyFields={dirtyFields}
+            />
+          </PageGroup>
+        )}
         <PageGroup active={activePageId === 'provider-codex'}>
           <SettingsDisclosure
             id="config-codex-live-media"
@@ -174,6 +201,7 @@ export function CodexLiveSettings({
             <CodexLiveMediaEditor
               value={values.codexLiveMediaRelay}
               mediaSettingsSupported={mediaSettingsSupported}
+              projectControl={projectMedia?.attach}
               webRTCModesSupported={webRTCModesSupported}
               disabled={disabled}
               onChange={(codexLiveMediaRelay) => onChange({ codexLiveMediaRelay })}

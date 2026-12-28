@@ -1,3 +1,4 @@
+import { projectMediaFields } from '@/types/projectMedia';
 import { codexBooleanPolicies } from '@/types/codexBooleanPolicies';
 import { isAlias, isMap, isScalar, type YAMLMap } from 'yaml';
 import { timeContextDefaults } from '@/domain/proxy/settings';
@@ -189,12 +190,13 @@ function writeProviderRoots({ doc, values, baselineValues, dirtyFields }: WriteC
   for (const [field, key, alias] of [
     ['multimediaCodexVideo', 'codex-video', 'codexVideo'],
     ['multimediaLiveSessions', 'live-sessions', 'liveSessions'],
+    ...projectMediaFields,
   ] as const) {
     if (!dirtyFields.has(field)) continue;
     resolveMediaKey(doc, [], 'multimedia');
     prepareMap(doc, 'multimedia');
     resolveMediaKey(doc, ['multimedia'], key);
-    canonicalKey(doc, ['multimedia'], key, alias);
+    if (key !== alias) canonicalKey(doc, ['multimedia'], key, alias);
     doc.setIn(scalarPath(doc, 'multimedia', key), values[field]);
   }
 }

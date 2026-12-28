@@ -39,7 +39,7 @@ export function exportEventCsv(
   const hasFirstPacketData = rows.some((row) => row.firstPacketMs !== null);
   const columns = executionColumns(rows);
   const mediaUsage = (
-    ['kind', 'status', ...mediaDurations, 'project', ...webRTCFields] as const
+    ['kind', 'status', ...mediaDurations, 'input_characters', 'project', ...webRTCFields] as const
   ).filter((key) => rows.some((row) => row.record.media_usage?.[key] !== undefined));
   const mediaCost = (
     [

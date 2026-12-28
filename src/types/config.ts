@@ -1,3 +1,4 @@
+import { type ProjectMediaSettings } from '@/types/projectMedia';
 import type { CodexPolicySettings } from './codexBooleanPolicies';
 import type { CodexIdentityOverride } from './codexIdentity';
 import type { QueueSettings } from '@/domain/traffic/types';
@@ -371,7 +372,7 @@ export interface Config {
   forceModelPrefix?: boolean;
   remoteManagement?: RemoteManagementConfig;
   codex?: CodexConfig;
-  multimedia?: { codexVideo: boolean; liveSessions: boolean };
+  multimedia?: ProjectMediaSettings & { codexVideo: boolean; liveSessions: boolean };
   codexFingerprint?: CodexFingerprintConfig;
   codexHeaderDefaults?: CodexHeaderDefaultsConfig;
   pprof?: PprofConfig;

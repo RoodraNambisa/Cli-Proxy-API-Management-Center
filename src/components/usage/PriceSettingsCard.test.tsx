@@ -1095,3 +1095,20 @@ it.each([
   await waitFor(() => expect(useUsageStatsStore.getState().authsRefreshedAt).toBeNull());
   expect(read).toHaveBeenCalledTimes(3);
 });
+
+it('keeps file audio token, minute and character prices separate', async () => {
+  const read = await renderPrices({
+    models: {},
+    media_defaults: {
+      'gpt-transcribe': { kind: 'speech', active: 0.0045 },
+      'tts-1': { kind: 'audio', character_input: 15 },
+      'gpt-4o-mini-tts': { kind: 'audio', text_input: 0.6, audio_output: 12 },
+    },
+  });
+  fireEvent.click(button(new RegExp(text.media_billing.catalog)));
+  expect(table(text.media_billing.character_unit).getByText('15')).toBeTruthy();
+  expect(table(text.media_billing.minute_unit).getByText('0.0045')).toBeTruthy();
+  expect(table(text.price_unit).getByText('12')).toBeTruthy();
+  expect(table(text.price_unit).queryByText('tts-1')).toBeNull();
+  read.mockRestore();
+});

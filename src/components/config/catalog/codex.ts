@@ -1,6 +1,43 @@
+import { projectMediaFields, type ProjectMediaKey } from '@/types/projectMedia';
+import { projectSettingId } from '@/domain/config/projectMedia';
 import type { ConfigSearchDefinition } from './types';
 import { imageSearchNames, nativeImageSearchNames } from './providers';
 const webRtcSearchTerms = ['WebRTC', 'gpt-live-1.2', 'GPT Live 1.2', 'Live 1.2'];
+const mediaTerms: Record<ProjectMediaKey, string[]> = {
+  realtime: [
+    'Realtime WebSocket',
+    'Realtime WebRTC',
+    'intent=transcription',
+    '/v1/realtime/translations',
+    '/v1/realtime/calls',
+    'cpa_channel=project',
+  ],
+  audio: ['/v1/audio/transcriptions', '/v1/audio/translations', '/v1/audio/speech', 'TTS', 'STT'],
+  'realtime-client-secrets': [
+    '/v1/realtime/client_secrets',
+    '/v1/realtime/translations/client_secrets',
+    'Client Secrets',
+  ],
+  'live-tools': [
+    'session.update',
+    'response.item.create',
+    'Decisions',
+    'MCP',
+    'function_call_output',
+    'tool_search',
+    'file_search',
+    'code_interpreter',
+    'image_generation',
+  ],
+  'live-connections': ['Instant Connect', '/v1/live/connections'],
+  'live-storage': [
+    'store',
+    '/v1/live/sessions/{session_id}/fork',
+    '/v1/live/sessions/{session_id}/content',
+    'recording',
+    'WAV',
+  ],
+};
 export const codexSettings: ConfigSearchDefinition[] = [
   {
     id: 'config-model-catalog-fields',
@@ -189,6 +226,16 @@ export const codexSettings: ConfigSearchDefinition[] = [
       'совместимый с OpenAI',
     ],
   },
+  ...projectMediaFields.map(
+    ([, key]): ConfigSearchDefinition => ({
+      id: projectSettingId(key),
+      pageId: 'provider-codex',
+      capability: 'mediaSettingsSupported',
+      labelKey: 'config_management.visual.sections.project_media.' + key,
+      yamlKeys: ['multimedia.' + key],
+      aliases: mediaTerms[key],
+    })
+  ),
   {
     id: 'config-codex-video',
     pageId: 'provider-codex',
