@@ -8,7 +8,7 @@ import {
 } from '@/configuration/yaml/logPolicy';
 import { COOLDOWN_STATUS_PATH, validCooldownStatusCode } from '@/types/config';
 import { readCooldownMap } from '@/utils/routingYaml';
-import { validVideoKbps } from '@/utils/codexLiveMedia';
+import { isWebRTCMode, validVideoKbps } from '@/utils/codexLiveMedia';
 import { supportsRequestCapture } from '@/domain/config/requestCapture';
 import { supportsLogManagementV2 } from '../configLogging';
 import {
@@ -39,18 +39,21 @@ const mediaYamlNames: Record<string, string> = {
   'multimedia.liveSessions': 'multimedia.live-sessions',
   'codex.live-media-relay.maxVideoKbps': 'codex.live-media-relay.max-video-kbps',
   'codex.liveMediaRelay.maxVideoKbps': 'codex.live-media-relay.max-video-kbps',
+  'codex.liveMediaRelay.mode': 'codex.live-media-relay.mode',
   'codex.liveMediaRelay.max-video-kbps': 'codex.live-media-relay.max-video-kbps',
 };
 
 // Leave unchanged settings on older servers alone, including inherited values.
 function validateMediaSettings(doc: Document, previous?: Document) {
   let changed = false;
+  let needsWebRTCModes = false;
   readCooldownMap(doc);
   for (const path of [
     ...Object.keys(mediaYamlNames),
     'multimedia.codex-video',
     'multimedia.live-sessions',
     'codex.live-media-relay.max-video-kbps',
+    'codex.live-media-relay.mode',
     COOLDOWN_STATUS_PATH,
   ]) {
     const next = logPolicyNode(doc, path);
@@ -86,6 +89,15 @@ function validateMediaSettings(doc: Document, previous?: Document) {
       if (next !== undefined) throw new Error(path + ' → ' + mediaYamlNames[path]);
       continue;
     }
+    if (path === 'codex.live-media-relay.mode') {
+      needsWebRTCModes = true;
+      if (
+        next !== undefined &&
+        (!isScalar(next) || (next.value !== null && next.value !== '' && !isWebRTCMode(next.value)))
+      )
+        throw new Error(path + ' · direct / auto / relay');
+      continue;
+    }
     changed = true;
     // Clearing a field is still a write, even if the new document omits its parent.
     if (next === undefined) continue;
@@ -102,7 +114,7 @@ function validateMediaSettings(doc: Document, previous?: Document) {
       throw new Error(path + ' · ' + i18n.t('config_management.visual.validation.' + key));
     }
   }
-  return changed;
+  return { needsMediaSettings: changed, needsWebRTCModes };
 }
 
 export function requireCurrentConnection(connection: ApiClientConnectionSnapshot, message: string) {
@@ -149,7 +161,10 @@ function checkSettings({ current, previous, needsDocuments, mappingChanged }: Ya
   const needsWindows = merged?.['oauth-settings'] !== undefined;
 
   const { needsCapture, needsLogPolicy } = validateLogPolicyYaml(current.doc, previous?.doc);
-  const needsMediaSettings = validateMediaSettings(current.doc, previous?.doc);
+  const { needsMediaSettings, needsWebRTCModes } = validateMediaSettings(
+    current.doc,
+    previous?.doc
+  );
   // Compare just this preference, including inherited values and explicit false overrides.
   const costKey = 'credential-usage-cost';
   const needsCredentialCost =
@@ -177,6 +192,7 @@ function checkSettings({ current, previous, needsDocuments, mappingChanged }: Ya
     needsUsageMemory = true;
   }
   const needsSettings =
+    needsWebRTCModes ||
     needsMediaSettings ||
     needsCapture ||
     needsLogPolicy ||
@@ -189,6 +205,7 @@ function checkSettings({ current, previous, needsDocuments, mappingChanged }: Ya
   return {
     needsSettings,
     needsDocuments,
+    needsWebRTCModes,
     needsMediaSettings,
     needsCapture,
     needsLogPolicy,
@@ -211,6 +228,7 @@ async function readCapabilities(
   const {
     needsSettings,
     needsDocuments,
+    needsWebRTCModes,
     needsMediaSettings,
     needsCapture,
     needsLogPolicy,
@@ -230,7 +248,10 @@ async function readCapabilities(
     ) {
       throw new Error(i18n.t('logs.upgrade_required_title'));
     }
-    if (needsMediaSettings && config['media-settings-supported'] !== true) {
+    if (
+      (needsMediaSettings && config['media-settings-supported'] !== true) ||
+      (needsWebRTCModes && config['webrtc-modes-supported'] !== true)
+    ) {
       throw new Error(i18n.t('config_management.visual.sections.codex_live.upgrade'));
     }
     if (needsUsageMemory && !supportsUsageMemoryRetention(config)) {
@@ -357,6 +378,7 @@ export async function checkServerSettings(
     needsCredentialCost,
     needsCapture,
     needsLogPolicy,
+    needsWebRTCModes,
     needsMediaSettings,
   } = needs;
   // Keep the first applicable connection warning and check the snapshot once before writing.
@@ -366,6 +388,7 @@ export async function checkServerSettings(
     needsCredentialCost ||
     needsCapture ||
     needsLogPolicy ||
+    needsWebRTCModes ||
     needsMediaSettings
       ? 'chatgpt_web.tls_trust_anchors.connection_changed'
       : undefined;

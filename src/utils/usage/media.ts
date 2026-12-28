@@ -67,6 +67,35 @@ export function mediaPriceId(
     return base;
 }
 
+export const webRTCFields = [
+  'webrtc_mode',
+  'webrtc_transport',
+  'webrtc_control',
+  'webrtc_reconnects',
+  'webrtc_fallback',
+  'webrtc_gap',
+] as const;
+
+function readWebRTC(record: Record<string, unknown>, metrics: UsageMediaMetrics) {
+  const {
+    webrtc_mode: mode,
+    webrtc_transport: transport,
+    webrtc_control: control,
+    webrtc_reconnects: retries,
+    webrtc_fallback: fallback,
+    webrtc_gap: gap,
+  } = record;
+  if (mode === 'direct' || mode === 'relay' || mode === 'auto') metrics.webrtc_mode = mode;
+  if (transport === 'direct' || transport === 'relay') metrics.webrtc_transport = transport;
+  if (control === 'automatic' || control === 'client' || control === 'shared' || control === 'none')
+    metrics.webrtc_control = control;
+  if (fallback === 'protocol' || fallback === 'control_unavailable' || fallback === 'single_offer')
+    metrics.webrtc_fallback = fallback;
+  if (gap === 'disconnected' || gap === 'no_control' || gap === 'no_final' || gap === 'no_usage')
+    metrics.webrtc_gap = gap;
+  if (nonnegative(retries) && Number.isSafeInteger(retries)) metrics.webrtc_reconnects = retries;
+}
+
 export interface UsageMediaDetail {
   media_usage?: UsageMediaMetrics;
   media_cost?: UsageMediaCost;
@@ -88,6 +117,7 @@ export function normalizeUsageMedia(record: Record<string, unknown>): UsageMedia
       if (nonnegative(seconds)) metrics[field] = seconds;
     }
     if (typeof usage.project === 'boolean') metrics.project = usage.project;
+    if (metrics.kind === 'live' || metrics.kind === 'realtime') readWebRTC(usage, metrics);
     result.media_usage = metrics;
   }
   const cost = record.media_cost;

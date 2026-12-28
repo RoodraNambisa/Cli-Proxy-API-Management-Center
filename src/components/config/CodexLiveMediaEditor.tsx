@@ -2,12 +2,17 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { SettingInput, ToggleRow } from '@/features/config/SettingsLayout';
+import { Select } from '@/components/ui/Select';
+import { FieldShell, SettingInput, ToggleRow } from '@/features/config/SettingsLayout';
 import { ConfigHelp } from '@/components/ui/ConfigHelp';
 import { ConfigTable, ConfigTableRow, ConfigSummary } from './ConfigTable';
-import type { CodexLiveMediaVisualConfig, CodexLiveICEVisualEntry } from '@/types/codexLiveMedia';
+import {
+  webRTCModes,
+  type CodexLiveMediaVisualConfig,
+  type CodexLiveICEVisualEntry,
+} from '@/types/codexLiveMedia';
 import { makeClientId } from '@/utils/clientId';
-import { codexLiveMediaErrors } from '@/utils/codexLiveMedia';
+import { codexLiveMediaErrors, effectiveWebRTCMode, isWebRTCMode } from '@/utils/codexLiveMedia';
 import styles from './VisualConfigEditor.module.scss';
 
 export function CodexLiveMediaEditor({
@@ -15,8 +20,10 @@ export function CodexLiveMediaEditor({
   onChange,
   disabled,
   mediaSettingsSupported,
+  webRTCModesSupported,
 }: {
   mediaSettingsSupported?: boolean;
+  webRTCModesSupported?: boolean;
   value: CodexLiveMediaVisualConfig;
   onChange: (value: CodexLiveMediaVisualConfig) => void;
   disabled?: boolean;
@@ -24,6 +31,7 @@ export function CodexLiveMediaEditor({
   const { t } = useTranslation();
   const id = useId();
   const text = (key: string) => t(`config_management.visual.sections.codex_media.${key}`);
+  const mode = effectiveWebRTCMode(value);
   const errors = codexLiveMediaErrors(value);
   const error = (field: string) => {
     const code = errors[`codexLiveMediaRelay.${field}`];
@@ -35,13 +43,35 @@ export function CodexLiveMediaEditor({
 
   return (
     <div className={styles.blockStack}>
-      <ToggleRow
-        title={text('enabled')}
-        description={text(mediaSettingsSupported ? 'shared_enabled_desc' : 'enabled_desc')}
-        checked={value.enabled}
-        disabled={disabled}
-        onChange={(enabled) => patch({ enabled })}
-      />
+      {webRTCModesSupported ? (
+        <FieldShell
+          label={text('mode')}
+          htmlFor="config-webrtc-mode"
+          hint={text(`mode_${mode}_hint`)}
+          hintId={`${id}-mode-hint`}
+        >
+          <Select
+            id="config-webrtc-mode"
+            ariaLabel={text('mode')}
+            ariaDescribedBy={`${id}-mode-hint`}
+            fullWidth
+            value={mode}
+            options={webRTCModes.map((value) => ({ value, label: text(`mode_${value}`) }))}
+            disabled={disabled}
+            onChange={(next) => {
+              if (isWebRTCMode(next)) patch({ mode: next });
+            }}
+          />
+        </FieldShell>
+      ) : (
+        <ToggleRow
+          title={text('enabled')}
+          description={text(mediaSettingsSupported ? 'shared_enabled_desc' : 'enabled_desc')}
+          checked={value.enabled}
+          disabled={disabled}
+          onChange={(enabled) => patch({ enabled })}
+        />
+      )}
       <div className={styles.sectionGrid}>
         <SettingInput
           label={text('max_sessions')}
@@ -96,8 +126,9 @@ export function CodexLiveMediaEditor({
           error={error('udpPortMin')}
           onChange={(event) => patch({ udpPortMin: event.target.value })}
         />
-        <Input
+        <SettingInput
           label={text('udp_max')}
+          hint={text('ports_hint')}
           type="number"
           inputMode="numeric"
           min={0}

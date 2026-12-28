@@ -165,6 +165,50 @@ test('keeps a single ordered set of column IDs, four independent tier columns an
   }
 });
 
+test('keeps the requested WebRTC mode separate from the observed media path', async () => {
+  const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      {
+        model: 'astra',
+        request_method: 'POST',
+        request_path: '/v1/realtime/calls',
+        media_usage: {
+          kind: 'live',
+          status: 'unknown',
+          webrtc_mode: 'auto',
+          webrtc_transport: 'relay',
+          webrtc_control: 'none',
+          webrtc_fallback: 'control_unavailable',
+          webrtc_gap: 'no_final',
+        },
+      },
+      {
+        model: 'live',
+        media_usage: {
+          kind: 'live',
+          status: 'reported',
+          seconds: 4.4,
+          webrtc_mode: 'auto',
+          webrtc_transport: 'direct',
+          webrtc_control: 'shared',
+          webrtc_reconnects: 1,
+        },
+      },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByRole('table');
+  const dialog = await open();
+  expect(dialog.getByText('CPA 中继')).toBeTruthy();
+  expect(dialog.getByText('控制连接建立失败')).toBeTruthy();
+  expect(dialog.getByText('未收到最终结算')).toBeTruthy();
+  expect(dialog.queryByText(/session\.closed/)).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(dialog.getByText('CPA 与客户端共用')).toBeTruthy();
+  expect(dialog.getByText('控制连接重连次数').nextElementSibling?.textContent).toBe('1');
+  read.mockRestore();
+});
+
 test('explains missing WebRTC settlement separately from estimated speech', async () => {
   const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
     paged([

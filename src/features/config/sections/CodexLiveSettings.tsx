@@ -66,6 +66,7 @@ export function CodexLiveSettings({
   values,
   liveMediaErrorCount,
   mediaSettingsSupported,
+  webRTCModesSupported,
   codexApiLiveSessionsSupported,
   disabled,
   dirtyFields,
@@ -75,6 +76,7 @@ export function CodexLiveSettings({
 }: SettingsSectionProps) {
   const { t } = useTranslation();
   const live = (key: string) => t(liveKey + key);
+  const media = (key: string) => t('config_management.visual.sections.codex_media.' + key);
   const title = live(mediaSettingsSupported ? 'media_title' : 'title');
   const description = live(mediaSettingsSupported ? 'media_description' : 'description');
 
@@ -145,20 +147,23 @@ export function CodexLiveSettings({
         <PageGroup active={activePageId === 'provider-codex'}>
           <SettingsDisclosure
             id="config-codex-live-media"
-            title={t('config_management.visual.sections.codex_media.title')}
-            description={t(
-              mediaSettingsSupported
-                ? 'config_management.visual.sections.codex_media.shared_description'
-                : 'config_management.visual.sections.codex_media.description'
+            title={media(webRTCModesSupported ? 'transport_title' : 'title')}
+            description={media(
+              webRTCModesSupported
+                ? 'transport_description'
+                : mediaSettingsSupported
+                  ? 'shared_description'
+                  : 'description'
             )}
             focusTarget={focusTarget}
-            targetIds={['config-max-video-kbps']}
+            targetIds={['config-max-video-kbps', 'config-webrtc-mode']}
             dirty={hasDirtyConfigField(dirtyFields, ['codexLiveMediaRelay'])}
             errorCount={liveMediaErrorCount}
           >
             <CodexLiveMediaEditor
               value={values.codexLiveMediaRelay}
               mediaSettingsSupported={mediaSettingsSupported}
+              webRTCModesSupported={webRTCModesSupported}
               disabled={disabled}
               onChange={(codexLiveMediaRelay) => onChange({ codexLiveMediaRelay })}
             />

@@ -12,6 +12,7 @@ import {
   mediaCostLabel,
   mediaDurations,
   mediaKindLabel,
+  webRTCFields,
 } from '@/utils/usage/media';
 import {
   mediaRows,
@@ -222,6 +223,14 @@ function MediaBilling({ row }: { row: RequestEventRow }) {
             t('usage_stats.media_billing.source'),
             usage && t('usage_stats.media_billing.source_' + usage.status),
           ],
+          ...webRTCFields.map((field): [string, ReactNode] => {
+            const value = usage?.[field];
+            const key = 'usage_stats.media_billing.' + field;
+            return [
+              t(key),
+              typeof value === 'number' ? number.format(value) : value && t(key + '_' + value),
+            ];
+          }),
           ...mediaDurations.map((field): [string, ReactNode] => {
             const value = usage?.[field];
             return [
@@ -259,6 +268,7 @@ function MediaBilling({ row }: { row: RequestEventRow }) {
       )}
       {usage?.status === 'unknown' &&
         !usage.project &&
+        (!usage.webrtc_mode || usage.webrtc_gap === 'no_control') &&
         (usage.kind === 'live' || usage.kind === 'realtime') &&
         (row.requestPath.endsWith('/realtime/calls') ||
           (row.requestMethod === 'POST' && /\/(live|realtime)$/.test(row.requestPath))) && (

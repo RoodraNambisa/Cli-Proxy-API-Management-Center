@@ -1,5 +1,10 @@
 import { executionColumns, evidenceFields, persistentFields } from '@/utils/usage/execution';
-import { audioScenarios, audioTokenEstimates, mediaDurations } from '@/utils/usage/media';
+import {
+  audioScenarios,
+  audioTokenEstimates,
+  mediaDurations,
+  webRTCFields,
+} from '@/utils/usage/media';
 import { downloadBlob } from '@/utils/download';
 import type { UsageFailureDetails } from '@/utils/usage/failureDetails';
 import type { RequestEventRow } from './rows';
@@ -21,9 +26,9 @@ export function exportEventCsv(rows: RequestEventRow[], { includeClientIp }: Exp
   const hasTTFTData = rows.some((row) => row.ttftMs !== null);
   const hasFirstPacketData = rows.some((row) => row.firstPacketMs !== null);
   const columns = executionColumns(rows);
-  const mediaUsage = (['kind', 'status', ...mediaDurations, 'project'] as const).filter((key) =>
-    rows.some((row) => row.record.media_usage?.[key] !== undefined)
-  );
+  const mediaUsage = (
+    ['kind', 'status', ...mediaDurations, 'project', ...webRTCFields] as const
+  ).filter((key) => rows.some((row) => row.record.media_usage?.[key] !== undefined));
   const mediaCost = (
     [
       'status',

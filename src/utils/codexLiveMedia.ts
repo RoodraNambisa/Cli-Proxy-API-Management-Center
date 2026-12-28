@@ -1,6 +1,12 @@
 import { parseDocument, type Document } from 'yaml';
 import { readYamlInteger } from '@/utils/yamlScalar';
-import type { CodexLiveMediaConfig, CodexLiveMediaVisualConfig, CodexLiveMediaValidationCode } from '@/types/codexLiveMedia';
+import {
+  webRTCModes,
+  type WebRTCMode,
+  type CodexLiveMediaConfig,
+  type CodexLiveMediaVisualConfig,
+  type CodexLiveMediaValidationCode,
+} from '@/types/codexLiveMedia';
 import { readMergedYamlField, detachErrorRuleAliases } from './requestScopedErrorsYaml';
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -27,6 +33,12 @@ export function normalizeMultimedia(value: unknown, format: 'json' | 'yaml' = 'j
 export function validVideoKbps(value: number) {
   return value === 0 || (Number.isInteger(value) && value >= 64 && value <= 100000);
 }
+
+export const isWebRTCMode = (value: unknown): value is WebRTCMode =>
+  webRTCModes.some((mode) => mode === value);
+
+export const effectiveWebRTCMode = (value: Pick<CodexLiveMediaConfig, 'mode' | 'enabled'>) =>
+  value.mode ?? (value.enabled ? 'relay' : 'direct');
 
 export function normalizeCodexLiveMedia(
   value: unknown,
@@ -61,9 +73,13 @@ export function normalizeCodexLiveMedia(
       : integer('max-video-kbps', yaml ? undefined : 'maxVideoKbps', 100000);
   if (!validVideoKbps(maxVideoKbps))
     throw new Error('codex.live-media-relay.max-video-kbps must be 0 or 64–100000');
+  const mode = yaml && yaml.path !== 'codex.live-media-relay' ? undefined : source.mode;
+  if (mode != null && mode !== '' && !isWebRTCMode(mode))
+    throw new Error('codex.live-media-relay.mode · direct / auto / relay');
   const ice = codexMediaField(source, 'ice-servers', 'iceServers');
   if (ice != null && !Array.isArray(ice)) throw new Error('codex.live-media-relay.ice-servers must be an array');
   return {
+    ...(isWebRTCMode(mode) ? { mode } : {}),
     enabled: boolean('enabled'), maxSessions: integer('max-sessions', 'maxSessions', 2147483647), maxVideoKbps,
     disablePrivateRemoteIps: boolean('disable-private-remote-ips', 'disablePrivateRemoteIps'),
     publicIp: string(codexMediaField(source, 'public-ip', 'publicIp'), 'public-ip'),
@@ -152,7 +168,11 @@ export function comparableLiveMedia(value: CodexLiveMediaVisualConfig) {
 }
 
 export function codexLiveMediaEqual(a: CodexLiveMediaVisualConfig, b: CodexLiveMediaVisualConfig): boolean {
-  const comparable = (value: CodexLiveMediaVisualConfig) => JSON.stringify(comparableLiveMedia(value), (key, field: unknown) => key === 'id' ? undefined : field);
+  const comparable = (value: CodexLiveMediaVisualConfig) =>
+    JSON.stringify(
+      { ...comparableLiveMedia(value), mode: effectiveWebRTCMode(value) },
+      (key, field: unknown) => key === 'id' ? undefined : field
+    );
   return comparable(a) === comparable(b);
 }
 
@@ -162,6 +182,7 @@ export function writeCodexLiveMediaYaml(doc: Document, value: CodexLiveMediaVisu
   const original = record(codexMediaField(codex, 'live-media-relay', 'liveMediaRelay')) ?? {};
   const previousServers = codexMediaField(original, 'ice-servers', 'iceServers');
   const result: Record<string, unknown> = { ...original,
+    ...(value.mode ? { mode: value.mode } : {}),
     enabled: value.enabled, 'max-sessions': Number(value.maxSessions) || 0,
     'max-video-kbps': Number(value.maxVideoKbps),
     'disable-private-remote-ips': value.disablePrivateRemoteIps, 'public-ip': value.publicIp.trim(),

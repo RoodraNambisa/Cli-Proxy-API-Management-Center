@@ -442,6 +442,12 @@ export interface UsageCostCoverage {
 export type UsageMediaStatus = 'reported' | 'estimated' | 'partial' | 'unknown';
 
 export interface UsageMediaMetrics {
+  webrtc_mode?: 'direct' | 'auto' | 'relay';
+  webrtc_transport?: 'direct' | 'relay';
+  webrtc_control?: 'none' | 'automatic' | 'client' | 'shared';
+  webrtc_fallback?: 'protocol' | 'control_unavailable' | 'single_offer';
+  webrtc_reconnects?: number;
+  webrtc_gap?: 'disconnected' | 'no_control' | 'no_final' | 'no_usage';
   kind: string;
   status: UsageMediaStatus;
   active_seconds?: number;

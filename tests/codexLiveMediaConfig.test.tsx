@@ -97,6 +97,60 @@ describe('Multimedia switches and shared WebRTC relay', () => {
     useConfigStore.setState({ config: previous });
   });
 
+  test.each([false, true])(
+    'preserves the legacy relay setting through mode changes (%s)',
+    (enabled) => {
+      const supported = { 'media-settings-supported': true, 'webrtc-modes-supported': true };
+      useConfigStore.setState({ config: { raw: supported } });
+      const source = `relay: &base {enabled: ${enabled}, future: 'kept', max-sessions: 4}
+codex:
+  live-media-relay: *base
+other: *base
+`;
+      const { result } = renderHook(() => useVisualConfig());
+      act(() => result.current.loadVisualValuesFromYaml(source));
+      const baseline = result.current.visualValues.codexLiveMediaRelay;
+      const setMode = (mode: 'direct' | 'auto' | 'relay') =>
+        act(() => result.current.setVisualValues({ codexLiveMediaRelay: { ...baseline, mode } }));
+      setMode('auto');
+      expect(result.current.visualDirty).toBe(true);
+      const saved = result.current.applyVisualChangesToYaml(source, { strict: true });
+      const parsed = parse(saved, { merge: true });
+      expect(parsed.codex['live-media-relay']).toMatchObject({ mode: 'auto', future: 'kept' });
+      expect(parsed.other).toEqual(parsed.relay);
+      expect(parsed.relay.mode).toBeUndefined();
+      setMode(enabled ? 'relay' : 'direct');
+      expect(result.current.visualDirty).toBe(false);
+      setMode('auto');
+      act(() => useConfigStore.setState({ config: { raw: { 'media-settings-supported': true } } }));
+      expect(result.current.visualDirty).toBe(false);
+      act(() => useConfigStore.setState({ config: { raw: supported } }));
+      expect(result.current.visualDirty).toBe(true);
+      act(() => result.current.loadVisualValuesFromYaml(saved));
+      expect(result.current.visualDirty).toBe(false);
+      expect(result.current.visualValues.codexLiveMediaRelay.mode).toBe('auto');
+      setMode('direct');
+      expect(readCodexLiveMediaYaml(result.current.applyVisualChangesToYaml(saved)).mode).toBe(
+        'direct'
+      );
+    }
+  );
+
+  test('validates relay mode on the JSON and YAML paths', () => {
+    expect(
+      normalizeConfigResponse({ codex: { 'live-media-relay': { mode: 'relay', enabled: false } } })
+        .codex?.liveMediaRelay?.mode
+    ).toBe('relay');
+    for (const mode of ['other', false, 1]) {
+      expect(() => normalizeConfigResponse({ codex: { 'live-media-relay': { mode } } })).toThrow(
+        'mode'
+      );
+      expect(() => readCodexLiveMediaYaml(`codex: {live-media-relay: {mode: ${mode}}}`)).toThrow(
+        'mode'
+      );
+    }
+  });
+
   test('reads new media options only under server YAML keys while retaining JSON aliases', () => {
     const source =
       'multimedia: {codexVideo: true, liveSessions: true}\n' +

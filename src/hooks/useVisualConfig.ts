@@ -25,34 +25,32 @@ export function useVisualConfig() {
   const mediaSupported = useConfigStore(
     (s) => s.config?.raw?.['media-settings-supported'] === true
   );
-  // Apply the same field comparisons to preview, validation and save. Keep
-  // voice, ICE and capacity edits even when the bitrate control disappears.
+  const modesSupported = useConfigStore((s) => s.config?.raw?.['webrtc-modes-supported'] === true);
+  // Apply the same capability checks to preview, validation and save.
+  // Keep other edits (including ICE credentials) intact on an older server.
   const state = useMemo(() => {
     const { dirtyFields, baselineValues, visualValues } = draft;
+    const overrides: Partial<VisualConfigValues> = {};
     if (
-      mediaSupported ||
-      ![
-        'routingCooldownStatusCode',
-        'multimediaCodexVideo',
-        'multimediaLiveSessions',
-        'codexLiveMediaRelay',
-      ].some((field) => dirtyFields.has(field))
-    )
-      return draft;
-
-    return visualConfigReducer(draft, {
-      type: 'set_values',
-      values: {
-        routingCooldownStatusCode: baselineValues.routingCooldownStatusCode,
-        multimediaCodexVideo: baselineValues.multimediaCodexVideo,
-        multimediaLiveSessions: baselineValues.multimediaLiveSessions,
-        codexLiveMediaRelay: {
-          ...visualValues.codexLiveMediaRelay,
-          maxVideoKbps: baselineValues.codexLiveMediaRelay.maxVideoKbps,
-        },
-      },
-    });
-  }, [draft, mediaSupported]);
+      !mediaSupported &&
+      ['routingCooldownStatusCode', 'multimediaCodexVideo', 'multimediaLiveSessions'].some(
+        (field) => dirtyFields.has(field)
+      )
+    ) {
+      overrides.routingCooldownStatusCode = baselineValues.routingCooldownStatusCode;
+      overrides.multimediaCodexVideo = baselineValues.multimediaCodexVideo;
+      overrides.multimediaLiveSessions = baselineValues.multimediaLiveSessions;
+    }
+    if (dirtyFields.has('codexLiveMediaRelay') && (!mediaSupported || !modesSupported)) {
+      const media = { ...visualValues.codexLiveMediaRelay };
+      if (!mediaSupported) media.maxVideoKbps = baselineValues.codexLiveMediaRelay.maxVideoKbps;
+      if (!modesSupported) media.mode = baselineValues.codexLiveMediaRelay.mode;
+      overrides.codexLiveMediaRelay = media;
+    }
+    return Object.keys(overrides).length
+      ? visualConfigReducer(draft, { type: 'set_values', values: overrides })
+      : draft;
+  }, [draft, mediaSupported, modesSupported]);
   const { visualValues, baselineValues, visualParseError, storageDefaults } = state;
   // A cleared cache is not evidence of an older server. Retain this session's last policy.
   if (policy && policy !== storageDefaults) {

@@ -7,7 +7,11 @@ import { writeResponseGuard } from '@/utils/codexResponseGuard';
 import { writeCodexState } from '@/utils/codexStateOverride';
 import { writeCodexQuotaAutoDisable } from '@/utils/codexQuotaAutoDisable';
 import { writeGrokConfig } from '@/utils/grokConfig';
-import { comparableLiveMedia, writeCodexLiveMediaYaml } from '@/utils/codexLiveMedia';
+import {
+  comparableLiveMedia,
+  effectiveWebRTCMode,
+  writeCodexLiveMediaYaml,
+} from '@/utils/codexLiveMedia';
 import { copyMergedYamlMap } from '@/utils/routingYaml';
 import { logPolicyNode } from '@/configuration/yaml/logPolicy';
 import { detachErrorRuleAliases, readMergedYamlField } from '@/utils/requestScopedErrorsYaml';
@@ -289,12 +293,19 @@ function writeCodex({ doc, values, baselineValues, dirtyFields }: WriteContext) 
   }
   if (dirtyFields.has('codexLiveMediaRelay')) {
     prepareCodex();
+    const baseline = baselineValues.codexLiveMediaRelay;
+    const next = values.codexLiveMediaRelay;
+    // Returning to an inherited policy must not pin it on a sibling edit.
+    const relay =
+      effectiveWebRTCMode(baseline) === effectiveWebRTCMode(next)
+        ? { ...next, mode: baseline.mode }
+        : next;
     writeCodexSection(
       doc,
       'live-media-relay',
-      comparableLiveMedia(baselineValues.codexLiveMediaRelay),
-      comparableLiveMedia(values.codexLiveMediaRelay),
-      () => writeCodexLiveMediaYaml(doc, values.codexLiveMediaRelay)
+      comparableLiveMedia(baseline),
+      comparableLiveMedia(relay),
+      () => writeCodexLiveMediaYaml(doc, relay)
     );
   }
   if (dirtyFields.has('codexIdentityConfuse'))

@@ -123,6 +123,15 @@ it.each([
   expect(output).toBe(source.replace('enabled: false', 'enabled: true'));
 });
 
+it('does not pin a reverted WebRTC strategy while editing relay capacity', () => {
+  const source = 'codex: {live-media-relay: {enabled: true, max-sessions: 8}}\n';
+  const current = readVisualDocument(source).codexLiveMediaRelay;
+  const saved = edit(source, {
+    codexLiveMediaRelay: { ...current, mode: 'relay', maxSessions: '16' },
+  });
+  expect(parse(saved).codex['live-media-relay']).toEqual({ enabled: true, 'max-sessions': 16 });
+});
+
 it('keeps other consumers of edited scalar anchors on their original values', () => {
   const source = `request-retry: &retries 2
 codex:

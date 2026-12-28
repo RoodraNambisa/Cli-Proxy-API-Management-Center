@@ -2,6 +2,12 @@
 
 `npm run check` 包含 `npm run check:api`。静态检查读取[服务端路由清单](../scripts/contracts/management-routes.txt)，核对常用管理客户端、指定连接的请求、原始请求和已登记的封装函数。支持常量、模板路径、条件分支和有限的字面量联合类型。它不会调用服务器。路径参数中的动态值可以匹配服务端参数，不能代替一个写错的固定路径。
 
+## WebRTC 传输策略
+
+`GET /config` 的 `webrtc-modes-supported: true` 表示支持 `codex.live-media-relay.mode`。取值为 `direct`、`auto`、`relay`。没有声明能力时，面板保留旧版 `enabled` 开关，不写入新策略。保存原始 YAML 时也要检查目标服务的能力，未修改策略的旧文件可以继续编辑。
+
+请求明细中 `media_usage` 的可选字段 `webrtc_mode`、`webrtc_transport` 和 `webrtc_control` 分别表示配置、协商的媒体路径和控制来源。存在重连、中继降级或计量缺口时，读取 `webrtc_reconnects`、`webrtc_fallback` 和 `webrtc_gap`。用量证据仍以 `status` 为准。旧记录未提供的字段不从当前配置推断。
+
 ## 渠道配置的写入方式
 
 优先使用服务端声明的凭证管理能力，按 ID 与 `revision` 修改单条记录。编辑子密钥时核对父渠道身份。父渠道批量编辑时保留密钥 ID，显式发送需要清空的字段。

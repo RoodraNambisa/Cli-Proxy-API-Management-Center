@@ -20,6 +20,23 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.get.mockResolvedValue({});
 });
+it('requires an explicit WebRTC mode capability only for mode edits', async () => {
+  const source = 'base: &base {mode: auto}\ncodex: {live-media-relay: {<<: *base}}\n';
+  mocks.get.mockResolvedValue({ 'media-settings-supported': true });
+  await expect(configFileApi.saveConfigYaml(source)).rejects.toThrow('codex_live.upgrade');
+  await expect(configFileApi.saveConfigYaml('{}', { previousContent: source })).rejects.toThrow(
+    'codex_live.upgrade'
+  );
+  await expect(configFileApi.saveConfigYaml(source.replace('auto', 'invalid'))).rejects.toThrow(
+    'mode'
+  );
+  expect(mocks.put).not.toHaveBeenCalled();
+  await configFileApi.saveConfigYaml(source + 'debug: true\n', { previousContent: source });
+  mocks.get.mockResolvedValue({ 'webrtc-modes-supported': true });
+  await configFileApi.saveConfigYaml(source);
+  expect(mocks.put).toHaveBeenCalledTimes(2);
+});
+
 it('requires support for explicit global or priority spillover values', async () => {
   for (const yaml of [
     'routing:\n  session-affinity-capacity-spillover: true\n',

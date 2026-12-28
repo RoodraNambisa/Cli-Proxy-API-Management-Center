@@ -4,7 +4,11 @@ export interface CodexLiveICEServer {
   credential?: string;
 }
 
+export const webRTCModes = ['direct', 'auto', 'relay'] as const;
+export type WebRTCMode = (typeof webRTCModes)[number];
+
 export interface CodexLiveMediaConfig {
+  mode?: WebRTCMode;
   enabled: boolean;
   maxSessions: number;
   maxVideoKbps: number;
@@ -24,6 +28,7 @@ export interface CodexLiveICEVisualEntry {
 }
 
 export interface CodexLiveMediaVisualConfig {
+  mode?: WebRTCMode;
   enabled: boolean;
   maxSessions: string;
   maxVideoKbps: string;

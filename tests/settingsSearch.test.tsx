@@ -206,6 +206,15 @@ test('media settings are searchable only when the server advertises support', ()
   }
 });
 
+test('shows the WebRTC mode search target only on compatible servers', () => {
+  const path = 'codex.live-media-relay.mode';
+  expect(find(path)).toEqual([]);
+  expect(find(path, { ...caps, webRTCModesSupported: true })[0]).toMatchObject({
+    yamlKey: path,
+    targetId: 'config-webrtc-mode',
+  });
+});
+
 test('finds both WebRTC paths by model and distinguishes them by credential and endpoint', () => {
   const media = { ...caps, mediaSettingsSupported: true };
   const live = cn.config_management.visual.sections.codex_live;

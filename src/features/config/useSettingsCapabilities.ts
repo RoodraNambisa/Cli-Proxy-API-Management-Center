@@ -85,6 +85,7 @@ export function useCachedSettingsCapabilities(admission?: boolean) {
     spilloverSupported,
     rebindSupported,
     cooldownSupported,
+    webRTCModesSupported: clientRaw?.['webrtc-modes-supported'] === true,
     mediaSettingsSupported: clientRaw?.['media-settings-supported'] === true,
     codexApiLiveSessionsSupported: clientRaw?.['codex-api-live-sessions-supported'] === true,
     credentialImagesSupported,

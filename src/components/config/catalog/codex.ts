@@ -206,6 +206,23 @@ export const codexSettings: ConfigSearchDefinition[] = [
     aliases: ['video bitrate', '视频码率', '視訊位元率', 'битрейт'],
   },
   {
+    id: 'config-webrtc-mode',
+    pageId: 'provider-codex',
+    capability: 'webRTCModesSupported',
+    labelKey: 'config_management.visual.sections.codex_media.mode',
+    yamlKeys: ['codex.live-media-relay.mode'],
+    aliases: [
+      'WebRTC auto',
+      'direct',
+      'relay',
+      '自动中继',
+      '自动直连',
+      '自動直連',
+      '自動中繼',
+      'автоматический режим',
+    ],
+  },
+  {
     id: 'config-codex-live-media',
     pageId: 'provider-codex',
     labelKey: 'config_management.visual.sections.codex_media.title',

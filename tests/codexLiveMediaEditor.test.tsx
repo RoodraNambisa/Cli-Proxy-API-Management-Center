@@ -20,6 +20,31 @@ vi.mock('react-i18next', async (importOriginal) => ({
 const key = (field: string) => `config_management.visual.sections.codex_media.${field}`;
 
 describe('Codex Live media editor', () => {
+  test('offers exactly three strategies and explains only the selected one', () => {
+    function Editor() {
+      const [value, setValue] = useState({ ...DEFAULT_CODEX_LIVE_MEDIA, enabled: true });
+      return (
+        <CodexLiveMediaEditor
+          value={value}
+          onChange={setValue}
+          webRTCModesSupported
+          mediaSettingsSupported
+        />
+      );
+    }
+    render(<Editor />);
+    const button = screen.getByRole('button', { name: key('mode') });
+    expect(button.textContent).toContain(key('mode_relay'));
+    fireEvent.click(button);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(
+      ['mode_direct', 'mode_auto', 'mode_relay'].map(key)
+    );
+    fireEvent.click(screen.getByRole('option', { name: key('mode_auto') }));
+    expect(button.textContent).toContain(key('mode_auto'));
+    expect(screen.getByText(key('mode_auto_hint'))).toBeTruthy();
+    expect(screen.queryByText(key('mode_relay_hint'))).toBeNull();
+  });
+
   test('uses bounded inputs, switches and a password field with editable ICE rows', () => {
     function Editor() {
       const [value, setValue] = useState(DEFAULT_CODEX_LIVE_MEDIA);
