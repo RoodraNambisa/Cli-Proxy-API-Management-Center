@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { IconChevronDown, IconSearch, IconX } from '@/components/ui/icons';
+import { upstreamFilters } from '@/types/usage';
 import type { UsageExecutionFilter } from '@/types';
 import { ALL_FILTER, FAILED_FILTER, SUCCESS_FILTER } from './requestDetailsQuery';
 import { columnLabel } from './columns';
@@ -19,6 +20,7 @@ interface Props extends ReturnType<typeof useEventRows> {
   loaded: boolean;
   filtersSupported: boolean;
   websocketFiltersSupported: boolean;
+  upstreamFiltersSupported: boolean;
   searchSupported: boolean;
   sourceHeaderSupported?: boolean;
   requestIdSupported: boolean;
@@ -346,6 +348,7 @@ export function RequestFilters(props: Props) {
   const more: UsageExecutionFilter[] = [
     ...(filtersSupported ? extra : []),
     ...(websocketFiltersSupported ? websocket : []),
+    ...(props.upstreamFiltersSupported ? upstreamFilters : []),
   ];
   const setExact = (next: boolean) => {
     filters.setExactRequestId(next, !next && loaded && !props.searchSupported);

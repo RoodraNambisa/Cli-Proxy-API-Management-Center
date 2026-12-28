@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
+import { attemptSocketFields } from '@/utils/usage/execution';
 import { formatDurationMs } from '@/utils/usage';
 import type { RequestEventRow } from './rows';
 import styles from './Inspector.module.scss';
@@ -54,6 +55,25 @@ export function AttemptHistory({ row }: { row: RequestEventRow }) {
                       </span>
                     )}
                   </small>
+                  {(step.upstream_transport || attemptSocketFields.some((key) => step[key])) && (
+                    <small>
+                      {step.upstream_transport && (
+                        <span>
+                          {step.upstream_transport === 'sse'
+                            ? 'HTTP (SSE)'
+                            : step.upstream_transport === 'websocket'
+                              ? 'WebSocket'
+                              : 'HTTP'}
+                        </span>
+                      )}
+                      {attemptSocketFields.map(
+                        (key) =>
+                          step[key] && (
+                            <span key={key}>{t('detail_desk.' + key + '_' + step[key])}</span>
+                          )
+                      )}
+                    </small>
+                  )}
                   {step.upstream_target && <small>{step.upstream_target}</small>}
                 </div>
                 <span>{ms === undefined ? '—' : ms === 0 ? '<1 ms' : formatDurationMs(ms)}</span>

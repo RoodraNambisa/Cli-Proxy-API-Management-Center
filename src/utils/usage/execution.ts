@@ -199,7 +199,18 @@ function readPersistent(value: unknown): UsagePersistentInfo | undefined {
   if (Object.keys(result).length) return result;
 }
 
-export interface UsageAttempt {
+export const attemptSocketFields = [
+  'ws_connection',
+  'ws_transfer',
+  'ws_interrupt',
+  'ws_recovery',
+  'ws_recovery_reason',
+] as const;
+export interface UsageAttempt extends Pick<
+  UsageExecutionInfo,
+  (typeof attemptSocketFields)[number]
+> {
+  upstream_transport?: 'http' | 'sse' | 'websocket';
   upstream_target?: string;
   number: number;
   outcome: 'success' | 'failed' | 'unknown';
@@ -248,6 +259,13 @@ function readAttempts(value: unknown, count?: number): UsageAttempt[] | undefine
       /^[a-z][a-z0-9_]{0,63}$/.test(step.error_code)
     )
       item.error_code = step.error_code;
+    const protocol = step.upstream_transport;
+    if (protocol === 'http' || protocol === 'sse' || protocol === 'websocket')
+      item.upstream_transport = protocol;
+    for (const field of attemptSocketFields) {
+      const values: readonly string[] = executionNames[field];
+      if (values.includes(step[field])) Object.assign(item, { [field]: step[field] });
+    }
     const target = readUpstreamTarget(step.upstream_target);
     if (target) item.upstream_target = target;
     result.push(item);

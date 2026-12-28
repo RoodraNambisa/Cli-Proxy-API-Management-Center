@@ -79,6 +79,7 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
   const context = useRef<Pick<Options, 'query' | 'onRefresh'> | null>(null);
   const size = query.limit ?? 200;
   const filtersSupported = loaded?.page.executionFiltersSupported === true;
+  const upstreamFiltersSupported = loaded?.page.upstreamFiltersSupported === true;
   const websocketFiltersSupported = loaded?.page.websocketFiltersSupported === true;
   const searchSupported = loaded?.page.searchSupported === true;
   const callerFilterSupported = loaded?.page.callerFilterSupported === true;
@@ -89,7 +90,13 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
   const pathSupported = loaded?.page.requestPathSupported === true;
   const pathUnavailable = !!loaded && !pathSupported && !!query.request_path;
   const executionUnavailable =
-    !!loaded && !supportsExecutionFilters(query, filtersSupported, websocketFiltersSupported);
+    !!loaded &&
+    !supportsExecutionFilters(
+      query,
+      filtersSupported,
+      websocketFiltersSupported,
+      upstreamFiltersSupported
+    );
   const missingSearchFilter =
     (failure?.query === query && failure.filterRejected) ||
     (!!loaded && missingUsageSearchFilter(query, loaded.page, loaded.query));
@@ -231,6 +238,7 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
     pathSupported,
     filtersSupported,
     websocketFiltersSupported,
+    upstreamFiltersSupported,
     searchSupported,
     callerFilterSupported,
     requestIdSupported,

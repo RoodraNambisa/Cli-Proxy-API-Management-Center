@@ -957,6 +957,9 @@ test('renders a retry path and round trips only bounded protocol fields on each 
   const steps = [
     {
       upstream_target: previous,
+      upstream_transport: 'sse',
+      ws_recovery: 'fallback',
+      ws_connection: 'fixture-auth',
       number: 1,
       outcome: 'failed',
       duration_ms: 0,
@@ -968,6 +971,8 @@ test('renders a retry path and round trips only bounded protocol fields on each 
     },
     {
       upstream_target: 'https://example.invalid/?fixture-auth',
+      upstream_transport: 'websocket',
+      ws_connection: 'reused',
       number: 9,
       outcome: 'success',
       duration_ms: 84,
@@ -1033,6 +1038,8 @@ test('renders a retry path and round trips only bounded protocol fields on each 
   }
   const dialog = await open();
   expect(dialog.getByText(previous)).toBeTruthy();
+  expect(dialog.getAllByText('HTTP (SSE)').length).toBeGreaterThan(0);
+  expect(dialog.getAllByText('回退 HTTP').length).toBeGreaterThan(0);
   expect(dialog.getByText(endpoint)).toBeTruthy();
   expect(dialog.getByText('Studio A')).toBeTruthy();
   expect(dialog.getByText('Studio B')).toBeTruthy();
@@ -1477,4 +1484,30 @@ test('ignores raw gateway URLs from untrusted records', () => {
   ]) {
     expect(normalizeEvidence({ upstream_target: value })).toEqual({});
   }
+});
+
+test('sends attempt-aware upstream filters only to supporting servers', async () => {
+  columns(['model']);
+  const support = { execution_filters_supported: true, upstream_filters_supported: true };
+  const read = vi
+    .spyOn(apiClient, 'get')
+    .mockResolvedValueOnce({ ...support, items: [{ model: 'initial-upstream' }] })
+    .mockResolvedValueOnce({ ...support, items: [{ model: 'switched-upstream' }] })
+    .mockResolvedValueOnce({
+      execution_filters_supported: true,
+      items: [{ model: 'incorrect-upstream' }],
+    });
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByText('initial-upstream');
+  await openExecutionOptions();
+  fireEvent.click(screen.getByRole('option', { name: '重试切换上游目标' }));
+  await screen.findByText('switched-upstream');
+  expect(read.mock.calls[1]?.[1]?.params).toMatchObject({
+    execution_filter: 'target_switch',
+    offset: 0,
+  });
+  await openExecutionOptions();
+  fireEvent.click(screen.getByRole('option', { name: '上游 HTTP（SSE）' }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+  expect(screen.queryByText('incorrect-upstream')).toBeNull();
 });

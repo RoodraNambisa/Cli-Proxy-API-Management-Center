@@ -312,6 +312,7 @@ function RequestHistory(props: RequestEventsDetailsCardProps) {
             loaded={history.capabilitiesKnown}
             sourceHeaderSupported={history.sourceHeaderSupported}
             filtersSupported={filtersSupported}
+            upstreamFiltersSupported={history.upstreamFiltersSupported}
             websocketFiltersSupported={history.websocketFiltersSupported}
             callerFilterSupported={history.callerFilterSupported}
             requestIdSupported={history.requestIdSupported}

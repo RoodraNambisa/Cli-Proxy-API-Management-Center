@@ -136,7 +136,12 @@ export interface UsageSummaryQuery extends UsageRangeQuery {
   include_sources?: boolean;
 }
 
+export const upstreamFilters = [
+  'upstream_http', 'upstream_sse', 'upstream_ws', 'ws_fallback', 'ws_reconnect', 'target_switch',
+] as const;
+
 export type UsageExecutionFilter =
+  | (typeof upstreamFilters)[number]
   | 'all' | 'persistent' | 'updates' | 'switched' | 'issues' | 'changed' | 'retried'
   | 'echoed' | 'unreported' | 'compatibility' | 'websocket' | 'ws_recovery';
 
@@ -176,6 +181,7 @@ export interface UsageDetailsResponse {
   attempt_auth_labels?: Record<string,string>;
   execution_filters_supported?: boolean;
   websocket_filters_supported?: boolean;
+  upstream_filters_supported?: boolean;
   search_supported?: boolean;
   search_applied?: boolean;
   source_header_supported?: boolean;

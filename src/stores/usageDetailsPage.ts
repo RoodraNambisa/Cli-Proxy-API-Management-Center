@@ -1,4 +1,5 @@
 import { isRecord, usageNumber } from '@/utils/usage/records';
+import { upstreamFilters } from '@/types/usage';
 import type { UsageDetailsQuery, UsageDetailsResponse } from '@/types';
 import type { UsageDetail } from '@/utils/usage';
 import { normalizeUsageDetail } from '@/utils/usage/detailRow';
@@ -6,6 +7,7 @@ import { normalizeUsageDetail } from '@/utils/usage/detailRow';
 type DetailCapabilities = {
   executionFiltersSupported?: boolean;
   websocketFiltersSupported?: boolean;
+  upstreamFiltersSupported?: boolean;
   requestPathSupported?: boolean;
   searchSupported?: boolean;
   searchApplied?: boolean;
@@ -72,11 +74,13 @@ export function missingUsageSearchFilter(
 export function supportsExecutionFilters(
   query: UsageDetailsQuery,
   executionSupported?: boolean,
-  websocketSupported?: boolean
+  websocketSupported?: boolean,
+  upstreamSupported?: boolean
 ) {
   if (query.session_id && executionSupported !== true) return false;
   const filter = query.execution_filter;
   if (!filter || filter === 'all') return true;
+  if (upstreamFilters.some((name) => name === filter)) return upstreamSupported === true;
   return filter === 'websocket' || filter === 'ws_recovery'
     ? websocketSupported === true
     : executionSupported === true;
@@ -117,6 +121,7 @@ export function buildDetailsPage(
       (Array.isArray(raw) && raw.every((row) => isRecord(row) && row[key] === expected)));
   const flags = {
     ...(response.execution_filters_supported === true ? { executionFiltersSupported: true } : {}),
+    ...(response.upstream_filters_supported === true ? { upstreamFiltersSupported: true } : {}),
     ...(response.websocket_filters_supported === true ? { websocketFiltersSupported: true } : {}),
     ...(response.request_path_supported === true ? { requestPathSupported: true } : {}),
     searchSupported: response.search_supported === true,
@@ -146,7 +151,8 @@ export function buildDetailsPage(
     !supportsExecutionFilters(
       query,
       flags.executionFiltersSupported,
-      flags.websocketFiltersSupported
+      flags.websocketFiltersSupported,
+      flags.upstreamFiltersSupported
     ) ||
     (query.request_path && !flags.requestPathSupported)
   ) {
