@@ -2597,7 +2597,7 @@
   },
   "detail_desk": {
     "search": "Search",
-    "search_hint": "Request ID, session, IP, email, index or channel",
+    "search_hint": "Request ID, session, IP, email, index, channel or upstream target",
     "local_ip_hint": "This request recorded a private or local address. If you use a reverse proxy, check its forwarding headers and the trusted proxy list.",
     "ip_hint": "Exact IPv4 or IPv6 address",
     "invalid_ip": "Enter a complete IPv4 or IPv6 address",
@@ -2791,6 +2791,8 @@
     "filter_switched": "Effort changes",
     "switch_label": "Switched this turn",
     "previous_effort": "Previous effort",
+    "upstream_target": "Upstream target",
+    "export_target": "Include upstream targets once",
     "attempt_detail": "Attempts",
     "attempt_chain": "Retry path",
     "trace_count": "Retries {{retries}} · Switches {{switches}}",

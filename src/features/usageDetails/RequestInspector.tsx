@@ -487,6 +487,15 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
               [r.requestMethod, r.requestPath].filter(Boolean).join(' '),
             ],
             [
+              t('detail_desk.upstream_target'),
+              r.record.upstream_target && (
+                <CopyableValue
+                  name={t('detail_desk.upstream_target')}
+                  value={r.record.upstream_target}
+                />
+              ),
+            ],
+            [
               t(columnLabel('client_ip')),
               r.record.client_ip && (
                 <CopyableValue

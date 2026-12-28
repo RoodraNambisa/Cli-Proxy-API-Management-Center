@@ -2645,7 +2645,7 @@
   },
   "detail_desk": {
     "search": "綜合搜尋",
-    "search_hint": "請求 ID、對話、IP、電子郵件、索引或管道",
+    "search_hint": "請求 ID、工作階段、IP、電子郵件、索引、通道或上游目標",
     "local_ip_hint": "此請求記錄了內網或本機位址。若經過反向代理，請核對入口轉送的位址與可信代理設定。",
     "ip_hint": "精確比對 IPv4 或 IPv6",
     "invalid_ip": "請輸入完整的 IPv4 或 IPv6 位址",
@@ -2839,6 +2839,8 @@
     "filter_switched": "強度切換",
     "switch_label": "本回合切換",
     "previous_effort": "上一回合強度",
+    "upstream_target": "上游目標",
+    "export_target": "本次匯出含上游目標",
     "attempt_detail": "逐次嘗試",
     "attempt_chain": "重試路徑",
     "trace_count": "重試 {{retries}} 次 · 換憑證 {{switches}} 次",

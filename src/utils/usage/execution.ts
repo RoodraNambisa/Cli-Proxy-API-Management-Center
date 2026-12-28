@@ -1,3 +1,5 @@
+import { readUpstreamTarget } from './upstreamTarget';
+
 export const executionFields = [
   'response_model',
   'reasoning_effort',
@@ -198,6 +200,7 @@ function readPersistent(value: unknown): UsagePersistentInfo | undefined {
 }
 
 export interface UsageAttempt {
+  upstream_target?: string;
   number: number;
   outcome: 'success' | 'failed' | 'unknown';
   auth_index?: string;
@@ -208,6 +211,7 @@ export interface UsageAttempt {
 }
 
 export interface RequestEvidence {
+  upstream_target?: string;
   attempt_details?: UsageAttempt[];
   previous_effort?: (typeof efforts)[number];
   execution?: UsageExecutionInfo;
@@ -244,6 +248,8 @@ function readAttempts(value: unknown, count?: number): UsageAttempt[] | undefine
       /^[a-z][a-z0-9_]{0,63}$/.test(step.error_code)
     )
       item.error_code = step.error_code;
+    const target = readUpstreamTarget(step.upstream_target);
+    if (target) item.upstream_target = target;
     result.push(item);
   }
   return last === count ? result : undefined;
@@ -252,6 +258,8 @@ function readAttempts(value: unknown, count?: number): UsageAttempt[] | undefine
 // Do not retain raw response objects or import arbitrary protocol text.
 export function normalizeEvidence(record: Record<string, unknown>): RequestEvidence {
   const out: RequestEvidence = {};
+  const target = readUpstreamTarget(record.upstream_target);
+  if (target) out.upstream_target = target;
   const previous = record.previous_effort;
   if (typeof previous === 'string' && (efforts as readonly string[]).includes(previous)) {
     out.previous_effort = previous as RequestEvidence['previous_effort'];

@@ -378,6 +378,7 @@
   }
   small {
     display: flex;
+    overflow-wrap: anywhere;
     gap: 2px 8px;
     flex-wrap: wrap;
     font-size: 12px;

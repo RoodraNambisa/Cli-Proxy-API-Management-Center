@@ -952,8 +952,11 @@ test('exports unrounded numeric TPS even when hidden and leaves missing values e
 });
 
 test('renders a retry path and round trips only bounded protocol fields on each export', async () => {
+  const endpoint = 'wss://[2001:db8::1]:8080/v1/responses';
+  const previous = 'https://origin.example.invalid/v1/responses';
   const steps = [
     {
+      upstream_target: previous,
       number: 1,
       outcome: 'failed',
       duration_ms: 0,
@@ -963,12 +966,20 @@ test('renders a retry path and round trips only bounded protocol fields on each 
       headers: { Authorization: 'fixture-auth' },
       message: 'private payload',
     },
-    { number: 9, outcome: 'success', duration_ms: 84, status_code: 200, auth_index: last },
+    {
+      upstream_target: 'https://example.invalid/?fixture-auth',
+      number: 9,
+      outcome: 'success',
+      duration_ms: 84,
+      status_code: 200,
+      auth_index: last,
+    },
   ];
   const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({
     ...paged([
       {
         ...base,
+        upstream_target: endpoint,
         upstream_request_id: 'upstream-id',
         error_message: '=formula',
         failure_stage: 'delivery',
@@ -987,7 +998,15 @@ test('renders a retry path and round trips only bounded protocol fields on each 
     ['导出 JSON', 'json'],
   ]) {
     fireEvent.click(screen.getByRole('button', { name: label }));
+    const defaultFile = await fileContents();
+    expect(defaultFile).not.toMatch(/upstream_target|origin.example|2001:db8/);
+    const optIn = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次导出含上游目标' });
+    fireEvent.click(optIn);
+    fireEvent.click(screen.getByRole('button', { name: label }));
     const file = await fileContents();
+    expect(optIn.checked).toBe(false);
+    expect(file).toContain(endpoint);
+    expect(file).toContain(previous);
     expect(file).not.toMatch(/private payload|fixture-auth|attempt_auth_labels/);
     if (type === 'json') {
       const [row] = JSON.parse(file);
@@ -1013,6 +1032,8 @@ test('renders a retry path and round trips only bounded protocol fields on each 
     }
   }
   const dialog = await open();
+  expect(dialog.getByText(previous)).toBeTruthy();
+  expect(dialog.getByText(endpoint)).toBeTruthy();
   expect(dialog.getByText('Studio A')).toBeTruthy();
   expect(dialog.getByText('Studio B')).toBeTruthy();
   expect(dialog.getByText('中间省略 7 次尝试')).toBeTruthy();
@@ -1031,35 +1052,45 @@ test('shows the exact channel and OAuth account in attempts while retaining the 
     outcome: i === 2 ? 'success' : 'failed',
   }));
   const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue({
-    ...paged([{
-      ...base,
-      source: 'person@example.invalid',
-      execution: { attempts: 3, credential_switches: 2 },
-      attempt_details: attempts,
-    }]),
+    ...paged([
+      {
+        ...base,
+        source: 'person@example.invalid',
+        execution: { attempts: 3, credential_switches: 2 },
+        attempt_details: attempts,
+      },
+    ]),
     attempt_auth_labels: { [first]: 'Parent', [unknown]: key, [last]: masked },
   });
   render(
     <RequestEventsDetailsCard
       {...props}
-      openaiProviders={[{
-        name: 'Parent',
-        prefix: 'legacy',
-        baseUrl: 'https://example.invalid',
-        apiKeyEntries: [{ apiKey: key, authIndex: first, channelName: 'Fast lane' }],
-      }]}
-      authSummaries={[{ auth_index: last, label: last, name: 'person.json', email: 'person@example.invalid' }]}
+      openaiProviders={[
+        {
+          name: 'Parent',
+          prefix: 'legacy',
+          baseUrl: 'https://example.invalid',
+          apiKeyEntries: [{ apiKey: key, authIndex: first, channelName: 'Fast lane' }],
+        },
+      ]}
+      authSummaries={[
+        { auth_index: last, label: last, name: 'person.json', email: 'person@example.invalid' },
+      ]}
     />
   );
   const table = await screen.findByRole('table');
   expect(table.querySelector('[data-field="auth_index"] span')?.textContent).toBe(last);
-  expect(table.querySelector('[data-field="source"] span')?.textContent).toBe('person@example.invalid');
+  expect(table.querySelector('[data-field="source"] span')?.textContent).toBe(
+    'person@example.invalid'
+  );
   expect(table.querySelector('[data-field="attempt_chain"] span')?.textContent).toBe(
     'Fast lane → 凭证 · …d00d → person@example.invalid'
   );
   expect(table.innerHTML).not.toContain(key);
   const trace = (await open()).getByRole('list', { name: i18n.t('detail_desk.attempt_detail') });
-  expect(trace.textContent).not.toMatch(/123456789abcdef0|fedcba0987654321|eeeeeeeeeeeed00d|sha256/);
+  expect(trace.textContent).not.toMatch(
+    /123456789abcdef0|fedcba0987654321|eeeeeeeeeeeed00d|sha256/
+  );
   expect(trace.innerHTML).not.toContain(key);
   expect(within(trace).getByText('Fast lane').title).toBe(first);
   expect(within(trace).getByText('person@example.invalid').title).toBe(last);
@@ -1069,15 +1100,19 @@ test('shows the exact channel and OAuth account in attempts while retaining the 
 test('keeps non-standard API keys out of source cells and both exports', async () => {
   const key = 'tiny/key';
   const other = 'sk-secret-fixture-key';
-  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(paged([
-    { ...base, source: key, auth_index: undefined },
-    { ...base, source: other, auth_index: first },
-  ]));
+  vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      { ...base, source: key, auth_index: undefined },
+      { ...base, source: other, auth_index: first },
+    ])
+  );
   render(
     <RequestEventsDetailsCard
       {...props}
       codexConfigs={[{ apiKey: key, channelName: 'Cloud', prefix: 'old' }]}
-      authSummaries={[{ auth_index: first, name: first, label: other, account_type: 'api_key', account: other }]}
+      authSummaries={[
+        { auth_index: first, name: first, label: other, account_type: 'api_key', account: other },
+      ]}
     />
   );
   const table = await screen.findByRole('table');
@@ -1429,4 +1464,17 @@ test('shows interruption receipts and continuation evidence only when reported',
   expect(dialog.getByText('响应被中断')).toBeTruthy();
   expect(dialog.queryByText('上游已接受中断')).toBeNull();
   expect(dialog.queryByText('WS 中断回执')).toBeNull();
+});
+
+test('ignores raw gateway URLs from untrusted records', () => {
+  for (const value of [
+    'https://example.invalid/private/v1/responses',
+    'https://user@example.invalid/v1/responses',
+    'wss://a.invalid/realtime?model=custom',
+    'ws://sk-secret.test',
+    'file:///root',
+    'http://host#local',
+  ]) {
+    expect(normalizeEvidence({ upstream_target: value })).toEqual({});
+  }
 });

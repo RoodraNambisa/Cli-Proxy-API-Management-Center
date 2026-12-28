@@ -143,14 +143,18 @@ function HistoryButtons({
   const { t } = useTranslation();
   const { loading } = history;
   // A one-shot choice, independent of saved columns and scoped to this page.
+  const exportTarget = useRef<HTMLInputElement>(null);
   const exportIp = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
+    if (exportTarget.current) exportTarget.current.checked = false;
     if (exportIp.current) exportIp.current.checked = false;
   }, [history.page?.details]);
   const exportPage = (download: typeof exportEventCsv) => {
+    const includeTarget = exportTarget.current?.checked === true;
     const includeClientIp = exportIp.current?.checked === true;
+    if (exportTarget.current) exportTarget.current.checked = false;
     if (exportIp.current) exportIp.current.checked = false;
-    download(rows, { includeClientIp });
+    download(rows, { includeClientIp, includeTarget });
   };
   const refresh = () => {
     if (filters.pending) filters.flush();
@@ -170,6 +174,15 @@ function HistoryButtons({
         <IconRefreshCw size={14} />
         {t('usage_stats.refresh')}
       </Button>
+      {ready &&
+        rows.some(
+          (row) => row.record.upstream_target || row.attempts?.some((step) => step.upstream_target)
+        ) && (
+          <label className={styles.exportIp}>
+            <input ref={exportTarget} type="checkbox" autoComplete="off" />
+            {t('detail_desk.export_target')}
+          </label>
+        )}
       {ready && rows.some((row) => row.record.client_ip) && (
         <label className={styles.exportIp}>
           <input ref={exportIp} type="checkbox" autoComplete="off" />

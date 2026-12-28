@@ -2597,7 +2597,7 @@
   },
   "detail_desk": {
     "search": "综合搜索",
-    "search_hint": "请求 ID、会话、IP、邮箱、索引或渠道",
+    "search_hint": "请求 ID、会话、IP、邮箱、索引、渠道或上游目标",
     "local_ip_hint": "此请求记录了内网或本机地址。若经过反向代理，请核对入口转发的地址和可信代理设置。",
     "ip_hint": "精确匹配 IPv4 或 IPv6",
     "invalid_ip": "请输入完整的 IPv4 或 IPv6 地址",
@@ -2791,6 +2791,8 @@
     "filter_switched": "强度切换",
     "switch_label": "本轮切换",
     "previous_effort": "上一轮强度",
+    "upstream_target": "上游目标",
+    "export_target": "本次导出含上游目标",
     "attempt_detail": "逐次尝试",
     "attempt_chain": "重试路径",
     "trace_count": "重试 {{retries}} 次 · 换凭证 {{switches}} 次",

@@ -54,6 +54,7 @@ export function AttemptHistory({ row }: { row: RequestEventRow }) {
                       </span>
                     )}
                   </small>
+                  {step.upstream_target && <small>{step.upstream_target}</small>}
                 </div>
                 <span>{ms === undefined ? '—' : ms === 0 ? '<1 ms' : formatDurationMs(ms)}</span>
               </li>

@@ -64,6 +64,8 @@
 
 ## 请求明细与共享列
 
+- `GET /usage/details` 中可选的 `upstream_target` 和 `attempt_details[].upstream_target` 表示最终派发与各次尝试的上游目标，和客户端请求路径分开。显示协议、主机、端口和已知路径模板。忽略原始 URL、未知模板和未记录的值。综合搜索由服务端匹配。导出当前页时单独征求是否包含目标，每次导出后复位。
+
 - `GET /usage/details` 返回的 `client_ip` 是服务端记录的客户端地址，缺失时留空。精确筛选优先使用 `X-CPA-Usage-Client-IP`，值为规范化地址的无填充 Base64URL 编码。声明支持后，每页核对 `client_ip_header_supported`、`client_ip_header_applied` 和每条地址，缺少确认时不改用 URL 重试。旧服务仅支持 `client_ip` 查询参数时同样逐条核对。综合搜索继续使用原搜索头。
 - 共享列标识的数量以 `GET /config` 的 `usage-detail-columns-limit` 为准，缺省为 64，面板最多保留 128 个。保存时计入其他版本的未知列，超限时保留草稿。导出客户端 IP 的选择仅对当次明细下载有效，不写入列设置。
 
