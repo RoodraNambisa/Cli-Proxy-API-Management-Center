@@ -50,6 +50,11 @@
 - 遇到 409 和 `credential_changed`，清空旧选择并重新读取列表。请求结果未知时先读进度，避免重复提交。
 - 旧服务未声明支持时沿用原请求并提示限制。当前连接已声明支持后，能力字段缺失或无效时暂停提交。通过[组件测试](../tests/chatGptWebLibraryCleanup.test.tsx)核对新旧服务和跨页冲突。
 
+## 请求明细与共享列
+
+- `GET /usage/details` 返回的 `client_ip` 是服务端记录的客户端地址，缺失时留空。精确筛选优先使用 `X-CPA-Usage-Client-IP`，值为规范化地址的无填充 Base64URL 编码。声明支持后，每页核对 `client_ip_header_supported`、`client_ip_header_applied` 和每条地址，缺少确认时不改用 URL 重试。旧服务仅支持 `client_ip` 查询参数时同样逐条核对。综合搜索继续使用原搜索头。
+- 共享列标识的数量以 `GET /config` 的 `usage-detail-columns-limit` 为准，缺省为 64，面板最多保留 128 个。保存时计入其他版本的未知列，超限时保留草稿。导出客户端 IP 的选择仅对当次明细下载有效，不写入列设置。
+
 ## 本地比对
 
 只改页面或交互时，运行相关测试即可。新增或调整管理调用时，执行 `npm run check:api` 对照本仓库的路由清单。该检查不需要运行服务，也不要求服务端检出目录。

@@ -27,6 +27,20 @@ describe('shared traffic visibility configuration', () => {
     expect(get.mock.calls.map((call) => call[1].url)).toEqual(['/config']);
   });
 
+  it('keeps the full shared column selection when preferences come from YAML', async () => {
+    const columns = ['client_ip', ...Array.from({ length: 64 }, (_, i) => 'field_' + i)];
+    snapshot({
+      'usage-detail-columns-supported': true,
+      'config-fields-supported': true,
+      'usage-detail-columns-limit': 128,
+    });
+    vi.spyOn(apiClient, 'getAtConnection').mockResolvedValue(
+      'management-ui:\n  usage-detail-columns: ' + JSON.stringify(columns)
+    );
+    const data = await configApi.getConfig();
+    expect(data.raw?.['management-ui']).toMatchObject({ 'usage-detail-columns': columns });
+  });
+
   it('shares and caches a YAML read, and refreshes preferences after saving', async () => {
     let yaml = 'management-ui:\n  api-key-traffic: false\n  credential-traffic: true\n';
     const json = snapshot({ debug: false });

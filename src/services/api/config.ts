@@ -1,3 +1,4 @@
+import { validUsageDetailColumns } from '@/domain/config/usageDetailColumns';
 import { strongConfigETag } from './configVersion';
 import { requestBodyConfig } from './requestBodyConfig';
 import { assertNotAborted } from './requestSignal';
@@ -403,9 +404,7 @@ export const configApi = {
         const columns = preferences['usage-detail-columns'];
         const hasColumns = config.raw?.['usage-detail-columns-supported'] === true &&
           config.raw?.['config-fields-supported'] === true &&
-          Array.isArray(columns) && columns.length <= 64 &&
-          columns.every((id) => typeof id === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(id)) &&
-          new Set(columns).size === columns.length;
+          validUsageDetailColumns(columns);
         config.raw = { ...config.raw, 'management-ui': {
           ...(hasColumns ? { 'usage-detail-columns': columns } : {}),
           ...(supportsCredentialUsageCost(config.raw)

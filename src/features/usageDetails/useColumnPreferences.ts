@@ -6,6 +6,11 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import {
+  maxUsageDetailColumns,
+  sharedColumnLimit,
+  validUsageDetailColumns as valid,
+} from '@/domain/config/usageDetailColumns';
 import { apiClient } from '@/services/api/client';
 import { configFieldsApi, supportsConfigFields } from '@/services/api/configFields';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -21,14 +26,6 @@ const section = 'management-ui';
 const field = 'usage-detail-columns';
 const path = [section, field];
 const localEvent = 'cpa:usage-detail-columns';
-
-function valid(value: unknown): value is Columns {
-  if (!Array.isArray(value) || value.length > 64) return false;
-  for (const id of value) {
-    if (typeof id !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(id)) return false;
-  }
-  return new Set(value).size === value.length;
-}
 
 function selected(value: unknown) {
   return valid(value) && value.length ? value : undefined;
@@ -138,6 +135,11 @@ export function useColumnPreferences() {
   const login = useAuthStore(generation);
   const source = useConfigStore((s) => mode(s.config));
   const shared = source === 'shared';
+  const limit = useConfigStore((s) =>
+    shared
+      ? sharedColumnLimit(s.config?.raw?.['usage-detail-columns-limit'])
+      : maxUsageDetailColumns
+  );
   const value = useConfigStore((s) => (shared ? preferences(s.config)[field] : undefined));
   const server = useAuthStore((s) =>
     source === 'local' && login !== null
@@ -145,8 +147,8 @@ export function useColumnPreferences() {
       : undefined
   );
   const session = useMemo(
-    () => ({ login, source, key: server ? storageKey(server) : undefined }),
-    [login, source, server]
+    () => ({ login, source, limit, key: server ? storageKey(server) : undefined }),
+    [login, source, server, limit]
   );
   const local = useMemo(() => localSnapshot(session.key), [session.key]);
   const stored = useSyncExternalStore(local.subscribe, local.getSnapshot);
@@ -186,7 +188,8 @@ export function useColumnPreferences() {
         generation(useAuthStore.getState()) === session.login &&
         mode(useConfigStore.getState().config) === session.source;
       if (!owner || !current()) return 'changed';
-      if (owner.busy || (columns !== null && !valid(columns))) return 'error';
+      if (owner.busy || (columns !== null && (!valid(columns) || columns.length > session.limit)))
+        return 'error';
       const next = columns && [...columns];
       const key = session.key;
       if (session.source !== 'shared' && (!key || !next)) return 'changed';
@@ -255,6 +258,7 @@ export function useColumnPreferences() {
   return {
     saved,
     shared,
+    limit,
     configMissing: source === 'loading',
     configLoading,
     refreshConfig: () => {

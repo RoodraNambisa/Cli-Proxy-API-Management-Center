@@ -126,6 +126,32 @@ describe('usage detail search transport', () => {
     }
   );
 
+  it('sends the IP filter only in the advertised header and never mutates the original query', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ items: [] });
+    const query = { client_ip: '192.0.2.9', private_client_ip: true, search: 'sample' };
+    await usageApi.getUsageDetails(query);
+    const options = get.mock.lastCall?.[1];
+    expect(options?.params).not.toHaveProperty('client_ip');
+    expect(options?.params).not.toHaveProperty('private_client_ip');
+    expect(options?.headers).toMatchObject({
+      'X-CPA-Usage-Client-IP': btoa(query.client_ip).replace(/=+$/, ''),
+      'X-CPA-Usage-Search': btoa(query.search).replace(/=+$/, ''),
+    });
+    expect(query.client_ip).toBe('192.0.2.9');
+    expect(() => usageApi.getUsageDetails({ private_client_ip: true })).toThrow(RangeError);
+  });
+
+  it('sends an exact address alongside a private keyword without putting the keyword in the URL', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ items: [] });
+    await usageApi.getUsageDetails({ client_ip: '2001:db8::f', search: 'private' });
+    const options = get.mock.lastCall?.[1];
+    expect(options?.params).toMatchObject({ client_ip: '2001:db8::f' });
+    expect(options?.params).not.toHaveProperty('search');
+    expect(options?.headers).toHaveProperty('X-CPA-Usage-Search');
+    expect(() => usageApi.getUsageDetails({ client_ip: 'not an address' })).toThrow(RangeError);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it('drops echoed headers and error bodies but preserves the response status', async () => {
     const error = Object.assign(new Error('reflected 用量☃🔎?'), {
       status: 400,
@@ -135,6 +161,7 @@ describe('usage detail search transport', () => {
     const search = '用量☃🔎?';
     for (const request of [
       usageApi.getUsageDetails({ search }),
+      usageApi.getUsageDetails({ client_ip: '192.0.2.9' }),
       usageApi.getUsageFacets({ kind: 'caller', q: search }),
     ]) {
       const failure = await request.catch((cause: unknown) => cause);

@@ -55,6 +55,8 @@ Quota comes from the latest valid observation or a manual refresh. `5h` and `7d`
 
 Under **Usage → Requests**, search retained records in the selected range by request ID, session ID, email, file name, channel or credential index. Use **More filters** for an exact match on the CPA log request ID.
 
+- Open a request to view and copy the client IP recorded by the server, or enable the **Client IP** column. Search accepts part of an address. For an exact match, enter a full IPv4 or IPv6 address under **More filters**. The panel sends the exact address in a request header when supported. Older servers use a query parameter that proxy access logs may record.
+- Request CSV and JSON exports omit client IPs by default. Select **Include client IP this time** before exporting. The option resets after each download. Older requests without a recorded IP remain blank.
 - **Client API key** identifies the caller. Search by note or visible suffix. **Upstream credential** selects the account or channel that handled the request. Search also finds credentials used during retries.
 - **Incomplete** describes one upstream response. Open it or enable **Incomplete reason**. For **New input received**, choose **Same session** to find later responses. Older records without a precise reason show an unknown reason.
 - **More filters** includes historical source and execution state. On narrow screens it also contains path, client key and upstream credential. Remove an active filter with its close button.

@@ -1,9 +1,7 @@
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { IconCheck, IconCopy } from '@/components/ui/icons';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { copyToClipboard } from '@/utils/clipboard';
+import { CopyableValue } from './CopyableValue';
 import { columnLabel } from './columns';
 import { requestLogPaths, useLogLinkPermissions } from './logLinks';
 import type { RequestEventRow } from './rows';
@@ -13,13 +11,6 @@ const digest = /^sha256:[0-9a-f]{32}$/;
 
 function Identifier({ name, value, masked }: { name: string; value: string; masked: boolean }) {
   const { t } = useTranslation();
-  const [result, setResult] = useState<boolean>();
-  useEffect(() => {
-    if (result === undefined) return;
-    const timer = window.setTimeout(() => setResult(undefined), 1800);
-    return () => window.clearTimeout(timer);
-  }, [result]);
-  const copy = t('detail_desk.copy', { name });
   return (
     <div>
       <dt>
@@ -27,21 +18,8 @@ function Identifier({ name, value, masked }: { name: string; value: string; mask
         {masked && <small>{t('detail_desk.masked')}</small>}
       </dt>
       <dd>
-        <code>{value}</code>
-        <button
-          type="button"
-          aria-label={copy}
-          title={copy}
-          onClick={async () => setResult(await copyToClipboard(value))}
-        >
-          {result ? <IconCheck size={14} /> : <IconCopy size={14} />}
-        </button>
+        <CopyableValue name={name} value={value} />
       </dd>
-      {result !== undefined && (
-        <span role="status" className={result ? styles.copied : styles.copyFailed}>
-          {t(result ? 'detail_desk.copied' : 'detail_desk.copy_failed')}
-        </span>
-      )}
     </div>
   );
 }

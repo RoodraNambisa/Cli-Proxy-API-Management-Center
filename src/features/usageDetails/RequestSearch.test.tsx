@@ -73,6 +73,7 @@ beforeEach(() => {
         model: query?.search ? 'found' : 'original',
         auth_index: auth,
         request_id: query?.request_id,
+        client_ip: query?.client_ip,
       },
     ],
   }));
@@ -144,6 +145,49 @@ it('intersects a path and keyword with model, caller, upstream credential and re
   click('usage_stats.clear_filters');
   await settle(601);
   expect(last()).toEqual({ limit: 200, offset: 0, sort_by: 'created_at', sort_order: 'desc' });
+});
+
+it('intersects an exact IP with search, blocks invalid inputs and removes a collapsed filter', async () => {
+  await draw();
+  click('detail_desk.more');
+  const label = 'network_settings.client_ip';
+  change('case');
+  change('192.0.2.999', label);
+  await settle(400);
+  expect(requests()).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('detail_desk.invalid_ip')).toBeTruthy();
+  expect(button('usage_stats.export_json').disabled).toBe(true);
+  change(' 2001:0DB8:0:0:0::9 ', label);
+  await settle(299);
+  expect(requests()).toHaveBeenCalledTimes(1);
+  await settle(1);
+  expect(last()).toMatchObject({ client_ip: '2001:db8::9', search: 'case' });
+  expect(screen.getByText('found')).toBeTruthy();
+  change('::ffff:192.0.2.9', label);
+  fireEvent.keyDown(textbox(label), { key: 'Enter' });
+  await settle();
+  expect(last()?.client_ip).toBe('192.0.2.9');
+  click('detail_desk.more');
+  fireEvent.click(screen.getByText(/network_settings.client_ip · ::ffff:192/));
+  await settle();
+  expect(last()?.search).toBe('case');
+  expect(last()).not.toHaveProperty('client_ip');
+});
+
+it('blocks rows from servers that silently ignore the client IP until the filter is cleared', async () => {
+  await draw();
+  click('detail_desk.more');
+  for (const client_ip of ['192.0.2.2', undefined]) {
+    requests().mockResolvedValueOnce({ ...supported, items: [{ model: 'unfiltered', client_ip }] });
+    change('192.0.2.1', 'network_settings.client_ip');
+    await settle(300);
+    expect(screen.queryByText('unfiltered')).toBeNull();
+    expect(screen.getByText('detail_desk.search_not_applied')).toBeTruthy();
+    expect(button('usage_stats.export_csv').disabled).toBe(true);
+    click('usage_stats.clear_filters');
+    await settle();
+    expect(screen.getByText('original')).toBeTruthy();
+  }
 });
 
 it('exits indexed mode on an older server without replaying the ID in an unsupported mode', async () => {

@@ -1,6 +1,7 @@
 import { useMemo, useEffect, useState } from 'react';
 import type { UsageRangeQuery, UsageExecutionFilter } from '@/types';
 import { ALL_FILTER, buildUsageDetailsQuery } from './requestDetailsQuery';
+import { normalizeClientIp } from '@/utils/usage/clientIp';
 import { validExactRequestId } from './publicReference';
 
 export type Choice = { value: string; label: string };
@@ -8,6 +9,7 @@ export type Choice = { value: string; label: string };
 export function useDetailFilters(range: UsageRangeQuery) {
   const [modelFilter, setModelFilter] = useState(ALL_FILTER);
   const [pathSearch, setPathSearch] = useState('');
+  const [clientIp, setClientIp] = useState('');
   const [keyword, setKeyword] = useState('');
   const [requestId, setRequestId] = useState('');
   const [composing, setComposing] = useState(false);
@@ -15,7 +17,7 @@ export function useDetailFilters(range: UsageRangeQuery) {
   const search = exactRequestId ? requestId : keyword;
   const setSearch = exactRequestId ? setRequestId : setKeyword;
   const [selectedCaller, setSelectedCaller] = useState<Choice>();
-  const [applied, setApplied] = useState({ term: '', path: '' });
+  const [applied, setApplied] = useState({ term: '', path: '', ip: '' });
   const callerId = selectedCaller?.value;
   const [selectedSource, setSelectedSource] = useState<
     Choice & { raw: string; viaHeader?: boolean }
@@ -33,8 +35,10 @@ export function useDetailFilters(range: UsageRangeQuery) {
   const [session, setSession] = useState<string>();
   const term = search.trim();
   const path = pathSearch.trim();
+  const ip = useMemo(() => normalizeClientIp(clientIp) ?? '', [clientIp]);
+  const invalidIp = !!clientIp.trim() && !ip;
   const searchPending = composing || term !== applied.term;
-  const pending = searchPending || path !== applied.path;
+  const pending = searchPending || path !== applied.path || ip !== applied.ip;
   const invalidSearch =
     !!term &&
     (exactRequestId
@@ -42,13 +46,14 @@ export function useDetailFilters(range: UsageRangeQuery) {
       : term.length > 256 ||
         new TextEncoder().encode(term).length > 256 ||
         /[\p{Cc}\p{Cs}]/u.test(term));
+  const invalid = invalidSearch || invalidIp;
   useEffect(() => {
-    if (!pending || composing || invalidSearch) return;
-    const timer = window.setTimeout(() => setApplied({ term, path }), 300);
+    if (!pending || composing || invalid) return;
+    const timer = window.setTimeout(() => setApplied({ term, path, ip }), 300);
     return () => window.clearTimeout(timer);
-  }, [pending, term, path, composing, invalidSearch]);
+  }, [pending, term, path, ip, composing, invalid]);
   const flush = () => {
-    if (!composing && !invalidSearch) setApplied({ term, path });
+    if (!composing && !invalid) setApplied({ term, path, ip });
   };
   const exactFilter = !!applied.term && exactRequestId;
   const query = useMemo(
@@ -56,6 +61,7 @@ export function useDetailFilters(range: UsageRangeQuery) {
       buildUsageDetailsQuery(
         {
           requestPath: applied.path,
+          clientIp: applied.ip,
           search: applied.term,
           callerId,
           exactRequestId: exactFilter,
@@ -75,6 +81,7 @@ export function useDetailFilters(range: UsageRangeQuery) {
       session,
       authIndexFilter,
       modelFilter,
+      applied.ip,
       applied.path,
       applied.term,
       callerId,
@@ -93,6 +100,8 @@ export function useDetailFilters(range: UsageRangeQuery) {
     applied.term ||
     callerId ||
     exactRequestId ||
+    clientIp ||
+    applied.ip ||
     pathSearch ||
     applied.path ||
     modelFilter !== ALL_FILTER ||
@@ -103,12 +112,13 @@ export function useDetailFilters(range: UsageRangeQuery) {
   );
   const reset = () => {
     setPathSearch('');
+    setClientIp('');
     setKeyword('');
     setRequestId('');
     setExactRequestId(false);
     setComposing(false);
     setSelectedCaller(undefined);
-    setApplied({ term: '', path: '' });
+    setApplied({ term: '', path: '', ip: '' });
     setModelFilter(ALL_FILTER);
     setSelectedSource(undefined);
     setSourceSearch('');
@@ -122,7 +132,15 @@ export function useDetailFilters(range: UsageRangeQuery) {
     query,
     active,
     reset,
-    pending: pending || invalidSearch,
+    pending: pending || invalid,
+    invalid,
+    invalidIp,
+    clientIp,
+    setClientIp,
+    clearClientIp: () => {
+      setClientIp('');
+      setApplied((prev) => ({ ...prev, ip: '' }));
+    },
     invalidSearch,
     flush,
     search,

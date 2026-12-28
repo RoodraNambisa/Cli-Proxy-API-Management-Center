@@ -10,6 +10,7 @@ export interface UsageDetailFilters {
   exactRequestId?: boolean;
   callerId?: string;
   requestPath?: string;
+  clientIp?: string;
   model: string;
   source: string;
   sourceViaHeader?: boolean;
@@ -30,6 +31,7 @@ export const buildUsageDetailsQuery = (
       ? { request_id: filters.search }
       : { search: filters.search }
     : {}),
+  ...(filters.clientIp ? { client_ip: filters.clientIp } : {}),
   ...(filters.callerId ? { caller_id: filters.callerId } : {}),
   ...(filters.requestPath?.trim() ? { request_path: filters.requestPath.trim() } : {}),
   ...(filters.model !== ALL_FILTER ? { model: filters.model } : {}),

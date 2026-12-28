@@ -29,6 +29,7 @@ export const groups = [
     [
       'timestamp',
       'request_path',
+      'client_ip',
       'model',
       'response_model',
       'source',
@@ -103,6 +104,7 @@ export const allColumns: readonly Column[] = [
   'model',
   'response_model',
   'request_path',
+  'client_ip',
   'source',
   'auth_index',
   'reasoning',
@@ -207,6 +209,7 @@ const existing: Partial<Record<Column, string>> = {
   upstream_request_id: 'error_details.upstream_id',
 };
 export function columnLabel(key: Column) {
+  if (key === 'client_ip') return 'network_settings.client_ip';
   if (key === 'tps') return 'throughput.tps';
   if (key === 'ws_recovery') return 'detail_desk.filter_ws_recovery';
   return existing[key] ? 'usage_stats.' + existing[key] : 'detail_desk.' + key;

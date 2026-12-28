@@ -19,6 +19,7 @@ import {
 } from '@/utils/usage/execution';
 import { formatTps, tpsCalculation } from '@/utils/usage/throughput';
 import type { RequestEventRow } from './rows';
+import { CopyableValue } from './CopyableValue';
 import { Correlation } from './Correlation';
 import { AttemptHistory } from './AttemptHistory';
 import { columnLabel, transportFields } from './columns';
@@ -384,7 +385,9 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
           </div>
         )}
         <div className={styles.byline}>
-          <span>{[r.source === '-' ? null : r.source, r.timestampLabel].filter(Boolean).join(' · ')}</span>
+          <span>
+            {[r.source === '-' ? null : r.source, r.timestampLabel].filter(Boolean).join(' · ')}
+          </span>
           {canGroup && (
             <button type="button" onClick={() => onSession?.(session ? '' : x.session_id!)}>
               {t(session ? 'detail_desk.stop_session' : 'detail_desk.show_session')}
@@ -443,6 +446,16 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
             [
               t(columnLabel('request_path')),
               [r.requestMethod, r.requestPath].filter(Boolean).join(' '),
+            ],
+            [
+              t(columnLabel('client_ip')),
+              r.record.client_ip && (
+                <CopyableValue
+                  key={r.record.client_ip}
+                  name={t(columnLabel('client_ip'))}
+                  value={r.record.client_ip}
+                />
+              ),
             ],
             [t(columnLabel('auth_index')), r.authIndex !== '-' && r.authIndex],
             [t(columnLabel('status')), e?.status && t('detail_desk.status_' + e.status)],

@@ -278,6 +278,31 @@ describe('detail filter evidence', () => {
     expect(get()).toHaveBeenCalledTimes(3);
   });
 
+  it('requires IP header evidence on every page and never retries a removed header as a URL parameter', async () => {
+    const ip = '192.0.2.4';
+    const flags = { client_ip_header_supported: true, client_ip_header_applied: true };
+    get()
+      .mockResolvedValueOnce({ items: [], client_ip_header_supported: true })
+      .mockResolvedValueOnce({ ...first, ...flags, items: [{ client_ip: ip }] })
+      .mockResolvedValueOnce({ items: [{ client_ip: ip }] })
+      .mockResolvedValueOnce({ ...flags, items: [] });
+    const { result, rerender } = mount({});
+    await flush();
+    rerender(options({ client_ip: ip, limit: 2 }));
+    await flush();
+    expect(result.current.page?.details[0].client_ip).toBe(ip);
+    await act(async () => result.current.next());
+    expect(result.current).toMatchObject({ page: null, missingSearchFilter: true });
+    rerender(options({ client_ip: '192.0.2.5' }));
+    await flush();
+    expect(result.current.page?.details).toEqual([]);
+    expect(get()).toHaveBeenCalledTimes(4);
+    for (const [, req] of get().mock.calls.slice(1)) {
+      expect(req?.params).not.toHaveProperty('client_ip');
+      expect(req?.headers).toHaveProperty('X-CPA-Usage-Client-IP');
+    }
+  });
+
   it('does not show the last verified page after an empty response or a missing endpoint', async () => {
     get()
       .mockResolvedValueOnce(first)

@@ -11,6 +11,7 @@ import { normalizeUsageFailureDetails } from '@/utils/usage/failureDetails';
 import { normalizeUsageRequestRoute } from '@/utils/usage/requestRoute';
 import { extractLatencyMs } from './latency';
 import { normalizeUsageSourceId } from './sources';
+import { normalizeClientIp } from './clientIp';
 import type { UsageDetail } from './types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -69,6 +70,7 @@ export const normalizeUsageDetail = (detail: unknown, _index: number): UsageDeta
       | string
       | number
       | null,
+    client_ip: normalizeClientIp(record.client_ip),
     latency_ms: latencyMs ?? undefined,
     ...normalizeUsageResponseMetrics(record),
     ...normalizeUsageMedia(record),

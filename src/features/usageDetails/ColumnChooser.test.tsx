@@ -5,6 +5,7 @@ import { configFieldsApi } from '@/services/api/configFields';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { ColumnChooser } from './ColumnChooser';
+import { maxUsageDetailColumns } from '@/domain/config/usageDetailColumns';
 import { allColumns, columnLabel, visibleColumns, type Column } from './columns';
 import { useColumnPreferences } from './useColumnPreferences';
 
@@ -19,11 +20,12 @@ vi.mock('@/services/api/configFields', async (load) => ({
 const read = vi.mocked(configFieldsApi.get);
 const write = vi.mocked(configFieldsApi.put);
 const snapshot = (value: string[]) => ({ value, exists: true, etag: '"fixture"' });
-function configure(columns: string[], shared = true) {
+function configure(columns: string[], shared = true, limit?: number) {
   useConfigStore.setState({
     config: {
       raw: {
         'usage-detail-columns-supported': shared,
+        'usage-detail-columns-limit': limit,
         'config-fields-supported': shared,
         'management-ui': { 'usage-detail-columns': columns },
       },
@@ -95,7 +97,8 @@ it('adds and removes TPS independently of the saved timing columns', async () =>
 it.each([true, false])(
   'saves all work mode columns with the existing preferences (shared=%s)',
   async (shared) => {
-    configure(['model', 'future_field'], shared);
+    expect(allColumns.length).toBeLessThan(maxUsageDetailColumns);
+    configure(['model', 'future_field'], shared, maxUsageDetailColumns);
     const view = render(<Page />);
     expect(shown()).toBe('model');
     click('detail_desk.columns');
@@ -113,6 +116,23 @@ it.each([true, false])(
     expect(shown()).toBe(allColumns.join(','));
   }
 );
+
+it('preserves unknown IDs on legacy servers at the column limit and allows reducing the preview', async () => {
+  configure(['model', 'future_field']);
+  render(<Page />);
+  click('detail_desk.columns');
+  click('detail_desk.all_columns');
+  expect(alert()).toBe('detail_desk.columns_limit');
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'detail_desk.done' }).disabled).toBe(
+    true
+  );
+  expect(write).not.toHaveBeenCalled();
+  toggle('timestamp');
+  await done();
+  expect(write.mock.calls.map(([, value]) => value)).toEqual([
+    [...allColumns.filter((c) => c !== 'timestamp'), 'future_field'],
+  ]);
+});
 
 it.each([true, false])(
   'keeps the draft and its original baseline after failure (shared=%s)',

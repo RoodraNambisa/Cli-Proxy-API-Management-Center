@@ -153,6 +153,8 @@ export interface UsageDetailsQuery extends UsageRangeQuery {
   request_id?: string;
   /** Local transport option. Never send the flag as a query parameter. */
   private_request_id?: boolean;
+  /** Send client_ip in the private header instead of the URL. */
+  private_client_ip?: boolean;
   snapshot?: string;
   image_aggregation_role?: 'delivery' | 'attempt' | 'all';
   image_aggregation_batch?: string;
@@ -183,6 +185,8 @@ export interface UsageDetailsResponse {
   request_id_supported?: boolean;
   request_id_header_supported?: boolean;
   request_id_header_applied?: boolean;
+  client_ip_header_supported?: boolean;
+  client_ip_header_applied?: boolean;
   snapshot?: string;
   request_path_supported?: boolean;
   items?: unknown[];

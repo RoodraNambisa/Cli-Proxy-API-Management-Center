@@ -5,6 +5,7 @@ import { Select } from '@/components/ui/Select';
 import { IconChevronDown, IconSearch, IconX } from '@/components/ui/icons';
 import type { UsageExecutionFilter } from '@/types';
 import { ALL_FILTER, FAILED_FILTER, SUCCESS_FILTER } from './requestDetailsQuery';
+import { columnLabel } from './columns';
 import { FilterSelect } from './FilterSelect';
 import { useCallerOptions, useFilterOptions } from './useFilterOptions';
 import type { RequestEventsDetailsCardProps, useEventRows } from './rows';
@@ -107,6 +108,48 @@ function DetailSearch({ filters, searchSupported, requestIdSupported, loaded }: 
           {t(exactRequestId ? 'detail_desk.invalid_exact' : 'detail_desk.invalid_search')}
         </small>
       )}
+    </div>
+  );
+}
+
+function ClientIpFilter({ filters, loaded }: Pick<Props, 'filters' | 'loaded'>) {
+  const { t } = useTranslation();
+  const label = t(columnLabel('client_ip'));
+  return (
+    <div className={styles.field}>
+      <span>{label}</span>
+      <Input
+        aria-label={label}
+        disabled={!loaded && !filters.clientIp}
+        aria-invalid={filters.invalidIp}
+        placeholder={t('detail_desk.ip_hint')}
+        autoComplete="off"
+        spellCheck={false}
+        value={filters.clientIp}
+        onChange={(ev) => filters.setClientIp(ev.target.value)}
+        onKeyDown={(ev) => {
+          if (ev.nativeEvent.isComposing) return;
+          if (ev.key === 'Enter') filters.flush();
+          if (ev.key === 'Escape' && filters.clientIp) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            filters.clearClientIp();
+          }
+        }}
+        rightElement={
+          filters.clientIp ? (
+            <button
+              type="button"
+              className={styles.resetTerm}
+              aria-label={t('detail_desk.remove_filter', { label })}
+              onClick={filters.clearClientIp}
+            >
+              <IconX size={14} />
+            </button>
+          ) : null
+        }
+      />
+      {filters.invalidIp && <small role="alert">{t('detail_desk.invalid_ip')}</small>}
     </div>
   );
 }
@@ -216,6 +259,16 @@ function QuickFilters({
       )}
       {exactRequestId && (
         <AppliedFilter title={t('detail_desk.exact_request')} onRemove={() => setExact(false)} />
+      )}
+      {!expanded && filters.clientIp.trim() && (
+        <AppliedFilter
+          title={
+            filters.invalidIp
+              ? t('detail_desk.invalid_ip')
+              : t(columnLabel('client_ip')) + ' · ' + filters.clientIp.trim()
+          }
+          onRemove={filters.clearClientIp}
+        />
       )}
       {!expanded && selectedSource && (
         <AppliedFilter
@@ -405,6 +458,7 @@ export function RequestFilters(props: Props) {
               }}
             />
           </div>
+          <ClientIpFilter filters={filters} loaded={loaded} />
           {more.length > 0 && (
             <div className={styles.field}>
               <span>{t('detail_desk.behavior')}</span>

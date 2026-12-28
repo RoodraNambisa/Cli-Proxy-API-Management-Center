@@ -32,6 +32,7 @@ function useColumnDraft({ preferences, preview }: Props) {
   };
   const retry = error === 'reload_failed';
   const busy = preferences.saving;
+  const overLimit = !!draft && draft.columns.length > draft.base.limit;
   const locked = busy || retry || preferences.configMissing;
   const saving = useRef(false);
   const start = () => {
@@ -48,7 +49,7 @@ function useColumnDraft({ preferences, preview }: Props) {
     if (restore) button.current?.focus({ preventScroll: true });
   };
   const finish = async (restore = true) => {
-    if (busy || !open || saving.current) return;
+    if (busy || !open || saving.current || overLimit) return;
     if (!draft && !retry) return cancel(restore);
     saving.current = true;
     const result = draft ? await draft.base.save(draft.columns) : await preferences.reload();
@@ -152,7 +153,20 @@ function useColumnDraft({ preferences, preview }: Props) {
     preview(next);
     setDraft({ base, columns: next });
   };
-  return { open, locked, busy, retry, error, button, popup, start, cancel, finish, setColumns };
+  return {
+    open,
+    locked,
+    busy,
+    retry,
+    error,
+    overLimit,
+    button,
+    popup,
+    start,
+    cancel,
+    finish,
+    setColumns,
+  };
 }
 
 function ColumnOptions({
@@ -245,8 +259,20 @@ function ColumnOptions({
 
 function Chooser(props: Props) {
   const { columns, preferences } = props;
-  const { open, locked, busy, retry, error, button, popup, start, cancel, finish, setColumns } =
-    useColumnDraft(props);
+  const {
+    open,
+    locked,
+    busy,
+    retry,
+    error,
+    overLimit,
+    button,
+    popup,
+    start,
+    cancel,
+    finish,
+    setColumns,
+  } = useColumnDraft(props);
   const { t } = useTranslation();
   const id = useId();
   const title = t('detail_desk.columns');
@@ -292,6 +318,11 @@ function Chooser(props: Props) {
               </button>
             </header>
             <ColumnOptions columns={columns} locked={locked} setColumns={setColumns} />
+            {overLimit && (
+              <div className={styles.error} role="alert">
+                {t('detail_desk.columns_limit', { limit: preferences.limit })}
+              </div>
+            )}
             {error && (
               <div className={styles.error} role="alert">
                 {t('detail_desk.columns_' + error)}
@@ -319,6 +350,7 @@ function Chooser(props: Props) {
               <Button
                 type="button"
                 size="sm"
+                disabled={overLimit}
                 loading={busy || (preferences.configMissing && preferences.configLoading)}
                 onClick={() =>
                   preferences.configMissing ? preferences.refreshConfig() : void finish()

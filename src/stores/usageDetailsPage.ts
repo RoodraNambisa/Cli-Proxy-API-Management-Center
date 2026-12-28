@@ -1,4 +1,4 @@
-import { usageNumber } from '@/utils/usage/records';
+import { isRecord, usageNumber } from '@/utils/usage/records';
 import type { UsageDetailsQuery, UsageDetailsResponse } from '@/types';
 import type { UsageDetail } from '@/utils/usage';
 import { normalizeUsageDetail } from '@/utils/usage/detailRow';
@@ -14,6 +14,8 @@ type DetailCapabilities = {
   callerFilterSupported?: boolean;
   callerFilterApplied?: boolean;
   requestIdSupported?: boolean;
+  clientIpHeaderSupported?: boolean;
+  clientIpVerified?: boolean;
   requestIdVerified?: boolean;
   requestIdHeaderSupported?: boolean;
 };
@@ -33,6 +35,7 @@ export type UsageDetailsPage = DetailCapabilities & {
 export function hasUsageSearchFilter(query: UsageDetailsQuery) {
   return (
     query.search !== undefined ||
+    query.client_ip !== undefined ||
     query.caller_id !== undefined ||
     query.request_id !== undefined ||
     query.source_header !== undefined
@@ -50,6 +53,9 @@ export function missingUsageSearchFilter(
     (query.search !== undefined &&
       (flags.searchSupported !== true ||
         (receivedFor.search === query.search && flags.searchApplied !== true))) ||
+    (query.client_ip !== undefined &&
+      receivedFor.client_ip === query.client_ip &&
+      flags.clientIpVerified !== true) ||
     (query.caller_id !== undefined &&
       (flags.callerFilterSupported !== true ||
         (receivedFor.caller_id === query.caller_id && flags.callerFilterApplied !== true))) ||
@@ -83,6 +89,7 @@ const detailNonFilterKeys = new Set<keyof UsageDetailsQuery>([
   'limit',
   'snapshot',
   'private_request_id',
+  'private_client_ip',
 ]);
 
 export function canAppendDetails(
@@ -102,19 +109,12 @@ export function buildDetailsPage(
   previous?: UsageDetailsPage
 ): UsageDetailsPage {
   const raw = Array.isArray(response.items) ? response.items : response.details;
-  // Older servers advertise the exact filter but do not echo its application.
-  // Verify the full local ID on every row before normalization or appending.
-  const requestIdVerified =
-    query.request_id !== undefined &&
-    (raw == null ||
-      (Array.isArray(raw) &&
-        raw.every(
-          (row) =>
-            row &&
-            typeof row === 'object' &&
-            'request_id' in row &&
-            row.request_id === query.request_id
-        )));
+  // Some versions accept exact filters without acknowledging them. Verify every
+  // fragment before exposing any rows, including when a page is filled in parts.
+  const matches = (key: 'request_id' | 'client_ip', expected?: string) =>
+    expected !== undefined &&
+    ((key === 'request_id' && raw == null) ||
+      (Array.isArray(raw) && raw.every((row) => isRecord(row) && row[key] === expected)));
   const flags = {
     ...(response.execution_filters_supported === true ? { executionFiltersSupported: true } : {}),
     ...(response.websocket_filters_supported === true ? { websocketFiltersSupported: true } : {}),
@@ -129,8 +129,14 @@ export function buildDetailsPage(
     callerFilterApplied: response.caller_filter_applied === true,
     requestIdSupported: response.request_id_supported === true,
     requestIdHeaderSupported: response.request_id_header_supported === true,
+    clientIpHeaderSupported: response.client_ip_header_supported === true,
+    clientIpVerified:
+      matches('client_ip', query.client_ip) &&
+      (!query.private_client_ip ||
+        (response.client_ip_header_supported === true &&
+          response.client_ip_header_applied === true)),
     requestIdVerified:
-      requestIdVerified &&
+      matches('request_id', query.request_id) &&
       (!query.private_request_id || response.request_id_header_applied === true),
   };
   const offset = Math.max(usageNumber(query.offset), 0);

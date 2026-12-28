@@ -33,6 +33,7 @@ type Loaded = {
   page: VisiblePage;
   privatePicker?: boolean;
   privateRequestId?: boolean;
+  privateClientIp?: boolean;
   previous?: PageStart;
 };
 
@@ -82,6 +83,7 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
   const searchSupported = loaded?.page.searchSupported === true;
   const callerFilterSupported = loaded?.page.callerFilterSupported === true;
   const requestIdSupported = loaded?.page.requestIdSupported === true;
+  const privateClientIp = !!query.client_ip && (!loaded || loaded.privateClientIp === true);
   const privateRequestId = !!query.request_id && loaded?.privateRequestId === true;
   // Keep the selection visible, but never replay it until all unsupported filters are removed.
   const pathSupported = loaded?.page.requestPathSupported === true;
@@ -116,6 +118,7 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
         const result = await loadUsageDetails({
           query: {
             ...query,
+            ...(privateClientIp ? { private_client_ip: true } : {}),
             ...(privateRequestId ? { private_request_id: true } : {}),
             offset,
             limit: size - (appendTo?.details.length ?? 0),
@@ -133,6 +136,7 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
           page,
           previous: target.previous,
           privatePicker: prior?.privatePicker || page.sourceHeaderSupported,
+          privateClientIp: prior?.privateClientIp || page.clientIpHeaderSupported,
           privateRequestId: prior?.privateRequestId || page.requestIdHeaderSupported,
         }));
       } catch (error) {
@@ -165,7 +169,7 @@ export function useDetailPage({ query, active, pending, onRefresh }: Options) {
         }
       }
     },
-    [loadUsageDetails, query, size, privateRequestId]
+    [loadUsageDetails, query, size, privateRequestId, privateClientIp]
   );
 
   useLayoutEffect(() => {

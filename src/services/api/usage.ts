@@ -3,6 +3,7 @@
  */
 
 import { apiClient, type ApiClientConnectionSnapshot } from './client';
+import { normalizeClientIp } from '@/utils/usage/clientIp';
 import { computeKeyStats, KeyStats, normalizeAuthIndex } from '@/utils/usage';
 import type {
   UsageAuthModelsResponse,
@@ -73,9 +74,17 @@ export interface UsageClearResponse {
 const isCallerReference = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
 
-function encodeUsageHeader(value: string, field: 'session' | 'search' | 'source' | 'request ID') {
+const headerByteLimits = {
+  source: 2048,
+  'request ID': 128,
+  'client IP': 45,
+  search: 256,
+  session: 256,
+};
+
+function encodeUsageHeader(value: string, field: keyof typeof headerByteLimits) {
   const bytes = new TextEncoder().encode(value);
-  const limit = field === 'source' ? 2048 : field === 'request ID' ? 128 : 256;
+  const limit = headerByteLimits[field];
   if (bytes.length > limit) throw new RangeError('Invalid usage ' + field + ' length');
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
@@ -84,10 +93,22 @@ function encodeUsageHeader(value: string, field: 'session' | 'search' | 'source'
 }
 
 // Neither raw nor encoded values belong in access-log URLs.
-function usageHeaders(search?: string, session?: string, source?: string, requestId?: string) {
-  if (search === undefined && !session && source === undefined && requestId === undefined)
-    return {};
+function usageHeaders({
+  search,
+  session,
+  source,
+  requestId,
+  clientIp,
+}: {
+  search?: string;
+  session?: string;
+  source?: string;
+  requestId?: string;
+  clientIp?: string;
+}) {
   const headers: Record<string, string> = {};
+  if (clientIp !== undefined)
+    headers['X-CPA-Usage-Client-IP'] = encodeUsageHeader(clientIp, 'client IP');
   if (requestId !== undefined) {
     if (!requestId || /[\s\p{Cc}\p{Cs}]/u.test(requestId))
       throw new RangeError('Invalid request ID');
@@ -107,12 +128,19 @@ function usageHeaders(search?: string, session?: string, source?: string, reques
     }
     headers['X-CPA-Usage-Source'] = encodeUsageHeader(source, 'source');
   }
-  return { headers };
+  return Object.keys(headers).length ? { headers } : {};
 }
 
 function detailRequest(query: UsageDetailsQuery = {}) {
-  const { session_id, search, source_header, private_request_id, execution_filter, ...fields } =
-    query;
+  const {
+    session_id,
+    search,
+    source_header,
+    private_request_id,
+    private_client_ip,
+    execution_filter,
+    ...fields
+  } = query;
   if (private_request_id && !fields.request_id) throw new RangeError('Missing request ID');
   const requestId = private_request_id ? fields.request_id : undefined;
   if (private_request_id) delete fields.request_id;
@@ -122,9 +150,18 @@ function detailRequest(query: UsageDetailsQuery = {}) {
   if (fields.caller_id !== undefined && !isCallerReference(fields.caller_id)) {
     throw new RangeError('Invalid usage caller reference');
   }
+  if (fields.client_ip !== undefined && normalizeClientIp(fields.client_ip) !== fields.client_ip) {
+    throw new RangeError('Invalid usage client IP');
+  }
+  if (private_client_ip && !fields.client_ip) throw new RangeError('Missing client IP');
+  const clientIp = private_client_ip ? fields.client_ip : undefined;
+  if (private_client_ip) delete fields.client_ip;
   const params = normalizeDetailsQuery(fields);
   if (execution_filter && execution_filter !== 'all') params.execution_filter = execution_filter;
-  return { params, ...usageHeaders(search, session_id, source_header, requestId) };
+  return {
+    params,
+    ...usageHeaders({ search, session: session_id, source: source_header, requestId, clientIp }),
+  };
 }
 
 // A proxy can echo the request or its headers in an error body. Keep only the
@@ -227,7 +264,7 @@ async function getUsageFacets(query: UsageFacetsQuery = {}, options: UsageReques
         .get<UsageFacetsResponse>('/usage/facets', {
           ...config,
           params,
-          ...usageHeaders(q),
+          ...usageHeaders({ search: q }),
         })
         .catch(rejectUsageFilterError);
     }
@@ -239,7 +276,7 @@ async function getUsageFacets(query: UsageFacetsQuery = {}, options: UsageReques
     .get<UsageCallerFacetsResponse>('/usage/facets', {
       ...config,
       params: normalizeRangeQuery({ kind, from, to, limit }),
-      ...usageHeaders(q || undefined),
+      ...usageHeaders({ search: q || undefined }),
     })
     .catch(rejectUsageFilterError);
   // Older servers may return source values instead of masked caller options.
@@ -319,6 +356,7 @@ export const usageApi = {
       signal: options.signal,
     });
     return query.search !== undefined ||
+      query.client_ip !== undefined ||
       query.caller_id !== undefined ||
       query.request_id !== undefined ||
       query.source_header !== undefined
@@ -336,7 +374,7 @@ export const usageApi = {
     const response = apiClient.get<UsageAuthsResponse>('/usage/auths', {
       timeout: USAGE_TIMEOUT_MS,
       params,
-      ...usageHeaders(term || undefined),
+      ...usageHeaders({ search: term || undefined }),
       signal: options.signal,
     });
     return term ? response.catch(rejectUsageFilterError) : response;

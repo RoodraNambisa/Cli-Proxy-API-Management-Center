@@ -46,6 +46,7 @@ export interface UsageDetail
   timestamp: string;
   source: string;
   auth_index: string | number | null;
+  client_ip?: string;
   latency_ms?: number;
   tokens: UsageModalities & {
     input_tokens: number;

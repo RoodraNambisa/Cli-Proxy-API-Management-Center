@@ -100,7 +100,7 @@ function EmptyHistory({
 }) {
   const { t } = useTranslation();
   const { page, loading, offset } = history;
-  if (history.error || filters.invalidSearch) return null;
+  if (history.error || filters.invalid) return null;
   if (loading || !page || filters.pending)
     return <div className={styles.hint}>{t('common.loading')}</div>;
   return (
@@ -142,6 +142,16 @@ function HistoryButtons({
 }) {
   const { t } = useTranslation();
   const { loading } = history;
+  // A one-shot choice, independent of saved columns and scoped to this page.
+  const exportIp = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (exportIp.current) exportIp.current.checked = false;
+  }, [history.page?.details]);
+  const exportPage = (download: typeof exportEventCsv) => {
+    const includeClientIp = exportIp.current?.checked === true;
+    if (exportIp.current) exportIp.current.checked = false;
+    download(rows, { includeClientIp });
+  };
   const refresh = () => {
     if (filters.pending) filters.flush();
     history.refresh();
@@ -155,16 +165,22 @@ function HistoryButtons({
         variant="secondary"
         size="sm"
         onClick={refresh}
-        disabled={loading || history.filtersUnavailable || filters.invalidSearch}
+        disabled={loading || history.filtersUnavailable || filters.invalid}
       >
         <IconRefreshCw size={14} />
         {t('usage_stats.refresh')}
       </Button>
+      {ready && rows.some((row) => row.record.client_ip) && (
+        <label className={styles.exportIp}>
+          <input ref={exportIp} type="checkbox" autoComplete="off" />
+          {t('detail_desk.export_ip')}
+        </label>
+      )}
       <Button
         variant="secondary"
         size="sm"
         title={t('detail_desk.export_page')}
-        onClick={() => exportEventCsv(rows)}
+        onClick={() => exportPage(exportEventCsv)}
         disabled={!ready}
       >
         {t('usage_stats.export_csv')}
@@ -173,7 +189,7 @@ function HistoryButtons({
         variant="secondary"
         size="sm"
         title={t('detail_desk.export_page')}
-        onClick={() => exportEventJson(rows)}
+        onClick={() => exportPage(exportEventJson)}
         disabled={!ready}
       >
         {t('usage_stats.export_json')}

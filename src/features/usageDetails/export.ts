@@ -10,8 +10,10 @@ const encodeCsv = (value: string | number): string => {
   return `"${safeText.replace(/"/g, '""')}"`;
 };
 
+type ExportOptions = { includeClientIp?: boolean };
+
 // Export only the current page and keep machine-readable fields independent of column visibility.
-export function exportEventCsv(rows: RequestEventRow[]) {
+export function exportEventCsv(rows: RequestEventRow[], { includeClientIp }: ExportOptions = {}) {
   const hasLatencyData = rows.some((row) => row.latencyMs !== null);
   const hasTpsData = rows.some((row) => row.record.tps !== undefined);
   const hasStreamData = rows.some((row) => row.stream !== undefined);
@@ -80,6 +82,7 @@ export function exportEventCsv(rows: RequestEventRow[]) {
     'timestamp',
     'request_method',
     'request_path',
+    ...(includeClientIp ? ['client_ip'] : []),
     'model',
     'source',
     'source_raw',
@@ -116,6 +119,7 @@ export function exportEventCsv(rows: RequestEventRow[]) {
       row.timestamp,
       row.requestMethod,
       row.requestPath,
+      ...(includeClientIp ? [row.record.client_ip ?? ''] : []),
       row.model,
       row.source,
       row.sourceRaw,
@@ -158,12 +162,13 @@ export function exportEventCsv(rows: RequestEventRow[]) {
   });
 }
 
-export function exportEventJson(rows: RequestEventRow[]) {
+export function exportEventJson(rows: RequestEventRow[], { includeClientIp }: ExportOptions = {}) {
   if (!rows.length) return;
 
   const payload = rows.map((row) => ({
     timestamp: row.timestamp,
     ...(row.requestMethod ? { request_method: row.requestMethod } : {}),
+    ...(includeClientIp && row.record.client_ip ? { client_ip: row.record.client_ip } : {}),
     ...(row.requestPath ? { request_path: row.requestPath } : {}),
     model: row.model,
     source: row.source,

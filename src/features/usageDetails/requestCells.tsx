@@ -4,7 +4,8 @@ import { formatDurationMs } from '@/utils/usage';
 import { formatExecutionValue, type UsageExecution } from '@/utils/usage/execution';
 import { formatMediaAmount, mediaCostLabel, mediaKindLabel } from '@/utils/usage/media';
 import { formatTps } from '@/utils/usage/throughput';
-import type { Column, transportColumns } from './columns';
+import { CopyableValue } from './CopyableValue';
+import { columnLabel, type Column, type transportColumns } from './columns';
 import {
   completedStatus,
   formatDateTime,
@@ -99,6 +100,12 @@ const cells: Record<Column, Cell> = {
       {r.dateLabel && <small>{r.dateLabel}</small>}
     </time>
   ),
+  client_ip: (r, { t }) =>
+    r.record.client_ip ? (
+      <CopyableValue name={t(columnLabel('client_ip'))} value={r.record.client_ip} />
+    ) : (
+      blank
+    ),
   request_path: (r, { t }) => (
     <>
       {r.requestPath ? text(r.requestPath) : t('usage_stats.request_path_unknown')}

@@ -106,11 +106,12 @@
 }
 .advanced {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(130px, 0.8fr);
   gap: 12px;
   align-items: end;
   margin-bottom: 14px;
 }
+.exportIp,
 .exact {
   display: flex;
   align-items: center;
@@ -523,7 +524,11 @@ td[data-field^='ws_'] .clip {
     height: 100%;
     align-self: center;
   }
-  .actions button:nth-child(4) {
+  .exportIp {
+    grid-column: 1 / -1;
+    min-height: 28px;
+  }
+  .actions button:nth-of-type(4) {
     grid-column: span 2;
   }
   .field {
