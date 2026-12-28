@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { IconChevronDown, IconChevronUp, IconX, IconCheck } from '@/components/ui/icons';
 import { formatDurationMs } from '@/utils/usage';
+import { isLocalClientIp } from '@/utils/usage/clientIp';
+import { useConfigStore } from '@/stores/useConfigStore';
 import {
   audioScenarios,
   audioTokenEstimates,
@@ -357,6 +359,23 @@ const TokenUsage = memo(function TokenUsage({ row: r }: { row: RequestEventRow }
     </section>
   );
 });
+function LocalClientIpHint() {
+  const { t } = useTranslation();
+  const canConfigure = useConfigStore(
+    (s) => s.config?.raw?.['network-settings-supported'] === true
+  );
+  return (
+    <p className={styles.note}>
+      {t('detail_desk.local_ip_hint')}{' '}
+      {canConfigure && (
+        <a className={styles.link} href="#/config?section=config-network-settings">
+          {t('network_settings.proxies')}
+        </a>
+      )}
+    </p>
+  );
+}
+
 function Body({ row: r, onSession, session, onDiagnostics }: Props) {
   const { t, i18n } = useTranslation();
   const x = r.execution,
@@ -507,6 +526,7 @@ function Body({ row: r, onSession, session, onDiagnostics }: Props) {
             ],
           ]}
         />
+        {r.record.client_ip && isLocalClientIp(r.record.client_ip) && <LocalClientIpHint />}
       </section>
       <MediaBilling row={r} />
       <TokenUsage row={r} />

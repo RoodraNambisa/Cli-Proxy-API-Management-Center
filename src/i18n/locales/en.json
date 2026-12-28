@@ -631,7 +631,7 @@
     "restart_needed": "Restart CPA to apply the updated trusted proxy list.",
     "no_forwarding": "No forwarding headers received. If using a proxy, check whether it preserves the client IP.",
     "same_peer": "No distinct client address was available. CPA used the direct peer.",
-    "unlisted_peer": "CPA uses the direct peer because it is outside the active trusted proxy list.",
+    "unlisted_peer": "The server received forwarding headers from an unlisted peer. Add the peer only if you control the proxy and it overwrites client-supplied forwarding headers. Save and restart CPA.",
     "invalid_peer": "Enter valid IPv4 or IPv6 addresses or networks.",
     "invalid": "Check connection limits and trusted proxy addresses.",
     "range": "Enter an integer from 0 to {{max}}.",
@@ -2598,6 +2598,7 @@
   "detail_desk": {
     "search": "Search",
     "search_hint": "Request ID, session, IP, email, index or channel",
+    "local_ip_hint": "This request recorded a private or local address. If you use a reverse proxy, check its forwarding headers and the trusted proxy list.",
     "ip_hint": "Exact IPv4 or IPv6 address",
     "invalid_ip": "Enter a complete IPv4 or IPv6 address",
     "clear_search": "Clear search",

@@ -4,7 +4,13 @@ import { IconCheck, IconCopy } from '@/components/ui/icons';
 import { copyToClipboard } from '@/utils/clipboard';
 import styles from './CopyableValue.module.scss';
 
-export function CopyableValue({ name, value }: { name: string; value: string }) {
+interface CopyableValueProps {
+  name: string;
+  value: string;
+  singleLine?: boolean;
+}
+
+export function CopyableValue({ name, value, singleLine }: CopyableValueProps) {
   const { t } = useTranslation();
   const [result, setResult] = useState<boolean>();
   useEffect(() => {
@@ -14,9 +20,9 @@ export function CopyableValue({ name, value }: { name: string; value: string }) 
   }, [result]);
   const copy = t('detail_desk.copy', { name });
   return (
-    <span className={styles.value}>
+    <span className={styles.value} data-single-line={singleLine}>
       <code>
-        {value.includes(':')
+        {!singleLine && value.includes(':')
           ? value.split(/(?<=:)(?!:)/).map((part, index) => (
               <Fragment key={index}>
                 {index > 0 && <wbr />}

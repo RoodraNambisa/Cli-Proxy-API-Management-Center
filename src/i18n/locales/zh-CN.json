@@ -631,7 +631,7 @@
     "restart_needed": "可信反代列表已更改，重启 CPA 后生效。",
     "no_forwarding": "当前请求没有转发头。若经过代理，请检查入口是否保留客户端 IP。",
     "same_peer": "当前入口未提供有效的客户端 IP，已使用直连地址。",
-    "unlisted_peer": "直连地址不在生效的可信反代列表中，CPA 使用直连地址。",
+    "unlisted_peer": "已收到转发头，但直连地址不在可信列表中。仅当该地址属于受控代理且代理会覆盖客户端传入的转发头时，才将它加入列表。保存后重启 CPA。",
     "invalid_peer": "请填写有效的 IPv4、IPv6 地址或网段。",
     "invalid": "请检查连接限制和可信反代地址。",
     "range": "请输入 0 到 {{max}} 之间的整数。",
@@ -2598,6 +2598,7 @@
   "detail_desk": {
     "search": "综合搜索",
     "search_hint": "请求 ID、会话、IP、邮箱、索引或渠道",
+    "local_ip_hint": "此请求记录了内网或本机地址。若经过反向代理，请核对入口转发的地址和可信代理设置。",
     "ip_hint": "精确匹配 IPv4 或 IPv6",
     "invalid_ip": "请输入完整的 IPv4 或 IPv6 地址",
     "clear_search": "清空搜索",

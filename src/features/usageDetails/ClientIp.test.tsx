@@ -8,7 +8,7 @@ import { buildDetailsPage, canAppendDetails } from '@/stores/usageDetailsPage';
 import { useUsageStatsStore } from '@/stores/useUsageStatsStore';
 import { copyToClipboard } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
-import { normalizeClientIp } from '@/utils/usage/clientIp';
+import { isLocalClientIp, normalizeClientIp } from '@/utils/usage/clientIp';
 import { RequestEventsDetailsCard } from './RequestHistory';
 import type { RequestEventsDetailsCardProps } from './rows';
 
@@ -36,11 +36,12 @@ const items = [
   { model: 'older' },
   { model: 'invalid', client_ip: 'unknown address' },
 ];
-const draw = async (columns: string[] = []) => {
+const draw = async (columns: string[] = [], network = false) => {
   useConfigStore.setState({
     config: {
       raw: {
         'config-fields-supported': true,
+        'network-settings-supported': network,
         'usage-detail-columns-supported': true,
         'management-ui': { 'usage-detail-columns': columns },
       },
@@ -126,6 +127,8 @@ test('keeps the column hidden by default and lets the inspector copy the full ad
   fireEvent.click(table.getByText('sample'));
   const dialog = within(await screen.findByRole('dialog'));
   expect(dialog.getByText(client_ip)).toBeTruthy();
+  expect(dialog.getByText(client_ip).querySelector('wbr')).toBeTruthy();
+  expect(dialog.queryByText(i18n.t('detail_desk.local_ip_hint'))).toBeNull();
   fireEvent.click(dialog.getByRole('button', { name: '复制客户端 IP' }));
   await waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith(client_ip));
 });
@@ -134,6 +137,8 @@ test('does not open the inspector on copy or export a visible IP without one-tim
   const table = await draw(['model', 'client_ip']);
   expect(table.getByRole('columnheader', { name: '客户端 IP' })).toBeTruthy();
   expect(table.queryByText('unknown address')).toBeNull();
+  expect(table.getByText(client_ip).querySelector('wbr')).toBeNull();
+  expect(table.getByText(client_ip).closest('[data-single-line="true"]')).toBeTruthy();
   expect(
     table.getByText('older').closest('tr')?.querySelector('[data-field="client_ip"]')?.textContent
   ).toBe('—');
@@ -163,6 +168,45 @@ test('does not open the inspector on copy or export a visible IP without one-tim
     }
   }
 });
+
+test('distinguishes local addresses from public neighbors without changing recorded values', () => {
+  for (const ip of [
+    '10.0.0.1',
+    '127.0.0.1',
+    '172.16.0.1',
+    '172.31.255.254',
+    '192.168.0.1',
+    '169.254.1.1',
+    '::1',
+    'fd10::2',
+    'fe80::3',
+  ]) {
+    expect(isLocalClientIp(ip), ip).toBe(true);
+  }
+  for (const ip of ['172.15.255.254', '172.32.0.1', '192.0.2.7', '2001:db8::1', 'fe00::1']) {
+    expect(isLocalClientIp(ip), ip).toBe(false);
+  }
+});
+
+test.each([true, false])(
+  'keeps a bridge address intact and links only to supported settings (network=%s)',
+  async (network) => {
+    const ip = '10.42.0.1';
+    vi.mocked(usageApi.getUsageDetails).mockResolvedValueOnce({
+      items: [{ model: 'sample', client_ip: ip }],
+    });
+    const table = await draw(['model', 'client_ip'], network);
+    expect(table.getByText(ip).closest('[data-single-line="true"]')).toBeTruthy();
+    fireEvent.click(table.getByText('sample'));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(ip)).toBeTruthy();
+    expect(dialog.getByText(i18n.t('detail_desk.local_ip_hint'))).toBeTruthy();
+    const link = dialog.queryByRole('link', { name: i18n.t('network_settings.proxies') });
+    if (network)
+      expect(link?.getAttribute('href')).toBe('#/config?section=config-network-settings');
+    else expect(link).toBeNull();
+  }
+);
 
 test('resets export consent on refresh and omits the option when no address is available', async () => {
   await draw();

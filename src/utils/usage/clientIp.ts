@@ -26,3 +26,16 @@ export function normalizeClientIp(value: unknown): string | undefined {
     return;
   }
 }
+
+// Display hint for normalized addresses only. Proxy trust is decided by CPA.
+export function isLocalClientIp(ip: string): boolean {
+  if (ip.includes(':')) return ip === '::1' || /^(?:f[cd][\da-f]{2}|fe[89ab][\da-f]):/.test(ip);
+  const [a, b] = ip.split('.', 2).map(Number);
+  return (
+    a === 10 ||
+    a === 127 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254)
+  );
+}

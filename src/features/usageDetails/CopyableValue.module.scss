@@ -14,6 +14,15 @@
     text-wrap: balance;
     user-select: all;
   }
+  // Keep the address and its action together. The table scrolls horizontally.
+  &[data-single-line='true'] {
+    min-width: max-content;
+
+    code {
+      white-space: nowrap;
+      overflow-wrap: normal;
+    }
+  }
   button {
     display: inline-flex;
     flex-shrink: 0;

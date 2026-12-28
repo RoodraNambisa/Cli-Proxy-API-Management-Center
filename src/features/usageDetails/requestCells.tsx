@@ -102,7 +102,7 @@ const cells: Record<Column, Cell> = {
   ),
   client_ip: (r, { t }) =>
     r.record.client_ip ? (
-      <CopyableValue name={t(columnLabel('client_ip'))} value={r.record.client_ip} />
+      <CopyableValue singleLine name={t(columnLabel('client_ip'))} value={r.record.client_ip} />
     ) : (
       blank
     ),
