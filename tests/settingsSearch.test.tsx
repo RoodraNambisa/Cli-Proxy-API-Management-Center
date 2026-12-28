@@ -305,6 +305,8 @@ test('shows only server-reported OAuth protocols and mappings on demand without 
     expect(section.queryByText(live.models_title)).toBeNull();
     setModels([
       { id: '  ', webrtc: true, websocket: true },
+      { id: 'gpt-live-transcribe', webrtc: false, websocket: true, protocol: 'transcription' },
+      { id: 'gpt-realtime-translate', webrtc: false, websocket: true, protocol: 'translation' },
       { id: 'future-rtc', webrtc: true, websocket: false, websocket_model: 'ignored' },
       { id: 'future-ws', webrtc: false, websocket: true, websocket_model: 3 },
       { id: 'future-ws', webrtc: false, websocket: true },
@@ -332,6 +334,8 @@ test('shows only server-reported OAuth protocols and mappings on demand without 
       )
     ).toEqual([
       [live.model, 'WebRTC', live.direct_websocket],
+      ['gpt-live-transcribe', '否', '/v1/realtime?intent=transcription'],
+      ['gpt-realtime-translate', '否', '/v1/realtime/translations'],
       ['future-rtc', '是', '否'],
       ['future-ws', '否', '是'],
       ['gpt-live-1-codex', '是', '映射到 gpt-realtime'],

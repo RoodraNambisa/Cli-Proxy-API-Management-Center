@@ -41,7 +41,15 @@ function CodexRealtimeModels() {
             {[
               <code key="id">{model.id}</code>,
               support(model.webrtc, model.webrtcModel),
-              support(model.websocket, model.websocketModel),
+              model.websocket && model.protocol ? (
+                <code>
+                  {model.protocol === 'translation'
+                    ? '/v1/realtime/translations'
+                    : '/v1/realtime?intent=transcription'}
+                </code>
+              ) : (
+                support(model.websocket, model.websocketModel)
+              ),
             ].map((cell, i) => (
               <td key={columns[i]} data-label={columns[i]}>
                 <div className={table.cell}>{cell}</div>

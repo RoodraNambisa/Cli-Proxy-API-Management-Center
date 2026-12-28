@@ -80,6 +80,7 @@ Under **Credentials → More actions → Session bindings**, search by name, ema
 - Expand **Settings** on a model row to change its tier, in-session reasoning updates or compatibility options. Reverting changes to their initial values clears the unsaved-changes prompt.
 - In **Usage → Requests**, select persistent protocol, outbound mode, reported mode, deadline and renewal columns. A sent or echoed parameter alone cannot establish an active deadline. See [persistent work](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/persistent-work_CN.md).
 - **Usage → Model prices → Billing rules** enables long-context pricing by default. Fast and Ultrafast share one switch, off by default, based on the actual outbound tier. Credential or channel overrides take precedence over priority and global settings. Saving recalculates retained history. Missing details can leave a partial estimate. A custom price overrides the model’s tiered rates. See [pricing](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/usage-model-prices_CN.md).
+- In Codex settings, the realtime model list shows the WebSocket endpoints for transcription and translation. Request details distinguish reported duration from estimates based on forwarded audio. For direct Live calls, keep a control connection through CPA until `session.closed` arrives. See the [realtime guide (Chinese)](https://github.com/RoodraNambisa/CLIProxyAPI/blob/main/docs/media_CN.md).
 
 ### Save and restore
 

@@ -257,6 +257,16 @@ function MediaBilling({ row }: { row: RequestEventRow }) {
           <p className={styles.note}>{t('usage_stats.media_billing.audio_hint')}</p>
         </>
       )}
+      {usage?.status === 'unknown' &&
+        !usage.project &&
+        (usage.kind === 'live' || usage.kind === 'realtime') &&
+        (row.requestPath.endsWith('/realtime/calls') ||
+          (row.requestMethod === 'POST' && /\/(live|realtime)$/.test(row.requestPath))) && (
+          <p className={styles.note}>{t('usage_stats.media_billing.live_missing')}</p>
+        )}
+      {usage?.kind === 'speech' && usage.status === 'estimated' && (
+        <p className={styles.note}>{t('usage_stats.media_billing.pcm_estimate')}</p>
+      )}
       <p className={styles.note}>{t('usage_stats.media_billing.estimate_hint')}</p>
     </section>
   );

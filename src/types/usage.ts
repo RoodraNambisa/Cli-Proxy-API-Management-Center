@@ -542,7 +542,7 @@ export type UsageModelPrices = Record<string, UsageModelPriceConfig>;
 
 /** Read-only server rates. Token prices are per million, time prices per minute. */
 export interface UsageMediaPrice {
-  kind: 'image' | 'realtime' | 'live';
+  kind: 'image' | 'realtime' | 'live' | 'speech';
   reference?: boolean;
   text_input?: number;
   cached_text?: number;

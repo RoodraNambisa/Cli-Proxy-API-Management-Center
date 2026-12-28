@@ -20,6 +20,10 @@ export function useCodexRealtimeModels() {
         id,
         webrtc: row.webrtc,
         websocket: row.websocket,
+        protocol:
+          row.protocol === 'transcription' || row.protocol === 'translation'
+            ? row.protocol
+            : undefined,
         webrtcModel: modelName(row.webrtc_model),
         websocketModel: modelName(row.websocket_model),
       };

@@ -37,9 +37,9 @@ function RateTables({ prices, overrides, query }: Props & { query: string }) {
   }
   // In the read-only catalog a zero means there is no applicable rate.
   // This convention does not apply to custom prices or calculated amounts.
-  const minutes = matches.filter(([, price]) => price.kind === 'live');
+  const minutes = matches.filter(([, price]) => price.kind === 'live' || price.kind === 'speech');
   const tokens = matches
-    .filter(([, price]) => price.kind !== 'live')
+    .filter(([, price]) => price.kind !== 'live' && price.kind !== 'speech')
     .map(([name, price]) => ({
       name,
       price,

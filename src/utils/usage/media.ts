@@ -31,7 +31,7 @@ const priceFields = [
 const nonnegative = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const isMediaKind = (kind: unknown): kind is UsageMediaPrice['kind'] =>
-  kind === 'image' || kind === 'realtime' || kind === 'live';
+  kind === 'image' || kind === 'realtime' || kind === 'live' || kind === 'speech';
 
 export function readMediaPrice(raw: unknown): UsageMediaPrice | null {
   if (!isRecord(raw) || !isMediaKind(raw.kind)) return null;

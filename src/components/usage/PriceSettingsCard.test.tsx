@@ -217,6 +217,21 @@ const mediaCatalog = {
   },
 } as const;
 
+it('lists speech prices per minute', async () => {
+  const read = await renderPrices({
+    models: {},
+    media_defaults: {
+      'gpt-live-transcribe': { kind: 'speech', active: 0.017 },
+      'gpt-realtime-translate': { kind: 'speech', active: 0.034 },
+    },
+  });
+  fireEvent.click(button(new RegExp(text.media_billing.catalog)));
+  const rates = table(text.media_billing.minute_unit);
+  expect(rates.getByText('0.017')).toBeTruthy();
+  expect(rates.getByText('0.034')).toBeTruthy();
+  read.mockRestore();
+});
+
 it('searches read-only media prices without filling, saving or falling back to legacy text tiers', async () => {
   const patch = vi.spyOn(usageApi, 'patchUsagePrices').mockResolvedValue({});
   const read = await renderPrices({ ...priced, ...mediaCatalog });

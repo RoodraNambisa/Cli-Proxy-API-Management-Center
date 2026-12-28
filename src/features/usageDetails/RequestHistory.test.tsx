@@ -165,6 +165,33 @@ test('keeps a single ordered set of column IDs, four independent tier columns an
   }
 });
 
+test('explains missing WebRTC settlement separately from estimated speech', async () => {
+  const read = vi.spyOn(usageApi, 'getUsageDetails').mockResolvedValue(
+    paged([
+      {
+        model: 'gpt-live-1.2',
+        request_method: 'POST',
+        request_path: '/v1/realtime/calls',
+        media_usage: { kind: 'live', status: 'unknown' },
+      },
+      {
+        model: 'gpt-realtime-translate',
+        media_usage: { kind: 'speech', status: 'estimated', seconds: 3 },
+      },
+    ])
+  );
+  render(<RequestEventsDetailsCard {...props} />);
+  await screen.findByRole('table');
+  fireEvent.click(body().getAllByText('gpt-live-1.2')[0]);
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText(/session\.closed/)).toBeTruthy();
+  fireEvent.click(dialog.getByRole('button', { name: '下一条请求' }));
+  expect(dialog.queryByText(/session\.closed/)).toBeNull();
+  expect(dialog.getByText(/PCM16/)).toBeTruthy();
+  expect(dialog.getByText('转写与翻译')).toBeTruthy();
+  read.mockRestore();
+});
+
 test('shows independent media evidence on the request, including sessions without tokens', async () => {
   columns(['model', 'media_usage', 'media_cost']);
   const usage = {
