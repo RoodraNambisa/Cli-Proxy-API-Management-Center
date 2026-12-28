@@ -68,6 +68,7 @@ export function CodexLiveSettings({
   mediaSettingsSupported,
   webRTCModesSupported,
   codexApiLiveSessionsSupported,
+  projectLiveWebsocketSupported,
   disabled,
   dirtyFields,
   onChange,
@@ -77,6 +78,10 @@ export function CodexLiveSettings({
   const { t } = useTranslation();
   const live = (key: string) => t(liveKey + key);
   const media = (key: string) => t('config_management.visual.sections.codex_media.' + key);
+  const projectChannels = codexApiLiveSessionsSupported
+    ? 'sessions_api_channels'
+    : 'sessions_channel';
+  const projectHelp = codexApiLiveSessionsSupported ? 'sessions_api_desc' : 'sessions_desc';
   const title = live(mediaSettingsSupported ? 'media_title' : 'title');
   const description = live(mediaSettingsSupported ? 'media_description' : 'description');
 
@@ -120,11 +125,17 @@ export function CodexLiveSettings({
                     id="config-live-sessions"
                     title={live('sessions')}
                     notice={live(
-                      codexApiLiveSessionsSupported ? 'sessions_api_channels' : 'sessions_channel'
+                      projectLiveWebsocketSupported ? 'sessions_ws_channels' : projectChannels
                     )}
-                    description={live(
-                      codexApiLiveSessionsSupported ? 'sessions_api_desc' : 'sessions_desc'
-                    )}
+                    description={
+                      projectLiveWebsocketSupported
+                        ? t(liveKey + 'sessions_ws_desc', {
+                            channels: live(
+                              codexApiLiveSessionsSupported ? 'api_channels' : 'openai_channel'
+                            ),
+                          })
+                        : live(projectHelp)
+                    }
                     checked={values.multimediaLiveSessions}
                     disabled={disabled}
                     onChange={(multimediaLiveSessions) => onChange({ multimediaLiveSessions })}

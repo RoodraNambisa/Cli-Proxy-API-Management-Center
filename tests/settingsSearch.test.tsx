@@ -246,12 +246,27 @@ test('finds both WebRTC paths by model and distinguishes them by credential and 
     'Codex API WebRTC',
     'codex-api-key live',
   ]) {
-    expect(find(term, media).some((hit) => hit.targetId === project.targetId), term).toBe(false);
+    expect(
+      find(term, media).some((hit) => hit.targetId === project.targetId),
+      term
+    ).toBe(false);
     expect(find(term, codexApi)[0], term).toMatchObject({
       ...project,
       yamlKey: 'multimedia.live-sessions',
       context: live.sessions_api_channels,
     });
+  }
+  const primary = { ...codexApi, projectLiveWebsocketSupported: true };
+  for (const term of ['GET /v1/live/sessions', 'GPT-Live WebSocket', 'session.start']) {
+    expect(find(term, primary)[0], term).toMatchObject({
+      ...project,
+      yamlKey: 'multimedia.live-sessions',
+      context: live.sessions_ws_channels,
+    });
+    expect(
+      find(term, codexApi).some((hit) => hit.targetId === project.targetId),
+      term
+    ).toBe(false);
   }
   expect(find('gpt-live-1.2', codexApi)).toMatchObject([oauth, project]);
   expect(find('OpenAI 兼容', codexApi)[0]).toMatchObject(project);
@@ -266,8 +281,12 @@ test('finds both WebRTC paths by model and distinguishes them by credential and 
 test('only literal server support adds Codex API to the existing project switch and help', async () => {
   const previous = useConfigStore.getState().config;
   const live = cn.config_management.visual.sections.codex_live;
-  const setSupport = (flag: unknown) => {
-    const raw = { 'media-settings-supported': true, 'codex-api-live-sessions-supported': flag };
+  const setSupport = (flag: unknown, websocket: unknown = 'true') => {
+    const raw = {
+      'media-settings-supported': true,
+      'codex-api-live-sessions-supported': flag,
+      'project-live-websocket-supported': websocket,
+    };
     act(() => useConfigStore.setState({ config: { raw } }));
   };
   try {
@@ -293,6 +312,17 @@ test('only literal server support adds Codex API to the existing project switch 
     expect(change).not.toHaveBeenCalled();
     fireEvent.click(toggle);
     expect(change).toHaveBeenCalledExactlyOnceWith({ multimediaLiveSessions: true });
+    setSupport(true, true);
+    expect(project.getByText(live.sessions_ws_channels)).toBeTruthy();
+    fireEvent.click(project.getByRole('button'));
+    const help = (await screen.findByRole('dialog')).textContent;
+    expect(help).toContain(live.api_channels);
+    expect(help).toContain('GET /v1/live/sessions');
+    expect(help).toContain('session.start');
+    expect(help).not.toContain('{{channels}}');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(project.getByRole('checkbox', { name: live.sessions })).toBe(toggle);
     setSupport(false);
     expect(project.getByText(live.sessions_channel)).toBeTruthy();
   } finally {

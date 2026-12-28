@@ -154,13 +154,11 @@ export function settingsSearch(
       continue;
     let label = labelOf(item);
     const terms = [label, page.title, page.description];
-    const apiChannels =
-      item.id === 'config-live-sessions' && caps.codexApiLiveSessionsSupported
-        ? t('config_management.visual.sections.codex_live.sessions_api_channels')
-        : undefined;
-    if (apiChannels) {
+    const project = item.id === 'config-live-sessions';
+    let apiChannels: string | undefined;
+    if (project && caps.codexApiLiveSessionsSupported) {
+      apiChannels = t('config_management.visual.sections.codex_live.sessions_api_channels');
       terms.push(
-        apiChannels,
         'Codex API 渠道',
         'Codex API Live',
         'Codex API Key Live',
@@ -168,6 +166,12 @@ export function settingsSearch(
         'codex-api-key live'
       );
     }
+    if (project && caps.projectLiveWebsocketSupported) {
+      apiChannels = t('config_management.visual.sections.codex_live.sessions_ws_channels');
+      terms.push('GET /v1/live/sessions', 'Live WebSocket', 'GPT-Live WebSocket', 'session.start');
+      if (caps.codexApiLiveSessionsSupported) terms.push('Codex API Live WebSocket');
+    }
+    if (apiChannels) terms.push(apiChannels);
     let match = matchConfigSearch(item, query, terms);
     if (item.id === tierSection && (matchingPolicy.length || isTierTerm))
       match ??= { yamlKey: item.yamlKeys[0], rank: 4 };

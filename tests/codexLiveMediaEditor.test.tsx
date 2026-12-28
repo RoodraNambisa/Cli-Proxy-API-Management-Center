@@ -109,6 +109,21 @@ describe('Codex Live media editor', () => {
       for (const term of ['POST /v1/live/sessions', 'gpt-live-1.2', 'Responses WebSocket', 'Codex OAuth']) {
         expect(live.sessions_api_desc).toContain(term);
       }
+      for (const term of [
+        '{{channels}}',
+        'GET /v1/live/sessions',
+        'POST /v1/live/sessions',
+        'gpt-live-1.2',
+        'session.start',
+        'session.model',
+        'session.started',
+        'Responses WebSocket',
+        'Codex OAuth',
+      ]) {
+        expect(live.sessions_ws_desc).toContain(term);
+      }
+      expect(live.sessions_ws_channels).toContain('WebSocket');
+      expect(live.sessions_ws_channels).toContain('WebRTC');
       expect(live.sessions_api_desc).toMatch(/原名|original name|исходное имя/);
       expect(live.sessions_api_desc).toMatch(/不重试|不會重試|does not retry|повторной попытки не будет/);
       expect(network.cooldown_status_code.length).toBeGreaterThan(0);

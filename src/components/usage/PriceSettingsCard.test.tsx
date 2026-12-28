@@ -265,7 +265,7 @@ it('searches read-only media prices without filling, saving or falling back to l
   ]);
   expect(tokens.queryByText('0')).toBeNull();
   expect(tokens.queryByText('voice/live')).toBeNull();
-  expect(tokens.queryByText('项目初始化 0 秒')).toBeNull();
+  expect(tokens.queryByText('项目 WebRTC 初始化 0 秒')).toBeNull();
   expect(tokens.queryByRole('button')).toBeNull();
   expect(tokens.getByText(new RegExp(labels.reference))).toBeTruthy();
   expect(tokens.getByText('0.05')).toBeTruthy();
@@ -273,7 +273,7 @@ it('searches read-only media prices without filling, saving or falling back to l
   expect(screen.queryByRole('table', { name: text.price_unit })).toBeNull();
   const live = table(labels.minute_unit);
   expect(live.getByText('voice/live')).toBeTruthy();
-  expect(live.getByText('项目初始化 30 秒')).toBeTruthy();
+  expect(live.getByText('项目 WebRTC 初始化 30 秒')).toBeTruthy();
   expect(live.getByText(labels.video)).toBeTruthy();
   expect(live.getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
     '0.1',
@@ -284,7 +284,7 @@ it('searches read-only media prices without filling, saving or falling back to l
   change(search, 'codex');
   const alias = table(labels.minute_unit);
   expect(alias.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['0.05', '0.02', '—']);
-  expect(alias.queryByText(/项目初始化/)).toBeNull();
+  expect(alias.queryByText(/项目 WebRTC 初始化/)).toBeNull();
   change(search, 'gateway/GPT-LIVE-1.1-CODEX');
   expect(table(labels.minute_unit).getByText('gpt-live-1.1-codex')).toBeTruthy();
   change(model(), 'gateway/GPT-LIVE-1.1-CODEX');
